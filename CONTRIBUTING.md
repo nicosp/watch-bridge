@@ -153,16 +153,6 @@ app needs it (README, "Samsung libraries"), and so do the emulator tests
 
 ### Good first tasks
 
-- **Dedicated codec tests.** Every codec is exercised through the router tests
-  (`services/router/WatchRouterTests.java`), but these have no tests of their
-  own for edge cases and malformed input: `alarm/AlarmCodec`,
-  `calendar/CalendarCodec`, `findphone/FmpCodec`, `gallery/GalleryCodec`,
-  `health/HealthWireCodec` and `ShealthSync`, `location/LbsCodec`,
-  `messages/MessagesCodec`, `music/MusicControlCodec`,
-  `musictransfer/MusicTransferCodec`, `voicememo/VoiceMemoCodec`. The thinnest
-  are find-my-phone and voice memos. Follow `services/call/SaCallTests.java`
-  and add a step to `run-all-tests.sh` (the first step fails if a
-  `*Tests.java` isn't run by any step).
 - **Unimplemented services.** `services/camera`, `email`, `media` and
   `reminder` have a protocol spec but no code yet.
 - **Open questions** in the specs, marked `TODO(capture)` or "unconfirmed".

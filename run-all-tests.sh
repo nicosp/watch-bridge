@@ -47,7 +47,7 @@ step "Every test file is run by this script"
 unrun=()
 while IFS= read -r t; do
   c="$(basename "$t" .java)"
-  grep -qE "java .*[[:space:]]$c([[:space:]]|\$)" "$0" "$HERE/sap/run-tests.sh" || unrun+=("${t#"$HERE"/}")
+  grep -qE "(java .*[[:space:]]|^codec_test [a-z]+ )$c([[:space:]]|\$)" "$0" "$HERE/sap/run-tests.sh" || unrun+=("${t#"$HERE"/}")
 done < <(find "$HERE/app" "$HERE/sap" "$HERE/services" "$HERE/capture" -name '*Tests.java' -not -path '*/out*' | sort)
 if [ ${#unrun[@]} -eq 0 ]; then echo "RESULT: every *Tests.java is run"
 else printf 'not run by any step: %s\n' "${unrun[@]}"; fail "add a step for each file above"; fi
@@ -116,6 +116,32 @@ if need_jar && need_json; then
   O="$S/router/out"
   jc "$O" "$JAR" "${CODECS[@]}" "$S/router/WatchRouterTests.java" \
     && { java -cp "$O:$JSON_JAR" WatchRouterTests || fail "router tests"; } || rc=1
+fi
+
+step "Dedicated codec tests (one per service folder)"
+# Each test is compiled on its own against all codecs, so test helpers can't clash.
+codec_test() {  # <service folder> <test class>
+  local o="$S/$1/out-tests"
+  jc "$o" "$CODEC_OUT:$JSON_JAR" "$S/$1/$2.java" || { rc=1; return; }
+  local r; r="$(java -Xmx256m -cp "$CODEC_OUT:$o:$JSON_JAR" "$2" 2>&1)" || { echo "$r" | grep -E "FAIL|Exception" | head -20; fail "$2"; }
+  echo "  $2: $(echo "$r" | grep -E "^RESULT" | tail -1)"
+}
+if need_json; then
+  CODEC_OUT="$S/out-codecs"
+  mapfile -t ALL_CODECS < <(find "$S" -name '*.java' ! -name '*Tests.java' | sort)
+  if jc "$CODEC_OUT" "$JSON_JAR" "${ALL_CODECS[@]}"; then
+codec_test alarm AlarmTests
+codec_test calendar CalendarTests
+codec_test findphone FmpTests
+codec_test gallery GalleryTests
+codec_test health HealthWireTests
+codec_test health ShealthSyncTests
+codec_test location LbsTests
+codec_test messages MessagesTests
+codec_test music MusicControlTests
+codec_test musictransfer MusicTransferTests
+codec_test voicememo VoiceMemoTests
+  else rc=1; fi
 fi
 
 step "Contacts codec tests"
