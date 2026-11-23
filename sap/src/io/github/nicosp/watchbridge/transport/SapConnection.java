@@ -64,6 +64,9 @@ public class SapConnection {
     private final Map<Integer, Session> sessions = new ConcurrentHashMap<>();
     private final Map<String, Integer> remoteProviders = new ConcurrentHashMap<>(); // profile -> watch componentId
     private final Map<String, Integer> remoteConsumers = new ConcurrentHashMap<>(); // profile -> watch consumer componentId
+    // profile -> the watch's service profile version, (major << 8) | minor (Samsung's getProfileVersion()).
+    // Some providers change messages by it (e.g. gallery manual send needs >= 3.0).
+    private final Map<String, Integer> remoteProviderVersions = new ConcurrentHashMap<>(), remoteConsumerVersions = new ConcurrentHashMap<>();
     private final java.util.concurrent.CountDownLatch discovered = new java.util.concurrent.CountDownLatch(1);
     /** Phone-initiated connections waiting for the watch's response, by profile. */
     private final Map<String, java.util.concurrent.CompletableFuture<Session>> opening = new ConcurrentHashMap<>();
@@ -424,10 +427,11 @@ public class SapConnection {
             for (CapProvider p : SapMessages.parseCapResponse(m))
                 for (CapService cs : p.services)
                     if (cs.componentId <= SapService.COMPONENT_ID_MAX) {            // >65279 = system, ignored (Samsung updateServices)
-                        if (cs.role == SapProtocol.ROLE_PROVIDER) remoteProviders.put(cs.profile, cs.componentId);
-                        else if (cs.role == SapProtocol.ROLE_CONSUMER) remoteConsumers.put(cs.profile, cs.componentId);
+                        if (cs.role == SapProtocol.ROLE_PROVIDER) { remoteProviders.put(cs.profile, cs.componentId); remoteProviderVersions.put(cs.profile, cs.aspVersion); }
+                        else if (cs.role == SapProtocol.ROLE_CONSUMER) { remoteConsumers.put(cs.profile, cs.componentId); remoteConsumerVersions.put(cs.profile, cs.aspVersion); }
                     }
             Log.i(T, "watch providers: " + remoteProviders.keySet() + " consumers: " + remoteConsumers.keySet());
+            Log.i(T, "watch service versions: providers " + versions(remoteProviderVersions) + " consumers " + versions(remoteConsumerVersions));
             discovered.countDown();
             connectConsumerServices();
         }
@@ -576,6 +580,15 @@ public class SapConnection {
 
     /** The watch's agent id for a profile from capability discovery (its consumer / provider), or null. */
     public Integer remoteConsumer(String profile) { return remoteConsumers.get(profile); }
+    /** The watch's profile version for its consumer / provider of this profile, (major << 8) | minor; null if unknown. */
+    public Integer remoteConsumerVersion(String profile) { return remoteConsumerVersions.get(profile); }
+    public Integer remoteProviderVersion(String profile) { return remoteProviderVersions.get(profile); }
+    private static String versions(Map<String, Integer> m) {
+        StringBuilder b = new StringBuilder("{");
+        for (Map.Entry<String, Integer> e : new java.util.TreeMap<>(m).entrySet())
+            b.append(b.length() > 1 ? ", " : "").append(e.getKey()).append(' ').append(e.getValue() >> 8).append('.').append(e.getValue() & 0xFF);
+        return b.append('}').toString();
+    }
     public Integer remoteProvider(String profile) { return remoteProviders.get(profile); }
     /** Our registered service for a profile and role. */
     public SapService service(String profile, int role) {

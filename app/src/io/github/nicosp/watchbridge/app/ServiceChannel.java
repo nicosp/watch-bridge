@@ -31,6 +31,11 @@ public class ServiceChannel {
         });
     }
     public boolean isConnected() { return conn.isServiceConnected(service); }
+    /** The watch's profile version for the other end of this service, (major << 8) | minor; null if unknown. */
+    public Integer peerVersion() {
+        return service.role == io.github.nicosp.watchbridge.transport.SapProtocol.ROLE_PROVIDER
+            ? conn.remoteConsumerVersion(service.profile) : conn.remoteProviderVersion(service.profile);
+    }
     public SapService service() { return service; }
     public int channelId() { return channelId; }
 }

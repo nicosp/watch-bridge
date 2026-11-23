@@ -101,7 +101,12 @@ public class GalleryTests {
         StringBuilder deep = new StringBuilder("{\"result\":\"success\",\"list\":"); for (int i = 0; i < 20000; i++) deep.append('['); for (int i = 0; i < 20000; i++) deep.append(']'); deep.append('}');
         ok("deeply nested list does not throw", noThrow(() -> GalleryCodec.parseList(deep.toString())));
 
-        System.out.println(); System.out.println("RESULT: " + pass + " passed, " + fail + " failed");
+                // Samsung sends manual-start-ind only to a watch whose gallery profile is >= 3.0
+        // (isDuplicateReplaceSupport); versions are (major << 8) | minor, a missing one counts as old.
+        ok("manual start: 3.0 and later yes, 2.x and unknown no",
+            GalleryCodec.supportsManualStart(0x0300) && GalleryCodec.supportsManualStart(0x0401)
+            && !GalleryCodec.supportsManualStart(0x0201) && !GalleryCodec.supportsManualStart(0x020A) && !GalleryCodec.supportsManualStart(null));
+System.out.println(); System.out.println("RESULT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
     }
 }

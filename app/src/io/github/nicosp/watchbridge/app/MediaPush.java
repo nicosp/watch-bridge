@@ -69,16 +69,21 @@ final class MediaPush {
         if (items.isEmpty()) return;
         cancelReason = null; duplicates = new CompletableFuture<>(); ended = new CompletableFuture<>();
         int t = tid = tid % 999 + 1;                                          // 1..999 rolling (SAGallerySettings)
+        boolean dupCheck = true;                                                 // ask the watch which files it already has
         if (gallery) {
             ch.send(GalleryCodec.sendStartInd(t));
-            List<GalleryCodec.Item> l = new ArrayList<>(); for (Item i : items) l.add(new GalleryCodec.Item(i.filename, i.size));
-            ch.send(GalleryCodec.manualStartInd(l));
+            dupCheck = GalleryCodec.supportsManualStart(ch.peerVersion());     // gallery profile < 3.0: send straight away
+            if (dupCheck) {
+                List<GalleryCodec.Item> l = new ArrayList<>(); for (Item i : items) l.add(new GalleryCodec.Item(i.filename, i.size));
+                ch.send(GalleryCodec.manualStartInd(l));
+            } else Log.i(TAG, "watch gallery profile " + ch.peerVersion() + " is older than 3.0: no duplicate check (as Samsung)");
         } else {
             List<MusicTransferCodec.Track> l = new ArrayList<>(); for (Item i : items) l.add(new MusicTransferCodec.Track(i.filename, i.title, i.size, 0));
             ch.send(MusicTransferCodec.manualStartInd(l));
         }
         List<String> dup;
-        try { dup = duplicates.get(15, TimeUnit.SECONDS); } catch (Exception e) { dup = Collections.emptyList(); Log.i(TAG, "no duplicate list from the watch; sending all"); }
+        if (!dupCheck) dup = Collections.emptyList();
+        else try { dup = duplicates.get(15, TimeUnit.SECONDS); } catch (Exception e) { dup = Collections.emptyList(); Log.i(TAG, "no duplicate list from the watch; sending all"); }
         int ok = 0, fail = 0, skipped = 0;
         for (Item i : items) {
             if (cancelReason != null) break;

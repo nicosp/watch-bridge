@@ -63,4 +63,13 @@ public final class GalleryCodec {
     }
     public static int tidOf(String json) { try { return new org.json.JSONObject(json).optInt("tID", -1); } catch (Exception e) { return -1; } }
     private static byte[] u(String s) { return s.getBytes(StandardCharsets.UTF_8); }
+
+    /** Samsung sends manual-start-ind (the duplicate check) only to a watch whose gallery
+     *  profile is 3.0 or later, and otherwise sends the files straight away
+     *  (SAGalleryTransferFTService.isDuplicateReplaceSupport / sendFilesToPeer, all plugins).
+     *  @param peerAspVersion the watch's profile version as (major << 8) | minor, or null if unknown
+     *  (Samsung treats a missing version as old). */
+    public static boolean supportsManualStart(Integer peerAspVersion) {
+        return peerAspVersion != null && (peerAspVersion >> 8) >= 3;
+    }
 }
