@@ -93,16 +93,19 @@ public class PhoneActivity extends Activity {
             }
             SapConnection c = new SapConnection(SimWatch.WATCH, SimWatch.PHONE, SapService.defaults());
             c.attachStreams(s.getInputStream(), s.getOutputStream());
-            final int[] tapN = new int[2]; final byte[][] firstOut = new byte[1][];
+            // Called from the reader and the sender thread: count atomically, so exactly one frame sees 60.
+            final java.util.concurrent.atomic.AtomicIntegerArray tapN = new java.util.concurrent.atomic.AtomicIntegerArray(2);
+            final java.util.concurrent.atomic.AtomicInteger tapTotal = new java.util.concurrent.atomic.AtomicInteger();
+            final byte[][] firstOut = new byte[1][];
             // Also record every frame in the app's FrameRecorder format, so the test can
             // run capture/decode-frames.sh on a recording of the real connection.
             final java.io.Writer rec = new java.io.FileWriter(new java.io.File(getExternalFilesDir(null), "frames.txt"));
             rec.write("# Watch Bridge raw SAP frames: ms direction length hex\n");
-            c.setFrameTap((outgoing, f) -> { tapN[outgoing ? 1 : 0]++; if (outgoing && firstOut[0] == null) firstOut[0] = f;
+            c.setFrameTap((outgoing, f) -> { tapN.incrementAndGet(outgoing ? 1 : 0); synchronized (firstOut) { if (outgoing && firstOut[0] == null) firstOut[0] = f; }
                 StringBuilder line = new StringBuilder().append(System.currentTimeMillis()).append(outgoing ? " out " : " in  ").append(f.length).append(' ');
                 for (byte x : f) line.append(Character.forDigit((x >> 4) & 15, 16)).append(Character.forDigit(x & 15, 16));
                 synchronized (rec) { try { rec.write(line.append('\n').toString()); rec.flush(); } catch (java.io.IOException ignored) {} }
-                if (tapN[0] + tapN[1] == 60) Log.i(T, "TAP_OK in=" + tapN[0] + " out=" + tapN[1] + " first out frame type=" + (firstOut[0][0] & 0xFF)); });
+                if (tapTotal.incrementAndGet() == 60) synchronized (firstOut) { Log.i(T, "TAP_OK in=" + tapN.get(0) + " out=" + tapN.get(1) + " first out frame type=" + (firstOut[0][0] & 0xFF)); } });
             ftRx = saft(c, io.github.nicosp.watchbridge.transport.SapProtocol.ROLE_CONSUMER);
             ftTx = saft(c, io.github.nicosp.watchbridge.transport.SapProtocol.ROLE_PROVIDER);
             c.setListener(new SapConnection.Listener() {
