@@ -8,6 +8,9 @@ set -euo pipefail
 . "$(cd "$(dirname "$0")/.." && pwd)/env.sh"
 command -v jadx >/dev/null || { echo "jadx not found on PATH" >&2; exit 1; }
 OUT="$PRIVATE/re"; mkdir -p "$OUT"
+# One jadx at a time with a capped heap: parallel runs with big heaps exhausted RAM.
+# 4 GB suffices for every plugin (2.5 GB thrashes on the Watch Active2 plugin).
+export JAVA_OPTS="${JAVA_OPTS:--Xmx4g -XX:+UseSerialGC}"
 dec() {  # <apk> <outdir>
   if [ ! -f "$PRIVATE/apk/$1" ]; then echo "skip: private/apk/$1 not present"; return; fi
   echo "jadx $1 -> private/re/$2"

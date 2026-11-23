@@ -1367,3 +1367,44 @@ Service APK they embed in assets/GearModuleApks/) against the audited hashes.
   the whole SAP/WSM stack is the same for every Tizen watch. Gear S plugin also
   embeds callprovider_signed.apk (com.samsung.accessory.callprovider 2.0.41, no
   WSM libraries).
+
+## 64. Service protocol across the Tizen watch plugins (2026-11-23)
+
+re/compare-plugin-services.sh compares each plugin with the Watch3 plugin
+(gearnplugin 2.2.09.24012551): the declared SAP service profiles, then the
+service classes at bytecode level (dexdump, normalized by re/plugin_classes.py).
+jadx output is unusable for this: identical bytecode decompiles differently per
+APK (stripped parameter names, constants inlined from unrelated classes).
+
+- **Service profiles** (accessoryservices + hmaccessoryservices_new: service
+  IDs, channel IDs, roles, transports): **identical** to Watch3 for Galaxy
+  Watch (geargplugin), Watch Active (gearpplugin) and Watch Active2
+  (gearrplugin). Gear S (gearoplugin, S2/S3/Sport) lacks
+  /system/BixbyVoiceSAPService (channel 301) and /sample/filetransfersender
+  (stickers, channel 107), neither implemented by Watch Bridge, and uses other
+  class names for the notification and weather providers (same IDs/channels).
+- **Watch Active2 = Watch3 plugin** with another package name: no class missing
+  on either side, 142 service packages byte-identical; the differing classes
+  only carry the package/GearR name, a default settings-XML version (1.0 vs 1.1,
+  local), a Tizen-5.5 watch-face category list choice (CategoryLists_55.xml,
+  not used by Watch Bridge) and Watch3's OOBE restore-list request (bnr_, which
+  Watch Bridge never sends).
+- **Galaxy Watch and Watch Active** plugins are the same code (differences are
+  package names). Against Watch3 about a third of service classes differ: an
+  older music-transfer implementation, call forwarding / eSIM / mobile-network
+  messages for the LTE models (mgr_esim_activation_*, mgr_setting_call_forward*,
+  mgr_auto_switch_connection_req, mgr_update_sim_info_*), and no FirstNet
+  number sync, wearable TAC or mgr_silent_disconnect_req. Every mgr_ message
+  Watch Bridge sends exists in these plugins except ones on its FORBIDDEN list.
+  The setup handshake receiver (ConnectionExchangeJSONReceiver) uses the same
+  keys bar one `result`.
+- **Gear S plugin** differs most but keeps the same handshake keys, minus eSIM,
+  fall-detection and widget keys (features those watches lack). It has no
+  Runestone (optional setup step 3.9.3) or mgr_fmm_set_config_req (forbidden).
+- Watch Bridge's watch picker matches "galaxy watch|gear|watch3" in the
+  Bluetooth name, so all these models are already offered.
+
+Conclusion: the protocol Watch Bridge speaks should work unchanged on Galaxy
+Watch, Watch Active and Watch Active2; Gear S2/S3/Sport very likely, with
+older-firmware differences on the watch side still unverified (no device).
+LTE features (call forwarding, eSIM) are not implemented for any model.
