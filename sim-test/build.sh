@@ -106,7 +106,7 @@ if echo "$LOG" | grep -q "FAIL"; then echo "  [$TAG] (a stage logged FAIL)"; fai
 fails=0
 # One simulated watch per generation (sim-test/.../WatchProfile.java); the open-source JNI
 # bridge run covers the reference watch and the WSM v1 one.
-PROFILES="${SIM_PROFILES:-watch3 active2 galaxywatch gears3 gears2}"
+PROFILES="${SIM_PROFILES:-watch3 active2 watchactive galaxywatch gearsport gears3 gears2}"
 [ "${WSM_JNI:-samsung}" = open ] && PROFILES="${SIM_PROFILES:-watch3 gears2}"
 for p in $PROFILES; do
   run_mode classic "$p"
