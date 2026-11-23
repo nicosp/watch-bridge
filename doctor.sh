@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Check what the build and tests need, and say how to get anything missing.
+#
+#   ./doctor.sh         # report only
+#   ./doctor.sh --fix   # also download the pinned org.json test dependency
+#
+# Required items are needed for the pure-Java tests; the rest unlock more steps.
+# Paths come from env.sh; override them there or in private/env.local.sh.
+set -uo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+. "$HERE/env.sh"
+FIX=0; [ "${1:-}" = --fix ] && FIX=1
+missing=0
+
+if [ -t 1 ]; then G=$'\033[32m' Y=$'\033[33m' R=$'\033[31m' N=$'\033[0m'; else G= Y= R= N=; fi
+ok()   { printf '  %s%-8s%s %-24s %s\n' "$G" ok "$N" "$1" "$2"; }
+warn() { printf '  %s%-8s%s %-24s %s\n' "$Y" missing "$N" "$1" "$2"; }
+bad()  { printf '  %s%-8s%s %-24s %s\n' "$R" MISSING "$N" "$1" "$2"; missing=1; }
+
+echo "Required (pure-Java tests)"
+if command -v javac >/dev/null; then
+  v="$(javac -version 2>&1 | grep -oE '[0-9]+' | head -1)"
+  if [ "${v:-0}" -ge 17 ]; then ok "JDK" "javac $v"; else bad "JDK" "javac $v found, need 17+"; fi
+else bad "JDK" "install a JDK 17+ (e.g. apt install openjdk-17-jdk-headless)"; fi
+
+if [ -f "$JAR" ]; then ok "android.jar" "$JAR"
+else bad "android.jar" "sdkmanager \"platforms;android-34\" (SDK at $SDK; set ANDROID_HOME if elsewhere)"; fi
+
+if [ -z "$JSON_JAR" ] && [ $FIX = 1 ]; then
+  mkdir -p "$PRIVATE/tools"; f="$PRIVATE/tools/json-$JSON_JAR_VERSION.jar"
+  echo "  fetching org.json $JSON_JAR_VERSION from Maven Central..."
+  if curl -fsSL -o "$f.part" "https://repo1.maven.org/maven2/org/json/json/$JSON_JAR_VERSION/json-$JSON_JAR_VERSION.jar" \
+     && echo "$JSON_JAR_SHA256  $f.part" | sha256sum -c --quiet; then
+    mv "$f.part" "$f"; JSON_JAR="$f"
+  else rm -f "$f.part"; echo "  download failed or checksum mismatch"; fi
+fi
+if [ -n "$JSON_JAR" ] && [ -f "$JSON_JAR" ]; then ok "org.json" "$JSON_JAR"
+else bad "org.json" "run ./doctor.sh --fix (downloads json-$JSON_JAR_VERSION.jar into private/tools/)"; fi
+
+echo
+echo "App build"
+if [ -d "$BT" ]; then
+  t=(); for x in aapt2 d8 zipalign apksigner; do [ -x "$BT/$x" ] || t+=("$x"); done
+  if [ ${#t[@]} -eq 0 ]; then ok "build-tools" "$BT"; else warn "build-tools" "$BT lacks ${t[*]}"; fi
+else warn "build-tools" "sdkmanager \"build-tools;34.0.0\""; fi
+if [ -f "$SAMSUNG_ACCESSORY_APK" ]; then
+  ok "Samsung Accessory APK" "$SAMSUNG_ACCESSORY_APK"
+  tmp="$(mktemp -d)"
+  if unzip -qo "$SAMSUNG_ACCESSORY_APK" 'lib/arm64-v8a/libwsm2.so' 'lib/arm64-v8a/libwsm2_jni.so' -d "$tmp" 2>/dev/null \
+     && verify_wsm_libs "$tmp/lib/arm64-v8a" libwsm2.so libwsm2_jni.so >/dev/null 2>&1; then
+    ok "WSM libraries" "audited build"
+  else warn "WSM libraries" "not the audited build; the app build will refuse them (see SAMSUNG-BLOB.md)"; fi
+  rm -rf "$tmp"
+else warn "Samsung Accessory APK" "see README, 'Samsung libraries' (the app build and its test step are skipped)"; fi
+
+echo
+echo "Device tests (optional)"
+if [ -x "$ADB" ]; then ok "adb" "$ADB"; else warn "adb" "sdkmanager platform-tools"; fi
+EMU="$SDK/emulator/emulator"
+if [ -x "$EMU" ]; then
+  avds="$("$EMU" -list-avds 2>/dev/null | tr '\n' ' ')"
+  if echo " $avds " | grep -q ' watch3test '; then ok "test emulator" "AVD watch3test"
+  else warn "test emulator" "no AVD 'watch3test' (have: ${avds:-none}); see README, 'Test emulator'"; fi
+  if [ -x "$ADB" ] && "$ADB" devices 2>/dev/null | grep -q "emulator-.*device"; then ok "emulator running" "device tests will run"
+  else warn "emulator running" "start it: $EMU -avd watch3test"; fi
+else warn "emulator" "sdkmanager emulator; see README, 'Test emulator'"; fi
+if [ -x "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang" ]; then ok "NDK" "$NDK (WSM_JNI=open)"
+else warn "NDK" "only for the open-source WSM bridge: sdkmanager \"ndk;<version>\""; fi
+
+echo
+echo "Research tools (optional)"
+if command -v jadx >/dev/null; then ok "jadx" "$(command -v jadx)"; else warn "jadx" "for re/decompile.sh: https://github.com/skylot/jadx"; fi
+if [ -x "$HERE/.venv/bin/python" ] && "$HERE/.venv/bin/python" -c 'import capstone, elftools' 2>/dev/null; then ok "Python RE deps" ".venv (capstone, pyelftools)"
+else warn "Python RE deps" "python3 -m venv .venv && .venv/bin/pip install -r re/requirements.txt"; fi
+
+echo
+if [ $missing = 0 ]; then echo "Ready: ./run-all-tests.sh"; else echo "Fix the MISSING items above, then run ./run-all-tests.sh"; fi
+exit $missing

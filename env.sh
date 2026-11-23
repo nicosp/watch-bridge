@@ -17,6 +17,13 @@ PRIVATE="$ROOT/private"
 # the app at build time; we cannot redistribute them. See README "Samsung libraries".
 SAMSUNG_ACCESSORY_APK="${SAMSUNG_ACCESSORY_APK:-$PRIVATE/apk/com.samsung.accessory.apk}"
 
+# org.json for running the codec tests on a desktop JVM (android.jar only has stubs).
+# ./doctor.sh --fix downloads the pinned version into private/tools/.
+JSON_JAR_VERSION=20240303
+JSON_JAR_SHA256=3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed
+JSON_JAR="${JSON_JAR:-$(ls "$PRIVATE"/tools/json-*.jar 2>/dev/null | head -1)}"
+[ -n "$JSON_JAR" ] || JSON_JAR="$(find ~/.m2 /usr/share/java -name 'json-20*.jar' 2>/dev/null | sort | tail -1)"
+
 need_samsung_apk() {
   [ -f "$SAMSUNG_ACCESSORY_APK" ] && return 0
   echo "Samsung Accessory Service APK not found at: $SAMSUNG_ACCESSORY_APK" >&2

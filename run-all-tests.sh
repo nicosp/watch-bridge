@@ -1,154 +1,158 @@
 #!/usr/bin/env bash
 # Run every test in the project.
-#  1. SAP transport unit tests  — pure Java, no device needed.
-#  2. WSM crypto integration test — needs the watch3test emulator running
-#     (loads Samsung's libwsm2.so; proves handshake + AppCipher). Skipped if no
-#     emulator is attached.
+#
+#   ./run-all-tests.sh           # pure-Java tests always; device tests when an emulator is attached
+#   STRICT=1 ./run-all-tests.sh  # also fail when a pure-Java step is skipped (used by CI)
+#
+# A compile error always fails the run and is shown. A step is skipped only when a
+# prerequisite is missing (android.jar, org.json, emulator, NDK, Samsung APK);
+# ./doctor.sh says how to get each one.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 . "$HERE/env.sh"
-rc=0
+rc=0; n=0; skipped=()
+TOTAL=$(grep -c '^step ' "$0")
+S="$HERE/services"
 
-echo "== [1/8] SAP transport unit tests =="
-bash "$HERE/sap/run-tests.sh" || rc=1
+step() { n=$((n + 1)); echo; echo "== [$n/$TOTAL] $1 =="; CUR="$1"; }
+fail() { echo "FAIL: $1"; rc=1; }
+skip() {  # <reason> [optional]: optional prerequisites (emulator, NDK, Samsung APK) never fail STRICT runs
+  echo "SKIP: $1"; skipped+=("$CUR: $1")
+  [ "${STRICT:-0}" = 1 ] && [ "${2:-}" != optional ] && rc=1
+  return 0
+}
+# jc <outdir> <classpath> <sources...>: compile, printing errors; non-zero on failure.
+jc() {
+  local out="$1" cp="$2"; shift 2
+  rm -rf "$out"; mkdir -p "$out"
+  local log; log="$(javac -nowarn -encoding UTF-8 ${cp:+-cp "$cp"} -d "$out" "$@" 2>&1)"; local r=$?
+  [ $r -eq 0 ] || { echo "$log" | grep -v '^Note:' | head -40; echo "COMPILE FAILED"; }
+  return $r
+}
+need_jar()  { [ -f "$JAR" ] || { skip "android.jar not found (install an SDK platform; see ./doctor.sh)"; return 1; }; }
+need_json() { [ -n "$JSON_JAR" ] && [ -f "$JSON_JAR" ] || { skip "org.json jar not found (run ./doctor.sh --fix)"; return 1; }; }
+have_emulator() { [ -x "$ADB" ] && "$ADB" devices 2>/dev/null | grep -q "emulator-.*device"; }
 
-echo
-echo "== [2/8] Notification codec unit tests =="
-ND="$HERE/services/notification"
-rm -rf "$ND/out"; mkdir -p "$ND/out"
-NJ="$(find /var/opt/jenkins /usr/share/java ~/.m2 ~/.gradle -name 'json-20*.jar' 2>/dev/null | head -1)"
-if javac -cp "$JAR" -d "$ND/out" "$ND/NotificationCodec.java" 2>/dev/null \
-   && javac -cp "$JAR:$ND/out" -d "$ND/out" "$ND/NotiCodecTests.java" 2>/dev/null; then
-    java -cp "$ND/out${NJ:+:$NJ}" NotiCodecTests || rc=1
-else
-    echo "SKIP: could not compile (android.jar not found)";
+# Every codec the host manager and router tests link against.
+CODECS=("$S/notification/NotificationCodec.java" "$S/hostmanager/HmJsonCodec.java" "$S/hostmanager/HmFraming.java"
+  "$S/hostmanager/HostManagerSession.java" "$S/call/SaCallCodec.java" "$S/findphone/FmpCodec.java" "$S/alarm/AlarmCodec.java"
+  "$S/music/MusicControlCodec.java" "$S/weather/OpenMeteo.java" "$S/weather/WeatherCodec.java" "$S/calendar/CalendarCodec.java"
+  "$S/location/LbsCodec.java" "$S/webproxy/WebProxy.java" "$S/messages/MessagesCodec.java" "$S/voicememo/VoiceMemoCodec.java"
+  "$S/filetransfer/Saft.java" "$S/gallery/GalleryCodec.java" "$S/musictransfer/MusicTransferCodec.java"
+  "$S/contacts/ContactsCodec.java" "$S/health/HealthWireCodec.java" "$S/health/ShealthSync.java" "$S/router/WatchRouter.java")
+
+step "SAP transport unit tests"
+bash "$HERE/sap/run-tests.sh" || fail "SAP transport tests"
+
+step "Notification codec unit tests"
+if need_jar && need_json; then
+  O="$S/notification/out"
+  jc "$O" "$JAR" "$S/notification/NotificationCodec.java" "$S/notification/NotiCodecTests.java" \
+    && { java -cp "$O:$JSON_JAR" NotiCodecTests || fail "notification tests"; } || rc=1
 fi
 
-echo
-echo "== [3/8] Host-manager JSON codec unit tests =="
-HM="$HERE/services/hostmanager"
-rm -rf "$HM/out"; mkdir -p "$HM/out"
-if javac -cp "$JAR" -d "$HM/out" "$HM/HmJsonCodec.java" 2>/dev/null \
-   && javac -cp "$JAR:$HM/out" -d "$HM/out" "$HM/HmJsonTests.java" 2>/dev/null; then
-    java -cp "$HM/out" HmJsonTests || rc=1
-else
-    echo "SKIP: could not compile";
+step "Host-manager JSON codec unit tests"
+if need_jar && need_json; then
+  O="$S/hostmanager/out"
+  jc "$O" "$JAR" "$S/hostmanager/HmJsonCodec.java" "$S/hostmanager/HmJsonTests.java" \
+    && { java -cp "$O:$JSON_JAR" HmJsonTests || fail "host-manager JSON tests"; } || rc=1
 fi
 
-echo
-echo "== [4/8] Call codec unit tests =="
-CD="$HERE/services/call"
-rm -rf "$CD/out"; mkdir -p "$CD/out"
-if javac -cp "$JAR" -d "$CD/out" "$CD/SaCallCodec.java" "$HERE/services/alarm/AlarmCodec.java" 2>/dev/null \
-   && javac -cp "$JAR:$CD/out" -d "$CD/out" "$CD/SaCallTests.java" 2>/dev/null; then
-    java -cp "$CD/out" SaCallTests || rc=1
-else
-    echo "SKIP: could not compile"
+step "Call codec unit tests"
+if need_jar; then
+  O="$S/call/out"
+  jc "$O" "$JAR" "$S/call/SaCallCodec.java" "$S/alarm/AlarmCodec.java" "$S/call/SaCallTests.java" \
+    && { java -cp "$O" SaCallTests || fail "call tests"; } || rc=1
 fi
 
-echo
-echo "== [5/8] SAP file transfer (SAFT) engine tests =="
-FT="$HERE/services/filetransfer"; rm -rf "$FT/out2"; mkdir -p "$FT/out2"
-FJ="$(find /var/opt/jenkins /usr/share/java ~/.m2 ~/.gradle -name 'json-20*.jar' 2>/dev/null | head -1)"
-if javac -cp "$FJ" -d "$FT/out2" "$FT/Saft.java" "$FT/SaftEngineTests.java" 2>&1 | grep -E "error"; then rc=1; fi
-timeout 180 java -cp "$FT/out2:$FJ" SaftEngineTests || rc=1
+step "SAP file transfer (SAFT) engine tests"
+if need_json; then
+  O="$S/filetransfer/out2"
+  jc "$O" "$JSON_JAR" "$S/filetransfer/Saft.java" "$S/filetransfer/SaftEngineTests.java" \
+    && { timeout 180 java -cp "$O:$JSON_JAR" SaftEngineTests || fail "SAFT tests"; } || rc=1
+fi
 
-echo
-echo "== [7/8] Health Connect mapping unit tests =="
+step "Health Connect mapping unit tests"
 HC="$HERE/app/src/com/example/watch/health"
-rm -rf "$HC/out"; mkdir -p "$HC/out"
-if javac -d "$HC/out" "$HC/HealthSample.java" "$HC/HealthMapping.java" 2>/dev/null \
-   && javac -cp "$HC/out" -d "$HC/out" "$HC/HealthMappingTests.java" 2>/dev/null; then
-    java -cp "$HC/out" HealthMappingTests || rc=1
-else
-    echo "SKIP: could not compile"
+jc "$HC/out" "" "$HC/HealthSample.java" "$HC/HealthMapping.java" "$HC/HealthMappingTests.java" \
+  && { java -cp "$HC/out" HealthMappingTests || fail "Health Connect tests"; } || rc=1
+
+step "Weather (Open-Meteo -> Samsung saweather) tests"
+if need_json; then
+  O="$S/weather/out"
+  jc "$O" "$JSON_JAR" "$S/weather/OpenMeteo.java" "$S/weather/WeatherCodec.java" "$S/alarm/AlarmCodec.java" "$S/weather/WeatherTests.java" \
+    && { java -cp "$O:$JSON_JAR" WeatherTests "$S/weather/sample-openmeteo.json" || fail "weather tests"; } || rc=1
 fi
 
-echo
-echo "== [8/8] WSM crypto integration test =="
-if "$ADB" devices | grep -q "emulator-.*device"; then
-    bash "$HERE/wsm-test/build.sh" | tail -3 || rc=1
-else
-    echo "SKIP: no emulator attached (start watch3test to run this)."
+step "Host manager (connect sequence, framing, never-send list) tests"
+if need_jar && need_json; then
+  O="$S/hostmanager/out2"
+  jc "$O" "$JAR" "${CODECS[@]}" "$S/hostmanager/HostManagerTests.java" \
+    && { java -cp "$O:$JSON_JAR" HostManagerTests || fail "host manager tests"; } || rc=1
 fi
 
-echo
-echo "== [+] Weather (Open-Meteo -> Samsung saweather) tests =="
-ORGJSON="$(find /var/opt/jenkins /usr/share/java ~/.m2 ~/.gradle -name 'json-20*.jar' 2>/dev/null | head -1)"
-WT="$HERE/services/weather"; rm -rf "$WT/out"; mkdir -p "$WT/out"
-if [ -n "$ORGJSON" ]; then
-    javac -cp "$ORGJSON" -d "$WT/out" "$WT/OpenMeteo.java" "$WT/WeatherCodec.java" "$HERE/services/alarm/AlarmCodec.java" "$WT/WeatherTests.java" 2>&1 | grep -E "error" && rc=1
-    java -cp "$WT/out:$ORGJSON" WeatherTests "$WT/sample-openmeteo.json" || rc=1
-else echo "SKIP: no runtime org.json jar"; fi
-
-echo
-echo "== [+] Host manager (connect sequence, framing, never-send list) tests =="
-HT="$HERE/services/hostmanager"; rm -rf "$HT/out2"; mkdir -p "$HT/out2"
-if [ -n "$ORGJSON" ]; then
-    javac -cp "$JAR" -d "$HT/out2" "$HERE"/services/notification/NotificationCodec.java "$HT"/HmJsonCodec.java "$HT"/HmFraming.java "$HT"/HostManagerSession.java \
-        "$HERE"/services/call/SaCallCodec.java "$HERE"/services/findphone/FmpCodec.java "$HERE"/services/alarm/AlarmCodec.java \
-        "$HERE"/services/music/MusicControlCodec.java "$HERE"/services/weather/OpenMeteo.java "$HERE"/services/weather/WeatherCodec.java "$HERE"/services/calendar/CalendarCodec.java "$HERE"/services/location/LbsCodec.java "$HERE"/services/webproxy/WebProxy.java "$HERE"/services/messages/MessagesCodec.java "$HERE"/services/voicememo/VoiceMemoCodec.java "$HERE"/services/filetransfer/Saft.java "$HERE"/services/gallery/GalleryCodec.java "$HERE"/services/musictransfer/MusicTransferCodec.java "$HERE"/services/contacts/ContactsCodec.java \
-        "$HERE"/services/health/HealthWireCodec.java "$HERE"/services/health/ShealthSync.java "$HERE"/services/router/WatchRouter.java "$HT"/HostManagerTests.java 2>&1 | grep -E "error" && rc=1
-    java -cp "$HT/out2:$ORGJSON" HostManagerTests || rc=1
-else echo "SKIP: no runtime org.json jar"; fi
-
-echo
-echo "== [+] Watch message router unit tests =="
-RT="$HERE/services/router"; rm -rf "$RT/out"; mkdir -p "$RT/out"
-if javac -cp "$JAR" -d "$RT/out" "$HERE/services/notification/NotificationCodec.java" "$HERE/services/hostmanager/HmJsonCodec.java" \
-      "$HERE/services/call/SaCallCodec.java" "$HERE/services/findphone/FmpCodec.java" "$HERE/services/alarm/AlarmCodec.java" "$HERE/services/music/MusicControlCodec.java" "$HERE/services/weather/OpenMeteo.java" "$HERE/services/weather/WeatherCodec.java" "$HERE/services/calendar/CalendarCodec.java" "$HERE/services/location/LbsCodec.java" "$HERE/services/webproxy/WebProxy.java" "$HERE/services/messages/MessagesCodec.java" "$HERE/services/voicememo/VoiceMemoCodec.java" "$HERE/services/filetransfer/Saft.java" "$HERE/services/gallery/GalleryCodec.java" "$HERE/services/musictransfer/MusicTransferCodec.java" "$HERE/services/contacts/ContactsCodec.java" "$HERE/services/health/HealthWireCodec.java" "$HERE/services/health/ShealthSync.java" "$HERE/services/hostmanager/HmFraming.java" "$HERE/services/hostmanager/HostManagerSession.java" \
-      "$RT/WatchRouter.java" "$RT/WatchRouterTests.java" 2>&1 | grep -E "error" ; then rc=1; fi
-java -cp "$RT/out${ORGJSON:+:$ORGJSON}" WatchRouterTests || rc=1
-
-echo
-echo "== [+] Contacts codec tests =="
-CT="$HERE/services/contacts"; rm -rf "$CT/out"; mkdir -p "$CT/out"
-CJ="$(find /var/opt/jenkins /usr/share/java ~/.m2 ~/.gradle -name 'json-20*.jar' 2>/dev/null | head -1)"
-if javac -cp "$CJ" -d "$CT/out" "$HERE/services/alarm/AlarmCodec.java" "$CT/ContactsCodec.java" "$CT/ContactsTests.java" 2>&1 | grep -E "error"; then rc=1; fi
-java -cp "$CT/out:$CJ" ContactsTests || rc=1
-
-echo
-echo "== [+] Web proxy unit tests (local server) =="
-WP="$HERE/services/webproxy"; rm -rf "$WP/out"; mkdir -p "$WP/out"
-if javac -d "$WP/out" "$WP/WebProxy.java" "$WP/WebProxyTests.java" 2>&1 | grep -E "error"; then rc=1; fi
-timeout 120 java -cp "$WP/out" WebProxyTests || rc=1
-
-echo
-echo "== [+] Simulated-watch integration (real SapConnection vs simulated watch) =="
-if "$ADB" devices | grep -q "emulator-.*device"; then
-    SIMOUT="$(bash "$HERE/sim-test/build.sh" 2>&1)"; SIMRC=$?
-    echo "$SIMOUT" | grep -E "^\s+FAIL|COMPILE FAILED|SIM FAIL|PHONE FAIL" | head -20
-    echo "$SIMOUT" | tail -12
-    [ $SIMRC -eq 0 ] || rc=1
-else
-    echo "SKIP: no emulator attached."
+step "Watch message router unit tests"
+if need_jar && need_json; then
+  O="$S/router/out"
+  jc "$O" "$JAR" "${CODECS[@]}" "$S/router/WatchRouterTests.java" \
+    && { java -cp "$O:$JSON_JAR" WatchRouterTests || fail "router tests"; } || rc=1
 fi
 
-echo
-echo "== [+] Simulated watch with the open-source WSM bridge (WSM_JNI=open) =="
+step "Contacts codec tests"
+if need_json; then
+  O="$S/contacts/out"
+  jc "$O" "$JSON_JAR" "$S/alarm/AlarmCodec.java" "$S/contacts/ContactsCodec.java" "$S/contacts/ContactsTests.java" \
+    && { java -cp "$O:$JSON_JAR" ContactsTests || fail "contacts tests"; } || rc=1
+fi
+
+step "Web proxy unit tests (local server)"
+O="$S/webproxy/out"
+jc "$O" "" "$S/webproxy/WebProxy.java" "$S/webproxy/WebProxyTests.java" \
+  && { timeout 120 java -cp "$O" WebProxyTests || fail "web proxy tests"; } || rc=1
+
+step "WSM crypto integration test (emulator)"
+if have_emulator; then
+  bash "$HERE/wsm-test/build.sh" | tail -3; [ "${PIPESTATUS[0]}" -eq 0 ] || fail "WSM crypto test"
+else
+  skip "no emulator attached (see README, 'Test emulator')" optional
+fi
+
+step "Simulated watch (real SapConnection vs simulated watch, emulator)"
+if have_emulator; then
+  SIMOUT="$(bash "$HERE/sim-test/build.sh" 2>&1)"; SIMRC=$?
+  echo "$SIMOUT" | grep -E "^\s+FAIL|COMPILE FAILED|SIM FAIL|PHONE FAIL" | head -20
+  echo "$SIMOUT" | tail -12
+  [ $SIMRC -eq 0 ] || fail "simulated watch"
+else
+  skip "no emulator attached (see README, 'Test emulator')" optional
+fi
+
+step "Simulated watch with the open-source WSM bridge (WSM_JNI=open, emulator)"
 if [ ! -x "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang" ]; then
-    echo "SKIP: Android NDK not installed (optional; see README)."
-elif "$ADB" devices | grep -q "emulator-.*device"; then
-    SIMOUT="$(WSM_JNI=open bash "$HERE/sim-test/build.sh" 2>&1)"; SIMRC=$?
-    echo "$SIMOUT" | grep -E "^\s+FAIL|COMPILE FAILED|SIM FAIL|PHONE FAIL|WSM LIBS FAILED" | head -20
-    echo "$SIMOUT" | tail -3
-    [ $SIMRC -eq 0 ] || rc=1
+  skip "Android NDK not installed (optional; see README)" optional
+elif have_emulator; then
+  SIMOUT="$(WSM_JNI=open bash "$HERE/sim-test/build.sh" 2>&1)"; SIMRC=$?
+  echo "$SIMOUT" | grep -E "^\s+FAIL|COMPILE FAILED|SIM FAIL|PHONE FAIL|WSM LIBS FAILED" | head -20
+  echo "$SIMOUT" | tail -3
+  [ $SIMRC -eq 0 ] || fail "simulated watch (open WSM bridge)"
 else
-    echo "SKIP: no emulator attached."
+  skip "no emulator attached (see README, 'Test emulator')" optional
 fi
 
-echo
-echo "== [+] Full app build check (compiles the whole stack into an APK) =="
+step "Full app build check (compiles the whole stack into an APK)"
 if [ -f "$SAMSUNG_ACCESSORY_APK" ]; then
-    if bash "$HERE/app/build-app.sh" >/dev/null 2>&1; then
-        echo "RESULT: app APK built OK ($HERE/app/build/app.apk)"
-    else
-        echo "RESULT: app build FAILED"; rc=1
-    fi
+  if BUILDOUT="$(bash "$HERE/app/build-app.sh" 2>&1)"; then
+    echo "RESULT: app APK built OK ($HERE/app/build/app.apk)"
+  else
+    echo "$BUILDOUT" | tail -30; fail "app build"
+  fi
 else
-    echo "SKIP: Samsung Accessory Service APK missing ($SAMSUNG_ACCESSORY_APK; see README)"
+  skip "Samsung Accessory Service APK missing ($SAMSUNG_ACCESSORY_APK; see README)" optional
 fi
 
 echo
+if [ ${#skipped[@]} -gt 0 ]; then
+  echo "Skipped ${#skipped[@]} of $TOTAL steps:"; printf '  - %s\n' "${skipped[@]}"
+fi
 [ "$rc" -eq 0 ] && echo "ALL TESTS: PASS" || echo "ALL TESTS: FAIL"
 exit $rc

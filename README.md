@@ -73,7 +73,8 @@ Per-feature protocol notes live next to the code in `services/*/*.md`;
 | `sim-test/` | A simulated watch that runs on the emulator and drives the real app |
 | `wsm-test/` | Integration test of Samsung's WSM handshake and AppCipher |
 | `capture/` | Tools for recording a real session, switching between Samsung's apps and Watch Bridge |
-| `re/` | Reverse-engineering helpers (`decompile.sh`, `wsm_audit.py` privacy audit, libwsm2 disassembly scripts, `compare-plugin-wsm.sh` and `compare-plugin-services.sh` for other watch plugins) |
+| `re/` | Reverse-engineering helpers (`decompile.sh`, `wsm_audit.py` privacy audit, libwsm2 disassembly scripts (`pip install -r re/requirements.txt`), `compare-plugin-wsm.sh` and `compare-plugin-services.sh` for other watch plugins) |
+| `doctor.sh`, `run-all-tests.sh` | Prerequisite check and the full test suite |
 | `env.sh` | Shared paths for all scripts (SDK, Samsung APK location) |
 | `private/` | **Gitignored.** Your Samsung APKs, extracted libraries, logs, tools |
 
@@ -169,6 +170,9 @@ plugins against the Watch3 one without decompiling. The specs cite sources as
 
 ## Building
 
+Run `./doctor.sh` first: it checks everything below and says how to get what's
+missing (`./doctor.sh --fix` downloads the one test dependency, `org.json`).
+
 Requirements: JDK 17+, the Android SDK (build-tools and a recent platform,
 tested with build-tools 37.0.0 and android-37), `zip`/`unzip`, and the
 Samsung Accessory Service APK as above.
@@ -205,17 +209,36 @@ There is no Gradle build. The scripts call `javac`, `d8`, `aapt2` and
 ## Testing
 
 ```sh
-./run-all-tests.sh
+./doctor.sh --fix      # once: checks prerequisites, fetches org.json
+./run-all-tests.sh     # about 30 seconds without an emulator
 ```
 
 - **Pure-Java unit tests** for the transport and every codec. These need no
-  device. Some tests use `org.json`, and the script finds a `json-*.jar` in
-  `~/.m2` or `/usr/share/java`.
-- **WSM crypto test and simulated watch**: these run only when an emulator is
-  attached (an arm64-capable Android image). The simulated watch exercises
-  pairing, notifications, calls, file transfer and first-time setup against the
-  real app.
+  device, only a JDK, `android.jar` and `org.json`.
+- **WSM crypto test and simulated watch**: these run only when the test
+  emulator is attached (below). The simulated watch exercises pairing,
+  notifications, calls, file transfer and first-time setup against the real
+  app.
 - **Full app build**: skipped when the Samsung APK is missing.
+
+A compile error fails the run and is printed. A step is skipped only when a
+prerequisite is missing, and the summary lists every skipped step with the
+reason. `STRICT=1 ./run-all-tests.sh` also fails when a pure-Java step is
+skipped. GitHub Actions runs the pure-Java tests that way on every push and
+pull request (`.github/workflows/tests.yml`).
+
+### Test emulator
+
+The device tests load Samsung's arm64 libraries, so they need an x86_64 Google
+APIs image, which runs ARM code through translation. The tests look for an
+attached emulator and `./doctor.sh` looks for an AVD named `watch3test`:
+
+```sh
+sdkmanager "emulator" "platform-tools" "system-images;android-37.0;google_apis_playstore;x86_64"
+avdmanager create avd -n watch3test -d pixel_8 \
+  -k "system-images;android-37.0;google_apis_playstore;x86_64"
+emulator -avd watch3test &      # then ./run-all-tests.sh
+```
 
 ## Using it with a watch
 

@@ -9,10 +9,26 @@ body:
         **Never post your watch's serial number or IMEI**, the full diagnostics zip, raw frames,
         or files copied from the watch. Attach only the `-public` files made by
         `capture/redact-diagnostics.py`, after reading them.
+  - type: dropdown
+    id: watch-family
+    attributes:
+      label: Watch
+      options:
+        - Galaxy Watch3 (2020)
+        - Galaxy Watch Active2 (2019)
+        - Galaxy Watch Active (2019)
+        - Galaxy Watch (2018)
+        - Gear Sport (2017)
+        - Gear S3 (2016)
+        - Gear S2 (2015)
+        - Other Tizen watch
+    validations:
+      required: true
   - type: input
     id: watch
     attributes:
-      label: Watch model
+      label: Model number
+      description: Settings → About watch → Model number
       placeholder: e.g. SM-R840 (Galaxy Watch3 45mm, Bluetooth)
     validations:
       required: true

@@ -1,0 +1,27 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    # Pure-Java tests only. Samsung's APK is never available here, so the app
+    # build and the emulator tests are skipped; run ./run-all-tests.sh locally
+    # for those.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Check prerequisites (fetches org.json)
+        run: ./doctor.sh --fix
+      - name: Run tests
+        run: STRICT=1 ./run-all-tests.sh

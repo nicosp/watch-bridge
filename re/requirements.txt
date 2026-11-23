@@ -1,0 +1,5 @@
+# Python tools in re/ (libwsm2.so disassembly and privacy audit).
+#   python3 -m venv .venv && .venv/bin/pip install -r re/requirements.txt
+# plugin_classes.py needs only the standard library.
+capstone==5.0.9
+pyelftools==0.33

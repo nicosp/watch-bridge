@@ -115,7 +115,12 @@ Each of these is marked `TODO(capture)` or "unconfirmed" in the code and specs:
 - Contacts and call log: whether they appear on the watch.
 - Health: which tables and fields the watch sends (`health-*` dumps; share
   these privately only).
-- Other models: anything that differs from the Watch3.
+- Other models. Watch Bridge was built against the Galaxy Watch3, and Samsung's
+  plugins suggest the Galaxy Watch, Watch Active, Watch Active2 and Gear
+  S2/S3/Sport speak the same protocol (README, "Supported watches"). A report
+  from any of these, even "it connected" or "it didn't", tells us whether that
+  holds. The Gear S models run much older firmware, so they are the most
+  likely to differ.
 
 For each, say what you expected, what the watch did, your watch model and
 software version (**Settings → About watch → Software information**), and your
@@ -124,8 +129,36 @@ IMEI.
 
 ## Code contributions
 
-- Run `./run-all-tests.sh` before opening a pull request. The pure-Java tests
-  need no device. The simulated-watch tests run when an emulator is attached.
+### Setup
+
+```sh
+./doctor.sh --fix      # checks the JDK, Android SDK, test dependency, emulator
+./run-all-tests.sh     # pure-Java tests need no device and no Samsung files
+```
+
+You can work on the codecs and their tests without Samsung's APK. Building the
+app needs it (README, "Samsung libraries"), and so do the emulator tests
+(README, "Test emulator").
+
+### Good first tasks
+
+- **Dedicated codec tests.** Every codec is exercised through the router tests
+  (`services/router/WatchRouterTests.java`), but these have no tests of their
+  own for edge cases and malformed input: `alarm/AlarmCodec`,
+  `calendar/CalendarCodec`, `findphone/FmpCodec`, `gallery/GalleryCodec`,
+  `health/HealthWireCodec` and `ShealthSync`, `location/LbsCodec`,
+  `messages/MessagesCodec`, `music/MusicControlCodec`,
+  `musictransfer/MusicTransferCodec`, `voicememo/VoiceMemoCodec`. The thinnest
+  are find-my-phone and voice memos. Follow `services/call/SaCallTests.java`
+  and add a step to `run-all-tests.sh`.
+- **Unimplemented services.** `services/camera`, `email`, `media` and
+  `reminder` have a protocol spec but no code yet.
+- **Open questions** in the specs, marked `TODO(capture)` or "unconfirmed".
+
+### Rules
+
+- Run `./run-all-tests.sh` before opening a pull request. CI runs the
+  pure-Java tests on every pull request. The emulator tests run only locally.
 - Keep Samsung material out of the repository: no APKs, `.so` files, decompiled
   sources or long code excerpts. Short excerpts quoted to explain a protocol
   detail, with a source reference, are fine in the specs.
