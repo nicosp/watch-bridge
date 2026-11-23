@@ -79,4 +79,13 @@ public final class MessagesCodec {
     public static long ackSendId(String json) { try { return new org.json.JSONObject(json).optLong("sendId", -1); } catch (Exception e) { return -1; } }
 
     private static byte[] u(String s) { return s.getBytes(StandardCharsets.UTF_8); }
+
+    /** Samsung resends a status until acked only when the watch's Messaging app lists
+     *  Messaging/ProtocolVer >= 2 (SAAccessoryConfig.isScsRetrySupported); without the watch's
+     *  status it assumes yes. @param appFeatures the watch's per-app features, or null if unknown */
+    public static boolean retrySupported(java.util.Map<String, String> appFeatures) {
+        if (appFeatures == null) return true;
+        String v = appFeatures.get("Messaging/ProtocolVer");
+        try { return v != null && Integer.parseInt(v.trim()) >= 2; } catch (NumberFormatException e) { return false; }
+    }
 }

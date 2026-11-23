@@ -15,6 +15,8 @@ public class WatchRouterTests {
         public void rejectCall(String n) { ev.add("reject:" + n); }
         public void requestCall(String n) { ev.add("call:" + n); }
         public void callGeneralCommand(String c, String x) { ev.add("gc:" + c); }
+        public void sendRejectMessage(String n, String t) { ev.add("rejectmsg:" + n + ":" + t); }
+        public String contactName(String n) { return "+30999".equals(n) ? "Ann" : null; }
         public boolean startRinging(String time) { ev.add("ring:" + time); return canRing; }
         public void stopRinging() { ev.add("stop"); }
         public void hostManager(String id, String j) { ev.add("hm:" + id); }
@@ -117,6 +119,15 @@ public class WatchRouterTests {
         ok("reject/end -> reject with number", r.last().equals("reject:+301234"));
         w.route(WatchRouter.P_CALL, u("{\"identifier\":\"identifier_request_call\",\"request_call_number\":\"5551234\"}"));
         ok("request call -> place call", r.last().equals("call:5551234"));
+        w.route(WatchRouter.P_CALL, u("{\"identifier\":\"send_reject_message_request\",\"reject_message_number\":\"+30999\",\"reject_message\":\"In a meeting\"}"));
+        ok("Gear S reject with message -> SMS", r.last().equals("rejectmsg:+30999:In a meeting"));
+        int sr = r.secureReplies.size();
+        w.route(WatchRouter.P_CALL, u("{\"identifier\":\"check_contact_name\",\"contact_name_phone_number\":\"+30999\"}"));
+        ok("Gear S check_contact_name -> secure name reply", r.secureReplies.size() == sr + 1 && r.secureReplies.get(sr).contains("\"contact_name\":\"Ann\""));
+        w.route(WatchRouter.P_CALL, u("{\"identifier\":\"check_contact_name\",\"contact_name_phone_number\":\"+30000\"}"));
+        ok("no contact for the number -> no reply (as Samsung)", r.secureReplies.size() == sr + 1);
+        w.route(WatchRouter.P_CALL, u("{\"identifier\":\"general_command_id\",\"general_command\":\"GET_INFO_MAKE_CALL\",\"general_command_extra\":\"+30999\"}"));
+        ok("GET_INFO_MAKE_CALL -> name reply and the command still passed on", r.secureReplies.size() == sr + 2 && r.last().equals("gc:GET_INFO_MAKE_CALL"));
         w.route(WatchRouter.P_CALL, u("{\"identifier\":\"general_command_id\",\"general_command\":\"SILENCE_RINGER\",\"general_command_extra\":\"\"}"));
         ok("general SILENCE_RINGER", r.last().equals("gc:SILENCE_RINGER"));
         w.route(WatchRouter.P_CALL, u("{\"identifier\":\"identifier_call_control_command\",\"call_control_command\":\"hold\"}"));

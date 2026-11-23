@@ -28,6 +28,10 @@ public final class WatchRouter {
         default void requestCall(String number) {}
         /** SILENCE_RINGER, CLS_MISSED_NOTI_WITHOUT_DB, GET_INFO_DURING_CALL, ... */
         default void callGeneralCommand(String command, String extra) {}
+        /** Gear S watches: reject the call with this text, sent by SMS. */
+        default void sendRejectMessage(String number, String text) {}
+        /** The phone's contact name for a number, or null / "" if none. */
+        default String contactName(String number) { return null; }
         /** Find my phone. startRinging returns false if the phone can't ring now. */
         boolean startRinging(String time);
         void stopRinging();
@@ -206,14 +210,26 @@ public final class WatchRouter {
         String k = SaCallCodec.kind(p), s = utf8(p);
         if (SaCallCodec.ID_REJECT_CALL.equals(k)) actions.rejectCall(strField(s, SaCallCodec.F_REJECT_NUMBER));
         else if (SaCallCodec.ID_REQUEST_CALL.equals(k)) actions.requestCall(strField(s, SaCallCodec.F_REQUEST_NUMBER));
+        else if (SaCallCodec.ID_SEND_REJECT_MESSAGE.equals(k))
+            actions.sendRejectMessage(strField(s, SaCallCodec.F_REJECT_MESSAGE_NUMBER), strField(s, SaCallCodec.F_REJECT_MESSAGE));
+        else if (SaCallCodec.ID_CHECK_CONTACT_NAME.equals(k)) replyContactName(strField(s, SaCallCodec.F_CONTACT_NAME_NUMBER));
         else if (SaCallCodec.ID_CALL_CONTROL_COMMAND.equals(k)) {
             String cmd = strField(s, SaCallCodec.F_CTRL_COMMAND);
             if (SaCallCodec.CMD_ANSWER.equals(cmd)) actions.answerCall(false);
             else if (SaCallCodec.CMD_ANSWER_AS_VOICE.equals(cmd)) actions.answerCall(true);
             else actions.unhandled(P_CALL, "call control command " + cmd, p);      // Samsung ignores others
-        } else if (SaCallCodec.ID_GENERAL_COMMAND.equals(k))
-            actions.callGeneralCommand(strField(s, SaCallCodec.F_GENERAL_COMMAND), strField(s, SaCallCodec.F_GENERAL_EXTRA));
-        else actions.unhandled(P_CALL, "call identifier " + k, p);
+        } else if (SaCallCodec.ID_GENERAL_COMMAND.equals(k)) {
+            String cmd = strField(s, SaCallCodec.F_GENERAL_COMMAND), extra = strField(s, SaCallCodec.F_GENERAL_EXTRA);
+            if (SaCallCodec.GC_INFO_MAKE_CALL.equals(cmd)) replyContactName(extra);   // Gear S: the number the watch is calling
+            actions.callGeneralCommand(cmd, extra);
+        } else actions.unhandled(P_CALL, "call identifier " + k, p);
+    }
+    /** Samsung sends the name securely, and nothing when the number has no contact. */
+    private void replyContactName(String number) {
+        if (number == null || number.isEmpty()) return;
+        String name = actions.contactName(number);
+        if (name == null || name.isEmpty()) return;
+        try { replier.reply(P_CALL, SaCallCodec.contactName(number, name), true); } catch (Exception e) { actions.unhandled(P_CALL, "contact name reply: " + e, null); }
     }
 
     private void fmp(byte[] p) throws Exception {

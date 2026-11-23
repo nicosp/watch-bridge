@@ -46,6 +46,17 @@ final class SmsBridge {
             catch (Exception e) { Log.w(TAG, "send: " + e); status(ctx, m, to, MessagesCodec.ST_FAILED); }
         }
     }
+    /** A plain SMS with no status back to the watch (Gear S "reject with message", as SACallSmsManager.sendSms). */
+    static void sendPlain(Context ctx, String to, String text) {
+        if (to == null || to.isEmpty() || text == null || text.isEmpty()) return;
+        if (ctx.checkSelfPermission(android.Manifest.permission.SEND_SMS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            Log.w(TAG, "watch wants to reject a call with a text but SEND_SMS is not granted"); return;
+        }
+        SmsManager sm = ctx.getSystemService(SmsManager.class);
+        if (sm == null) return;
+        try { sm.sendMultipartTextMessage(to, null, sm.divideMessage(text), null, null); Log.i(TAG, "call rejected with a text from the watch"); }
+        catch (Exception e) { Log.w(TAG, "reject-with-text SMS: " + e); }
+    }
     static void retry(Context ctx, int msgid) {
         MessagesCodec.Send m = failed.remove(msgid);
         if (m != null) send(ctx, m); else Log.i(TAG, "send_retry_message for unknown id " + msgid);
@@ -76,6 +87,8 @@ final class SmsBridge {
         long sendId = System.nanoTime();
         byte[] msg = MessagesCodec.status(m.msgid, sendId, st, m.body, st == MessagesCodec.ST_SENT ? sentRowId(ctx, to, m.body) : -1, System.currentTimeMillis());
         awaitingAck.put(sendId, msg); push(msg);
+        io.github.nicosp.watchbridge.services.HostManagerSession hm = WatchService.hostManagerSession();
+        if (!MessagesCodec.retrySupported(hm == null || hm.watchStatusXml == null ? null : hm.appFeatures)) { awaitingAck.remove(sendId); return; }   // older watch: once
         for (int k = 1; k <= RETRIES; k++) H.postDelayed(() -> { byte[] p = awaitingAck.get(sendId); if (p != null) push(p); }, RETRY_MS * k);
         H.postDelayed(() -> awaitingAck.remove(sendId), RETRY_MS * (RETRIES + 1));
     }

@@ -221,7 +221,15 @@ final class NotificationForwarder {
 
     private static void onInit(PhoneNotificationListener l, NotificationCodec.Init init) {
         Log.i(TAG, "watch INIT: features " + init.features + ", " + init.unread.size() + " unread, " + init.blockedAppIds.size() + " blocked");
-        send(NotificationCodec.messageAfterInit());                            // Samsung answers every INIT with this
+        io.github.nicosp.watchbridge.services.HostManagerSession hm = WatchService.hostManagerSession();
+        if (hm != null && NotificationCodec.isGearSModel(hm.watchModel)) {     // Gear S plugin: the create time, once per watch
+            android.content.SharedPreferences sp = l.getSharedPreferences("noti_state", Context.MODE_PRIVATE);
+            String key = "create_time_sent_" + WatchService.connectedAddress();
+            if (!sp.getBoolean(key, false)) {
+                long created = sp.getLong("created", 0); if (created == 0) { created = System.currentTimeMillis(); sp.edit().putLong("created", created).apply(); }
+                send(NotificationCodec.messageAfterInit(created)); sp.edit().putBoolean(key, true).apply();
+            }
+        } else send(NotificationCodec.messageAfterInit());                     // Watch3 and similar: every INIT, attribute 0 empty
         initDone = true;
         for (int a : init.blockedAppIds) setBlocked(a, true);
         if (init.clearAll) for (String k : new ArrayList<>(seqToKey.values())) cancel(l, k);

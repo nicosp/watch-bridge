@@ -43,4 +43,14 @@ final class CallControl {
             else Log.i(TAG, "call general command not handled yet: " + cmd);
         } catch (SecurityException e) { Log.w(TAG, cmd + ": " + e.getMessage()); }
     }
+
+    /** The contact's display name for a phone number (READ_CONTACTS), or null. */
+    static String contactName(Context ctx, String number) {
+        if (number == null || number.isEmpty()
+            || ctx.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return null;
+        Uri u = Uri.withAppendedPath(android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number));
+        try (android.database.Cursor c = ctx.getContentResolver().query(u, new String[]{ android.provider.ContactsContract.PhoneLookup.DISPLAY_NAME }, null, null, null)) {
+            return c != null && c.moveToFirst() ? c.getString(0) : null;
+        } catch (Exception e) { Log.w(TAG, "contact lookup: " + e.getMessage()); return null; }
+    }
 }

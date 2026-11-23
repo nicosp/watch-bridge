@@ -98,11 +98,15 @@ public final class ContactsCodec {
         return b.append("]}").toString();
     }
     /** Photo file: update entries with only a photo data row (no raw_contact key). photos = {rawId, dataId, version, base64}. */
-    public static String photoFile(List<Object[]> photos) {
+    public static String photoFile(List<Object[]> photos) { return photoFile(photos, true); }
+    /** withIds = false for Gear S watches below platform 4.0: no data_id / version in photo rows
+     *  (Gear S plugin SAContactB2Utils.isSupportCacheDB, SAContactB2PhotoGenerator). */
+    public static String photoFile(List<Object[]> photos, boolean withIds) {
         StringBuilder b = new StringBuilder("{\"update\":{\"number_of_raw_contacts\":").append(photos.size()).append(",\"raw_contact_list\":[");
         for (int i = 0; i < photos.size(); i++) { Object[] p = photos.get(i); if (i > 0) b.append(',');
-            b.append("{\"data_list\":[{\"type\":\"photo\",\"raw_contact_id\":").append(p[0]).append(",\"data_id\":\"").append(p[1]).append("\",\"version\":\"").append(p[2])
-             .append("\",\"data\":{\"photo\":").append(q((String) p[3])).append("}}]}"); }
+            b.append("{\"data_list\":[{\"type\":\"photo\",\"raw_contact_id\":").append(p[0]);
+            if (withIds) b.append(",\"data_id\":\"").append(p[1]).append("\",\"version\":\"").append(p[2]).append('"');
+            b.append(",\"data\":{\"photo\":").append(q((String) p[3])).append("}}]}"); }
         return b.append("]},\"meta_data\":{\"total_number_of_contacts\":1,\"file_index\":\"1:1\"}}").toString();
     }
     /** High-resolution photo reply file (no meta_data). */

@@ -26,6 +26,11 @@ public final class SaCallCodec {
     public static final String ID_REJECT_CALL = "identifier_reject_call";                   // watch -> phone
     public static final String ID_REQUEST_CALL = "identifier_request_call";                 // watch -> phone
     public static final String ID_GENERAL_COMMAND = "general_command_id";                   // watch -> phone
+    // Gear S plugin only (Gear S2/S3/Sport): reject with a text, and contact-name lookup (SACallHandlerService).
+    public static final String ID_SEND_REJECT_MESSAGE = "send_reject_message_request";         // watch -> phone
+    public static final String ID_CHECK_CONTACT_NAME = "check_contact_name";                   // both ways
+    public static final String F_REJECT_MESSAGE_NUMBER = "reject_message_number", F_REJECT_MESSAGE = "reject_message",
+        F_CONTACT_NAME_NUMBER = "contact_name_phone_number", F_CONTACT_NAME = "contact_name";
     public static final String ID_RTT_STATE = "identifier_rtt_state";
     public static final String ID_SMARTCALL_ITEM = "identifier_smartcall_item";
     public static final String ID_CALL_CONNECTION_SERVICE = "identifier_call_connection_service";
@@ -41,7 +46,7 @@ public final class SaCallCodec {
     public static final String CMD_ANSWER = "answer_call", CMD_ANSWER_AS_VOICE = "answer_as_voice_call";
     public static final String GC_SILENCE_RINGER = "SILENCE_RINGER", GC_CLEAR_MISSED = "CLS_MISSED_NOTI_WITHOUT_DB",
         GC_INFO_DURING_CALL = "GET_INFO_DURING_CALL", GC_CALL_IMAGE = "GET_CALL_IMAGE", GC_MUTE_STATUS = "MUTE_BUTTON_STATUS",
-        GC_CNAP = "REQ_CNAP_INFO";
+        GC_CNAP = "REQ_CNAP_INFO", GC_INFO_MAKE_CALL = "GET_INFO_MAKE_CALL";
 
     private SaCallCodec() {}
 
@@ -52,9 +57,12 @@ public final class SaCallCodec {
         return b.append(",\"acceptable\":").append(acceptable).append('}').toString().getBytes(StandardCharsets.UTF_8);
     }
 
-    /** Samsung's dispatch order (substring match on the raw payload). */
+    /** Samsung's dispatch order (substring match on the raw payload); the Gear S plugin checks
+     *  send_reject_message_request and check_contact_name first. */
     public static String kind(byte[] payload) {
         String s = new String(payload, StandardCharsets.UTF_8);
+        if (s.contains(ID_SEND_REJECT_MESSAGE)) return ID_SEND_REJECT_MESSAGE;
+        if (s.contains(ID_CHECK_CONTACT_NAME)) return ID_CHECK_CONTACT_NAME;
         if (s.contains(ID_REJECT_CALL)) return ID_REJECT_CALL;
         if (s.contains(ID_REQUEST_CALL)) return ID_REQUEST_CALL;
         if (s.contains(ID_CALL_CONTROL_COMMAND)) return ID_CALL_CONTROL_COMMAND;
@@ -70,5 +78,11 @@ public final class SaCallCodec {
         int q1 = s.indexOf('"', s.indexOf(':', k)); if (q1 < 0) return null;
         int q2 = s.indexOf('"', q1 + 1); if (q2 < 0) return null;
         return s.substring(q1 + 1, q2);
+    }
+
+    /** check_contact_name reply (Gear S plugin ContactNameJson), sent securely and only when a name was found. */
+    public static byte[] contactName(String number, String name) {
+        return ("{\"identifier\":\"" + ID_CHECK_CONTACT_NAME + "\",\"" + F_CONTACT_NAME_NUMBER + "\":" + AlarmCodec.quote(number == null ? "" : number)
+            + ",\"" + F_CONTACT_NAME + "\":" + AlarmCodec.quote(name) + "}").getBytes(StandardCharsets.UTF_8);
     }
 }

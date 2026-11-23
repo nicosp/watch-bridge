@@ -19,6 +19,12 @@ public class SaCallTests {
         ok("kind: request call", SaCallCodec.kind(u("{\"identifier\":\"identifier_request_call\",\"request_call_number\":\"5\"}")).equals(SaCallCodec.ID_REQUEST_CALL));
         ok("kind: general command", SaCallCodec.kind(u("{\"identifier\":\"general_command_id\",\"general_command\":\"SILENCE_RINGER\",\"general_command_extra\":\"\"}")).equals(SaCallCodec.ID_GENERAL_COMMAND));
         ok("identifierOf none -> null", SaCallCodec.identifierOf(u("{\"x\":1}")) == null);
+        // Gear S plugin (SACallHandlerService): checked before everything else
+        ok("kind: Gear S reject with message", SaCallCodec.kind(u("{\"identifier\":\"send_reject_message_request\",\"reject_message_number\":\"+30123\",\"reject_message\":\"Busy\"}")).equals(SaCallCodec.ID_SEND_REJECT_MESSAGE));
+        ok("kind: Gear S check_contact_name", SaCallCodec.kind(u("{\"identifier\":\"check_contact_name\",\"contact_name_phone_number\":\"+30123\"}")).equals(SaCallCodec.ID_CHECK_CONTACT_NAME));
+        ok("contact name reply (ContactNameJson)", new String(SaCallCodec.contactName("+30123", "Ann \"A\""), StandardCharsets.UTF_8)
+            .equals("{\"identifier\":\"check_contact_name\",\"contact_name_phone_number\":\"+30123\",\"contact_name\":\"Ann \\\"A\\\"\"}"));
+        ok("GET_INFO_MAKE_CALL command name", SaCallCodec.GC_INFO_MAKE_CALL.equals("GET_INFO_MAKE_CALL"));
         System.out.println(); System.out.println("RESULT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
     }

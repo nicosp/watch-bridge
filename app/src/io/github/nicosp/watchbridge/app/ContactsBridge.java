@@ -195,7 +195,9 @@ final class ContactsBridge {
         List<Long> photoIds = new ArrayList<>(); for (ContactsCodec.Raw r : d.insert) if (r.hasPhoto) photoIds.add(r.id); for (ContactsCodec.Raw r : d.update) if (r.hasPhoto) photoIds.add(r.id);
         for (int i = 0; i < photoIds.size(); i += ContactsCodec.PHOTO_BATCH) {
             List<Object[]> photos = thumbnails(ctx.getContentResolver(), photoIds.subList(i, Math.min(photoIds.size(), i + ContactsCodec.PHOTO_BATCH)));
-            if (!photos.isEmpty()) sendFile(ctx, "SAContactJSONFile", ContactsCodec.photoFile(photos));
+            io.github.nicosp.watchbridge.services.HostManagerSession hm = WatchService.hostManagerSession();
+            boolean ids = hm == null || hm.platformVersion == null || hm.platformAtLeast(4);   // Gear S below 4.0: no ids
+            if (!photos.isEmpty()) sendFile(ctx, "SAContactJSONFile", ContactsCodec.photoFile(photos, ids));
         }
     }
     private static void commit(Context ctx, Delta d) {

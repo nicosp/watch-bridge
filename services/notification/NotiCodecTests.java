@@ -82,6 +82,9 @@ public class NotiCodecTests {
         ok("ACTION_ACK = 2D seq 0000 00 01 + ACK(35) int id", hex(NotificationCodec.actionAck(229378, 1, true), 0, 16).equals("2dfb8002000000012300000400000001"));
         ok("NACK uses attr 37", (NotificationCodec.actionAck(229378, 1, false)[8] & 0xFF) == 37);
         ok("MESSAGE after INIT", hex(NotificationCodec.messageAfterInit(), 0, 12).equals("2cf80000000000010000" + "0000"));
+        ok("Gear S MESSAGE after INIT carries the 8-byte create time", hex(NotificationCodec.messageAfterInit(0x0102030405060708L), 0, 20).equals("2cf80000000000010000" + "0008" + "0102030405060708"));
+        ok("Gear S models", NotificationCodec.isGearSModel("SM-R720") && NotificationCodec.isGearSModel("SM-R770") && NotificationCodec.isGearSModel("sm-r600")
+            && !NotificationCodec.isGearSModel("SM-R840") && !NotificationCodec.isGearSModel("SM-R800") && !NotificationCodec.isGearSModel("SM-R500") && !NotificationCodec.isGearSModel(null));
         ok("v4 JSON control = 0x40 + json", hex(NotificationCodec.jsonControl("{}"), 0, 3).equals("407b7d"));
 
         // ---- watch -> phone

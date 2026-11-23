@@ -132,7 +132,15 @@ public class MessagesTests {
         ok("ackSendId missing / wrong type / non-JSON / null -> -1", MessagesCodec.ackSendId("{\"action\":\"notification_ack_status\"}") == -1
             && MessagesCodec.ackSendId("{\"sendId\":\"x\"}") == -1 && MessagesCodec.ackSendId("x") == -1 && MessagesCodec.ackSendId(null) == -1);
 
-        System.out.println(); System.out.println("RESULT: " + pass + " passed, " + fail + " failed");
+                // Resend until acked only for Messaging/ProtocolVer >= 2 (isScsRetrySupported); unknown status = yes.
+        { java.util.Map<String, String> pf = new java.util.HashMap<>();
+          ok("retry: unknown watch status -> yes", MessagesCodec.retrySupported(null));
+          ok("retry: feature absent -> no", !MessagesCodec.retrySupported(pf));
+          pf.put("Messaging/ProtocolVer", "1"); boolean one = MessagesCodec.retrySupported(pf);
+          pf.put("Messaging/ProtocolVer", "2"); boolean two = MessagesCodec.retrySupported(pf);
+          pf.put("Messaging/ProtocolVer", "3"); boolean three = MessagesCodec.retrySupported(pf);
+          ok("retry: ProtocolVer 1 no, 2 and 3 yes", !one && two && three); }
+System.out.println(); System.out.println("RESULT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
     }
 }

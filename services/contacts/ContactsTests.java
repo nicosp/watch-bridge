@@ -58,7 +58,12 @@ public class ContactsTests {
         ok("callMaxCount from the feature string", ContactsCodec.callMaxCount("{\"feature\":\"[{\\\"callMaxCount\\\":120},{\\\"msgMaxCount\\\":5}]\"}") == 120 && ContactsCodec.callMaxCount("{}") == 500);
         Map<String, List<Map<String, String>>> up = ContactsCodec.parseLogUpload("{\"delete\":{\"rows\":[{\"_id\":\"x\"}],\"table\":\"logs\"},\"insert\":{\"rows\":[{\"date\":\"1\",\"type\":\"2\",\"number\":\"+1\",\"duration\":\"3\",\"presentation\":\"1\"}],\"table\":\"logs\"}}");
         ok("watch upload parsed", up.get("delete").get(0).get("_id").equals("x") && up.get("insert").get(0).get("number").equals("+1"));
-        System.out.println("RESULT: " + pass + " passed, " + fail + " failed");
+                { java.util.List<Object[]> ph = new java.util.ArrayList<>(); ph.add(new Object[]{ 7L, 70L, 3, "QUJD" });
+          String with = ContactsCodec.photoFile(ph), without = ContactsCodec.photoFile(ph, false);
+          ok("photo rows: data_id/version by default, without them for Gear S below 4.0",
+             with.contains("\"data_id\":\"70\",\"version\":\"3\"") && !without.contains("data_id") && !without.contains("\"version\"")
+             && without.contains("\"raw_contact_id\":7,\"data\":{\"photo\":\"QUJD\"}")); }
+System.out.println("RESULT: " + pass + " passed, " + fail + " failed");
         System.exit(fail == 0 ? 0 : 1);
     }
 }

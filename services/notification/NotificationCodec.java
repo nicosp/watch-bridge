@@ -129,6 +129,20 @@ public final class NotificationCodec {
     }
     /** MESSAGE (type 12) answered to INIT; Samsung's create-time attribute is lost to an id clash (attr 0 empty). */
     public static byte[] messageAfterInit() { return new byte[]{ 0x2C, (byte) 0xF8, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0 }; }
+    /** The Gear S plugin's form: attribute 0 carries the 8-byte big-endian time its notification state was
+     *  created, sent once after that state is created and never again (PacketParser / NotiConstructor). */
+    public static byte[] messageAfterInit(long createdMs) {
+        byte[] b = new byte[20];
+        System.arraycopy(new byte[]{ 0x2C, (byte) 0xF8, 0, 0, 0, 0, 0, 1, 0, 0, 0, 8 }, 0, b, 0, 12);
+        for (int i = 0; i < 8; i++) b[12 + i] = (byte) (createdMs >>> (56 - 8 * i));
+        return b;
+    }
+    /** Gear S2 (SM-R72x/R73x), Gear S3 (SM-R76x/R77x) and Gear Sport (SM-R600): Samsung's Gear S plugin. */
+    public static boolean isGearSModel(String model) {
+        if (model == null) return false;
+        String m = model.trim().toUpperCase(java.util.Locale.ROOT);
+        return m.startsWith("SM-R72") || m.startsWith("SM-R73") || m.startsWith("SM-R76") || m.startsWith("SM-R77") || m.startsWith("SM-R600");
+    }
     /** v4 JSON control message: 0x40 + {"msgId":...}. */
     public static byte[] jsonControl(String json) {
         byte[] j = json.getBytes(StandardCharsets.UTF_8), b = new byte[j.length + 1];
