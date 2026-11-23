@@ -75,6 +75,17 @@ public class FrameDecoderTests {
         byte[] p1 = utf8("{\"msgId\":\"frag"), p2 = utf8("mented\"}");
         frame(true, data(7, SapMessages.wrapData(true, 2, SapMessages.withFlags(SapFragments.MORE, p1))));
         frame(true, data(7, SapMessages.wrapData(true, 3, SapMessages.withFlags(SapFragments.LAST, p2))));
+        // Two connections on one profile (file transfer, one per direction); the watch
+        // closes its own, and the phone's keeps working.
+        ConnRequest fa = new ConnRequest(); fa.acceptorId = 401; fa.initiatorId = 501; fa.profile = "/system/filetransfer";
+        fa.channels.add(new ChannelReq(20, 100, SapProtocol.QOS_RELIABILITY_ENABLE, 0, 0, 2));
+        frame(true, data(SapProtocol.DEFAULT_SESSION, fa.toBytes()));
+        ConnRequest fb = new ConnRequest(); fb.acceptorId = 502; fb.initiatorId = 402; fb.profile = "/system/filetransfer";
+        fb.channels.add(new ChannelReq(21, 100, SapProtocol.QOS_RELIABILITY_ENABLE, 0, 0, 2));
+        frame(false, data(SapProtocol.DEFAULT_SESSION, fb.toBytes()));
+        frame(false, data(SapProtocol.DEFAULT_SESSION, SapMessages.termRequest(502, 402, "/system/filetransfer")));
+        frame(true, data(SapProtocol.DEFAULT_SESSION, SapMessages.termResponse(502, 402, "/system/filetransfer", 0)));
+        frame(false, data(20, SapMessages.wrapData(true, 1, SapMessages.withFlags(0, utf8("{\"msgId\":\"still-open\"}")))));
         frame(false, data(9, new byte[]{ 0, 1, 2 }));                                               // unknown session
         rec.add(3, "# a comment");
         rec.add("garbage line");
@@ -101,6 +112,8 @@ public class FrameDecoderTests {
         check("QoS named", out.contains("session 5, restricted)"));
         check("fragments reassembled", out.contains("{\"msgId\":\"fragmented\"}"));
         check("unknown session reported", out.contains("data on unknown session 9"));
+        check("closing one connection keeps the other on the same profile",
+              out.contains("closes /system/filetransfer [402 <-> 502, 1 session]") && out.contains("{\"msgId\":\"still-open\"}"));
         check("acks counted", out.contains("acks 1, NAKs 0"));
         check("summary per service", out.matches("(?s).*/system/weather\\s+2\\s+2\\s+1.*"));
 

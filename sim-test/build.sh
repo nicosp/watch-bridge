@@ -92,6 +92,13 @@ need "HEALTH_REQUEST_DATA_OK" "health: phone REQUEST_DATA to the watch sync addr
 need "PHONE WSM remote identity=0f1e2d3c" "WSM remote identity = the watch peer id (Samsung, version >= 770)"
 need "HM_CONNECTED_OK" "host manager: full connect sequence, 00 00 framing, Samsung plain/secure choice per message"
 need "PEDO_CONN_OK"    "phone initiated its consumer service (watch_pedometer) to the watch's provider"
+# The frame recording of this run, decoded offline by capture/decode-frames.sh.
+"$ADB" exec-out cat "/sdcard/Android/data/$PKG/files/frames.txt" > "$HERE/out/frames-$MODE.txt" 2>/dev/null
+DEC="$("$ROOT/capture/decode-frames.sh" "$HERE/out/frames-$MODE.txt" 2>&1)"; echo "$DEC" > "$HERE/out/frames-$MODE.decoded.txt"
+echo "$DEC" | grep -q "^Peer handshake (" && echo "$DEC" | grep -q "WSM authentication (protocol v2)" \
+  && echo "$DEC" | grep -q "data on unknown sessions 0, decode errors 0" && echo "$DEC" | grep -q "/system/alarm" \
+  && echo "  PASS [$MODE] frame recording decodes offline (capture/decode-frames.sh)" \
+  || { echo "  FAIL [$MODE] frame recording decode (see sim-test/out/frames-$MODE.decoded.txt)"; fails=1; }
 if echo "$LOG" | grep -q "FAIL"; then echo "  [$MODE] (a stage logged FAIL)"; fails=1; fi
 }
 fails=0

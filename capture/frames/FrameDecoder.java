@@ -78,11 +78,12 @@ public final class FrameDecoder {
 
     // ---- decoding ---------------------------------------------------------------
     static final class Sess {
-        final int sid, channel, qos; final String profile; final boolean cap;
+        final int sid, channel, qos, initiator, acceptor; final String profile; final boolean cap;
         final Map<Boolean, SapReliability.Receiver> rx = new HashMap<>();
         final Map<Boolean, SapFragments.Reassembler> asm = new HashMap<>();
-        Sess(int sid, int channel, int qos, String profile) {
+        Sess(int sid, int channel, int qos, String profile, int initiator, int acceptor) {
             this.sid = sid; this.channel = channel; this.qos = qos; this.profile = profile;
+            this.initiator = initiator; this.acceptor = acceptor;
             cap = SapProtocol.CAP_PROFILE.equals(profile);
         }
     }
@@ -210,7 +211,7 @@ public final class FrameDecoder {
                 ConnRequest q = ConnRequest.parse(m);
                 StringBuilder ch = new StringBuilder();
                 for (ChannelReq c : q.channels) {
-                    sessions.put(c.sessionId, new Sess(c.sessionId, c.channelId, c.qosType, q.profile));
+                    sessions.put(c.sessionId, new Sess(c.sessionId, c.channelId, c.qosType, q.profile, q.initiatorId, q.acceptorId));
                     ch.append(ch.length() > 0 ? ", " : "").append("channel ").append(c.channelId).append(" (session ").append(c.sessionId)
                       .append(", ").append(qosName(c.qosType)).append(')');
                 }
@@ -227,12 +228,20 @@ public final class FrameDecoder {
             }
             case SapProtocol.MSG_SERVICE_CONN_TERM_REQ: {
                 ConnRequest t = SapMessages.parseTermRequest(m);
-                if (show(t.profile)) o.println(at(f) + " " + dir(f) + " " + from + " closes " + t.profile);
+                // One profile can have several connections (file transfer: one per direction);
+                // like SapConnection, close only those between these two components.
+                int closed = 0;
+                for (Iterator<Sess> it = sessions.values().iterator(); it.hasNext(); ) {
+                    Sess s = it.next();
+                    if (s.profile.equals(t.profile) && ((s.initiator == t.initiatorId && s.acceptor == t.acceptorId)
+                            || (s.initiator == t.acceptorId && s.acceptor == t.initiatorId))) { it.remove(); closed++; }
+                }
+                if (show(t.profile)) o.println(at(f) + " " + dir(f) + " " + from + " closes " + t.profile
+                        + " [" + t.initiatorId + " <-> " + t.acceptorId + ", " + closed + " session" + (closed == 1 ? "" : "s") + "]");
                 break;
             }
             case SapProtocol.MSG_SERVICE_CONN_TERM_RSP: {
                 ConnRequest t = SapMessages.parseTermRequest(m);
-                sessions.values().removeIf(s -> s.profile.equals(t.profile));
                 if (verbose) o.println(at(f) + " " + dir(f) + " " + from + " confirms closing " + t.profile);
                 break;
             }
