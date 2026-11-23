@@ -30,7 +30,7 @@ protocol is expected to work on all Tizen watches from the Gear S2 on (§63–§
 - **Host manager, connection and setup:** [§14 All services mapped; host-manager bus codec](#14-all-services-mapped-host-manager-bus-codec-2026-11-22), [§25 Silent connect to bonded watch](#25-silent-connect-to-bonded-watch-2026-11-22), [§45 Host manager connect sequence + WSM identity fix](#45-host-manager-connect-sequence--wsm-identity-fix-2026-11-22), [§55 Watch-profile setup flow](#55-watch-profile-setup-flow-2026-11-22), [§57 Setting up a brand-new watch: feasibility](#57-setting-up-a-brand-new-watch-feasibility-2026-11-22), [§58 New-watch setup mode implemented](#58-new-watch-setup-mode-implemented-2026-11-22)
 - **Watch services:** [§13 First service spec'd: notifications](#13-first-service-specd-notifications-2026-11-22), [§15 Light-tier providers done + channel-id map](#15-light-tier-providers-done--channel-id-map-2026-11-22), [§16 Medium tier: SAFT file-transfer engine](#16-medium-tier-saft-file-transfer-engine-2026-11-22), [§17 Medium tier complete: media transfer glue](#17-medium-tier-complete-media-transfer-glue-2026-11-22), [§18 Heavy tier (health), app plumbing, capture automation](#18-heavy-tier-health-app-plumbing-capture-automation-2026-11-22), [§19 Health -> Health Connect (open interop, no Samsung Health)](#19-health---health-connect-open-interop-no-samsung-health-2026-11-22), [§38 Incoming watch messages routed to handlers](#38-incoming-watch-messages-routed-to-handlers-2026-11-22), [§40 Weather, alarm, calendar, music control](#40-weather-alarm-calendar-music-control-2026-11-22), [§42 Call button "codes" — resolved from the plugin: there are none](#42-call-button-codes--resolved-from-the-plugin-there-are-none-2026-11-22), [§43 Health / step data](#43-health--step-data-2026-11-22), [§44 Full health history: Watch Bridge plays Samsung Health](#44-full-health-history-watch-bridge-plays-samsung-health-2026-11-22), [§47 Calendar: watch-side edits and reminder alerts](#47-calendar-watch-side-edits-and-reminder-alerts-2026-11-22), [§48 Location for the watch (/system/lbs-server)](#48-location-for-the-watch-systemlbs-server-2026-11-22), [§49 Internet for the watch (/system/webproxy)](#49-internet-for-the-watch-systemwebproxy-2026-11-22), [§50 Messages: reply/compose SMS from the watch (/app/minimessage)](#50-messages-replycompose-sms-from-the-watch-appminimessage-2026-11-22), [§51 Notifications: Samsung's real wire format (binary TLV v2), rewritten](#51-notifications-samsungs-real-wire-format-binary-tlv-v2-rewritten-2026-11-22), [§52 File transfer (SAFT) and the services on it](#52-file-transfer-saft-and-the-services-on-it-2026-11-22), [§53 Contacts](#53-contacts-2026-11-22), [§54 Call history for the watch](#54-call-history-for-the-watch-2026-11-22)
 - **App, tests and tooling:** [§12 Tests](#12-tests-2026-11-22), [§20 Full app wired + buildable](#20-full-app-wired--buildable-2026-11-22), [§21 Named: Watch Bridge / io.github.nicosp.watchbridge](#21-named-watch-bridge--iogithubnicospwatchbridge-2026-11-22), [§22 Pre-capture readiness](#22-pre-capture-readiness-2026-11-22), [§31 Simulated-watch integration test — PASS](#31-simulated-watch-integration-test--pass-2026-11-22), [§46 Pre-pairing hardening](#46-pre-pairing-hardening-2026-11-22), [§56 Pre-pairing hardening round 2: tooling, safety audit, code review](#56-pre-pairing-hardening-round-2-tooling-safety-audit-code-review-2026-11-22)
-- **Other Tizen watches:** [§63 WSM libraries across Samsung packages](#63-wsm-libraries-across-samsung-packages-2026-11-23), [§64 Service protocol across the Tizen watch plugins](#64-service-protocol-across-the-tizen-watch-plugins-2026-11-23)
+- **Other Tizen watches:** [§63 WSM libraries across Samsung packages](#63-wsm-libraries-across-samsung-packages-2026-11-23), [§64 Service protocol across the Tizen watch plugins](#64-service-protocol-across-the-tizen-watch-plugins-2026-11-23), [§66 Version- and model-dependent messages across all Tizen watches](#66-version--and-model-dependent-messages-across-all-tizen-watches-2026-11-23)
 
 ## 1. The immediate problem is solved (no RE needed)
 
@@ -1470,3 +1470,59 @@ re-executes argv[0]). It cannot decrypt real captures: keys stay in the library.
   (SapProtocol.AUTH_V2_MIN_VERSION, older firmware), so those links get the
   weaker cipher. This is Samsung's protocol; nothing to change in Watch Bridge,
   but worth knowing for the Gear S models (§64).
+
+## 66. Version- and model-dependent messages across all Tizen watches (2026-11-23)
+
+Four read-only passes over the five plugins (and Samsung Health 6.24 for
+health) looked for every place where the phone's messages depend on the
+watch: Tizen/platform version, protocol or message version, advertised
+features, or model. Each claimed gap was checked against Samsung's code
+before changing anything. Decompiles are kept in private/re/ (plugin-src,
+accessory-src, wm-src, shealth, gear?plugin-src).
+
+Now handled:
+- Transport: the watch's service profile versions from capability
+  discovery are kept and logged ("watch service versions"). Gallery manual
+  send uses the duplicate check (manual-start-ind) only for gallery >= 3.0.
+- Health (Samsung Health WearableDeviceCapability, sync/m.java): without
+  wearable_message the message version is protocol_version and compression
+  comes from protocol_feature; REMOTE_* renaming at exactly 4.01; Gear S2
+  (10032) fixed sync receiver; below protocol 4.51 the reply is
+  {"SYNC_RESPONSE":"SUCCESS_REQUEST"}, every request is SYNC_DATA, no
+  REQUEST_DATA, and no sync without long_term_sync; out-of-range values and
+  envelope edge cases (§65 follow-ups).
+- Host manager: legacy user agreement below Tizen 3.0;
+  mgr_first_connection_res as a reset flag; standalone_mode stop;
+  sync_required 2 flow; acks only older plugins send; list and locale
+  replies; release.version echo; time zone / time / locale pushes while
+  connected; platform version and per-app features kept for other services.
+- Calls (Gear S): reject with a text (SMS) and contact-name lookup.
+- Notifications (Gear S): MESSAGE after INIT with the 8-byte create time,
+  once per watch (needs the model from mgr_watch_info_res before INIT;
+  otherwise the Watch3 form is used for that connection).
+- Messages: status resends only for Messaging/ProtocolVer >= 2.
+- Contacts: photo rows without data_id/version below platform 4.0.
+
+Checked, no change needed:
+- SAFT app-alive keepalive: only armed for a peer profile null/0.1/1.0;
+  Watch Bridge advertises 2.0 and already answers appalive-req.
+- Music control, music transfer, voice memo, LBS, web proxy, weather, alarm,
+  calendar, find my phone: same on the wire in all five plugins (music
+  transfer's "older implementation" is phone UI and bookkeeping only).
+- Notification v2 wire format, INIT layout, call_state_change: identical.
+
+Open (not implemented):
+- Health history on watches below protocol 4.51 (Gear S2/S3/Sport era):
+  Samsung Health pulls it through the legacy Gear_SHealth_Sync /
+  Gear_Sync_Cmd path (HealthSAgent, GearS2DataParser), whose reply layout is
+  only partly known. Such watches' legacy messages are saved as
+  watch-data/unhandled-* for a capture.
+- Quick replies / text templates are never pushed (format depends on
+  support.quickmessage.sync: mgr_text_template_update_req vs legacy
+  mgr_text_template_db_sync_req).
+- Weather GEO_* life-index keys (-999) that the Gear S plugin sends for
+  non-Korean providers (low confidence that the watch needs them).
+- messages support_features only when the watch's peer_attached has
+  "feature": not confirmed in Samsung's sender; Watch Bridge always replies.
+- Per-message images in MessagingStyle notifications (INIT feature bit 2):
+  not sent to any watch.
