@@ -41,6 +41,17 @@ CODECS=("$S/notification/NotificationCodec.java" "$S/hostmanager/HmJsonCodec.jav
   "$S/filetransfer/Saft.java" "$S/gallery/GalleryCodec.java" "$S/musictransfer/MusicTransferCodec.java"
   "$S/contacts/ContactsCodec.java" "$S/health/HealthWireCodec.java" "$S/health/ShealthSync.java" "$S/router/WatchRouter.java")
 
+step "Every test file is run by this script"
+# A *Tests.java that no step runs would never fail. Each test class must appear
+# as a `java ... <Class>` run here or in sap/run-tests.sh.
+unrun=()
+while IFS= read -r t; do
+  c="$(basename "$t" .java)"
+  grep -qE "java .*[[:space:]]$c([[:space:]]|\$)" "$0" "$HERE/sap/run-tests.sh" || unrun+=("${t#"$HERE"/}")
+done < <(find "$HERE/app" "$HERE/sap" "$HERE/services" -name '*Tests.java' -not -path '*/out*' | sort)
+if [ ${#unrun[@]} -eq 0 ]; then echo "RESULT: every *Tests.java is run"
+else printf 'not run by any step: %s\n' "${unrun[@]}"; fail "add a step for each file above"; fi
+
 step "SAP transport unit tests"
 bash "$HERE/sap/run-tests.sh" || fail "SAP transport tests"
 
@@ -73,9 +84,9 @@ if need_json; then
 fi
 
 step "Health Connect mapping unit tests"
-HC="$HERE/app/src/com/example/watch/health"
-jc "$HC/out" "" "$HC/HealthSample.java" "$HC/HealthMapping.java" "$HC/HealthMappingTests.java" \
-  && { java -cp "$HC/out" HealthMappingTests || fail "Health Connect tests"; } || rc=1
+HC="$HERE/app/src/io/github/nicosp/watchbridge/app/health"
+jc "$HERE/app/test/out" "" "$HC/HealthSample.java" "$HC/HealthMapping.java" "$HERE/app/test/HealthMappingTests.java" \
+  && { java -cp "$HERE/app/test/out" HealthMappingTests || fail "Health Connect tests"; } || rc=1
 
 step "Weather (Open-Meteo -> Samsung saweather) tests"
 if need_json; then

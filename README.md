@@ -78,6 +78,12 @@ Per-feature protocol notes live next to the code in `services/*/*.md`;
 | `env.sh` | Shared paths for all scripts (SDK, Samsung APK location) |
 | `private/` | **Gitignored.** Your Samsung APKs, extracted libraries, logs, tools |
 
+Java packages: `app/src` holds `io.github.nicosp.watchbridge.app` and `sap/src`
+holds `io.github.nicosp.watchbridge.transport`, in the usual package folders.
+The codecs (`io.github.nicosp.watchbridge.services`) are the exception: each
+lives in `services/<name>/` next to its protocol spec and tests. Tests use the
+default package and sit in `sap/test/`, `app/test/` and the service folders.
+
 ## Samsung libraries (required, not included)
 
 The watch authenticates the phone with Samsung's WSM protocol, implemented in a

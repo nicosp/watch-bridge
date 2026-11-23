@@ -26,7 +26,7 @@ X
 LIST="$B/sources.txt"; : > "$LIST"
 find "$ROOT/app/wsm-min" -name '*.java' >> "$LIST"
 find "$ROOT/sap/src" -name '*.java' >> "$LIST"
-echo "$ROOT/app/src/com/example/watch/secure/WsmBlobCrypto.java" >> "$LIST"
+echo "$ROOT/app/src/io/github/nicosp/watchbridge/app/secure/WsmBlobCrypto.java" >> "$LIST"
 for c in notification/NotificationCodec hostmanager/HmJsonCodec call/SaCallCodec findphone/FmpCodec alarm/AlarmCodec music/MusicControlCodec weather/OpenMeteo weather/WeatherCodec calendar/CalendarCodec location/LbsCodec webproxy/WebProxy messages/MessagesCodec voicememo/VoiceMemoCodec filetransfer/Saft gallery/GalleryCodec musictransfer/MusicTransferCodec contacts/ContactsCodec health/HealthWireCodec health/ShealthSync hostmanager/HmFraming hostmanager/HostManagerSession router/WatchRouter; do echo "$ROOT/services/$c.java" >> "$LIST"; done
 find "$HERE/src" -name '*.java' >> "$LIST"
 javac -d "$B/classes" -classpath "$JAR" -source 17 -target 17 @"$LIST" 2>&1 | grep -vE "warning|^Note|^1 warning|system modules|--release" || true

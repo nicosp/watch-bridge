@@ -150,7 +150,8 @@ app needs it (README, "Samsung libraries"), and so do the emulator tests
   `messages/MessagesCodec`, `music/MusicControlCodec`,
   `musictransfer/MusicTransferCodec`, `voicememo/VoiceMemoCodec`. The thinnest
   are find-my-phone and voice memos. Follow `services/call/SaCallTests.java`
-  and add a step to `run-all-tests.sh`.
+  and add a step to `run-all-tests.sh` (the first step fails if a
+  `*Tests.java` isn't run by any step).
 - **Unimplemented services.** `services/camera`, `email`, `media` and
   `reminder` have a protocol spec but no code yet.
 - **Open questions** in the specs, marked `TODO(capture)` or "unconfirmed".

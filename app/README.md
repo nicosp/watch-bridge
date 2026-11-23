@@ -3,7 +3,7 @@
 The integration layer that ties everything together into a companion app.
 
 ```
-WatchService (foreground)                     src/com/example/watch/
+WatchService (foreground)       src/io/github/nicosp/watchbridge/app/
   owns SapConnection (RFCOMM + WSM auth + AppCipher)   -> ../sap + ../wsm-test
   opens a ServiceChannel per feature (encrypt/decrypt choke point)
   PhoneNotificationListener (NotificationListenerService)
