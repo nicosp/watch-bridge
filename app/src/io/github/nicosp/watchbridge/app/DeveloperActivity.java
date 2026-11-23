@@ -48,6 +48,9 @@ public class DeveloperActivity extends Activity {
             on -> Features.set(this, "/system/hostmanager", on));
         Ui.note(this, root, "Without the setup handshake most watches won't stay connected; switch it off only to test.");
 
+        Ui.button(this, root, "Samsung's security library: " + (WsmLibrary.bundled(this) ? "bundled" : WsmLibrary.added(this) ? "added" : "missing"),
+            v -> startActivity(new Intent(this, WsmLibraryActivity.class)));
+
         Ui.header(this, root, "Permissions");
         Ui.button(this, root, "Ask for each permission (if the setup dialog wasn't available)",
             v -> startActivity(new Intent(this, MainActivity.class).putExtra("request_permissions", true)));

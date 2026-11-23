@@ -87,6 +87,19 @@ default package and sit in `sap/test/`, `app/test/` and the service folders.
 
 ## Samsung libraries (required, not included)
 
+There are two ways to give Watch Bridge Samsung's library:
+
+- **Add it in the app** (any build): open **Samsung's security library** (the
+  setup checklist, or Developer options) and tap **Use Samsung Accessory Service
+  on this phone**, or choose its APK or an APK bundle (`.apks`, `.xapk`,
+  `.apkm`). The app copies only `libwsm2.so` and `libwsm2_jni.so` into its own
+  storage, and accepts only the audited build (the hashes in `env.sh`). You can
+  uninstall Samsung Accessory Service afterwards.
+- **Bundle it at build time**, as below. Only for your own APK.
+
+An APK built without it (`WSM_LIBS=none`, see [Building](#building)) contains no
+Samsung code and can be shared.
+
 The watch authenticates the phone with Samsung's WSM protocol, implemented in a
 closed native library. Watch Bridge loads Samsung's own copy of it at runtime:
 
@@ -207,14 +220,24 @@ Run `./doctor.sh` first: it checks everything below and says how to get what's
 missing (`./doctor.sh --fix` downloads the one test dependency, `org.json`).
 
 Requirements: JDK 17+, the Android SDK (build-tools and a recent platform,
-tested with build-tools 37.0.0 and android-37), `zip`/`unzip`, and the
-Samsung Accessory Service APK as above.
+tested with build-tools 37.0.0 and android-37) and `zip`/`unzip`. The Samsung
+Accessory Service APK (above) is needed only to bundle Samsung's library.
 
 ```sh
 export ANDROID_HOME=~/Android/Sdk          # or ANDROID_SDK_ROOT
 app/build-app.sh                           # -> app/build/app.apk
 adb install -r app/build/app.apk
 ```
+
+| `WSM_LIBS=` | APK contents | Share it? |
+|---|---|---|
+| `bundle` (default when the Samsung APK is present) | Samsung's two libraries included | No, for your own use |
+| `none` (default otherwise) | no Samsung code; users add the library in the app | Yes |
+
+`WSM_LIBS=none` also puts a placeholder file (never loaded) in
+`lib/arm64-v8a/` so that Android runs the app as arm64 on x86_64 devices
+(Chromebooks, emulators), where Samsung's arm64 library can then load through
+Android's translation layer.
 
 Machine-specific settings can go in `private/env.local.sh` (sourced by
 `env.sh`, gitignored). `env.sh` picks the newest installed build-tools and platform; pin them with
@@ -223,7 +246,7 @@ the first build (gitignored).
 
 ### Optional: open-source WSM bridge
 
-By default the APK bundles both Samsung libraries. With the Android NDK
+With `WSM_LIBS=bundle` the APK includes both Samsung libraries. With the Android NDK
 installed (`sdkmanager "ndk;<version>"`), you can replace Samsung's small
 Java-to-native bridge, `libwsm2_jni.so`, with our open-source one
 (`app/wsm-jni/wsm_jni.c`):

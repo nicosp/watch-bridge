@@ -42,11 +42,14 @@
     <uses-permission android:name="android.permission.health.WRITE_EXERCISE"/>
     <uses-permission android:name="android.permission.health.WRITE_FLOORS_CLIMBED"/>
 
+    <!-- To read Samsung's WSM library from Samsung Accessory Service when it is installed (WsmLibrary). -->
+    <queries><package android:name="com.samsung.accessory"/></queries>
     <application android:label="Watch Bridge"
                  android:extractNativeLibs="true"
                  android:hasCode="true">
 
         <activity android:name=".app.DeveloperActivity" android:exported="false" android:label="Developer options"/>
+        <activity android:name=".app.WsmLibraryActivity" android:exported="false" android:label="Samsung's security library"/>
         <activity android:name=".app.ReportActivity" android:exported="false" android:label="Send a report"/>
         <!-- The shareable report, read-only, to the app picked in the share sheet (URI grant only). -->
         <provider android:name=".app.ReportProvider" android:authorities="io.github.nicosp.watchbridge.reports"

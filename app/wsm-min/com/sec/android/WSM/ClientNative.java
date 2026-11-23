@@ -7,7 +7,7 @@ package com.sec.android.WSM;
  * Package MUST remain com.sec.android.WSM — JNI symbol names depend on it.
  */
 class ClientNative {
-    static { System.loadLibrary("wsm2_jni"); }
+    static { Loader.load(); }
     public native long init(String s, String c);
     public native long init(String s, String c, int v);         // forces long-name JNI mangling
     public native int generateCommitment(long id, byte[] out);

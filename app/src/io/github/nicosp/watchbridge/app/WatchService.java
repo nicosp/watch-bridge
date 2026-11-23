@@ -64,6 +64,7 @@ public class WatchService extends Service {
     @Override public void onCreate() {
         super.onCreate();
         sInstance = this;
+        WsmLibrary.prepare(this);                                      // where an added Samsung library lives
         MediaSaver.register(this);                                     // where files from the watch go
         CallLogBridge.registerSink(this);
         startForegroundNotice();
@@ -181,6 +182,12 @@ public class WatchService extends Service {
         String phoneAddr = BluetoothAdapter.getDefaultAdapter().getAddress();
         c.exchangePeerDescription();
         if (c.needsAuth()) {
+            if (!WsmLibrary.available(this)) {                             // blob-free build, library not added yet
+                libraryMissing = true;
+                try { c.close(); } catch (Exception ignored) {}
+                throw new java.io.IOException("the watch needs Samsung's security library, which hasn't been added");
+            }
+            libraryMissing = false;
             int v = c.authProtocolVersion();
             byte[] stored = loadSessionKey(watchAddr);
             String remoteId = Compat.wsmUseMac(this) ? watchAddr : c.wsmRemoteIdentity();   // watch peer id (v>=770), as Samsung; option: BT address
@@ -474,11 +481,17 @@ public class WatchService extends Service {
 
     /** Human-readable connection state for the status screen and diagnostics. */
     static boolean isRunning() { return sInstance != null; }
+    private volatile boolean libraryMissing;
+    /** A watch asked to authenticate and Samsung's library isn't there (see WsmLibrary). */
+    static boolean needsLibrary() { WatchService w = sInstance; return w != null && w.libraryMissing; }
     static String statusText() {
         WatchService w = sInstance;
         if (w == null) return "Service not running";
         StringBuilder b = new StringBuilder();
         b.append("Watch: ").append(w.connectedAddr != null ? "connected " + w.connectedAddr : "not connected").append('\n');
+        Context ctx = w.getApplicationContext();
+        b.append("Samsung library: ").append(WsmLibrary.bundled(ctx) ? "bundled" : WsmLibrary.added(ctx) ? "added by the user" : "missing")
+         .append(w.libraryMissing ? " (a watch asked for it)" : "").append('\n');
         SapConnection c = w.conn;
         if (c != null) b.append("Link: flavour ").append(c.peerFlavour()).append(", protocol ").append(c.negotiatedVersion())
                         .append(", compression ").append(c.compressionEnabled() ? "on" : "off").append('\n');

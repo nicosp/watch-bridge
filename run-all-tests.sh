@@ -47,7 +47,7 @@ step "Every test file is run by this script"
 unrun=()
 while IFS= read -r t; do
   c="$(basename "$t" .java)"
-  grep -qE "(java .*[[:space:]]|^codec_test [a-z]+ )$c([[:space:]]|\$)" "$0" "$HERE/sap/run-tests.sh" || unrun+=("${t#"$HERE"/}")
+  grep -qE "(java .*[[:space:].]|^codec_test [a-z]+ )$c([[:space:]]|\$)" "$0" "$HERE/sap/run-tests.sh" || unrun+=("${t#"$HERE"/}")
 done < <(find "$HERE/app" "$HERE/sap" "$HERE/services" "$HERE/capture" -name '*Tests.java' -not -path '*/out*' | sort)
 if [ ${#unrun[@]} -eq 0 ]; then echo "RESULT: every *Tests.java is run"
 else printf 'not run by any step: %s\n' "${unrun[@]}"; fail "add a step for each file above"; fi
@@ -96,6 +96,14 @@ step "Health Connect mapping unit tests"
 HC="$HERE/app/src/io/github/nicosp/watchbridge/app/health"
 jc "$HERE/app/test/out" "" "$HC/HealthSample.java" "$HC/HealthMapping.java" "$HERE/app/test/HealthMappingTests.java" \
   && { java -cp "$HERE/app/test/out" HealthMappingTests || fail "Health Connect tests"; } || rc=1
+
+step "Samsung library import (WsmLibrary) tests"
+if [ -f "$JAR" ]; then
+  jc "$HERE/app/test/out" "$JAR" "$HERE/app/src/io/github/nicosp/watchbridge/app/WsmLibrary.java" "$HERE/app/test/WsmLibraryTests.java" \
+    && { java -cp "$HERE/app/test/out:$JAR" io.github.nicosp.watchbridge.app.WsmLibraryTests "$HERE/env.sh" "$SAMSUNG_ACCESSORY_APK" || fail "Samsung library import tests"; } || rc=1
+else
+  skip "android.jar not found (Android SDK platform; see README)" optional
+fi
 
 step "Weather (Open-Meteo -> Samsung saweather) tests"
 if need_json; then
@@ -242,9 +250,19 @@ else
   [ $SIMRC -eq 0 ] || fail "simulated watch (open WSM bridge)"
 fi
 
-step "Full app build check (compiles the whole stack into an APK)"
+step "App build without Samsung's libraries (WSM_LIBS=none: the shareable APK)"
+if [ ! -x "$BT/d8" ]; then
+  skip "Android build-tools not found (see README)" optional
+elif BUILDOUT="$(WSM_LIBS=none bash "$HERE/app/build-app.sh" 2>&1)"; then
+  if unzip -l "$HERE/app/build/app.apk" | grep -q 'libwsm2'; then fail "blob-free APK contains a Samsung library"
+  else echo "RESULT: blob-free app APK built OK, no Samsung code inside"; fi
+else
+  echo "$BUILDOUT" | tail -30; fail "app build (WSM_LIBS=none)"
+fi
+
+step "App build with Samsung's libraries (for your own use)"
 if [ -f "$SAMSUNG_ACCESSORY_APK" ]; then
-  if BUILDOUT="$(bash "$HERE/app/build-app.sh" 2>&1)"; then
+  if BUILDOUT="$(WSM_LIBS=bundle bash "$HERE/app/build-app.sh" 2>&1)"; then
     echo "RESULT: app APK built OK ($HERE/app/build/app.apk)"
   else
     echo "$BUILDOUT" | tail -30; fail "app build"

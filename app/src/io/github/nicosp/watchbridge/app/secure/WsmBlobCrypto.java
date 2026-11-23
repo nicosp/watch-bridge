@@ -46,6 +46,8 @@ public final class WsmBlobCrypto implements WsmCrypto {
         this.client = new Client(watchAddr, phoneAddr, new ESAPKey(storedKey));
     }
     public WsmBlobCrypto(String watchAddr, String phoneAddr) { this(watchAddr, phoneAddr, 2); }
+    /** Loads the library and makes one harmless call (after the user adds it). Throws if it can't load. */
+    public static int selfTest() { return Common.get_current_protocol_version(); }
 
     // --- client role ---
     @Override public byte[] commitment() { return client.generateCommitment().getPayload(); }

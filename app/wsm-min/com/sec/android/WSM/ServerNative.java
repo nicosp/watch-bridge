@@ -3,7 +3,7 @@ package com.sec.android.WSM;
 /** Minimal SERVER-side JNI surface, used ONLY if the watch requests a role switch
  *  during auth (authType==1). Lazily reached — the phone is normally the client. */
 class ServerNative {
-    static { System.loadLibrary("wsm2_jni"); }
+    static { Loader.load(); }
     public native long init(String s, String c);
     public native long init(String s, String c, int v);     // forces long-name mangling
     public native int generateClientChallenge(long id, byte[] buf);

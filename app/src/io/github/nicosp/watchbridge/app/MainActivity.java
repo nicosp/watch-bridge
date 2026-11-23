@@ -95,6 +95,10 @@ public class MainActivity extends Activity {
         if (ai == null && addr == null) {
             title = "No watch set up yet";
             detail = "Set up your Galaxy watch: one system dialog lets Watch Bridge reconnect by itself and grants what it needs (calls, contacts, messages, calendar, notifications).";
+        } else if (WatchService.needsLibrary() && !WsmLibrary.available(this)) {
+            title = name.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + name.substring(1) + " needs Samsung's security library";
+            detail = "The watch checks the phone with Samsung's security protocol before it connects. Add Samsung's library once, from Samsung Accessory Service.";
+            color = Ui.BAD;
         } else if (hm != null && hm.stopReason != null) {
             title = "Stopped: not talking to " + name; detail = hm.stopReason; color = Ui.BAD;
         } else if (addr != null && hm != null && (hm.oobe || hm.setupMode) && hm.state != io.github.nicosp.watchbridge.services.HostManagerSession.State.OOBE_DONE) {
@@ -116,6 +120,7 @@ public class MainActivity extends Activity {
         TextView t = Ui.text(this, statusCard, title); t.setTextSize(19); t.setTypeface(null, android.graphics.Typeface.BOLD);
         if (detail != null) Ui.text(this, statusCard, detail);
         if (ai == null && addr == null) Ui.button(this, statusCard, "Set up your watch", v -> startSetup());
+        if (title.endsWith("security library")) Ui.button(this, statusCard, "Add the library", v -> startActivity(new Intent(this, WsmLibraryActivity.class)));
         if (hm != null && hm.state == io.github.nicosp.watchbridge.services.HostManagerSession.State.OOBE_WAIT_USER)
             Ui.button(this, statusCard, "Finish setting up the watch", v -> confirmFinishSetup());
     }
@@ -125,6 +130,9 @@ public class MainActivity extends Activity {
         checklist.removeAllViews();
         if (watchAssociation() == null) return;                              // the setup button comes first
         java.util.List<Runnable> rows = new java.util.ArrayList<>();
+        if (!WsmLibrary.available(this) && !WatchService.needsLibrary())     // (when a watch asked, the status card says so)
+            rows.add(() -> item("Most Galaxy watches need Samsung's security library before they connect", "Add the library",
+                v -> startActivity(new Intent(this, WsmLibraryActivity.class))));
         if (!notificationAccess()) rows.add(() -> item("Notifications can't reach the watch yet", "Allow notification access", v -> requestNotificationAccess()));
         android.os.PowerManager pm = getSystemService(android.os.PowerManager.class);
         if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName()))
