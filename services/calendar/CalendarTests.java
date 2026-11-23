@@ -264,7 +264,14 @@ public class CalendarTests {
         ok("20000 entries parsed", g.size() == 20000 && g.get(19999).uid == 19999);
         ok("ORIGINALSTART at Long.MAX_VALUE", gear("{\"count\":1,\"list\":[{\"ORIGINALSTART\":9223372036854775807}]}").get(0).originalStart == Long.MAX_VALUE);
 
-        System.out.println(); System.out.println("RESULT: " + pass + " passed, " + fail + " failed");
+                // A UID that isn't a number: Samsung's getLong throws, so the message fails (failure reply)
+        // rather than the edit becoming an insert (a duplicate event on the phone).
+        { java.util.TimeZone tz = java.util.TimeZone.getTimeZone("UTC");
+          ok("non-numeric UID fails the message (no insert)", CalendarCodec.parseGearChange(
+              "{\"count\":1,\"list\":[{\"UID\":\"abc\",\"SUMMARY\":\"x\",\"DTSTART\":\"20261122T100000Z\",\"DTEND\":\"20261122T110000Z\"}]}", tz) == null);
+          java.util.List<CalendarCodec.Edit> ed = CalendarCodec.parseGearChange("{\"count\":1,\"list\":[{\"UID\":\"42\",\"SUMMARY\":\"x\"}]}", tz);
+          ok("numeric-string UID still accepted", ed != null && ed.size() == 1 && ed.get(0).uid == 42); }
+System.out.println(); System.out.println("RESULT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
     }
 }

@@ -49,7 +49,9 @@ public final class CalendarCodec {
             for (int i = 0; i < l.length(); i++) {
                 org.json.JSONObject e = l.optJSONObject(i); if (e == null) continue; Edit x = new Edit();
                 x.deleted = !e.isNull("ISDELETED") && !"0".equals(String.valueOf(e.opt("ISDELETED")));
-                if (!e.isNull("UID")) x.uid = e.optLong("UID", -1);
+                // getLong like Samsung: a UID that isn't a number fails the whole message (failure
+                // reply) instead of turning an edit into an insert, i.e. a duplicate event.
+                if (!e.isNull("UID")) x.uid = e.getLong("UID");
                 x.watchUid = e.isNull("WATCHUID") ? null : String.valueOf(e.opt("WATCHUID"));
                 x.repeat = e.optInt("REPEAT", 0) != 0; x.originalStart = e.optLong("ORIGINALSTART", 0);
                 x.organizer = e.isNull("ORGANIZER") ? null : e.optString("ORGANIZER"); x.timezone = e.isNull("TIMEZONE") ? "UTC" : e.optString("TIMEZONE", "UTC");
