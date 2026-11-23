@@ -118,7 +118,7 @@ public class HostManagerTests {
         ok("normal messages pass the guard", safe);
 
         System.out.println("First-time setup of a new watch (OOBE.md §7):");
-        String fresh = "{\"msgId\":\"mgr_watch_info_res\",\"model_name\":\"SM-R840\",\"is_initialed_watch\":true,\"sync_required\":1,\"isReactivationlocked\":false}";
+        String fresh = "{\"msgId\":\"mgr_watch_info_res\",\"model_name\":\"SM-R840\",\"android_version\":\"5.5.0.2\",\"is_initialed_watch\":true,\"sync_required\":1,\"isReactivationlocked\":false}";
         Rec n0 = new Rec(); WatchRouter wn0 = new WatchRouter(n0, n0); wn0.onServiceConnected(WatchRouter.P_HOSTMANAGER); int b0 = n0.sent.size();
         wn0.route(WatchRouter.P_HOSTMANAGER, hm(fresh));
         ok("normal mode + factory watch: STOPPED_RESET, nothing sent", n0.hm.state == HostManagerSession.State.STOPPED_RESET && n0.sent.size() == b0 && n0.stopped != null);
@@ -183,6 +183,85 @@ public class HostManagerTests {
         wi.hostManagerSend(ic.hm.oobeIconTimeout());
         ok("icons never come: timeout moves on to initial settings", ic.sentId("mgr_sync_init_setting_req"));
 
+        System.out.println("Watch versions and older firmware:");
+        {   // user agreement form by Tizen version (SettingsJSONReceiver.sendJsonUserAgreementRequestToGear)
+            for (String[] v : new String[][]{ {"2.3.2", "legacy"}, {"", "legacy"}, {"x.y", "legacy"}, {"3.0", "new"}, {"5.5.0.2", "new"} }) {
+                Rec vr = new Rec(new HostManagerSession(MAC, new Host(), true, false)); WatchRouter vw = new WatchRouter(vr, vr); vw.onServiceConnected(WatchRouter.P_HOSTMANAGER);
+                vw.route(WatchRouter.P_HOSTMANAGER, hm(fresh.replace("\"5.5.0.2\"", "\"" + v[0] + "\"").replace("\"sync_required\":1", "\"sync_required\":0")));
+                vw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_status_exchange_done\",\"result\":\"connect\"}"));
+                vw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_wearable_ready_for_restore_res\"}"));
+                vw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_sync_init_setting_res\"}"));
+                int vbefore = vr.sent.size(); for (HostManagerSession.Out o : vr.hm.oobeFinish()) vr.sent.add(o.json);
+                String ag = vr.sent.size() > vbefore ? vr.sent.get(vbefore) : "";
+                boolean legacy = ag.contains("\"S-Voice\":true") && ag.contains("\"FMD&FMG\":false") && ag.contains("\"ErrorLog\":false") && !ag.contains("HERE") && !ag.contains("\"data\"");
+                boolean nested = ag.contains("\"data\":{") && ag.contains("\"HERE\":false");
+                ok("user agreement for Tizen \"" + v[0] + "\": " + v[1] + " form", "legacy".equals(v[1]) ? legacy : nested);
+            }
+        }
+        {   // mgr_first_connection_res {data:true}: same safety stop as is_initialed_watch
+            Rec vr = new Rec(); WatchRouter vw = new WatchRouter(vr, vr); vw.onServiceConnected(WatchRouter.P_HOSTMANAGER);
+            vw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_watch_info_res\",\"model_name\":\"SM-R760\",\"sync_required\":0}"));
+            int vb = vr.sent.size();
+            vw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_first_connection_res\",\"data\":true}"));
+            vw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_host_status_req\",\"type\":\"connect\"}"));
+            ok("first_connection_res true in normal mode: STOPPED_RESET, silent afterwards", vr.hm.state == HostManagerSession.State.STOPPED_RESET && vr.sent.size() == vb && vr.stopped != null);
+            Rec vf = new Rec(); WatchRouter vwf = new WatchRouter(vf, vf); vwf.onServiceConnected(WatchRouter.P_HOSTMANAGER);
+            vwf.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_watch_info_res\",\"sync_required\":0}"));
+            vwf.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_first_connection_res\",\"data\":false}"));
+            ok("first_connection_res false: carries on", vf.hm.state == HostManagerSession.State.WAIT_STATUS_EXCHANGE);
+        }
+        {   // standalone LTE watch: no status request, stop with a message
+            Rec vr = new Rec(); WatchRouter vw = new WatchRouter(vr, vr); vw.onServiceConnected(WatchRouter.P_HOSTMANAGER); int vb = vr.sent.size();
+            vw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_watch_info_res\",\"sync_required\":0,\"standalone_mode\":1}"));
+            ok("standalone_mode 1: STOPPED_STANDALONE, no wearable_status_req", vr.hm.state == HostManagerSession.State.STOPPED_STANDALONE && vr.sent.size() == vb && vr.stopped != null && vr.stopped.contains("standalone"));
+        }
+        {   // sync_required 2: initial done right after apps_info_res, not after the icons
+            Rec vr = new Rec(); WatchRouter vw = new WatchRouter(vr, vr); vw.onServiceConnected(WatchRouter.P_HOSTMANAGER);
+            vw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_watch_info_res\",\"sync_required\":2}"));
+            vw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_status_exchange_done\",\"result\":\"connect\"}"));
+            vw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_apps_info_res\"}"));
+            ok("sync_required 2: icons requested and initial settings sent without waiting", vr.sentId("mgr_apps_icon_req") && vr.sentId("mgr_sync_init_setting_req"));
+            int vn = vr.sent.size(); vw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_apps_icon_res\"}"));
+            ok("sync_required 2: the icons arriving later don't repeat it", vr.sent.size() == vn);
+            Rec vq = new Rec(); WatchRouter vwq = new WatchRouter(vq, vq); vwq.onServiceConnected(WatchRouter.P_HOSTMANAGER);
+            vwq.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_watch_info_res\",\"sync_required\":1}"));
+            vwq.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_status_exchange_done\",\"result\":\"connect\"}"));
+            vwq.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_apps_info_res\"}"));
+            ok("sync_required 1: still waits for the icons", !vq.sentId("mgr_sync_init_setting_req"));
+        }
+        {   // acks and replies the watch may ask for
+            Rec vr = new Rec(); WatchRouter vw = new WatchRouter(vr, vr);
+            String[][] cases = { {"mgr_noti_onoff_req", "mgr_noti_onoff_res"}, {"mgr_setting_mobile_network_state_req", "mgr_setting_mobile_network_state_res"},
+                {"mgr_wapps_list_req", "mgr_wapps_list_res"}, {"mgr_font_list_req", "mgr_font_list_res"}, {"mgr_tts_list_req", "mgr_tts_list_res"},
+                {"mgr_clocks_list_req", "mgr_clocks_list_res"}, {"mgr_update_appinfo_after_sync_locale_req", "mgr_update_appinfo_after_sync_locale_res"} };
+            boolean vall = true;
+            for (String[] c : cases) { vw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"" + c[0] + "\",\"value\":1}")); vall &= vr.last().contains("\"msgId\":\"" + c[1] + "\""); }
+            ok("acks and list/locale replies sent", vall);
+            ok("mobile network ack is secure, list replies plain with result/reason", vr.secure.get(vr.idx("mgr_setting_mobile_network_state_res"))
+                && !vr.secure.get(vr.idx("mgr_wapps_list_res")) && vr.sent.get(vr.idx("mgr_wapps_list_res")).contains("\"result\":\"success\"") && vr.sent.get(vr.idx("mgr_wapps_list_res")).contains("\"reason\":0"));
+            ok("locale reply carries the phone locale", vr.last().contains("\"locale\":\"en_GB\""));
+        }
+        {   // the watch'vs DeviceStatus: release.version echo, platform version and per-app features
+            HostManagerSession vs = new HostManagerSession(MAC, new Host());
+            vs.onMessage("{\"msgId\":\"mgr_wearable_status_res\",\"data\":\"<DeviceStatus><device><devicePlatformVersion>3.0.0.2</devicePlatformVersion>"
+                + "<deviceFeature><release.version>SOLIS</release.version><support.widgets>TRUE</support.widgets></deviceFeature>"
+                + "<apps><app><name>Messages</name><features><feature1 id=\\\"Messaging/ProtocolVer\\\">2</feature1></features></app></apps></device></DeviceStatus>\"}");
+            ok("release.version solis echoed in host status", vs.hostStatusXml().contains("<release.version>solis</release.version>"));
+            ok("platform version and app features parsed", "3.0.0.2".equals(vs.platformVersion) && vs.platformAtLeast(3) && !vs.platformAtLeast(4)
+                && "2".equals(vs.appFeatures.get("Messaging/ProtocolVer")));
+            ok("default release.version unknown", new HostManagerSession(MAC, new Host()).hostStatusXml().contains("<release.version>unknown</release.version>"));
+        }
+        {   // phone settings changed while connected
+            Rec vr = new Rec(); WatchRouter vw = new WatchRouter(vr, vr); vw.onServiceConnected(WatchRouter.P_HOSTMANAGER);
+            vw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_watch_info_res\",\"sync_required\":0}"));
+            ok("no setting pushes before the connection is set up", vr.hm.phoneTimeZoneChanged().isEmpty() && vr.hm.phoneLocaleChanged().isEmpty());
+            vw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_status_exchange_done\",\"result\":\"connect\"}"));
+            vw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_wearable_ready_for_restore_res\"}"));
+            List<HostManagerSession.Out> tz = vr.hm.phoneTimeZoneChanged(), dt = vr.hm.phoneDateTimeChanged(), lc = vr.hm.phoneLocaleChanged();
+            ok("time zone change -> time zone only; time change -> date/time + 12/24; locale -> only_sync_locale",
+               tz.size() == 1 && tz.get(0).json.contains("mgr_sync_time_zone_req") && dt.size() == 2 && dt.get(0).json.contains("mgr_only_sync_date_time_req")
+               && dt.get(1).json.contains("mgr_sync_time_1224_time") && lc.size() == 1 && lc.get(0).json.contains("\"msgId\":\"mgr_only_sync_locale_req\"") && lc.get(0).json.contains("\"data\":\"en_GB\""));
+        }
         System.out.println(); System.out.println("RESULT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
     }

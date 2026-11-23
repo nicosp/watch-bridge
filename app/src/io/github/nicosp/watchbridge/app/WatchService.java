@@ -293,7 +293,27 @@ public class WatchService extends Service {
         f.addAction(BluetoothDevice.ACTION_ACL_CONNECTED);
         f.addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED);
         registerReceiver(aclReceiver, f);
+        // Phone time zone / time / locale changed while connected: tell the watch, as Samsung's HostManager does.
+        settingsReceiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) {
+                io.github.nicosp.watchbridge.services.HostManagerSession hm = hmSession; SapConnection sc = conn;
+                if (hm == null || sc == null || i.getAction() == null) return;
+                java.util.List<io.github.nicosp.watchbridge.services.HostManagerSession.Out> outs;
+                switch (i.getAction()) {
+                    case Intent.ACTION_TIMEZONE_CHANGED: outs = hm.phoneTimeZoneChanged(); break;
+                    case Intent.ACTION_TIME_CHANGED: case Intent.ACTION_DATE_CHANGED: outs = hm.phoneDateTimeChanged(); break;
+                    case Intent.ACTION_LOCALE_CHANGED: outs = hm.phoneLocaleChanged(); break;
+                    default: return;
+                }
+                if (!outs.isEmpty()) router.execute(() -> { try { routerFor(sc).hostManagerSend(outs); } catch (Exception e) { Log.w(TAG, "settings push: " + e); } });
+            }
+        };
+        IntentFilter sf = new IntentFilter();
+        sf.addAction(Intent.ACTION_TIMEZONE_CHANGED); sf.addAction(Intent.ACTION_TIME_CHANGED);
+        sf.addAction(Intent.ACTION_DATE_CHANGED); sf.addAction(Intent.ACTION_LOCALE_CHANGED);
+        registerReceiver(settingsReceiver, sf);
     }
+    private BroadcastReceiver settingsReceiver;
 
     private void startForegroundNotice() {
         NotificationManager nm = getSystemService(NotificationManager.class);
@@ -480,6 +500,7 @@ public class WatchService extends Service {
         router.shutdownNow();
         weatherTimer.shutdownNow();
         try { if (aclReceiver != null) unregisterReceiver(aclReceiver); } catch (Exception ignored) {}
+        try { if (settingsReceiver != null) unregisterReceiver(settingsReceiver); } catch (Exception ignored) {}
         try { if (conn != null) conn.close(); } catch (Exception ignored) {}
         sInstance = null;
         super.onDestroy();

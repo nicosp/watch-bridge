@@ -168,7 +168,7 @@ public class SimWatch implements Runnable {
                 Log.i(T, "HM <- " + id + (enc ? " [secure]" : " [plain]"));
                 boolean oobe = mode.equals("oobe");                      // a factory-fresh watch, Reactivation Lock off
                 if (FORBIDDEN_SEEN.contains(id)) Log.e(T, "OOBE_FAIL forbidden message received: " + id);
-                if ("mgr_watch_info_req".equals(id) && !enc) hm("{\"msgId\":\"mgr_watch_info_res\",\"deviceid\":\"" + WATCH + "\",\"model_name\":\"SM-R840\",\"is_initialed_watch\":" + oobe + ",\"sync_required\":" + (oobe ? 1 : 0) + ",\"isReactivationlocked\":false}", s);
+                if ("mgr_watch_info_req".equals(id) && !enc) hm("{\"msgId\":\"mgr_watch_info_res\",\"deviceid\":\"" + WATCH + "\",\"model_name\":\"SM-R840\",\"android_version\":\"5.5.0.2\",\"is_initialed_watch\":" + oobe + ",\"sync_required\":" + (oobe ? 1 : 0) + ",\"isReactivationlocked\":false}", s);
                 else if (oobe && "mgr_apps_info_req".equals(id)) hm("{\"msgId\":\"mgr_apps_info_res\",\"deviceid\":\"" + WATCH + "\"}", s);
                 else if (oobe && "mgr_apps_icon_req".equals(id)) hm("{\"msgId\":\"mgr_apps_icon_res\",\"deviceid\":\"" + WATCH + "\"}", s);
                 else if (oobe && "mgr_sync_init_setting_req".equals(id)) { oobeInit = enc; hm("{\"msgId\":\"mgr_sync_init_setting_res\",\"deviceid\":\"" + WATCH + "\"}", s); }

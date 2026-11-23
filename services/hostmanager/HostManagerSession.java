@@ -39,12 +39,17 @@ public final class HostManagerSession {
     public static final class Out { public final String json; public final boolean secure;
         Out(String j, boolean s) { json = j; secure = s; } @Override public String toString() { return (secure ? "[secure] " : "") + json; } }
 
-    public enum State { IDLE, WAIT_WATCH_INFO, WAIT_STATUS_EXCHANGE, WAIT_APPS, WAIT_READY, CONNECTED, STOPPED_RESET,
+    public enum State { IDLE, WAIT_WATCH_INFO, WAIT_STATUS_EXCHANGE, WAIT_APPS, WAIT_READY, CONNECTED, STOPPED_RESET, STOPPED_STANDALONE,
         // first-time setup of a factory-fresh watch (OOBE.md §7), only when the user chose it for this watch
         OOBE_EXCHANGE, OOBE_WAIT_USER, OOBE_FINISHING, OOBE_DONE, STOPPED_LOCKED }
     public State state = State.IDLE;
     public final String watchMac; public int syncRequired = -1; public String watchStatusXml, watchModel, watchSw, stopReason;
     public final Map<String, String> features = new HashMap<>(); public JSONObject watchSettings; boolean readySent;
+    /** The watch's Tizen version ("android_version" in mgr_watch_info_res) and its DeviceStatus devicePlatformVersion. */
+    public String tizenVersion, platformVersion;
+    /** Per-app features from the watch's DeviceStatus: id (e.g. "Messaging/ProtocolVer") -> value. */
+    public final Map<String, String> appFeatures = new HashMap<>();
+    private Object reactivationLock;
     private final Host host;
 
     public HostManagerSession(String watchMac, Host host) { this(watchMac, host, false, false); }
@@ -96,30 +101,31 @@ public final class HostManagerSession {
     public List<Out> onMessage(String json) {
         List<Out> out = new ArrayList<>();
         JSONObject o; try { o = new JSONObject(json); } catch (Exception e) { return out; }
-        String id = o.optString("msgId", ""); if (state == State.STOPPED_RESET || state == State.STOPPED_LOCKED) return out;     // say nothing to a reset / locked watch
+        String id = o.optString("msgId", ""); if (state == State.STOPPED_RESET || state == State.STOPPED_LOCKED || state == State.STOPPED_STANDALONE) return out;     // say nothing to a reset / locked / standalone watch
         switch (id) {
             case "mgr_watch_info_res":
                 watchModel = o.optString("model_name", null); watchSw = o.optString("software_version", null);
                 syncRequired = o.optInt("sync_required", -1);
+                tizenVersion = o.optString("android_version", null);
+                reactivationLock = o.opt("isReactivationlocked");
+                if (o.optInt("standalone_mode", 0) == 1) {                // LTE watch in standalone mode: Samsung asks the user to switch it
+                    state = State.STOPPED_STANDALONE;                     // (no status request; HandleWatchInformation)
+                    stopReason = "the watch is in standalone mode. Switch it back to phone mode on the watch, then reconnect.";
+                    return out;
+                }
                 if (o.optBoolean("is_initialed_watch", false)) {
-                    if (!setupMode) {                                    // normal mode: a reset watch is never touched
-                        state = State.STOPPED_RESET; stopReason = "the watch reports it has been reset (is_initialed_watch). Use \"Set up a new watch\" only if you mean to set it up from scratch.";
-                        return out;
-                    }
-                    Object rl = o.opt("isReactivationlocked");
-                    boolean locked = Boolean.TRUE.equals(rl) || "true".equalsIgnoreCase(String.valueOf(rl)) || "1".equals(String.valueOf(rl));
-                    if (locked || (rl == null && !allowUnknownLock)) {     // RL needs a Samsung account + server code: impossible
-                        state = State.STOPPED_LOCKED;
-                        stopReason = locked ? "the watch has Reactivation Lock on: unlocking needs Samsung's servers, so it can't be set up"
-                                            : "the watch did not report its Reactivation Lock state: setup not started (safety)";
-                        return out;
-                    }
-                    oobe = true; state = State.OOBE_EXCHANGE;
+                    if (!resetWatch(out)) return out;
                     out.add(msg(false, "mgr_wearable_status_req", "type", "connect", "timestamp", statusToken()));
                     break;
                 }
                 state = State.WAIT_STATUS_EXCHANGE;
                 out.add(msg(false, "mgr_wearable_status_req", "type", "connect", "timestamp", statusToken()));
+                break;
+            case "mgr_first_connection_res":                             // the watch's own "I was reset" flag (OOBE.md §7)
+                if (!o.optBoolean("data", false) || oobe) break;
+                if (state == State.WAIT_STATUS_EXCHANGE && setupMode) resetWatch(out);   // same checks as is_initialed_watch
+                else if (!setupMode) resetWatch(out);
+                else { state = State.STOPPED_RESET; stopReason = "the watch reported it was reset after the connection was set up: reconnect to set it up"; }
                 break;
             case "mgr_wearable_status_res":
                 watchStatusXml = o.optString("data", null); parseFeatures(watchStatusXml); break;
@@ -134,8 +140,13 @@ public final class HostManagerSession {
                 else out.add(ready());
                 break;
             }
-            case "mgr_apps_info_res": out.add(msg(false, "mgr_apps_icon_req", "sync", "all")); out.add(msg(false, "mgr_clocks_order_req")); break;
-            case "mgr_apps_icon_res": if (oobe) { if (!initialSent) out.addAll(initialDone()); } else if (!readySent) out.addAll(initialDone()); break;
+            case "mgr_apps_info_res":
+                out.add(msg(false, "mgr_apps_icon_req", "sync", "all"));
+                // sync_required 2 (after a watch update): Samsung runs "initial done" right away, without
+                // waiting for the icons (HandleAppsInfoList); 1 waits for mgr_apps_icon_res.
+                if (!oobe && syncRequired == 2 && !readySent && !initialSent) out.addAll(initialDone());
+                out.add(msg(false, "mgr_clocks_order_req")); break;
+            case "mgr_apps_icon_res": if (oobe) { if (!initialSent) out.addAll(initialDone()); } else if (!readySent && !initialSent) out.addAll(initialDone()); break;
             case "mgr_wearable_ready_for_restore_res":
                 if (oobe) {                                               // then apps/icons (sync 1/2) or straight to initial settings
                     out.addAll(timeSync());
@@ -165,6 +176,15 @@ public final class HostManagerSession {
             case "mgr_datanetwork_monitor_req": out.add(msg(false, "mgr_datanetwork_monitor_res", "result", "true", "reason", 0)); break;
             case "mgr_app_user_agreement_req": out.add(msg(false, "mgr_app_user_agreement_res")); break;
             case "mgr_noti_indicator_req": out.add(msg(false, "mgr_noti_indicator_res", "result", "success")); break;
+            // acks only the Gear S / Galaxy Watch / Watch Active plugins send (newer watches don't ask)
+            case "mgr_noti_onoff_req": out.add(msg(false, "mgr_noti_onoff_res")); break;
+            case "mgr_setting_mobile_network_state_req": out.add(msg(true, "mgr_setting_mobile_network_state_res")); break;
+            // list requests from the watch: Samsung answers success once it has stored the list
+            case "mgr_wapps_list_req": out.add(msg(false, "mgr_wapps_list_res", "result", "success", "reason", 0)); break;
+            case "mgr_font_list_req": out.add(msg(false, "mgr_font_list_res", "result", "success", "reason", 0)); break;
+            case "mgr_tts_list_req": out.add(msg(false, "mgr_tts_list_res", "result", "success", "reason", 0)); break;
+            case "mgr_clocks_list_req": out.add(msg(false, "mgr_clocks_list_res", "result", "success", "reason", 0)); break;
+            case "mgr_update_appinfo_after_sync_locale_req": out.add(msg(false, "mgr_update_appinfo_after_sync_locale_res", "locale", host.locale())); break;
             case "mgr_account_info_req": out.add(msg(false, "mgr_account_info_res", "result", "failure", "errorcode", 1)); break;
             case "mgr_FeatureChange_req": features.put(o.optString("feature"), String.valueOf(o.optBoolean("value"))); break;
             case "mgr_app_message_delivery_req": {                       // tunnel; only the EULA-state query is answered
@@ -191,9 +211,13 @@ public final class HostManagerSession {
         List<Out> out = new ArrayList<>();
         if (!oobe || state != State.OOBE_WAIT_USER || finishSent) return out;
         finishSent = true; state = State.OOBE_FINISHING;
-        JSONObject agree = new JSONObject();
-        try { agree.put("S-Voice", true).put("ErrorLog", false).put("HERE", false); } catch (Exception ignored) {}
-        out.add(msg(false, "mgr_app_user_agreement_req", "data", agree));
+        if (tizenAtLeast("3.0")) {
+            JSONObject agree = new JSONObject();
+            try { agree.put("S-Voice", true).put("ErrorLog", false).put("HERE", false); } catch (Exception ignored) {}
+            out.add(msg(false, "mgr_app_user_agreement_req", "data", agree));
+        } else {                                                          // below Tizen 3.0 (or unknown): the legacy flat form, no HERE
+            out.add(msg(false, "mgr_app_user_agreement_req", "S-Voice", true, "FMD&FMG", false, "ErrorLog", false));
+        }
         released.add("mgr_setupwizard_eula_finished_req");               // the one-shot release, for this session only
         try {
             JSONObject o = new JSONObject().put("msgId", "mgr_setupwizard_eula_finished_req").put("deviceid", watchMac)
@@ -204,6 +228,48 @@ public final class HostManagerSession {
     }
 
     private Out ready() { readySent = true; state = State.WAIT_READY; return msg(false, "mgr_wearable_ready_for_restore_req"); }
+
+    /** A reset watch (is_initialed_watch or mgr_first_connection_res): stop, or start setup when the user chose it.
+     *  Returns true when setup starts. */
+    private boolean resetWatch(List<Out> out) {
+        if (!setupMode) {                                                 // normal mode: a reset watch is never touched
+            state = State.STOPPED_RESET; stopReason = "the watch reports it has been reset. Use \"Set up a new watch\" only if you mean to set it up from scratch.";
+            return false;
+        }
+        Object rl = reactivationLock;
+        boolean locked = Boolean.TRUE.equals(rl) || "true".equalsIgnoreCase(String.valueOf(rl)) || "1".equals(String.valueOf(rl));
+        if (locked || (rl == null && !allowUnknownLock)) {                // RL needs a Samsung account + server code: impossible
+            state = State.STOPPED_LOCKED;
+            stopReason = locked ? "the watch has Reactivation Lock on: unlocking needs Samsung's servers, so it can't be set up"
+                                : "the watch did not report its Reactivation Lock state: setup not started (safety)";
+            return false;
+        }
+        oobe = true; state = State.OOBE_EXCHANGE;
+        return true;
+    }
+
+    /** Samsung's CommonUtils.compareGearOSVersion: the watch's Tizen version is at least v (missing or unparseable = no). */
+    public boolean tizenAtLeast(String v) {
+        if (tizenVersion == null || tizenVersion.isEmpty()) return false;
+        String[] a = tizenVersion.split("\\."), b = v.split("\\.");
+        try {
+            for (int i = 0; i < Math.min(a.length, b.length); i++) {
+                int x = Integer.parseInt(a[i]), y = Integer.parseInt(b[i]);
+                if (x != y) return x > y;
+            }
+        } catch (NumberFormatException e) { return false; }
+        return a.length >= b.length;
+    }
+
+    /** The phone's time zone / date and time / locale changed while connected (HostManager's broadcast receiver). */
+    public List<Out> phoneTimeZoneChanged() { return isUp() ? timeSync().subList(0, 1) : new ArrayList<>(); }   // time zone only, as Samsung
+    public List<Out> phoneDateTimeChanged() { return isUp() ? timeSync().subList(1, 3) : new ArrayList<>(); }
+    public List<Out> phoneLocaleChanged() {
+        List<Out> out = new ArrayList<>();
+        if (isUp()) out.add(msg(false, "mgr_only_sync_locale_req", "data", host.locale()));
+        return out;
+    }
+    private boolean isUp() { return state == State.CONNECTED; }
 
     /** Time zone, date/time, 12/24 h (TimeJSONReceiver). */
     public List<Out> timeSync() {
@@ -221,7 +287,7 @@ public final class HostManagerSession {
         initialSent = true;
         List<Out> out = new ArrayList<>();
         out.add(msg(false, "mgr_apps_order_req"));
-        if ("true".equals(features.get("support.widgets"))) out.add(msg(false, "mgr_widgets_order_req"));
+        if ("true".equalsIgnoreCase(features.get("support.widgets"))) out.add(msg(false, "mgr_widgets_order_req"));
         out.add(msg(false, "mgr_clocks_order_req"));
         TimeZone tz = host.zone(); long now = System.currentTimeMillis();
         SimpleDateFormat f = new SimpleDateFormat("yyyy MM dd HH mm ss", Locale.US); f.setTimeZone(tz);
@@ -248,7 +314,10 @@ public final class HostManagerSession {
             {"safetyassistance","false"}, {"autolock","false"}, {"support.callforward","false"}, {"support.callforward.multisim","false"},
             {"support.callforward.primary","false"}, {"support.callforward.carrier","open"}, {"support.callforward.primarynum","none"},
             {"support.doublepressing.lastapp","true"}, {"support.texttemplate.default.vp1","true"}, {"support.app.nodisplay","true"},
-            {"support.email.sync","false"}, {"release.version","unknown"}, {"support.esim.activation","false"}, {"support.samsungpay","false"}, {"support.push","false"} };
+            {"support.email.sync","false"},
+            // echoes the watch's own release.version when it is "solis" (StatusUtils), else "unknown"
+            {"release.version", "solis".equalsIgnoreCase(features.get("release.version")) ? "solis" : "unknown"},
+            {"support.esim.activation","false"}, {"support.samsungpay","false"}, {"support.push","false"} };
         for (String[] kv : f) el(b, kv[0], kv[1]);
         return b.append("</deviceFeature><apps/></device></DeviceStatus>").toString();
     }
@@ -263,9 +332,19 @@ public final class HostManagerSession {
     }
     void parseFeatures(String xml) {
         if (xml == null) return;
+        java.util.regex.Matcher pv = java.util.regex.Pattern.compile("<devicePlatformVersion>([^<]*)</devicePlatformVersion>").matcher(xml);
+        if (pv.find()) platformVersion = pv.group(1).trim();
+        // per-app features: <featureN id="Messaging/ProtocolVer">2</featureN> inside each <app> (StatusParser)
+        java.util.regex.Matcher af = java.util.regex.Pattern.compile("<(feature[0-9]*)\\s+id=\"([^\"]*)\"[^>]*>([^<]*)</\\1>").matcher(xml);
+        while (af.find()) appFeatures.put(af.group(2), af.group(3).trim());
         int a = xml.indexOf("<deviceFeature>"), z = xml.indexOf("</deviceFeature>"); if (a < 0 || z < a) return;
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("<([A-Za-z0-9_.\\-]+)>([^<]*)</\\1>").matcher(xml.substring(a, z));
         while (m.find()) features.put(m.group(1), m.group(2));
+    }
+    /** The watch's DeviceStatus platform version is at least major (e.g. 4 for Tizen 4.0); unknown = false. */
+    public boolean platformAtLeast(int major) {
+        if (platformVersion == null) return false;
+        try { return Integer.parseInt(platformVersion.split("\\.")[0].trim()) >= major; } catch (Exception e) { return false; }
     }
     static String tunnel(String to, String inner) {
         try { JSONObject o = new JSONObject().put("msgId", "mgr_app_message_delivery_res"); if (to != null) o.put("to", to); o.put("data", inner); return o.toString(); }

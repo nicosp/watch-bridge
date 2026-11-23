@@ -261,7 +261,8 @@ public final class WatchRouter {
         if (hm == null) return;
         HostManagerSession.State before = hm.state;
         sendHm(hm.onMessage(utf8(json)));
-        if ((hm.state == HostManagerSession.State.STOPPED_RESET || hm.state == HostManagerSession.State.STOPPED_LOCKED) && before != hm.state) actions.hostManagerStopped(hm.stopReason);
+        if ((hm.state == HostManagerSession.State.STOPPED_RESET || hm.state == HostManagerSession.State.STOPPED_LOCKED
+                || hm.state == HostManagerSession.State.STOPPED_STANDALONE) && before != hm.state) actions.hostManagerStopped(hm.stopReason);
         if (hm.state != before && (hm.state == HostManagerSession.State.OOBE_WAIT_USER || hm.state == HostManagerSession.State.OOBE_DONE)) actions.hostManagerSetupState(hm.state);
     }
     /** Send host-manager messages built outside a watch message (e.g. the user confirmed first-time setup). */
