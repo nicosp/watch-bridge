@@ -59,6 +59,11 @@ and agree a private way to send them. Never post them publicly.
 
 No keys or session secrets are ever included.
 
+To see what a frame recording contains, decoded message by message, run
+`capture/decode-frames.sh watch-data/frames-<time>.txt` (needs only a JDK). It
+helps you check what you'd be sharing, and it's how maintainers read the
+recordings attached to reports. Encrypted messages show as `[encrypted]`.
+
 ## 2. Information from the watch itself (optional, advanced)
 
 The watch keeps its own log, which often explains why it rejected something.
@@ -130,6 +135,9 @@ IMEI.
 ## Code contributions
 
 ### Setup
+
+Start with [ARCHITECTURE.md](ARCHITECTURE.md): a one-page map of the layers,
+how a message travels, and a glossary of the protocol terms.
 
 ```sh
 ./doctor.sh --fix      # checks the JDK, Android SDK, test dependency, emulator

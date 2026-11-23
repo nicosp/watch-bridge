@@ -33,6 +33,10 @@ need_samsung_apk() {
 
 # SHA-256 of Samsung WSM library builds that have been privacy-audited
 # (re/wsm_audit.py; results in SAMSUNG-BLOB.md). Format: "<sha256> <file>".
+# Samsung's APK signing certificate (SHA-256), and Accessory Service builds known
+# to carry exactly the audited libraries (standalone, and embedded in the plugins).
+SAMSUNG_CERT_SHA256=34df0e7a9f1cf1892e45c056b4973cd81ccf148a4050d11aea4ac5a65f900a42
+WSM_AUDITED_VERSIONS="3.1.96.61123, 3.1.96.41110"
 WSM_AUDITED="
 1d4516ff414e9d078098668d52123c544974d7fc57349a83648d2c64adc27cd8 libwsm2.so
 d2f95e2d85082150fbecaec87e35ca5656123445f5c99a7d62168aed1a6bd93a libwsm2_jni.so

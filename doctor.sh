@@ -44,12 +44,16 @@ if [ -d "$BT" ]; then
   if [ ${#t[@]} -eq 0 ]; then ok "build-tools" "$BT"; else warn "build-tools" "$BT lacks ${t[*]}"; fi
 else warn "build-tools" "sdkmanager \"build-tools;34.0.0\""; fi
 if [ -f "$SAMSUNG_ACCESSORY_APK" ]; then
-  ok "Samsung Accessory APK" "$SAMSUNG_ACCESSORY_APK"
+  ver="$("$BT/aapt2" dump badging "$SAMSUNG_ACCESSORY_APK" 2>/dev/null | sed -nE "1s/.*versionName='([^']*)'.*/\1/p")"
+  ok "Samsung Accessory APK" "${ver:+version $ver, }$SAMSUNG_ACCESSORY_APK"
+  cert="$("$BT/apksigner" verify --print-certs "$SAMSUNG_ACCESSORY_APK" 2>/dev/null | grep -m1 'SHA-256' | awk '{print $NF}')"
+  if [ "$cert" = "$SAMSUNG_CERT_SHA256" ]; then ok "APK signature" "Samsung's certificate"
+  else warn "APK signature" "NOT Samsung's certificate (${cert:-unsigned or unreadable}); don't use this APK"; fi
   tmp="$(mktemp -d)"
   if unzip -qo "$SAMSUNG_ACCESSORY_APK" 'lib/arm64-v8a/libwsm2.so' 'lib/arm64-v8a/libwsm2_jni.so' -d "$tmp" 2>/dev/null \
      && verify_wsm_libs "$tmp/lib/arm64-v8a" libwsm2.so libwsm2_jni.so >/dev/null 2>&1; then
     ok "WSM libraries" "audited build"
-  else warn "WSM libraries" "not the audited build; the app build will refuse them (see SAMSUNG-BLOB.md)"; fi
+  else warn "WSM libraries" "not the audited build (known good: Accessory Service $WSM_AUDITED_VERSIONS); see README, 'If the build says the libraries aren't audited'"; fi
   rm -rf "$tmp"
 else warn "Samsung Accessory APK" "see README, 'Samsung libraries' (the app build and its test step are skipped)"; fi
 

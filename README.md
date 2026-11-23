@@ -58,6 +58,7 @@ Watch4 and later) use a different system and are not supported.
 | Health | Samsung Health data mapped to Health Connect (partial) |
 | Other | Find my phone, alarms |
 
+[ARCHITECTURE.md](ARCHITECTURE.md) maps the code and explains the protocol terms.
 Per-feature protocol notes live next to the code in `services/*/*.md`;
 `FINDINGS.md` is the running research log.
 
@@ -72,7 +73,7 @@ Per-feature protocol notes live next to the code in `services/*/*.md`;
 | `services/` | One folder per watch service: pure-Java codecs, tests and protocol specs |
 | `sim-test/` | A simulated watch that runs on the emulator and drives the real app |
 | `wsm-test/` | Integration test of Samsung's WSM handshake and AppCipher |
-| `capture/` | Tools for recording a real session, switching between Samsung's apps and Watch Bridge |
+| `capture/` | Tools for recording a real session, switching between Samsung's apps and Watch Bridge, and `decode-frames.sh` for reading Watch Bridge's frame recordings |
 | `re/` | Reverse-engineering helpers (`decompile.sh`, `wsm_audit.py` privacy audit, libwsm2 disassembly scripts (`pip install -r re/requirements.txt`), `compare-plugin-wsm.sh` and `compare-plugin-services.sh` for other watch plugins, `wsm-cli/` for studying the WSM handshake and AppCipher) |
 | `doctor.sh`, `run-all-tests.sh` | Prerequisite check and the full test suite |
 | `env.sh` | Shared paths for all scripts (SDK, Samsung APK location) |
@@ -146,7 +147,33 @@ d2f95e2d85082150fbecaec87e35ca5656123445f5c99a7d62168aed1a6bd93a  libwsm2_jni.so
 
 Other versions probably work, since the JNI interface has been stable, but
 the build accepts only audited versions (see
-[SAMSUNG-BLOB.md](SAMSUNG-BLOB.md#check-it-yourself)).
+[SAMSUNG-BLOB.md](SAMSUNG-BLOB.md#check-it-yourself)). `./doctor.sh` shows
+your APK's version and whether its libraries are the audited ones.
+
+#### If the build says the libraries aren't audited
+
+Google Play may give you a newer Accessory Service than the audited one. These
+builds are known to carry exactly the audited libraries:
+
+| Source | Accessory Service version |
+|---|---|
+| Samsung Accessory Service (standalone APK) | 3.1.96.61123 |
+| Embedded in every Tizen watch plugin (Gear S, Galaxy Watch, Watch Active, Watch Active2, Galaxy Watch3 Plugin) | 3.1.96.41110 |
+
+So you can either get Accessory Service 3.1.96.61123, or take the copy inside a
+watch plugin APK (for example the Galaxy Watch3 Plugin from APKMirror):
+
+```sh
+unzip -p GalaxyWatch3Plugin.apk assets/GearModuleApks/SAccessoryService_signed.apk \
+  > private/apk/com.samsung.accessory.apk
+./doctor.sh          # checks Samsung's signature and the library hashes
+```
+
+`re/compare-plugin-wsm.sh` checks a plugin APK's signature and libraries
+before you extract anything. To use a different build instead, audit its
+libraries with `re/wsm_audit.py` (SAMSUNG-BLOB.md, "Check it yourself") and
+open a pull request that adds their hashes to `WSM_AUDITED` in `env.sh`, with
+the audit output. Until it's merged, `WSM_ALLOW_UNAUDITED=1` builds anyway.
 
 ### 3. Build
 
