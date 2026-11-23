@@ -205,32 +205,38 @@ else
 fi
 
 step "WSM crypto integration test (emulator)"
-if have_emulator; then
-  bash "$HERE/wsm-test/build.sh" | tail -3; [ "${PIPESTATUS[0]}" -eq 0 ] || fail "WSM crypto test"
-else
+if ! have_emulator; then
   skip "no emulator attached (start one with ./test-emulator.sh start)" optional
+elif [ ! -f "$SAMSUNG_ACCESSORY_APK" ]; then
+  skip "needs the Samsung Accessory Service APK (see README, 'Samsung libraries')" optional
+else
+  bash "$HERE/wsm-test/build.sh" | tail -3; [ "${PIPESTATUS[0]}" -eq 0 ] || fail "WSM crypto test"
 fi
 
 step "Simulated watch (real SapConnection vs simulated watch, emulator)"
-if have_emulator; then
+if ! have_emulator; then
+  skip "no emulator attached (start one with ./test-emulator.sh start)" optional
+elif [ ! -f "$SAMSUNG_ACCESSORY_APK" ]; then
+  skip "needs the Samsung Accessory Service APK (see README, 'Samsung libraries')" optional
+else
   SIMOUT="$(bash "$HERE/sim-test/build.sh" 2>&1)"; SIMRC=$?
   echo "$SIMOUT" | grep -E "^\s+FAIL|COMPILE FAILED|SIM FAIL|PHONE FAIL" | head -20
   echo "$SIMOUT" | tail -12
   [ $SIMRC -eq 0 ] || fail "simulated watch"
-else
-  skip "no emulator attached (start one with ./test-emulator.sh start)" optional
 fi
 
 step "Simulated watch with the open-source WSM bridge (WSM_JNI=open, emulator)"
 if [ ! -x "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang" ]; then
   skip "Android NDK not installed (optional; see README)" optional
-elif have_emulator; then
+elif ! have_emulator; then
+  skip "no emulator attached (start one with ./test-emulator.sh start)" optional
+elif [ ! -f "$SAMSUNG_ACCESSORY_APK" ]; then
+  skip "needs the Samsung Accessory Service APK (see README, 'Samsung libraries')" optional
+else
   SIMOUT="$(WSM_JNI=open bash "$HERE/sim-test/build.sh" 2>&1)"; SIMRC=$?
   echo "$SIMOUT" | grep -E "^\s+FAIL|COMPILE FAILED|SIM FAIL|PHONE FAIL|WSM LIBS FAILED" | head -20
   echo "$SIMOUT" | tail -3
   [ $SIMRC -eq 0 ] || fail "simulated watch (open WSM bridge)"
-else
-  skip "no emulator attached (start one with ./test-emulator.sh start)" optional
 fi
 
 step "Full app build check (compiles the whole stack into an APK)"
