@@ -82,8 +82,12 @@ public final class WsmBlobCrypto implements WsmCrypto {
         server = new Server(phoneAddr, watchAddr);
     }
     @Override public byte[] serverClientChallenge(byte[] commitment) {
-        byte[] buf = new byte[136];                    // v2 challenge buffer; commitment at front
-        System.arraycopy(commitment, 0, buf, 0, Math.min(commitment.length, 136));
+        // The challenge is built in place: 136 bytes after the commitment in v2; in v1 there is no
+        // commitment and the challenge is 70 bytes (re/wsm-cli, FINDINGS §65). The buffer must be exactly
+        // the challenge's size, because AuthPacket checks its length byte against the array.
+        int n = Common.get_current_protocol_version() == 1 ? 70 : 136;
+        byte[] buf = new byte[n];
+        if (commitment != null) System.arraycopy(commitment, 0, buf, 0, Math.min(commitment.length, n));
         return server.generateClientChallenge(buf).getPayload();
     }
     @Override public byte[] serverClientResponse(byte[] serverChallenge) {
