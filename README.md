@@ -292,6 +292,9 @@ is enforced in `services/hostmanager/HostManagerSession.java` and covered by
 tests. First-time setup (OOBE) mode is only for a watch that is already reset;
 don't enable it for a watch that is set up and working.
 
+To report a security vulnerability, see [SECURITY.md](SECURITY.md). Please
+don't open a public issue for it.
+
 ## License
 
 Watch Bridge is free software under the **GNU General Public License v3.0 or

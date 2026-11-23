@@ -158,6 +158,8 @@ app needs it (README, "Samsung libraries"), and so do the emulator tests
 
 ### Rules
 
+- Security vulnerabilities go through [SECURITY.md](SECURITY.md), not public
+  issues or pull requests.
 - Run `./run-all-tests.sh` before opening a pull request. CI runs the
   pure-Java tests on every pull request. The emulator tests run only locally.
 - Keep Samsung material out of the repository: no APKs, `.so` files, decompiled
