@@ -1,0 +1,246 @@
+# SAP service: Web proxy (`/system/webproxy`)
+
+Phone role: **PROVIDER**. The watch (consumer) connects to us. Channels **501** (watch to phone) and **502** (phone to watch). Service version **2.1**.
+Implementation: `com.samsung.accessory.sawebproxy.service.SAWebProxyProvider` (extends `SAAgentV2`), in the **Accessory Service** app (`com.samsung.accessory.apk`), not in the Watch3 plugin.
+
+All citations are relative to the jadx output root
+`.../scratchpad/re/accessory-src/sources/com/samsung/`. Abbreviations:
+
+| Tag | File |
+|---|---|
+| `Prov` | `accessory/sawebproxy/service/SAWebProxyProvider.java` |
+| `CM` | `accessory/sawebproxy/SAWebProxyConnectionManager.java` |
+| `Cli` | `accessory/sawebproxy/SAWebProxyClient.java` |
+| `Req` | `accessory/sawebproxy/SAWebProxyRequestMessage.java` |
+| `Rsp` | `accessory/sawebproxy/SAWebProxyResponseMessage.java` |
+| `RL` | `accessory/sawebproxy/SAWebProxyRequestLine.java` |
+| `Cfg` | `accessory/sawebproxy/SAWebProxyConfig.java` |
+| `Sel` | `accessory/sawebproxy/SAWebProxySelector.java` |
+| `Def` | `android/sdk/accessory/SADefaultServices.java` |
+| `FTU` | `accessory/safiletransfer/FileTransferUtil.java` |
+| `sapd` | `https://git.javispedro.com/cgit/sapd.git/plain/agents/webproxyconn.cc` (open-source Linux SAP daemon, consulted read-only, not authoritative) |
+
+Only the **phone** side is decompiled. Anything about what the Tizen side sends is inferred from what the phone side accepts, and is marked UNKNOWN where it matters.
+
+---
+
+## 1. Service description, channels, framing
+
+### 1.1 Service record
+
+- `Def:26`: `new SAFrameworkServiceDescription("SASystemProviders", null, new ArrayList(hashSet), 3, 0, null, "/system/webproxy", "2.1", ..., "com.samsung.accessory.sawebproxy.service.SAWebProxyProvider")`
+- Channels (`Def:24-25`): `new SAFrameworkServiceChannelDescription(FileTransferUtil.MSG_FT_SETUP_RSP, 0, 0, 5, 0)` and `(FileTransferUtil.MSG_FT_COMPLETE_REQ, 0, 0, 5, 0)`. The constants are reused only as numbers: `MSG_FT_SETUP_RSP = 501` (`FTU:123`) and `MSG_FT_COMPLETE_REQ = 502` (`FTU:117`).
+- QoS: `services/SAP-REGISTRY.md` line 35 (from the decoded XML) gives reliability **enable** and rate/priority **low/low**. The meaning of the `(…, 0, 0, 5, 0)` channel-descriptor integers is not decoded here (UNKNOWN), but they match the registry.
+- Connection accept: `SAWebProxyProvider` does not override `onServiceConnectionRequested`, so the SDK default applies: `acceptServiceConnectionRequest(sAPeerAgent);` (`android/sdk/accessory/SAAgentV2.java:1583`). No authentication or consent step is involved.
+- `Prov:25`: `private static final int CHANNEL_ID = 502;`
+
+### 1.2 Channel direction
+
+- Phone to watch: always channel 502, plain `send()` with no `secureSend()`: `send(502, bArr);` (`Prov:53`).
+- Watch to phone: `onReceive(int i2, byte[] bArr)` **ignores the channel number** and passes the bytes to `processMessage(bArr)` (`Prov:70-78`).
+- sapd uses the same split: `_in(conn->getSocket(501)), _out(conn->getSocket(502))` (`sapd`). Conclusion: the watch sends on **501** and the phone sends on **502**. Our implementation should accept requests on either channel and always send on 502.
+
+### 1.3 Per-accessory state
+
+- There is one `SAWebProxyConnectionManager` per accessory id: `this.mConnectionMap.put(Long.valueOf(sASocket.getConnectedPeerAgent().getAccessoryId()), new SAConnectionMap(...))` (`Prov:180`).
+- On `onServiceConnectionLost`, the manager is shut down, which closes every TCP socket. The agent is released when no connections remain (`Prov:88-105`).
+
+### 1.4 Message framing (both directions)
+
+There is an 8-byte binary header followed by the payload. Byte order is **big-endian**.
+
+| Off | Size | Field | Notes |
+|---|---|---|---|
+| 0 | u8 | main command | always `1` = `WPROXY_MSG_MAIN_HTTP_MESSAGE_TRANSFER` (`Cfg:31`) |
+| 1 | u8 | sub command | `1` = `SEND_HTTP_REQUEST`, `2` = `SEND_HTTP_REQUEST_MOBILE_DATA` (`Cfg:33-34`) |
+| 2 | u8 | type | `1` REQUEST, `2` RESPONSE_OK, `3` RESPONSE_NOK, `4` NOTIFICATION (`Cfg:35-38`) |
+| 3 | u8 | transaction id | connection id, 0..255 |
+| 4 | u32 BE | payload length | |
+| 8 | n | payload | |
+
+- Decode: `this.mMainCommand = bArr[0]; this.mSubCommand = bArr[1]; this.mTypeOfCommand = bArr[2]; this.mTransactionID = bArr[3]; this.mDataLength = SAWebProxyConfig.bytesToInt(bArr[4], bArr[5], bArr[6], bArr[7]);` (`Req:61-65`). A message shorter than 8 bytes is rejected with `"Invalid Http Request.. insufficient header!"` (`Req:58-59`).
+- `bytesToInt` is `(b2 << 24) | (b3 << 16) | (b4 << 8) | b5`, which is big-endian (`Cfg:54-55`). `intToBytes` is `{(byte)(i2 >>> 24), (byte)(i2 >>> 16), (byte)(i2 >>> 8), (byte) i2}` (`Cfg:58-59`).
+- Encode: header bytes 0..3, then `System.arraycopy(SAWebProxyConfig.intToBytes(this.mDataLength), 0, this.mData.getBuffer(), 4, 4);` (`Rsp:26-30`).
+- The phone **does not trust the inbound length field**. It forwards everything after byte 8: `ByteBuffer.wrap(bArr, 8, bArr.length - 8)` (`Req:30`). The length is only checked for `> 0` (`Req:70`).
+- The transaction id is a Java signed `byte`, kept in an `Integer` map key (`CM:253`, `CM:301`) and cast back with `(byte) i2` (`Rsp:22`). It round-trips correctly, so treat it as an opaque u8.
+- Classification (`Req:127-141`):
+  - `isHttpRequest`: `mMainCommand == 1 && (sub == 1 || sub == 2) && mTypeOfCommand == 1`
+  - `isNotification`: `mMainCommand == 1 && mSubCommand == 1 && mTypeOfCommand == 4`
+  - `isMobileDataRequested`: `mSubCommand == 2`
+
+---
+
+## 2. Messages
+
+| # | Dir | main/sub/type | Payload | Meaning |
+|---|---|---|---|---|
+| M1 | W→P | 1 / 1 or 2 / 1 | raw HTTP bytes | Request data for transaction `tid`. The first message of a tid opens the TCP connection. Sub `2` asks the phone to use cellular data (see §3.6). |
+| M2 | W→P | 1 / 1 / 4 | `0x01` | The watch closes transaction `tid`: `getDataLength() == 1 && getDataByte() == 1` then `removeClient(..., true)` (`CM:336-338`). |
+| M3 | P→W | 1 / 1 / 2 | raw bytes | Upstream data for `tid`, or the synthesized `HTTP/1.1 200 Connection established\r\n\r\n` for CONNECT. |
+| M4 | P→W | 1 / 1 / 4 | `0x01` (`WPROXY_FIN_MESSAGE = {1}`, `Cfg:29`) | The phone closed `tid`: EOF, error, connect failure, no network, or watch-requested close. |
+
+Notes:
+
+- **Every phone-originated message has sub command 1**, even when the request used sub 2: `this.mMainCommand = (byte) 1; this.mSubCommand = (byte) 1;` (`Rsp:19-20`).
+- The type comes from `this.mTypeOfCommand = z2 ? (byte) 4 : z3 ? (byte) 3 : (byte) 2;` (`Rsp:21`). Every error path calls the constructor with `z2 = true`, for example `new SAWebProxyResponseMessage(tid, true, true, WPROXY_FIN_MESSAGE)` (`CM:289`, `CM:294`, `CM:154`). Those messages therefore come out as **type 4, not 3**. Type 3 (`RESPONSE_NOK`) is never emitted. There is also no HTTP error body: `sendErrorToClient(msg, 400, "Bad Request")` ignores its code and string arguments and sends only the FIN (`CM:228-233`). `HTTP_RESPONSE_HEADER_FORMAT` (`Cfg:19`) is never referenced.
+- sapd signals close with an **empty** payload (`msg.payload.clear(); // Empty payload signals disconnection`). Samsung sends `0x01` and only accepts exactly `len==1 && byte==1` (`CM:336`), logging anything else as an unknown notification (`CM:341`). **Send `0x01`.** Being lenient on receive (also accepting an empty payload) does no harm.
+- Unknown main/sub/type: the phone sends a FIN for that tid (`CM:413-414`). A header parse failure is only logged and gets no reply (`CM:415-416`).
+
+---
+
+## 3. Flow
+
+### 3.1 The watch is an HTTP proxy client
+
+The watch behaves like a browser that talks to an HTTP proxy. The payload of the first M1 of a transaction is a normal **proxy-form HTTP/1.x request**, and the phone parses its request line:
+
+- The request line is read up to the first CR (`RL:72-81`), then `this.mRequestLine.split(" ", 3)`. There must be 3 parts (`RL:31-37`).
+- Allowed methods: `GET POST CONNECT OPTIONS HEAD PUT DELETE TRACE` (`Cfg:44-51`). Any other method throws `"Invalid request method:"` (`RL:89-90`).
+- The version must start with `"HTTP/"` (`RL:52`).
+- **CONNECT host:port** (`RL:95-109`): `str2.split(":", 2)` gives the host and an integer port. A missing port is a bad request. This is the HTTPS path, with `mScheme = "https"` (`RL:87`).
+- **Absolute URI** for any other method: `URL url = new URL(str2); this.mAbsolutePath = url.getFile(); this.mHost = url.getHost(); this.mPort = url.getPort() == -1 ? url.getDefaultPort() : url.getPort();` (`RL:112-115`). An origin-form path (`GET /x HTTP/1.1`) would fail `new URL()`, so **the watch always sends absolute-form**.
+- Chunked detection is a lowercase substring check on the rest of the message: `str.contains("transfer-encoding") && str.contains("chunked")` (`RL:66`).
+
+### 3.2 Plain HTTP (non-CONNECT)
+
+1. M1 arrives with a new tid. `handleHttpRequest` (`CM:251-329`) checks network availability (§3.5), creates `SAWebProxyClient`, stores it under the tid, and calls `connect(network)`.
+2. `connect` (`Cli:171-262`) opens a **non-blocking NIO `SocketChannel`** to `host:port` from the request line (or to the system proxy, §3.4) and registers for OP_CONNECT, then OP_READ.
+3. `onConnected` (`Cli:90-121`) allocates the read buffer and **flushes the queued request**.
+4. The request is rewritten from absolute-form to origin-form. The request line becomes `METHOD + " " + url.getFile() + " " + VERSION` (`RL:46`), and `changeToAbsoluteURL()` swaps it in as `mDataParts[0]` (`Req:43-54`). `mDataParts[1]` is the original bytes starting at the CR of the request line (`RL:80`, `Req:40`), so **all headers and the body are forwarded verbatim**: `Host`, `Proxy-Connection`, `Connection`, cookies, and so on. The phone does **not** add or strip any header.
+5. Responses are **not parsed**. Each socket read of up to N bytes becomes one M3. In `read()` (`Cli:339-448`, partly decompiled) the buffer is cleared, `int r4 = mChannel.read(mBuffer)`, then `new SAWebProxyResponseMessage(mClientId, false, false)` + `setPayload(mBuffer, r4)` + `onEvent(2, …)`. A read of `< 0` (EOF) or an IOException leads to `shutDown(true, true)`, which sends M4.
+6. N = **30720** bytes on Bluetooth and **61609** on Wi-Fi: `MAX_CLIENT_RX_DATA_SIZE_BT = 30720`, `MAX_CLIENT_RX_DATA_SIZE_WIFI = 61609` (`Cfg:20-21`), used in `onConnected` (`Cli:94-103`). With any other transport type the buffer is never allocated and the transaction hangs, because `"Invalid Transport type recieved!! Returning!!"` returns early (`Cli:99-100`).
+
+Quirk: for a non-CONNECT, non-proxied, non-chunked transaction, **every** M1 for that tid is re-parsed as a new HTTP request (`Req:28-41`, called from `getData` `Req:69-80`).
+
+- A follow-on M1 that does not start with a valid request line throws. The exception is caught and printed, `getData` returns null, and `sendMessageInternal` logs "No message to write" (`Cli:146-149`), so the data is **dropped**.
+- In practice this means a keep-alive follow-up request on the same tid works, but a large non-chunked body split across several SAP messages would be lost. Whether the watch ever does this is UNKNOWN.
+
+**Our implementation should be more tolerant.** Rewrite the request line only when a message starts with a valid request line, and otherwise forward the bytes raw.
+
+### 3.3 HTTPS: CONNECT tunnel (TLS passthrough)
+
+1. M1 contains `CONNECT host:port HTTP/1.1\r\n...\r\n\r\n`. `fetchConnectionDetails` sets `mIsSecure = true` (`Cli:70-71`).
+2. After the TCP connect, with no upstream proxy, the phone **discards the CONNECT request** (`this.mPendingMessages.clear();`) and sends M3 with the payload `"HTTP/1.1 200 Connection established\r\n\r\n"` (`Cli:105-113`, `Cfg:26`). The constructor arguments `(…, false, false, …)` give type 2.
+3. From then on, M1 payloads are opaque TLS bytes written unchanged (`getData(true, …)` skips parsing, `Req:31-34`, `Req:82-83`), and socket reads go back as M3. **TLS terminates on the watch.** The phone never sees plaintext and needs no certificates.
+4. Closing works as in §3.2.
+
+No port restriction exists. CONNECT to any port is honored.
+
+### 3.4 Upstream proxy (phone system proxy)
+
+- `this.mProxySelector = ProxySelector.getDefault();` (`Cli:60`). `resolveProxy()` builds `new URI(scheme, "", host, port, "", "", "")` and selects the first non-DIRECT proxy (`Cli:123-137`).
+- If one is found, `mIsViaProxy = true` and the socket goes to the proxy host:port (`Cli:195-200`). The **original request is forwarded unchanged**: absolute-form, and for CONNECT the CONNECT itself (`Cli:105`: `if (!this.mIsSecure || this.mIsViaProxy) { flushPendingMessage(); return; }`). The upstream proxy's own `200` is then relayed.
+- No proxy authentication is added. Any `Proxy-Authorization` would have to come from the watch (UNKNOWN whether it ever sends one).
+
+### 3.5 Network checks and errors
+
+| Condition | Phone action | Cite |
+|---|---|---|
+| Selector thread cannot start | M4 FIN | `CM:278-281` |
+| `getActiveNetworkInfo() == null` (no internet) | M4 FIN, no client created | `CM:286-290` |
+| Sub 2 with no SIM or mobile data disabled | M4 FIN | `CM:292-295` |
+| Bad request line (in `connect`) | `shutDown(true,true)`, M4 | `Cli:258-260` |
+| `UnresolvedAddressException`, connect IOException, `finishConnect` false or error | M4 | `Cli:235-256`, `Cli:264-279` |
+| Write failure to the socket | M4 | `Cli:163-166` |
+| Upstream EOF or read error | M4 | `Cli:339-448` |
+| Watch M2 close | Socket closed, **no** M4 back (`shutDown(false,false)`) | `CM:214-216` |
+| SAP connection lost, low memory | All sockets closed | `Prov:88-105`, `Prov:149-163` |
+
+On close, `shutDown(z2, z3)` (`Cli:494-521`) closes the channel and, if `z2`, sends a FIN. When `z3` is set, the transaction is also removed from the map (`CM:362-366`).
+
+### 3.6 Mobile data (sub command 2)
+
+- The client is added to `mMobileDataTransactions` (`CM:302-304`).
+  - If a cellular `Network` is already held, the client is connected over it, with `network.bindSocket(...)` and `network.getByName(host)` (`Cli:214-216`).
+  - If the phone is on Wi-Fi (`activeNetworkInfo.getType() == 1`), it requests cellular with `new NetworkRequest.Builder().addTransportType(0).addCapability(12).build()` (TRANSPORT_CELLULAR, NET_CAPABILITY_INTERNET) and starts a **10 s timer** (`NETWORK_CONNECT_TIMEOUT = 10000`, `CM:31`, `CM:315-322`, `CM:236-240`).
+  - On timeout or `onLost`, every pending mobile-data tid gets an M4 (`CM:72-79`, `CM:113-126`, `CM:151-157`).
+- The cellular network is released **1000 ms** after the last mobile-data transaction ends (`CM:32`, `CM:160-175`).
+- If the phone is already on cellular (not Wi-Fi), sub 2 is handled exactly like sub 1 (`CM:315` falls through to `connect(null)`).
+- When and why the watch chooses sub 2 is UNKNOWN. A plausible guess, unverified, is an app requesting cellular explicitly.
+
+### 3.7 Special host
+
+`if (SAWebProxyConfig.PRE_HIPRI_REQUEST.equalsIgnoreCase(host)) { "Skip connecting to the requested url."; return; }` (`Cli:207-210`), where `PRE_HIPRI_REQUEST = "com.samsung.accessory.sawebproxy"` (`Cfg:23`).
+
+- A request whose host is this literal string opens nothing, and the transaction just sits there. Presumably the watch uses it to pre-warm the cellular request with sub 2 (UNKNOWN).
+- **Our implementation:** create no socket and send nothing, then wait for M2.
+
+### 3.8 Concurrency, ordering, timeouts
+
+- **Concurrency:** many transactions at once, keyed by tid (`CM:34`, `CM:253-257`, `CM:301`), multiplexed on the one SAP channel. All sockets share one read selector thread and one write selector thread (`CM:259-276`, `Sel:21-37`). The theoretical limit is 256 per watch, since the tid is u8.
+- **Ordering:** writes to a tid queue in `mPendingMessages` while the connect is pending or a previous write is partial. They are flushed in order on OP_WRITE (`Cli:451-492`, `Cli:282-303`).
+- **Timeouts:**
+  - No idle or connect timeout exists in practice. `setSoTimeout(70000)` (`Cli:206`) has no effect on a non-blocking NIO channel.
+  - DNS resolution is implicit and blocking, inside `SocketChannel.connect(new InetSocketAddress(host, port))` (`Cli:212`), on the SAP receive path.
+  - The only explicit timer is the 10 s cellular request.
+- **Keep-alive** is whatever the watch's headers say. The phone closes only on upstream EOF or error.
+
+### 3.9 Samsung-server dependencies
+
+None. There is no URL allow-list, no Samsung endpoint, no auth token and no account check anywhere in `sawebproxy/`. Hosts come only from the watch's request line.
+
+---
+
+## 4. Implementing it in a third-party Android app
+
+1. Register `/system/webproxy` as provider (version 2.1, channels 501 and 502, reliable, low/low) in our SAP service table and **accept** the incoming service connection.
+2. On each received payload:
+   - If shorter than 8 bytes, ignore it.
+   - Parse `main, sub, type, tid, len(BE)`.
+   - If `type == 4` and the payload is `0x01` (or empty): close the socket for `tid`, remove it, and send nothing.
+   - If `type == 1` and `sub` is 1 or 2: if `tid` is known, write the payload to that socket in order. Otherwise start a new transaction.
+   - Anything else: send FIN for `tid`.
+3. New transaction:
+   - Parse the first line of the payload (ASCII up to CRLF).
+   - **CONNECT `host:port`**: open a TCP socket and apply the security checks (§6). On success, send `[1,1,2,tid, len] + "HTTP/1.1 200 Connection established\r\n\r\n"` and drop the rest of that first payload. Then pipe bytes both ways.
+   - **Other methods with an absolute `http://` URL**: open TCP to host:port (default 80), rewrite the request line to origin-form (`METHOD path?query VERSION`), and forward the rest verbatim. Removing `Proxy-Connection` and `Proxy-Authorization` is a harmless improvement but not required.
+   - Optionally honor the platform `ProxySelector` / `ConnectivityManager.getDefaultProxy()` as Samsung does.
+4. Upstream to watch: for every read of `n > 0` bytes, with **n ≤ 30720** (use the BT limit everywhere unless we know we are on Wi-Fi), send `[1,1,2,tid] + u32be(n) + bytes` on **channel 502** with `send()` (not `secureSend()`). On EOF or error, send `[1,1,4,tid,0,0,0,1,0x01]` and clean up.
+5. Failures (DNS, refused, blocked by policy, no network): send the same FIN. For a friendlier result on plain HTTP, we *could* send an M3 containing `HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n` before the FIN. Samsung does not do this, and the watch's handling of it is UNKNOWN, so treat it as optional.
+6. Plumbing:
+   - Use plain `java.net.Socket` with a thread per transaction, or `java.nio` with a Selector. No Google or Samsung APIs are needed.
+   - `HttpURLConnection` is **not** suitable, because the proxy has to be byte-transparent (CONNECT tunnels, arbitrary headers, streaming).
+   - Do DNS with `InetAddress.getAllByName` **off** the SAP receive thread.
+   - Permissions: `INTERNET` and `ACCESS_NETWORK_STATE`. Add `CHANGE_NETWORK_STATE` (a normal permission) for sub 2 via `ConnectivityManager.requestNetwork(TRANSPORT_CELLULAR + NET_CAPABILITY_INTERNET)`. Reading `Settings.Global "mobile_data"` and SIM state as Samsung does is optional.
+   - Add sensible timeouts that Samsung lacks: connect about 15 s, idle about 120 s. Send a FIN on timeout.
+   - Cap concurrent transactions (for example 32) and apply SAP back-pressure: stop reading from a socket while the SAP send queue is full.
+
+## 5. Minimum useful set
+
+- Framing as in §1.4, sending on 502 and receiving on any channel.
+- M1 new transaction with **CONNECT** (most watch traffic is likely HTTPS, UNKNOWN), plus absolute-URL plain HTTP with request-line rewrite.
+- M3 data relay in both directions, chunked to ≤ 30720 bytes.
+- M4 FIN on any close or error, and M2 handling.
+- Treat sub 2 the same as sub 1 (just use the default network).
+- Skip: upstream-proxy support, the cellular switch, and the special host (just do nothing for it).
+
+## 6. Security considerations
+
+Samsung's implementation is an **unrestricted open proxy** for anything that can talk on the SAP channel: any host, any port, any IP literal, including `127.0.0.1` and the LAN (`RL:95-115`, `Cli:211-217`; no checks exist). Our version must restrict it:
+
+1. **Destination filtering after DNS resolution**, on every resolved address before connecting. This also defeats DNS rebinding: connect to the checked `InetAddress`, not the hostname. Deny:
+   - loopback (`127.0.0.0/8`, `::1`)
+   - unspecified (`0.0.0.0`, `::`)
+   - link-local (`169.254.0.0/16`, `fe80::/10`)
+   - RFC1918 (`10/8`, `172.16/12`, `192.168/16`) and CGNAT `100.64/10`
+   - ULA `fc00::/7`
+   - multicast and broadcast
+   - IPv4-mapped and IPv4-compatible forms of all of these
+
+   `InetAddress.isAnyLocalAddress/isLoopbackAddress/isLinkLocalAddress/isSiteLocalAddress/isMulticastAddress` cover most of it. Add explicit checks for CGNAT and ULA. This protects services on the phone itself (ADB-over-network, local web servers, our own app's sockets) and the home LAN (routers, NAS, printers).
+2. **Ports:** allow 80 and 443 by default (maybe 8080 and 8443). Make "allow all ports" an explicit user opt-in.
+3. **Only accept the service from the bonded, authenticated watch.** The SAP connection comes over our own authenticated link, so do not expose this on any other transport, and never open a listening TCP socket on the phone.
+4. **Methods:** reject `TRACE` (the Samsung list includes it, `Cfg:51`) and anything not in the list.
+5. **Resource limits:** maximum concurrent tids, connect and idle timeouts, a per-transaction byte cap if desired, and a user-visible on/off toggle plus a traffic counter. Note that `CHANGE_NETWORK_STATE` / cellular use costs the user money.
+6. **Privacy:** we see plaintext for `http://` requests only. Do not log payloads or full URLs by default (Samsung logs only lengths and tids). Never attempt TLS interception.
+7. **No Samsung dependencies.** Nothing in this service talks to Samsung servers or uses Samsung accounts.
+
+## 7. UNKNOWNs
+
+- Which exact channel the watch sends on. 501 is inferred from sapd, and the Samsung phone ignores the channel (`Prov:70`).
+- Whether the watch ever splits a non-chunked request body across several M1s (which Samsung would drop, §3.2), or reuses a tid for keep-alive.
+- How the Tizen side reacts to type 3 (never sent by Samsung), to an HTTP error body before FIN, or to a FIN sent before the `200 Connection established`.
+- When the watch uses sub 2 (mobile data) and the special host `com.samsung.accessory.sawebproxy`.
+- Watch-side timeouts. Watch-side behavior when the SAP link drops mid-transaction is presumably that all of its tids die.
+- The semantics of the integers in `SAFrameworkServiceChannelDescription(…, 0, 0, 5, 0)` (`Def:24-25`).
+- The maximum M1 size the watch sends (bounded by SAP's max allowed data size, which is not in this code).

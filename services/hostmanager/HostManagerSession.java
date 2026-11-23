@@ -1,0 +1,275 @@
+package io.github.nicosp.watchbridge.services;
+
+import org.json.JSONObject;
+
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.*;
+
+/**
+ * Host-manager connection sequence for an ALREADY SET-UP watch, mirroring the
+ * plugin's ConnectionExchangeJSONReceiver (services/hostmanager/HOSTMANAGER.md):
+ *   P watch_info_req -> W watch_info_res (STOP if is_initialed_watch: watch was reset)
+ *   P wearable_status_req(connect) -> W wearable_status_res (DeviceStatus XML)
+ *   W host_status_req -> P host_status_res (secure, our DeviceStatus XML)
+ *   W status_exchange_done -> [sync_required 1/2: apps_info + icons] -> P ready_for_restore_req
+ *   W ready_for_restore_res = CONNECTED -> P time zone/date/12-24, initial-done bundle, sync_init_setting (secure)
+ * plus the watch's normal-use requests. Samsung's "reset needed" prompt is skipped on purpose.
+ * Every outgoing message passes {@link #guard}: messages that could reset, lock, unpair or
+ * strip the watch are refused in code.
+ */
+public final class HostManagerSession {
+    /** Never sent, whatever happens (HOSTMANAGER.md section 6). */
+    public static final Set<String> FORBIDDEN = new HashSet<>(Arrays.asList(
+        "mgr_factory_reset_device_req", "mgr_reset_device_req", "mgr_reactivationlock_set_req", "mgr_reactivationlock_unlock_req",
+        "mgr_lock_device_req", "mgr_lockRandom_req", "samsung_account_logout", "mgr_3g_connection_setting_req",
+        "mgr_samsung_account_login_req", "mgr_generic_apps_token_deliver_req", "mgr_gear_authcode_req",
+        "mgr_setupwizard_eula_finished_req", "mgr_eula_screen_launched_req", "mgr_restore_start", "mgr_fmm_set_config_req",
+        "mgr_esim2ModifyProfile_req", "mgr_esim2ActivateProfile_req", "mgr_esim2ProfileDownload_req",
+        "mgr_wearable_auto_pairing_req", "mgr_silent_disconnect_req", "mgr_wapps_uninstall_req"));
+    static final String[] FORBIDDEN_PREFIXES = { "bnr_", "mgr_general_bnr", "mgr_reactivationlock", "mgr_esim2" };
+
+    /** Phone facts the session needs (supplied by the app). */
+    public interface Host {
+        String phoneBtMac(); String phoneBtName(); String model(); String release(); String display(); int sdk(); String resolution();
+        String manufacturer(); String locale(); TimeZone zone(); boolean is24h(); String dateFormat(); int autoTime();
+        int batteryPercent(); int dataNetwork(); long[] ntp(); String hmVersion();
+    }
+    /** One outgoing message. */
+    public static final class Out { public final String json; public final boolean secure;
+        Out(String j, boolean s) { json = j; secure = s; } @Override public String toString() { return (secure ? "[secure] " : "") + json; } }
+
+    public enum State { IDLE, WAIT_WATCH_INFO, WAIT_STATUS_EXCHANGE, WAIT_APPS, WAIT_READY, CONNECTED, STOPPED_RESET,
+        // first-time setup of a factory-fresh watch (OOBE.md §7), only when the user chose it for this watch
+        OOBE_EXCHANGE, OOBE_WAIT_USER, OOBE_FINISHING, OOBE_DONE, STOPPED_LOCKED }
+    public State state = State.IDLE;
+    public final String watchMac; public int syncRequired = -1; public String watchStatusXml, watchModel, watchSw, stopReason;
+    public final Map<String, String> features = new HashMap<>(); public JSONObject watchSettings; boolean readySent;
+    private final Host host;
+
+    public HostManagerSession(String watchMac, Host host) { this(watchMac, host, false, false); }
+    /**
+     * setupMode: the user explicitly chose "Set up a new watch" for this watch. Only then may a watch that
+     * reports factory state (is_initialed_watch) be set up; everything else behaves as normal mode.
+     * allowUnknownLock: proceed when the watch doesn't report its Reactivation Lock state (default: refuse).
+     */
+    public HostManagerSession(String watchMac, Host host, boolean setupMode, boolean allowUnknownLock) {
+        this.watchMac = watchMac; this.host = host; this.setupMode = setupMode; this.allowUnknownLock = allowUnknownLock;
+    }
+    public final boolean setupMode, allowUnknownLock;
+    /** True while this connection is running a first-time setup. */
+    public boolean oobe;
+    private boolean finishSent;
+    /** One-shot releases of normally forbidden ids, created only by {@link #oobeFinish}; consumed by {@link #checkOutgoing}. */
+    private final java.util.List<String> released = new java.util.ArrayList<>();
+    /** Second line of defence at the send point: the static guard, except an id this session released once. */
+    public synchronized void checkOutgoing(String msgId) {
+        if (msgId != null && released.remove(msgId)) return;
+        guard(msgId);
+    }
+
+    /** Throws if the message must never go to the watch. */
+    public static void guard(String msgId) {
+        String m = msgId == null ? "" : msgId.toLowerCase(Locale.ROOT);
+        if (FORBIDDEN.contains(m)) throw new SecurityException("refusing to send dangerous host-manager message " + msgId);
+        for (String p : FORBIDDEN_PREFIXES) if (m.startsWith(p)) throw new SecurityException("refusing to send dangerous host-manager message " + msgId);
+    }
+
+    // ------------------------------------------------------------ outgoing builders
+    private Out msg(boolean secure, String msgId, Object... kv) {
+        guard(msgId);
+        try {
+            JSONObject o = new JSONObject().put("msgId", msgId).put("deviceid", watchMac);
+            for (int i = 0; i + 1 < kv.length; i += 2) if (kv[i + 1] != null) o.put((String) kv[i], kv[i + 1]);
+            return new Out(o.toString(), secure);
+        } catch (Exception e) { throw new RuntimeException(e); }
+    }
+
+    /** The SAP link to the host manager is up: the phone speaks first. */
+    public List<Out> onConnected() {
+        state = State.WAIT_WATCH_INFO; readySent = false;
+        return List.of(msg(false, "mgr_watch_info_req", "btMac", host.phoneBtMac(), "hmVer", host.hmVersion(), "dp_lastapp", 1,
+                "locale", host.locale(), "fbe_mode", "disable", "watchResourceTransferDone", false));
+    }
+
+    /** A message from the watch (already un-framed JSON). Returns what to send back. */
+    public List<Out> onMessage(String json) {
+        List<Out> out = new ArrayList<>();
+        JSONObject o; try { o = new JSONObject(json); } catch (Exception e) { return out; }
+        String id = o.optString("msgId", ""); if (state == State.STOPPED_RESET || state == State.STOPPED_LOCKED) return out;     // say nothing to a reset / locked watch
+        switch (id) {
+            case "mgr_watch_info_res":
+                watchModel = o.optString("model_name", null); watchSw = o.optString("software_version", null);
+                syncRequired = o.optInt("sync_required", -1);
+                if (o.optBoolean("is_initialed_watch", false)) {
+                    if (!setupMode) {                                    // normal mode: a reset watch is never touched
+                        state = State.STOPPED_RESET; stopReason = "the watch reports it has been reset (is_initialed_watch). Use \"Set up a new watch\" only if you mean to set it up from scratch.";
+                        return out;
+                    }
+                    Object rl = o.opt("isReactivationlocked");
+                    boolean locked = Boolean.TRUE.equals(rl) || "true".equalsIgnoreCase(String.valueOf(rl)) || "1".equals(String.valueOf(rl));
+                    if (locked || (rl == null && !allowUnknownLock)) {     // RL needs a Samsung account + server code: impossible
+                        state = State.STOPPED_LOCKED;
+                        stopReason = locked ? "the watch has Reactivation Lock on: unlocking needs Samsung's servers, so it can't be set up"
+                                            : "the watch did not report its Reactivation Lock state: setup not started (safety)";
+                        return out;
+                    }
+                    oobe = true; state = State.OOBE_EXCHANGE;
+                    out.add(msg(false, "mgr_wearable_status_req", "type", "connect", "timestamp", statusToken()));
+                    break;
+                }
+                state = State.WAIT_STATUS_EXCHANGE;
+                out.add(msg(false, "mgr_wearable_status_req", "type", "connect", "timestamp", statusToken()));
+                break;
+            case "mgr_wearable_status_res":
+                watchStatusXml = o.optString("data", null); parseFeatures(watchStatusXml); break;
+            case "mgr_host_status_req":
+                out.add(msg(true, "mgr_host_status_res", "data", hostStatusXml(), "type", o.optString("type", "connect"), "preinstalled", "true"));
+                break;
+            case "mgr_status_exchange_done": {
+                String r = o.optString("result", ""); if (!r.isEmpty() && !"connect".equals(r)) break;
+                if (oobe) { out.add(ready()); state = State.OOBE_EXCHANGE; break; }   // OOBE: ready_for_restore first, whatever sync_required
+                // Samsung's phone would prompt "reset your watch" here because it has no saved data: skipped on purpose.
+                if (syncRequired == 1 || syncRequired == 2) { state = State.WAIT_APPS; out.add(msg(false, "mgr_apps_info_req", "locale", host.locale())); }
+                else out.add(ready());
+                break;
+            }
+            case "mgr_apps_info_res": out.add(msg(false, "mgr_apps_icon_req", "sync", "all")); out.add(msg(false, "mgr_clocks_order_req")); break;
+            case "mgr_apps_icon_res": if (oobe) { if (!initialSent) out.addAll(initialDone()); } else if (!readySent) out.addAll(initialDone()); break;
+            case "mgr_wearable_ready_for_restore_res":
+                if (oobe) {                                               // then apps/icons (sync 1/2) or straight to initial settings
+                    out.addAll(timeSync());
+                    if (syncRequired == 1 || syncRequired == 2) out.add(msg(false, "mgr_apps_info_req", "locale", host.locale()));
+                    else out.addAll(initialDone());
+                    break;
+                }
+                state = State.CONNECTED;
+                out.addAll(timeSync()); out.addAll(initialDone()); break;
+            case "mgr_sync_init_setting_res":
+                watchSettings = o;
+                if (oobe) { if (state == State.OOBE_EXCHANGE) state = State.OOBE_WAIT_USER; break; }   // data exchange done: the user confirms
+                if (!readySent) out.add(ready()); break;
+            case "mgr_setupwizard_eula_finished_res":
+                if (oobe) { state = State.OOBE_DONE; oobe = false; } break;      // the watch left setup mode
+            case "mgr_app_user_agreement_res": break;                    // ack
+            // ---- watch requests during normal use
+            case "mgr_systemtime_req": { long now = System.currentTimeMillis(); out.add(msg(false, "mgr_systemtime_res", "t1", o.optLong("t1"), "t2", now, "t3", System.currentTimeMillis())); break; }
+            case "mgr_time_req": {
+                long t2 = System.currentTimeMillis(); long[] ntp = host.ntp();
+                out.add(msg(false, "mgr_time_res", "t1", o.optLong("t1"), "t2", t2, "t3", System.currentTimeMillis(), "ntp_t2", ntp == null ? 0 : ntp[0], "ntp_t3", ntp == null ? 0 : ntp[1]));
+                break;
+            }
+            case "mgr_auto_sync_date_time": out.addAll(timeSync()); break;
+            case "mgr_host_battery_level_req": out.add(msg(false, "mgr_host_battery_level_res", "battery_level", host.batteryPercent())); break;
+            case "mgr_datanetwork_req": out.add(msg(false, "mgr_datanetwork_res", "data", host.dataNetwork())); break;
+            case "mgr_datanetwork_monitor_req": out.add(msg(false, "mgr_datanetwork_monitor_res", "result", "true", "reason", 0)); break;
+            case "mgr_app_user_agreement_req": out.add(msg(false, "mgr_app_user_agreement_res")); break;
+            case "mgr_noti_indicator_req": out.add(msg(false, "mgr_noti_indicator_res", "result", "success")); break;
+            case "mgr_account_info_req": out.add(msg(false, "mgr_account_info_res", "result", "failure", "errorcode", 1)); break;
+            case "mgr_FeatureChange_req": features.put(o.optString("feature"), String.valueOf(o.optBoolean("value"))); break;
+            case "mgr_app_message_delivery_req": {                       // tunnel; only the EULA-state query is answered
+                String data = o.optString("data", "");
+                if (data.contains("samsung_connect_eula_state_req")) {
+                    guard("samsung_connect_eula_state_res");
+                    out.add(new Out(tunnel(o.optString("from", null), "{\"msgId\":\"samsung_connect_eula_state_res\",\"result\":0}"), false));
+                }
+                break;
+            }
+            default: break;                                              // unknown: ignored, as the plugin
+        }
+        return out;
+    }
+
+    /** OOBE: the icons never came (OOBE.md §2.2: move on after ~120 s). The app calls this from a timer. */
+    public List<Out> oobeIconTimeout() { return oobe && state == State.OOBE_EXCHANGE && !initialSent ? initialDone() : new ArrayList<>(); }
+
+    /**
+     * The user confirmed on the phone: end first-time setup (OOBE.md §2.3). Exactly once per session:
+     * mgr_app_user_agreement_req (no diagnostics, no HERE) then mgr_setupwizard_eula_finished_req.
+     */
+    public synchronized List<Out> oobeFinish() {
+        List<Out> out = new ArrayList<>();
+        if (!oobe || state != State.OOBE_WAIT_USER || finishSent) return out;
+        finishSent = true; state = State.OOBE_FINISHING;
+        JSONObject agree = new JSONObject();
+        try { agree.put("S-Voice", true).put("ErrorLog", false).put("HERE", false); } catch (Exception ignored) {}
+        out.add(msg(false, "mgr_app_user_agreement_req", "data", agree));
+        released.add("mgr_setupwizard_eula_finished_req");               // the one-shot release, for this session only
+        try {
+            JSONObject o = new JSONObject().put("msgId", "mgr_setupwizard_eula_finished_req").put("deviceid", watchMac)
+                .put("isOld", 1).put("btMac", host.phoneBtMac());
+            out.add(new Out(o.toString(), false));
+        } catch (Exception e) { throw new RuntimeException(e); }
+        return out;
+    }
+
+    private Out ready() { readySent = true; state = State.WAIT_READY; return msg(false, "mgr_wearable_ready_for_restore_req"); }
+
+    /** Time zone, date/time, 12/24 h (TimeJSONReceiver). */
+    public List<Out> timeSync() {
+        TimeZone tz = host.zone(); long now = System.currentTimeMillis();
+        SimpleDateFormat f = new SimpleDateFormat("yyyy MM dd HH mm ss", Locale.US); f.setTimeZone(tz);
+        return List.of(
+            msg(false, "mgr_sync_time_zone_req", "data", tz.getID(), "gmt", Long.toString(tz.getRawOffset()), "hometimezone", ""),
+            msg(false, "mgr_only_sync_date_time_req", "datetime", f.format(new Date(now)), "datetimeepoch", Long.toString(now)),
+            msg(false, "mgr_sync_time_1224_time", "data", host.is24h() ? "24" : "12"));
+    }
+
+    /** The "initial done" bundle: app/widget/clock order requests, then initial settings (secure). */
+    private boolean initialSent;
+    List<Out> initialDone() {
+        initialSent = true;
+        List<Out> out = new ArrayList<>();
+        out.add(msg(false, "mgr_apps_order_req"));
+        if ("true".equals(features.get("support.widgets"))) out.add(msg(false, "mgr_widgets_order_req"));
+        out.add(msg(false, "mgr_clocks_order_req"));
+        TimeZone tz = host.zone(); long now = System.currentTimeMillis();
+        SimpleDateFormat f = new SimpleDateFormat("yyyy MM dd HH mm ss", Locale.US); f.setTimeZone(tz);
+        out.add(msg(true, "mgr_sync_init_setting_req", "timezone", tz.getID(), "dateformat", host.dateFormat(), "date1224", host.is24h() ? "24" : "12",
+                "datetime", f.format(new Date(now)), "autotimesync", host.autoTime(), "isfrominitial", true, "locale", host.locale(), "tablet", "false",
+                "datetimeepoch", Long.toString(now), "safety", "false", "safety_cam", "1", "safety_voice", "1", "safety_declared", "0",
+                "incomingCall", "false", "usingCamera", "false", "safetyVersion", 0, "dualModel", false,
+                "LastCallForwardingAction", -1, "LastCallForwardingActionSim2", -1, "showautocfd", "false", "isautocallforward", "false",
+                "callfwduseragreement", false, "gmt", Long.toString(tz.getRawOffset()), "screenOnOff", 1, "gestureDetail", 1, "smartreply", "true",
+                "isRoaming", false, "show_noti_while_wearing_gear", true, "safety_delay", 0, "safety_silent_call", "0",
+                "safety_silent_call_name", "0", "safety_silent_call_number", "0", "hometimezone", ""));
+        return out;
+    }
+
+    /** Phone DeviceStatus XML (StatusParser schema; values per HostDevice). */
+    public String hostStatusXml() {
+        StringBuilder b = new StringBuilder("<DeviceStatus><device>");
+        el(b, "deviceID", host.phoneBtMac()); el(b, "deviceName", host.phoneBtName()); el(b, "devicePlatform", "android");
+        el(b, "devicePlatformVersion", host.release()); el(b, "deviceType", "Host"); el(b, "modelNumber", host.model());
+        el(b, "swVersion", host.display()); el(b, "salesCode", ""); el(b, "countryCode", ""); el(b, "MCC", ""); el(b, "MNC", "");
+        el(b, "SDKVersion", String.valueOf(host.sdk())); el(b, "Resolution", host.resolution());
+        b.append("<deviceFeature>");
+        String[][] f = { {"telephony","true"}, {"messaging","true"}, {"tablet","false"}, {"vendor", host.manufacturer()}, {"smartrelay","false"},
+            {"safetyassistance","false"}, {"autolock","false"}, {"support.callforward","false"}, {"support.callforward.multisim","false"},
+            {"support.callforward.primary","false"}, {"support.callforward.carrier","open"}, {"support.callforward.primarynum","none"},
+            {"support.doublepressing.lastapp","true"}, {"support.texttemplate.default.vp1","true"}, {"support.app.nodisplay","true"},
+            {"support.email.sync","false"}, {"release.version","unknown"}, {"support.esim.activation","false"}, {"support.samsungpay","false"}, {"support.push","false"} };
+        for (String[] kv : f) el(b, kv[0], kv[1]);
+        return b.append("</deviceFeature><apps/></device></DeviceStatus>").toString();
+    }
+    private static void el(StringBuilder b, String k, String v) {
+        b.append('<').append(k).append('>').append(v == null ? "" : v.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")).append("</").append(k).append('>');
+    }
+    /** Fresh token each connect (Samsung: millis + watch MAC chars shifted by 10) so the watch sends its full status. */
+    String statusToken() {
+        StringBuilder s = new StringBuilder(Long.toString(System.currentTimeMillis()));
+        for (char c : watchMac.replace(":", "").toCharArray()) s.append((char) (c + 10));
+        return s.toString();
+    }
+    void parseFeatures(String xml) {
+        if (xml == null) return;
+        int a = xml.indexOf("<deviceFeature>"), z = xml.indexOf("</deviceFeature>"); if (a < 0 || z < a) return;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("<([A-Za-z0-9_.\\-]+)>([^<]*)</\\1>").matcher(xml.substring(a, z));
+        while (m.find()) features.put(m.group(1), m.group(2));
+    }
+    static String tunnel(String to, String inner) {
+        try { JSONObject o = new JSONObject().put("msgId", "mgr_app_message_delivery_res"); if (to != null) o.put("to", to); o.put("data", inner); return o.toString(); }
+        catch (Exception e) { throw new RuntimeException(e); }
+    }
+    public static byte[] bytes(Out o) { return o.json.getBytes(StandardCharsets.UTF_8); }
+}

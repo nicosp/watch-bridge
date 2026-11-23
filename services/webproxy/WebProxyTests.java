@@ -1,0 +1,115 @@
+import io.github.nicosp.watchbridge.services.WebProxy;
+
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.concurrent.*;
+
+public class WebProxyTests {
+    static int pass, fail;
+    static void ok(String n, boolean c) { if (c) pass++; else { fail++; System.out.println("  FAIL " + n); } }
+    static byte[] req(int tid, String s) { byte[] p = s.getBytes(StandardCharsets.ISO_8859_1); byte[] f = WebProxy.frame(1, tid, p, 0, p.length); f[2] = 1; return f; }
+    static byte[] close(int tid) { byte[] f = WebProxy.fin(tid); return f; }
+
+    public static void main(String[] a) throws Exception {
+        // a local "internet" server: answers HTTP and echoes raw bytes after a CONNECT
+        ServerSocket ss = new ServerSocket(0, 50, InetAddress.getLoopbackAddress()); int port = ss.getLocalPort();
+        List<String> seen = Collections.synchronizedList(new ArrayList<>());
+        Thread srv = new Thread(() -> { while (true) try {
+            Socket s = ss.accept(); new Thread(() -> { try {
+                BufferedReader r = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.ISO_8859_1));
+                String first = r.readLine(); seen.add(first);
+                if (first.startsWith("GET")) { String l; StringBuilder h = new StringBuilder(); while ((l = r.readLine()) != null && !l.isEmpty()) h.append(l).append('\n'); seen.add(h.toString());
+                    String body = "hello watch"; s.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Length: " + body.length() + "\r\nConnection: close\r\n\r\n" + body).getBytes()); s.close(); }
+                else { OutputStream o = s.getOutputStream(); o.write(("ECHO:" + first + "\n").getBytes()); o.flush(); String l; while ((l = r.readLine()) != null) { o.write(("ECHO:" + l + "\n").getBytes()); o.flush(); } }
+            } catch (Exception ignored) {} }).start();
+        } catch (Exception e) { return; } }); srv.setDaemon(true); srv.start();
+
+        BlockingQueue<byte[]> outQ = new LinkedBlockingQueue<>();
+        List<String> logs = Collections.synchronizedList(new ArrayList<>());
+        WebProxy.Policy testPolicy = (ad, p) -> p == port;             // tests may reach loopback; ports still enforced
+        WebProxy wp = new WebProxy(outQ::add, testPolicy, logs::add);
+
+        // ---- framing / parsing
+        byte[] f = WebProxy.frame(2, 200, "ab".getBytes(), 0, 2);
+        ok("frame header big-endian, sub 1, tid as u8", f[0] == 1 && f[1] == 1 && f[2] == 2 && (f[3] & 0xFF) == 200 && f[4] == 0 && f[7] == 2 && f[8] == 'a');
+        ok("fin = type 4 payload 0x01", Arrays.equals(WebProxy.fin(7), new byte[]{ 1, 1, 4, 7, 0, 0, 0, 1, 1 }));
+        WebProxy.RequestLine rl = WebProxy.parseRequestLine("CONNECT api.example.com:443 HTTP/1.1\r\nHost: x\r\n\r\n".getBytes());
+        ok("CONNECT parsed", rl != null && rl.connect && rl.host.equals("api.example.com") && rl.port == 443);
+        rl = WebProxy.parseRequestLine("GET http://example.com/a/b?c=1 HTTP/1.1\r\nHost: example.com\r\n\r\n".getBytes());
+        ok("absolute GET parsed, default port 80", rl != null && !rl.connect && rl.port == 80 && rl.path.equals("/a/b?c=1"));
+        ok("rewrite to origin-form, headers verbatim", new String(WebProxy.rewrite("GET http://example.com/a/b?c=1 HTTP/1.1\r\nHost: example.com\r\n\r\n".getBytes(), rl)).equals("GET /a/b?c=1 HTTP/1.1\r\nHost: example.com\r\n\r\n"));
+        ok("origin-form request rejected (watch always sends absolute)", WebProxy.parseRequestLine("GET /x HTTP/1.1\r\n".getBytes()) == null);
+        ok("unknown method rejected", WebProxy.parseRequestLine("BREW http://x/ HTTP/1.1\r\n".getBytes()) == null);
+        ok("CONNECT without port rejected", WebProxy.parseRequestLine("CONNECT x HTTP/1.1\r\n".getBytes()) == null);
+
+        // ---- security policy
+        WebProxy.Policy pub = WebProxy.publicOnly();
+        String[] bad = { "127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.1.1", "100.64.0.1", "0.0.0.0", "224.0.0.1", "::1", "fe80::1", "fd00::1", "::ffff:192.168.1.1" };
+        boolean allBad = true; for (String s : bad) allBad &= !pub.allowed(InetAddress.getByName(s), 443);
+        ok("local/private/LAN/CGNAT/link-local/multicast/IPv6-local blocked", allBad);
+        ok("public address on 443 allowed", pub.allowed(InetAddress.getByName("93.184.216.34"), 443) && pub.allowed(InetAddress.getByName("2606:2800:220:1::1"), 80));
+        ok("public address on other port blocked by default", !pub.allowed(InetAddress.getByName("93.184.216.34"), 22));
+
+        // ---- plain HTTP through the proxy
+        wp.onMessage(req(5, "GET http://127.0.0.1:" + port + "/page?x=1 HTTP/1.1\r\nHost: 127.0.0.1\r\nProxy-Connection: keep-alive\r\n\r\n"));
+        StringBuilder body = new StringBuilder(); boolean gotFin = false;
+        for (int i = 0; i < 20 && !gotFin; i++) { byte[] m = outQ.poll(2, TimeUnit.SECONDS); if (m == null) break;
+            if (m[2] == 4) gotFin = (m[3] == 5); else body.append(new String(m, 8, m.length - 8, StandardCharsets.ISO_8859_1)); }
+        ok("server saw origin-form request line", seen.contains("GET /page?x=1 HTTP/1.1"));
+        ok("response relayed as type-2 data, then FIN on upstream close", body.toString().endsWith("hello watch") && body.toString().startsWith("HTTP/1.1 200 OK") && gotFin);
+        ok("headers forwarded verbatim", seen.stream().anyMatch(s -> s.contains("Proxy-Connection: keep-alive")));
+
+        // ---- CONNECT tunnel
+        wp.onMessage(req(9, "CONNECT 127.0.0.1:" + port + " HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"));
+        byte[] est = outQ.poll(3, TimeUnit.SECONDS);
+        ok("CONNECT -> synthetic 200 established", est != null && est[2] == 2 && est[3] == 9 && new String(est, 8, est.length - 8).equals(WebProxy.ESTABLISHED));
+        wp.onMessage(req(9, "tls-bytes-1\n"));
+        StringBuilder echo = new StringBuilder();
+        for (int i = 0; i < 10 && !echo.toString().contains("ECHO:tls-bytes-1"); i++) { byte[] m = outQ.poll(2, TimeUnit.SECONDS); if (m == null) break; echo.append(new String(m, 8, m.length - 8)); }
+        ok("tunnel: first upstream bytes are the watch's data (CONNECT itself dropped)", echo.toString().startsWith("ECHO:tls-bytes-1"));
+        ok("one tunnel active", wp.active() == 1);
+        wp.onMessage(close(9));
+        Thread.sleep(300);
+        byte[] after = outQ.poll(500, TimeUnit.MILLISECONDS);
+        ok("watch close: socket closed, NO fin back", wp.active() == 0 && (after == null || after[2] != 4));
+
+        // ---- errors
+        outQ.clear();
+        wp.onMessage(req(11, "CONNECT 127.0.0.1:" + (port == 65535 ? 1 : port + 1) + " HTTP/1.1\r\n\r\n"));
+        byte[] m = outQ.poll(3, TimeUnit.SECONDS);
+        ok("blocked destination -> FIN", m != null && Arrays.equals(m, WebProxy.fin(11)) && logs.stream().anyMatch(s -> s.contains("blocked")));
+        wp.onMessage(req(12, "TRACE http://127.0.0.1:" + port + "/ HTTP/1.1\r\n\r\n"));
+        ok("TRACE refused -> FIN", Arrays.equals(outQ.poll(2, TimeUnit.SECONDS), WebProxy.fin(12)));
+        wp.onMessage(req(13, "garbage\r\n"));
+        ok("bad request -> FIN", Arrays.equals(outQ.poll(2, TimeUnit.SECONDS), WebProxy.fin(13)));
+        wp.onMessage(new byte[]{ 1, 1, 1 });
+        ok("short frame ignored", outQ.poll(300, TimeUnit.MILLISECONDS) == null);
+        byte[] odd = req(14, "x"); odd[2] = 3; wp.onMessage(odd);
+        ok("unknown type -> FIN", Arrays.equals(outQ.poll(2, TimeUnit.SECONDS), WebProxy.fin(14)));
+        wp.onMessage(req(15, "CONNECT com.samsung.accessory.sawebproxy:443 HTTP/1.1\r\n\r\n"));
+        ok("special host: nothing opened, nothing sent", outQ.poll(500, TimeUnit.MILLISECONDS) == null && wp.active() == 1);
+        wp.onMessage(close(15)); ok("special host closed by watch", wp.active() == 0);
+        wp.maxConnections = 1;
+        wp.onMessage(req(20, "CONNECT 127.0.0.1:" + port + " HTTP/1.1\r\n\r\n")); outQ.poll(2, TimeUnit.SECONDS);
+        wp.onMessage(req(21, "CONNECT 127.0.0.1:" + port + " HTTP/1.1\r\n\r\n"));
+        ok("connection cap -> FIN", Arrays.equals(outQ.poll(2, TimeUnit.SECONDS), WebProxy.fin(21)));
+        wp.closeAll(); ok("closeAll", wp.active() == 0);
+
+        // ---- review regressions
+        WebProxy.RequestLine v6 = WebProxy.parseRequestLine("CONNECT [2001:db8::1]:443 HTTP/1.1\r\n\r\n".getBytes());
+        ok("CONNECT [v6]:443 parsed", v6 != null && v6.host.equals("2001:db8::1") && v6.port == 443);
+        ok("bare IPv6 CONNECT rejected", WebProxy.parseRequestLine("CONNECT 2001:db8::1:443 HTTP/1.1\r\n".getBytes()) == null);
+        BlockingQueue<byte[]> q2 = new LinkedBlockingQueue<>(); WebProxy wp2 = new WebProxy(q2::add, testPolicy, logs::add); wp2.maxQueuedBytes = 1000;
+        wp2.onMessage(req(30, "CONNECT com.samsung.accessory.sawebproxy:443 HTTP/1.1\r\n\r\n"));   // never connects
+        byte[] blob = new byte[600]; wp2.onMessage(req(30, new String(blob, StandardCharsets.ISO_8859_1))); wp2.onMessage(req(30, new String(blob, StandardCharsets.ISO_8859_1)));
+        ok("unbounded buffering stopped: queue cap closes the connection with FIN", Arrays.equals(q2.poll(2, TimeUnit.SECONDS), WebProxy.fin(30)) && wp2.active() == 0);
+        wp2.onMessage(req(31, "CONNECT 127.0.0.1:" + port + " HTTP/1.1\r\n\r\n")); q2.poll(2, TimeUnit.SECONDS);
+        byte[] odd2 = req(31, "x"); odd2[2] = 3; wp2.onMessage(odd2);
+        ok("unknown type on a live tid: FIN and the connection is closed", Arrays.equals(q2.poll(2, TimeUnit.SECONDS), WebProxy.fin(31)) && wp2.active() == 0);
+
+        System.out.println("RESULT: " + pass + " passed, " + fail + " failed");
+        System.exit(fail == 0 ? 0 : 1);
+    }
+}

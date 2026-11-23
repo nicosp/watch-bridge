@@ -1,0 +1,30 @@
+# Setting up a brand-new (or deliberately reset) watch with Watch Bridge
+
+Only for a watch you are willing to reset: a spare / second-hand Watch3, or one that was never set
+up. **Never your current watch.** Spec: services/hostmanager/OOBE.md, OOBE-WEARABLE.md.
+
+## Before you start
+- [ ] The watch shows its first-time screen ("Install Galaxy Wearable" / phone icon) = pairing mode.
+- [ ] If it was used before: Reactivation Lock must have been OFF before the reset. If it's on, Watch
+      Bridge detects it and stops (unlocking needs Samsung's servers).
+- [ ] Watch Bridge installed (capture/switch-to-watchbridge.sh), "Record raw Bluetooth frames" ON.
+
+## Steps
+1. Watch Bridge -> **Set up a NEW watch** -> Continue -> allow "nearby devices".
+2. The system dialog lists the watch in pairing mode: pick it.
+3. Confirm the pairing code on the phone AND on the watch.
+4. Watch Bridge connects in setup mode and exchanges data (status line: "New-watch setup: ...").
+5. When it says **ready**, tap **Finish setting up the new watch** -> Finish.
+6. Status: "New-watch setup: finished". From now on the watch reconnects normally.
+
+## If it stops
+- "Reactivation Lock on" / "lock state not reported": nothing was changed on the watch. For the
+  second case only, a maintainer may ask you to set Compatibility -> "New-watch setup when the lock state isn't
+  reported" -> allow, and retry.
+- Link dropped before step 5: just reconnect; setup restarts from the beginning (the watch stays in
+  first-time mode until the very last message).
+- Anything else: Export diagnostics and report it (see CONTRIBUTING.md). "Cancel new-watch setup" returns to normal.
+
+What Watch Bridge sends to finish: the user agreement (diagnostics off, HERE off) and the single
+"setup wizard finished" message, once, after your confirmation. It never sends a reset, a
+Reactivation Lock change, an account login or a restore.

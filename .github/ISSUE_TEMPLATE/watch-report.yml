@@ -1,0 +1,85 @@
+name: Watch report
+description: Report how Watch Bridge behaved with a real watch (works, fails, or partly works).
+labels: ["watch-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing! Please read CONTRIBUTING.md in the repository first.
+        **Never post your watch's serial number or IMEI**, the full diagnostics zip, raw frames,
+        or files copied from the watch. Attach only the `-public` files made by
+        `capture/redact-diagnostics.py`, after reading them.
+  - type: input
+    id: watch
+    attributes:
+      label: Watch model
+      placeholder: e.g. SM-R840 (Galaxy Watch3 45mm, Bluetooth)
+    validations:
+      required: true
+  - type: input
+    id: watch-sw
+    attributes:
+      label: Watch software version
+      description: Settings → About watch → Software information
+      placeholder: e.g. R840XXU1DWK2, Tizen 5.5.0.2
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone model and Android version
+      placeholder: e.g. Pixel 9, Android 17
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: Watch Bridge version or commit
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Connection / pairing / authentication
+        - Notifications
+        - Calls / call log
+        - Messages (SMS)
+        - Contacts
+        - Calendar / reminders
+        - Weather
+        - Music control / transfer
+        - Photos / gallery
+        - Voice memos
+        - Location
+        - Internet (web proxy)
+        - Health
+        - Find my phone / alarms
+        - New-watch setup (OOBE)
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what the watch and the app showed.
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: Status lines
+      description: The app's status text after "Refresh status" (Bluetooth addresses masked).
+      render: text
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy check
+      options:
+        - label: I attached only redacted (`-public`) files and read them before posting.
+          required: false
+        - label: This report contains no serial number, IMEI, Samsung binaries or full diagnostics.
+          required: true

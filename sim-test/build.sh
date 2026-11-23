@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# Integration test: the REAL phone-side SapConnection (+ real libwsm2 client)
+# against a SIMULATED watch (separate process, real libwsm2 server role), over a
+# local socket in the emulator. Exits 0 only if every protocol stage passes.
+set -uo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(cd "$HERE/.." && pwd)"
+. "$ROOT/env.sh"
+need_samsung_apk || exit 1
+PKG=io.github.nicosp.watchbridge.simtest
+B="$HERE/build"; rm -rf "$B"; mkdir -p "$B/classes" "$B/lib/arm64-v8a"
+
+cat > "$B/AndroidManifest.xml" <<X
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$PKG">
+  <application android:label="WB SimTest" android:extractNativeLibs="true" android:hasCode="true">
+    <activity android:name=".PhoneActivity" android:exported="true">
+      <intent-filter><action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity>
+    <service android:name=".SimWatchService" android:process=":watch" android:exported="false"/>
+  </application>
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
+</manifest>
+X
+
+LIST="$B/sources.txt"; : > "$LIST"
+find "$ROOT/app/wsm-min" -name '*.java' >> "$LIST"
+find "$ROOT/sap/src" -name '*.java' >> "$LIST"
+echo "$ROOT/app/src/com/example/watch/secure/WsmBlobCrypto.java" >> "$LIST"
+for c in notification/NotificationCodec hostmanager/HmJsonCodec call/SaCallCodec findphone/FmpCodec alarm/AlarmCodec music/MusicControlCodec weather/OpenMeteo weather/WeatherCodec calendar/CalendarCodec location/LbsCodec webproxy/WebProxy messages/MessagesCodec voicememo/VoiceMemoCodec filetransfer/Saft gallery/GalleryCodec musictransfer/MusicTransferCodec contacts/ContactsCodec health/HealthWireCodec health/ShealthSync hostmanager/HmFraming hostmanager/HostManagerSession router/WatchRouter; do echo "$ROOT/services/$c.java" >> "$LIST"; done
+find "$HERE/src" -name '*.java' >> "$LIST"
+javac -d "$B/classes" -classpath "$JAR" -source 17 -target 17 @"$LIST" 2>&1 | grep -vE "warning|^Note|^1 warning|system modules|--release" || true
+[ -n "$(find "$B/classes" -name 'SimWatch.class')" ] || { echo "COMPILE FAILED"; exit 1; }
+wsm_libs "$B/lib/arm64-v8a" > /dev/null || { echo "WSM LIBS FAILED"; exit 1; }   # WSM_JNI=samsung|open
+"$BT/d8" --min-api 26 --output "$B" $(find "$B/classes" -name '*.class') --lib "$JAR"
+"$BT/aapt2" link -I "$JAR" --manifest "$B/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 34 -o "$B/base.apk"
+cd "$B"; cp base.apk u.apk; zip -q u.apk classes.dex lib/arm64-v8a/libwsm2.so lib/arm64-v8a/libwsm2_jni.so
+KS="$ROOT/app/debug.keystore"
+"$BT/zipalign" -f 4 u.apk app.apk
+"$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android app.apk 2>/dev/null
+
+"$ADB" uninstall "$PKG" >/dev/null 2>&1
+"$ADB" install -r app.apk >/dev/null || { echo "INSTALL FAILED"; exit 1; }
+run_mode(){ MODE="$1"
+"$ADB" shell am force-stop "$PKG" >/dev/null 2>&1; sleep 0.5
+"$ADB" logcat -c
+"$ADB" shell am start -n "$PKG/.PhoneActivity" -e mode "$MODE" >/dev/null
+for i in $(seq 1 60); do "$ADB" logcat -d -s WBSIM:* | grep -q "SIM_DONE\|SIM FAIL\|PHONE FAIL" && break; sleep 0.5; done
+sleep 1
+LOG="$("$ADB" logcat -d -s WBSIM:* SAP:*)"; mkdir -p "$HERE/out"; echo "$LOG" > "$HERE/out/sim-$MODE.log"
+echo "=== sim watch mode: $MODE"
+echo "$LOG" | sed -E 's/^[0-9-]+ [0-9:.]+ +[0-9]+ +[0-9]+ //' | grep -vE "^-----" | sed 's/^/    /'
+echo "----"
+need(){ echo "$LOG" | grep -q "$1" && echo "  PASS [$MODE] $2" || { echo "  FAIL [$MODE] $2"; fails=1; }; }
+need "PEER_OK"         "peer description handshake ($MODE), Samsung layout both ways, version 1025"
+need "needsAuth=true"  "phone negotiated version and chose WSM auth"
+wc=$(echo "$LOG" | grep -oE "WATCH_CONFIRM=[A-Za-z0-9]+" | cut -d= -f2); pc=$(echo "$LOG" | grep -oE "PHONE_CONFIRM=[A-Za-z0-9]+" | cut -d= -f2)
+[ -n "$wc" ] && [ "$wc" = "$pc" ] && echo "  PASS [$MODE] raw-framed WSM auth v2, confirm codes equal ($wc)" || { echo "  FAIL [$MODE] auth confirm (watch=$wc phone=$pc)"; fails=1; }
+need "CAP_OK"          "capability discovery: watch learned phone's NotificationService agent"
+need "watch providers: .*watch_pedometer" "capability discovery: phone learned watch's providers"
+need "SVC_CONNECTED /system/NotificationService" "watch-opened service connection accepted by phone"
+need "DATA_P2W_OK"     "phone->watch notification: reliable, PLAIN send as Samsung (no 0x04)"
+need "DATA_W2P_OK"     "watch->phone: decrypted by phone, delivered to listener"
+need "ACK_OK"          "phone BlockAck'd the watch's reliable frame"
+need "DATA_P2W_BIG_OK" "phone->watch big message: split, per piece compress; watch inflate->reassemble"
+need "DATA_W2P_BIG_OK" "watch->phone big message in pieces: phone decrypt->inflate->reassemble"
+need "ROUTED_RING"     "watch fmp-startalert-req routed by WatchRouter to the ring action"
+need "SAFT_ACCEPTED_OK" "SAFT watch->phone: phone accepted a 2-channel (100+101) connection on its consumer"
+need "SAFT_RX_OK"      "SAFT watch->phone: setup -> data -> bytes identical on the phone"
+need "SAFT_W2P_OK"     "SAFT watch->phone: phone sent complete-req when all bytes arrived"
+need "SAFT_CONN_OK"    "SAFT phone->watch: phone opened the watch's consumer with both channels"
+need "SAFT_SETUP_OK"   "SAFT phone->watch: setup-req with all mandatory keys on ch 100"
+need "SAFT_P2W_OK"     "SAFT phone->watch: watch received identical bytes, phone answered complete-req"
+need "SAFT_TX_DONE_OK" "SAFT phone->watch: sender reported success"
+need "SAFT_TERM_RSP status=0" "watch terminated its SAFT connection: phone answered"
+need "SVC_DISCONNECTED /system/filetransfer role=consumer" "terminate closed only the watch's connection (our receiver side)"
+nope(){ echo "$LOG" | grep -q "$1" && { echo "  FAIL [$MODE] $2"; fails=1; } || echo "  PASS [$MODE] $2"; }
+nope "SVC_DISCONNECTED /system/filetransfer role=provider" "terminate did NOT close the phone's own SAFT connection"
+need "TAP_OK"          "raw frame tap sees both directions from the first handshake frame"
+need "SAFT_JPG_UNCOMPRESSED_OK" "SAFT phone->watch: .jpg data sent uncompressed (Samsung sendUncompressed)"
+need "FMP_OK"          "WatchRouter reply fmp-startalert-rsp sent back plain (as Samsung) + sequenced on ch103"
+need "SIM dropping frame seq=2" "simulated lost frame"
+need "SIM NAK sent" "watch NAKed the missing frame"
+need "watch NAK on session" "phone resent the NAKed frame (SASmartRetransmitter)"
+[ "$(echo "$LOG" | grep -c "DATA_W2P_OK")" = 1 ] && echo "  PASS [$MODE] duplicate frame delivered exactly once" || { echo "  FAIL [$MODE] duplicate delivered $(echo "$LOG" | grep -c DATA_W2P_OK) times"; fails=1; }
+need "PHONE_OPENED_ALARM acceptor" "phone opened /system/alarm itself, addressed to the watch consumer from discovery"
+need "ALARM_PUSH_OK"   "push on the phone-opened alarm session received (plain, as Samsung)"
+need "HEALTH_CAP_OK"   "health: watch capability -> our Samsung Health RESPONSE_CAPABILITY over ch999"
+need "ROUTED_HEALTH STEPS 123 id=sim-s1" "health: SYNC_DATA step row decoded by the real router"
+need "HEALTH_SYNC_RSP_OK" "health: RESPONSE echoes sequence_num 5 with SUCCESS"
+need "HEALTH_REQUEST_DATA_OK" "health: phone REQUEST_DATA to the watch sync address"
+need "PHONE WSM remote identity=0f1e2d3c" "WSM remote identity = the watch peer id (Samsung, version >= 770)"
+need "HM_CONNECTED_OK" "host manager: full connect sequence, 00 00 framing, Samsung plain/secure choice per message"
+need "PEDO_CONN_OK"    "phone initiated its consumer service (watch_pedometer) to the watch's provider"
+if echo "$LOG" | grep -q "FAIL"; then echo "  [$MODE] (a stage logged FAIL)"; fails=1; fi
+}
+fails=0
+run_mode classic
+[ "$MODE" = classic ] && echo "$LOG" | grep -q "watch confirmed peer description (9)" && echo "  PASS [classic] success confirmation (9) consumed before auth" || { echo "  FAIL [classic] 9 not consumed"; fails=1; }
+run_mode tlv33
+run_mode oobe
+need "OOBE_STATE OOBE_WAIT_USER" "new watch: data exchange done, phone waits for the user's confirmation"
+need "OOBE_FINISH_OK"  "new watch: user agreement (no diagnostics/HERE) + eula_finished once, plain, after the secure initial settings"
+need "OOBE_STATE OOBE_DONE" "new watch: the watch's reply ends setup on the phone"
+nope "OOBE_FAIL forbidden" "new watch: no reset / lock / restore / eula-screen message ever sent"
+[ $fails -eq 0 ] && { echo "SIM INTEGRATION: PASS"; exit 0; } || { echo "SIM INTEGRATION: FAIL"; exit 1; }

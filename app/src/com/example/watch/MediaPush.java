@@ -1,0 +1,174 @@
+package io.github.nicosp.watchbridge.app;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
+import android.provider.OpenableColumns;
+import android.util.Log;
+
+import io.github.nicosp.watchbridge.services.GalleryCodec;
+import io.github.nicosp.watchbridge.services.MusicTransferCodec;
+import io.github.nicosp.watchbridge.services.Saft;
+import io.github.nicosp.watchbridge.services.WatchRouter;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Manual send of photos (/app/gallery/transfer) or music (/system/musictransfer) to the watch, as
+ * Samsung's TX services: offer the list, drop what the watch already has, send the rest one at a
+ * time over SAFT, then close the session. Photos are resized like SAGalleryResizeUtil.
+ */
+final class MediaPush {
+    private static final String TAG = "MediaPush";
+    private static volatile CompletableFuture<List<String>> duplicates;
+    private static volatile CompletableFuture<Boolean> ended;
+    private static volatile String cancelReason; private static volatile boolean running;
+    private static int tid = 0;
+    private MediaPush() {}
+
+    static final class Item { File file; String filename, title; long size; }
+
+    static boolean busy() { return running; }
+    static void onDuplicates(List<String> f) { CompletableFuture<List<String>> d = duplicates; if (d != null) d.complete(f); }
+    static void onEnded() { CompletableFuture<Boolean> e = ended; if (e != null) e.complete(true); }
+    static void onCancelled(String reason) { cancelReason = reason == null ? "cancel" : reason; Log.i(TAG, "watch cancelled: " + reason); if (running) SaftHub.cancelSend(); }
+
+    /** Photos picked by the user (Photo Picker URIs). */
+    static void sendPhotos(Context ctx, List<Uri> uris) { start(ctx, WatchRouter.P_GALLERY_TX, uris); }
+    /** Audio files picked by the user. */
+    static void sendMusic(Context ctx, List<Uri> uris) { start(ctx, WatchRouter.P_MUSIC, uris); }
+
+    private static void start(Context ctx, String profile, List<Uri> uris) {
+        if (running) { Notify.post(ctx, "Already sending to the watch", ""); return; }
+        running = true;
+        new Thread(() -> {
+            try { run(ctx.getApplicationContext(), profile, uris); }
+            catch (Exception e) { Log.w(TAG, "send: " + e); Notify.post(ctx, "Sending to the watch failed", String.valueOf(e.getMessage())); }
+            finally {
+                running = false;
+                File[] left = new File(ctx.getCacheDir(), "push").listFiles();       // temp copies, also after errors
+                if (left != null) for (File f : left) f.delete();
+            }
+        }, "media-push").start();
+    }
+
+    private static void run(Context ctx, String profile, List<Uri> uris) throws Exception {
+        boolean gallery = profile.equals(WatchRouter.P_GALLERY_TX);
+        ServiceChannel ch = WatchService.channelFor(profile);
+        if (ch == null) throw new IllegalStateException("watch not connected");
+        File dir = new File(ctx.getCacheDir(), "push"); dir.mkdirs();
+        List<Item> items = new ArrayList<>(); Set<String> names = new HashSet<>();
+        for (Uri u : uris) { Item it = gallery ? photo(ctx, u, dir, names) : track(ctx, u, dir, names); if (it != null) items.add(it); }
+        if (items.isEmpty()) return;
+        cancelReason = null; duplicates = new CompletableFuture<>(); ended = new CompletableFuture<>();
+        int t = tid = tid % 999 + 1;                                          // 1..999 rolling (SAGallerySettings)
+        if (gallery) {
+            ch.send(GalleryCodec.sendStartInd(t));
+            List<GalleryCodec.Item> l = new ArrayList<>(); for (Item i : items) l.add(new GalleryCodec.Item(i.filename, i.size));
+            ch.send(GalleryCodec.manualStartInd(l));
+        } else {
+            List<MusicTransferCodec.Track> l = new ArrayList<>(); for (Item i : items) l.add(new MusicTransferCodec.Track(i.filename, i.title, i.size, 0));
+            ch.send(MusicTransferCodec.manualStartInd(l));
+        }
+        List<String> dup;
+        try { dup = duplicates.get(15, TimeUnit.SECONDS); } catch (Exception e) { dup = Collections.emptyList(); Log.i(TAG, "no duplicate list from the watch; sending all"); }
+        int ok = 0, fail = 0, skipped = 0;
+        for (Item i : items) {
+            if (cancelReason != null) break;
+            if (dup.contains(i.filename)) { skipped++; i.file.delete(); continue; }      // already on the watch
+            if (gallery) ch.send(GalleryCodec.faceDataEmpty(t, i.filename));
+            CompletableFuture<int[]> done = new CompletableFuture<>();
+            SaftHub.send(profile, i.file, new File(new File(i.filename).getParent(), i.file.getName()).getPath(), new Saft.SendListener() {
+                public void done(boolean k, int reason) { done.complete(new int[]{ k ? 1 : 0, reason }); }
+            });
+            int[] r = done.get(30, TimeUnit.MINUTES);
+            i.file.delete();
+            if (r[0] == 1) ok++;
+            else {
+                fail++; Log.w(TAG, "SAFT failed for " + i.file.getName() + ": reason " + r[1]);
+                if (r[1] == Saft.R_SPACE) { cancelReason = "no-space"; Notify.post(ctx, "Watch storage is full", ""); }
+                if (!gallery) { ch.send(MusicTransferCodec.cancelReq("sending-error", ok, fail)); break; }
+            }
+            if (gallery) Thread.sleep(50);                                         // next file 50 ms later on BT
+        }
+        if (gallery) {
+            ch.send(GalleryCodec.sendStopInd(t, cancelReason == null));
+            if (ok > 0) ch.send(GalleryCodec.manualEndInd(t, ok));
+            try { ended.get(5, TimeUnit.SECONDS); } catch (Exception ignored) {}
+        } else if (fail == 0 && cancelReason == null) ch.send(MusicTransferCodec.sendStopInd(ok));
+        for (Item i : items) i.file.delete();
+        Notify.post(ctx, (gallery ? "Photos" : "Music") + " sent to the watch", ok + " sent" + (skipped > 0 ? ", " + skipped + " already there" : "") + (fail > 0 ? ", " + fail + " failed" : ""));
+    }
+
+    /** Copy, then resize as Samsung: long side 720 when both sides > 730; panorama short side 360; GIF untouched; EXIF kept. */
+    private static Item photo(Context ctx, Uri u, File dir, Set<String> names) throws Exception {
+        String name = displayName(ctx, u); if (name == null) name = "IMG_" + System.currentTimeMillis() + ".jpg";
+        String lower = name.toLowerCase(Locale.ROOT);
+        File orig = unique(dir, name, names); copy(ctx, u, orig);
+        Item it = new Item(); it.filename = "/storage/emulated/0/DCIM/Camera/" + name;   // identity key (no _data for picker items)
+        if (lower.endsWith(".gif")) { it.file = orig; it.size = orig.length(); return it; }
+        BitmapFactory.Options o = new BitmapFactory.Options(); o.inJustDecodeBounds = true; BitmapFactory.decodeFile(orig.getPath(), o);
+        int w = o.outWidth, h = o.outHeight;
+        if (w <= 0 || h <= 0) { orig.delete(); return null; }
+        boolean pano = Math.max(w, h) > 2 * Math.min(w, h);
+        int targetLong = pano ? (Math.min(w, h) > 370 ? Math.max(w, h) * 360 / Math.min(w, h) : 0) : (w > 730 || h > 730 ? 720 : 0);
+        if (targetLong == 0) { it.file = orig; it.size = orig.length(); return it; }
+        int sample = 1; while (Math.max(w, h) / (sample * 2) >= targetLong) sample *= 2;
+        BitmapFactory.Options d = new BitmapFactory.Options(); d.inSampleSize = sample;
+        Bitmap b = BitmapFactory.decodeFile(orig.getPath(), d);
+        float k = (float) targetLong / Math.max(b.getWidth(), b.getHeight());
+        Bitmap s = Bitmap.createScaledBitmap(b, Math.round(b.getWidth() * k), Math.round(b.getHeight() * k), true);
+        boolean png = lower.endsWith(".png");
+        String base = name.replaceAll("\\.[^.]*$", ""), ext = png ? "png" : lower.matches(".*\\.(jpe?g|heic)$") ? name.substring(name.lastIndexOf('.') + 1) : "png";
+        File out = unique(dir, base + "_" + orig.length() + "." + ext, names);          // Samsung: <base>_<originalSize>.<ext>
+        try (OutputStream os = new FileOutputStream(out)) { s.compress(png || ext.equals("png") ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG, 100, os); }
+        if (!png && !ext.equals("png")) copyExif(orig, out);
+        orig.delete();
+        it.file = out; it.size = out.length(); return it;
+    }
+    private static Item track(Context ctx, Uri u, File dir, Set<String> names) throws Exception {
+        String name = displayName(ctx, u); if (name == null) return null;
+        File f = unique(dir, name, names); copy(ctx, u, f);
+        if (f.length() == 0) { f.delete(); return null; }
+        Item it = new Item(); it.file = f; it.size = f.length(); it.filename = "/storage/emulated/0/Music/" + f.getName();
+        try (android.media.MediaMetadataRetriever m = new android.media.MediaMetadataRetriever()) {
+            m.setDataSource(f.getPath()); it.title = m.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_TITLE);
+        } catch (Exception ignored) {}
+        if (it.title == null || it.title.isEmpty()) it.title = name.replaceAll("\\.[^.]*$", "");
+        return it;
+    }
+    private static void copyExif(File from, File to) {
+        try {
+            android.media.ExifInterface a = new android.media.ExifInterface(from.getPath()), b = new android.media.ExifInterface(to.getPath());
+            for (String tag : new String[]{ android.media.ExifInterface.TAG_DATETIME, android.media.ExifInterface.TAG_DATETIME_ORIGINAL, android.media.ExifInterface.TAG_ORIENTATION,
+                    android.media.ExifInterface.TAG_GPS_LATITUDE, android.media.ExifInterface.TAG_GPS_LATITUDE_REF, android.media.ExifInterface.TAG_GPS_LONGITUDE,
+                    android.media.ExifInterface.TAG_GPS_LONGITUDE_REF, android.media.ExifInterface.TAG_GPS_ALTITUDE, android.media.ExifInterface.TAG_GPS_ALTITUDE_REF }) {
+                String v = a.getAttribute(tag); if (v != null) b.setAttribute(tag, v);
+            }
+            b.saveAttributes();
+        } catch (Exception e) { Log.d(TAG, "exif: " + e); }
+    }
+    private static File unique(File dir, String name, Set<String> names) {
+        String n = name; int k = 1;
+        while (!names.add(n)) n = name.replaceAll("(\\.[^.]*)?$", "_" + (k++) + "$1");   // _1, _2 within a batch
+        return new File(dir, n);
+    }
+    private static String displayName(Context ctx, Uri u) {
+        try (android.database.Cursor c = ctx.getContentResolver().query(u, new String[]{ OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+            if (c != null && c.moveToFirst()) return c.getString(0);
+        } catch (Exception ignored) {}
+        return u.getLastPathSegment();
+    }
+    private static void copy(Context ctx, Uri u, File f) throws Exception {
+        try (InputStream in = ctx.getContentResolver().openInputStream(u); OutputStream out = new FileOutputStream(f)) {
+            byte[] b = new byte[65536]; int r; while ((r = in.read(b)) > 0) out.write(b, 0, r);
+        }
+    }
+}

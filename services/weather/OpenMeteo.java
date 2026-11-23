@@ -1,0 +1,106 @@
+package io.github.nicosp.watchbridge.services;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Weather source: Open-Meteo (https://open-meteo.com) — free, no account, no API
+ * key. Only the coarse location (rounded to 0.01 deg, ~1 km) leaves the phone.
+ * Returns a neutral {@link Weather} model; the watch wire format is built
+ * separately (WeatherCodec) from the plugin spec.
+ */
+public final class OpenMeteo {
+    public static final String HOST = "https://api.open-meteo.com/v1/forecast";
+
+    public static final class Day {
+        public long dateMs; public int code; public double tMax, tMin; public int precipProb; public long sunriseMs, sunsetMs;
+    }
+    public static final class Hour { public long timeMs; public int code; public double temp, windKmh; public int precipProb; public boolean isDay = true; }
+    public static final class Weather {
+        public double lat, lon; public long fetchedMs, observedMs; public String timezone; public int utcOffsetSec;
+        public double temp, feelsLike, windKmh; public int humidity, code, windDir; public boolean isDay;
+        public final List<Day> daily = new ArrayList<>(); public final List<Hour> hourly = new ArrayList<>();
+    }
+
+    private OpenMeteo() {}
+
+    /** Request URL (metric; the phone converts if the user prefers Fahrenheit). */
+    public static String url(double lat, double lon, int days) {
+        return String.format(Locale.ROOT, "%s?latitude=%.2f&longitude=%.2f&timezone=auto&timeformat=unixtime&forecast_days=%d"
+                + "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,is_day"
+                + "&hourly=temperature_2m,weather_code,precipitation_probability,wind_speed_10m,is_day"
+                + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset",
+                HOST, lat, lon, Math.max(1, Math.min(16, days)));
+    }
+
+    /** Blocking fetch (call off the main thread). */
+    public static Weather fetch(double lat, double lon, int days) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(url(lat, lon, days)).openConnection();
+        c.setConnectTimeout(10_000); c.setReadTimeout(15_000);
+        c.setRequestProperty("User-Agent", "WatchBridge");
+        try {
+            if (c.getResponseCode() != 200) throw new java.io.IOException("Open-Meteo HTTP " + c.getResponseCode());
+            try (InputStream in = c.getInputStream()) { return parse(new String(in.readAllBytes(), StandardCharsets.UTF_8), System.currentTimeMillis()); }
+        } finally { c.disconnect(); }
+    }
+
+    /** Parse an Open-Meteo response (timeformat=unixtime). */
+    public static Weather parse(String json, long nowMs) throws Exception {
+        JSONObject o = new JSONObject(json);
+        Weather w = new Weather();
+        w.lat = o.optDouble("latitude"); w.lon = o.optDouble("longitude"); w.timezone = o.optString("timezone", "UTC"); w.utcOffsetSec = o.optInt("utc_offset_seconds"); w.fetchedMs = nowMs;
+        JSONObject cur = o.getJSONObject("current");
+        w.observedMs = cur.optLong("time") * 1000; w.temp = cur.optDouble("temperature_2m"); w.feelsLike = cur.optDouble("apparent_temperature");
+        w.humidity = cur.optInt("relative_humidity_2m"); w.code = cur.optInt("weather_code"); w.windKmh = cur.optDouble("wind_speed_10m");
+        w.windDir = cur.optInt("wind_direction_10m"); w.isDay = cur.optInt("is_day", 1) == 1;
+        JSONObject d = o.optJSONObject("daily");
+        if (d != null) {
+            JSONArray t = d.getJSONArray("time");
+            for (int i = 0; i < t.length(); i++) {
+                Day x = new Day(); x.dateMs = t.getLong(i) * 1000;
+                x.code = d.getJSONArray("weather_code").optInt(i); x.tMax = d.getJSONArray("temperature_2m_max").optDouble(i);
+                x.tMin = d.getJSONArray("temperature_2m_min").optDouble(i);
+                x.precipProb = d.has("precipitation_probability_max") ? d.getJSONArray("precipitation_probability_max").optInt(i) : 0;
+                x.sunriseMs = d.getJSONArray("sunrise").optLong(i) * 1000; x.sunsetMs = d.getJSONArray("sunset").optLong(i) * 1000;
+                w.daily.add(x);
+            }
+        }
+        JSONObject h = o.optJSONObject("hourly");
+        if (h != null) {
+            JSONArray t = h.getJSONArray("time");
+            for (int i = 0; i < t.length(); i++) {
+                long ms = t.getLong(i) * 1000; if (ms < nowMs - 3_600_000L) continue;     // past hours dropped
+                Hour x = new Hour(); x.timeMs = ms; x.code = h.getJSONArray("weather_code").optInt(i);
+                x.temp = h.getJSONArray("temperature_2m").optDouble(i);
+                x.precipProb = h.has("precipitation_probability") ? h.getJSONArray("precipitation_probability").optInt(i) : 0;
+                if (h.has("wind_speed_10m")) x.windKmh = h.getJSONArray("wind_speed_10m").optDouble(i);
+                if (h.has("is_day")) x.isDay = h.getJSONArray("is_day").optInt(i, 1) == 1;
+                w.hourly.add(x);
+            }
+        }
+        return w;
+    }
+
+    /** WMO weather interpretation codes (Open-Meteo docs) -> short English text. */
+    public static String describe(int wmo) {
+        switch (wmo) {
+            case 0: return "Clear"; case 1: return "Mainly clear"; case 2: return "Partly cloudy"; case 3: return "Overcast";
+            case 45: case 48: return "Fog";
+            case 51: case 53: case 55: return "Drizzle"; case 56: case 57: return "Freezing drizzle";
+            case 61: case 63: case 65: return "Rain"; case 66: case 67: return "Freezing rain";
+            case 71: case 73: case 75: return "Snow"; case 77: return "Snow grains";
+            case 80: case 81: case 82: return "Rain showers"; case 85: case 86: return "Snow showers";
+            case 95: return "Thunderstorm"; case 96: case 99: return "Thunderstorm with hail";
+            default: return "Unknown";
+        }
+    }
+    public static double toF(double c) { return c * 9 / 5 + 32; }
+}

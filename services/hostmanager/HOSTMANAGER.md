@@ -1,0 +1,560 @@
+# Host Manager (HM) protocol — `/system/hostmanager`, channel 103
+
+Reverse-engineered from the Watch3 companion plugin (`gearnplugin.apk`, jadx output).
+Scope: what our phone app ("Watch Bridge") must say on the HM JSON bus so an
+**already set-up** Galaxy Watch3 stays connected, without Samsung apps or servers.
+
+The watch's own firmware is **not** in the sources. Everything below is the phone's
+side of the conversation. What the watch does is inferred from what the phone expects;
+those inferences are marked **(inferred)**, and open questions are collected in §8.
+
+### Citation conventions
+
+* `P:` means `$RE/re/plugin-src/sources/com/samsung/android/hostmanager/`.
+  For example, `P:jsonmodel/JSONUtil.java:37` is line 37 of that file.
+* `R:<dir>` means a method that jadx could not decompile in `P:`. It was decompiled again with
+  `jadx --show-bad-code --single-class <fqcn>` into
+  `$RE/<dir>/sources/...`.
+  The scratchpad is temporary. To rebuild a file, re-run the command from the task brief.
+  "Bad-code" output can invert `if` conditions. Where that matters, the text says so.
+* `msgId` strings and the field lists come from the `HMMessage` enum in
+  `P:jsonmodel/JSONUtil.java:31-391`. Each entry reads `NAME("msgId", "type name", ...)`.
+  `toJSON()` writes the fields in that order, taking the values from varargs
+  (`P:jsonmodel/JSONUtil.java:432-445`).
+
+---
+
+## 1. Wire format at the SASocket level
+
+### 1.1 Sending (phone to watch)
+
+* Every HM JSON message goes out on **channel 103**, through either `send()` or `secureSend()`:
+  * `socketByDeviceId.send(103, str3.getBytes(Charset.defaultCharset()));` — `R:hm-JSONSender` `JSONSender.java:109`
+  * `socketByDeviceId.secureSend(103, str3.getBytes(Charset.defaultCharset()));` — `R:hm-JSONSender` `JSONSender.java:134`
+* Which method is used depends on the caller:
+  * `sendNotSecureMessage()` posts code 4096, which leads to `send`.
+  * `sendSecureMessage()` posts code 16384, which leads to `secureSend`.
+  * Source: `P:service/JSONSender.java:97-116`.
+  * The secure path is used for `mgr_host_status_res`, `mgr_sync_init_setting_req`, the runestone request and SA tokens (each is cited below).
+  * Everything else is non-secure.
+* **The JSON is preceded by a 2-byte HM fragment header.** This header is inside the
+  payload handed to `SASocket.send()`. It is **not** part of the lower SAP layer.
+  * `HMSAPSASocket.send(ch, data)` calls `send_data(...)` (`P:connection/HMSAPSASocket.java:260-264`).
+  * `send_data` does this:
+    ```java
+    if (length <= 65527) { ... byte[] bArr = new byte[data.length + 2]; bArr[0] = 0; bArr[1] = 0;
+        System.arraycopy(data, 0, bArr, 2, data.length);
+    ```
+    (`R:hm-sock` `HMSAPSASocket.java:262-266`)
+  * A single (unfragmented) message is therefore `00 00` followed by the UTF-8 JSON.
+  * A JSON payload larger than **65527** bytes (`MAX_SAP_BUFFER_SIZE = 65527`, `P:connection/HMSAPSASocket.java:74`) is split.
+    Each chunk is a 2-byte header plus up to 65527 bytes. The header is little-endian:
+    `int i2 = ((((i & 65535) << 1) | (this.isLast ? 1 : 0)) << 1) | 1;`
+    (`P:connection/HMSAPSASocket.java:475`). The bits are:
+    * bit 0 = fragmented (1)
+    * bit 1 = isLast
+    * bits 2..15 = 1-based fragment index
+  * Fragmentation starts at `new FragmentHeader(true, false, i2)` with `i2 = 1` (`R:hm-sock` `HMSAPSASocket.java:281`).
+  * **Our `HmJsonCodec.encode()` does not add this header today.** That needs a fix in our code. This file does not change any code.
+* The charset is `Charset.defaultCharset()`, which is UTF-8 on Android.
+* No HM-level sequence number, ACK or keep-alive exists. A search for heartbeat, keepalive or "ping" under `P:` found nothing in HM code.
+
+### 1.2 Receiving (watch to phone)
+
+* `onReceive(int ChannelId, byte[] buf)` reads the same header:
+  `byte[] bArr = {buf[0], buf[1]}; ... parseFragmentHeader(bArr);` (`P:connection/HMSAPSASocket.java:276-278`).
+* If the message is not fragmented, it strips 2 bytes:
+  `byteArrayOutputStream.write(buf, 2, buf.length - 2);` (`P:connection/HMSAPSASocket.java:289`).
+* If it is fragmented, it collects the fragments until `isLast` is set (`:347-366`). The parse rule is
+  `isFragment = (header[0] & 1) == 1`, with `isLast = bit1` and `index = LE16 >> 2` (`:484-492`).
+* The reassembled bytes are passed as a `String` to `JSONController.onDataAvailable` (`P:service/HMSAPProviderService.java:421`).
+* **Our receiver must strip the 2-byte header, and reassemble when bit 0 is set.**
+
+### 1.3 JSON envelope
+
+* The envelope is `{"msgId": "...", <fields>}`.
+* Most messages also carry `"deviceid"`. The phone fills in the watch's BT MAC, which is the key it uses internally for the device.
+  * `JSONSender` reads it for routing: `str = jSONObject.getString("deviceid");` (`R:hm-JSONSender` `JSONSender.java:61`).
+  * If the field is missing, it falls back to the connected device.
+  * We should always include `"deviceid": "<watch BT MAC, AA:BB:..>"` because the original phone always does. Whether the watch checks it is **UNKNOWN U5**.
+* A `null` field value is dropped (org.json `put(k, null)` removes the key), so optional fields can simply be left out.
+* **General-message tunnel.** Four msgIds are wrappers (`P:jsonmodel/JSONUtil.java:428-430`):
+  * `mgr_app_message_delivery_req/res`
+  * `mgr_host_message_delivery_req/res`
+* The tunnelled message is a JSON **string** in `"data"`. The receiver unwraps it and dispatches on the inner `msgId`:
+  * `String str5 = (String) JSONUtil.fromJSON(jSONObject, "from"); String str6 = (String) JSONUtil.fromJSON(jSONObject, "data");` (`R:hm-JSONController` `JSONController.java:185-186`)
+  * `data` may also be a JSON array. In that case the receiver stores it as `json_array_data` (`:219`).
+* Phone-to-watch tunnelled messages are built by `toJSONForGeneral` (`P:jsonmodel/JSONUtil.java:463-485`):
+  `{"msgId":"mgr_host_message_delivery_req" | "mgr_app_message_delivery_res", "to":<from-of-request, optional>, "data":"{\"msgId\":\"<inner>\",...}"}`
+* **Unknown msgIds are ignored silently.** The dispatcher looks up `this.mMsgMap.get(str2)` and does nothing when no receiver is registered (`R:hm-JSONController` `JSONController.java:245`).
+  Our app can do the same for anything it does not implement.
+
+---
+
+## 2. Who opens the connection
+
+* The watch opens it. The phone is the provider and only accepts:
+  `protected void onServiceConnectionRequested(SAPeerAgent peerAgent) { ... acceptServiceConnectionRequest(peerAgent); }` (`P:service/HMSAPProviderService.java:203-208`)
+* When the socket is up, `processServiceConnectionResponse` registers it and then calls `startSendingJson(btAddress)` (`:337`).
+* `startSendingJson` then calls `JSONController.getInstance().onWearableConnected(deviceId)` (`:357`).
+* That reaches `ConnectionExchangeJSONReceiver.onWearableConnected`, which sets `isReConnected = true; getWatchInformation(deviceId);` (`P:jsoncontroller/ConnectionExchangeJSONReceiver.java:492-496`).
+* **The phone speaks first.**
+* Every connection-exchange step runs on one serial `CommandQueue` (`P:jsoncontroller/commands/CommandQueue.java:21-32`). Steps never overlap.
+
+---
+
+## 3. PRIORITY 1 — the connection-time conversation (already set-up watch)
+
+### 3.0 Sequence diagram
+
+The flags that decide the branches are:
+
+* `is_initialed_watch` and `sync_required`, both from `mgr_watch_info_res`.
+* Whether the phone already holds data files for this watch. **Our app never has them**; see the reset warning in step 7.
+
+```
+ #  dir  msgId                                   notes
+ 1  P→W  mgr_watch_info_req                      phone opens
+ 2  W→P  mgr_watch_info_res                      model/sw/flags; is_initialed_watch MUST be false
+ 3  P→W  mgr_wearable_status_req  (type=connect) capability exchange request
+ 4  W→P  mgr_wearable_status_res                 DeviceStatus XML of the watch
+ 5  W→P  mgr_host_status_req                     watch asks for phone capabilities
+ 6  P→W  mgr_host_status_res      (secureSend)   DeviceStatus XML of the phone ("HostStatus.xml")
+ 7  W→P  mgr_status_exchange_done (result=connect)
+ 8  P→W  sync_required 0/-1 : mgr_wearable_ready_for_restore_req
+         sync_required 1/2  : mgr_apps_info_req → W→P mgr_apps_info_res → P→W mgr_apps_icon_req
+                              → W→P mgr_apps_icon_res   (then ready_for_restore after step 11)
+ 9  W→P  mgr_wearable_ready_for_restore_res      ← phone marks device "connected" here
+10  P→W  mgr_sync_time_zone_req                  (+ clocks datestring, settings etc., optional)
+    P→W  "initial done" bundle: mgr_apps_order_req, mgr_widgets_order_req, runestone req,
+         mgr_clocks_order_req, then mgr_sync_init_setting_req (secureSend, +300 ms)
+11  W→P  mgr_sync_init_setting_res               watch's settings snapshot
+         (if ready_for_restore_req not yet sent → send it now)
+```
+
+The order of steps 4 and 5 is decided by the watch. The phone handles both whenever they
+arrive. `HandleWatchInformation` only *prepares* the HostStatus file in advance
+(`iStatusManager.getHostDevice().requestGetHostStatus();`, `P:.../connectionexchange/HandleWatchInformation.java:264-266`).
+`requestGetHostStatus()` only writes `HostStatus.xml`:
+`StatusParser.SaveDeviceStatusToXML(this.mContext, deviceInfo3, "HostStatus.xml");` (`R:hm-HostDevice` `HostDevice.java:152`).
+
+### 3.1 Step 1 — P→W `mgr_watch_info_req`
+
+* Enum: `MGR_WATCH_INFO_REQ("mgr_watch_info_req", "String deviceid", "String btMac", "String hmVer", "int dp_lastapp", "String locale", "String fbe_mode", "boolean watchResourceTransferDone")` (`P:jsonmodel/JSONUtil.java:37`).
+* Built in `P:.../connectionexchange/GetWatchInformation.java:77`:
+  `JSONUtil.toJSON(JSONUtil.HMMessage.MGR_WATCH_INFO_REQ, this.mDeviceId, BluetoothAdapter.getDefaultAdapter().getAddress(), CommonUtils.getHMVersion(), 1, locale, sendDirectBootMode(...), Boolean.valueOf(z))`
+* It is sent with `send` (non-secure).
+
+| field | type | value / meaning |
+|---|---|---|
+| deviceid | string | watch BT MAC |
+| btMac | string | **phone** BT MAC. Android 6+ returns `02:00:00:00:00:00` to normal apps, so we should send the real address the watch is paired with if we can get it (**U5**). |
+| hmVer | string | plugin `versionName` (`P:utils/CommonUtils.java:783-793`). It falls back to `"none"`. The gearoplugin BuildConfig has `"2.2.09.24012551"`. Exact value expected: **U6**. |
+| dp_lastapp | int | always `1` (literal in the call) |
+| locale | string | Java `Locale.toString()`, e.g. `en_US`, with zh/es remaps (`P:sharedlib/utils/SharedCommonUtils.java:179-195`) |
+| fbe_mode | string | `"disable"` (user unlocked / no FBE) or `"enable"`. `return "disable"` is the default (`GetWatchInformation.java:126-141`). |
+| watchResourceTransferDone | bool | true if the phone already holds the watch-face preview resources. **Our app: `false`.** What the watch does with `false` (probably offers or pushes resources) is **U7**. |
+
+* Reply: `mgr_watch_info_res`.
+* If no reply arrives, the phone has no timer: `resetReadyForRestoreTimer` is an empty stub (`P:service/ICHostManager.java:98-99`).
+
+### 3.2 Step 2 — W→P `mgr_watch_info_res`
+
+* Parsed by `WatchInfo.fromJson` (`P:jsonmodel/connectionexchange/WatchInfo.java:243-266`). The field keys are in `:42-72`.
+* All fields are optional to the parser. A missing `is_initialed_watch` defaults to `false`:
+  `Boolean bool = booleanFromJson == null ? false : booleanFromJson;` (`:258`).
+
+| field | type | use |
+|---|---|---|
+| model_number, model_name, software_version, android_version (Tizen ver), sales_code, serial, peer_id | string | identity. Keep them for our UI. |
+| bt_mac_address | string | the phone switches its deviceId to this when it is present (`HandleWatchInformation.java:97-100`) |
+| **is_initialed_watch** | bool | **true means the watch is in factory/OOBE state.** Our watch must report `false`. |
+| **sync_required** | int | -1 (absent), 0 = normal, 1 = full data sync, 2 = info only (`GetWearableStatus.java:14-17` constants). It picks the branch in step 8. |
+| isReactivationlocked, accountReactivationlock | bool/string | RL state. **Read only.** Stored at `HandleWatchInformation.java:157-159`. |
+| standalone_mode | int | 1 = LTE standalone. The phone only shows a dialog (`:238-248`). |
+| battery_level, battery_capacity, battery_rated_current/voltage | int/string | info |
+| watchface, default_clock_pkgname, default_pd_classname, default_font_familyname, default_ime_classname | string | info |
+| one_ui_version, knox_* | string | info |
+| sim_attached, profile_count, eID, esimProfileList, imei | | eSIM info (LTE models) |
+| device_contact_count | int | info |
+
+* Decision, from `P:.../connectionexchange/HandleWatchInformation.java:249-286` and `P:service/SAPHolder.java:245-249`:
+  * `isGearFirstConnection()` is true when the socket is **not** "initialed" (the name is backwards).
+  * In that case the phone continues:
+    `this.mConnectionExchangeJSONReceiver.requestGetWearableStatus(GlobalConst.CAPABILITY_EXCHANGE_TYPE_CONNECT, this.mDeviceId);` (`:257`), where `CAPABILITY_EXCHANGE_TYPE_CONNECT = "connect"` (`P:constant/GlobalConst.java:90`).
+  * If the watch *is* initialed, the phone stops:
+    `HMLog.d(str3, "CM::Gear is first connection!!Stop Json Message");` (`:268`), followed by setup-wizard / "RESET Gear Reconnecting" UI.
+  * **Our rule: if `is_initialed_watch == true`, send nothing further and alert the user.**
+    The watch has been reset, and we cannot set it up again.
+* The original phone also does a lot of local work when `is_initialed_watch` is true (`:193-210`, and `setWearableInitialConnection`, `ConnectionExchangeJSONReceiver.java:1025-1033`: `resetWatchAppList(...); resetSOSData(); ...clearSCSPref()`).
+  That work is phone-side only, and it does not apply to a set-up watch.
+
+### 3.3 Step 3 — P→W `mgr_wearable_status_req`
+
+* Enum: `MGR_WEARABLE_STATUS_REQ("mgr_wearable_status_req", "String deviceid", "String type", "String timestamp")` (`P:jsonmodel/JSONUtil.java:32`).
+* Sent with `send`.
+* `type` is `"connect"` at connect time. Other values exist (for example `"sync"`, see step 4); they are not needed.
+* `timestamp` is a cache token: `String str2 = Long.toString(System.currentTimeMillis()) + str;` (`R:hm-GetWearableStatus` `GetWearableStatus.java:67`).
+  * `str` is the watch MAC with the colons removed, and **each character shifted by +10**:
+    `sb.append((char) (replace.charAt(i) + '\n'));` (`:61`).
+  * On reconnect the phone reuses its stored timestamp ("this is re-connection. keep this timestamp!").
+  * **(inferred)** The watch probably compares it with the token it got last time and may omit or shorten the XML when the token matches.
+  * **Our app: send a fresh token every connect**, so the watch always sends the full status. Whether the watch requires the MAC suffix is **U8**.
+* Reply: `mgr_wearable_status_res`.
+
+### 3.4 Step 4 — W→P `mgr_wearable_status_res`
+
+* Enum: `("mgr_wearable_status_res", "String deviceid", "String data", "String type")` (`P:jsonmodel/JSONUtil.java:33`).
+* `data` is the watch's **DeviceStatus XML**. The phone saves it as `WearableStatus.xml` when it is non-empty (`R:hm-HRGWS-fallback` `HandleResponseGetWearableStatus.java:35-36,139`), then calls `syncWearableStatus()` (`:257`).
+* If `type` is `"sync"` the phone refreshes its setup info (`:260`).
+* This XML holds the watch's `deviceFeature` map (for example `support.backuprestore`, `voicecall`, `support.widgets`). The phone reads it everywhere through `StatusUtils.isSupportFeatureWearable(...)`.
+* **Our app should parse and keep `deviceFeature`.**
+* XML schema (writer `P:status/StatusParser.java:516-682`, reader `:184-470`):
+  `<DeviceStatus><device><deviceID/><deviceName/><devicePlatform/><devicePlatformVersion/><deviceType/><modelNumber/><swVersion/><salesCode/><countryCode/><MCC/><MNC/><SDKVersion/><Resolution/><connectivity>…</connectivity><deviceFeature><key>value</key>…</deviceFeature><apps><app><name/><packagename/><version/><preloaded/><role/><features>…</features></app>…</apps></device></DeviceStatus>`
+  (The reader also parses `security`, `notification` and `settings` sections, `:430-470`.)
+* No reply is sent.
+
+### 3.5 Steps 5–6 — W→P `mgr_host_status_req`, then P→W `mgr_host_status_res`
+
+* Request enum: `("mgr_host_status_req", "String deviceid", "String type")` (`P:jsonmodel/JSONUtil.java:35`).
+  The handler reads `type` and echoes it back (`P:jsoncontroller/ConnectionExchangeJSONReceiver.java:550-567`).
+* Response enum: `MGR_HOST_STATUS_RES("mgr_host_status_res", "String deviceid", "String data", "String type", "String preinstalled")` (`:36`).
+* It is **sent with `secureSend`**:
+  `JSONSender.getInstance().sendSecureMessage(JSONUtil.toJSON(JSONUtil.HMMessage.MGR_HOST_STATUS_RES, new Object[]{this.mDeviceId, sb.toString(), this.mType, r1}).toString());` (`P:.../connectionexchange/SendHostStatusToWearableDevice.java:99`)
+
+| field | type | value |
+|---|---|---|
+| deviceid | string | watch MAC |
+| data | string | the phone's DeviceStatus XML (the schema in 3.4) |
+| type | string | echo of the request `type` (e.g. `"connect"`) |
+| preinstalled | string | `"true"` or `"false"`, from the PRE_APK_INSTALL pref `finished`, default `true` (`:97-98`). Send `"true"`. |
+
+The `data` XML has these values (`R:hm-HostDevice` `HostDevice.java` `requestGetHostStatus`):
+
+* `deviceID` = phone BT MAC
+* `deviceName` = phone BT name (or `"none"`)
+* `devicePlatform` = `"android"` (`setDevicePlatform(Constants.OS_ANDROID)`, `:163`; the constant is `"android"`)
+* `devicePlatformVersion` = `Build.VERSION.RELEASE`
+* `deviceType` = `"Host"` (`:169`)
+* `modelNumber` = `Build.MODEL`
+* `swVersion` = `Build.DISPLAY`
+* `salesCode`, `countryCode`, `MCC`, `MNC`
+* `SDKVersion` = SDK_INT
+* `Resolution` = `"WxH"`
+
+`deviceFeature` entries:
+
+* `telephony` and `messaging` are `"true"`.
+* `tablet` and `vendor` (`samsung` / `samsungMass` / `samsungGED` / manufacturer; `HostDevice.java getVendor`).
+* `smartrelay`, `safetyassistance`, `autolock`.
+* `phonenumber` (optional).
+* `support.ime.wordstransfer`.
+* `support.callforward` (`"true"`), `support.callforward.multisim` (`"false"`), `.primary` (`"false"`), `.carrier` (`"open"`), `.primarynum` (`"none"`). These are the defaults the code uses when no CF table matches.
+* `support.doublepressing.lastapp`, `support.watchface.specialedition`, `support.texttemplate.default.vp1`, `support.health.socialnetworksharing` and `support.app.nodisplay` are all `"true"`.
+* `support.email.sync`.
+* `release.version` is `"unknown"` or `"solis"`.
+* `support.esim.activation`, `support.samsungpay` and `support.push` are `"true"`.
+
+The `apps` section lists only packages that the watch's own status names as `RequiredPackage` (`HostDevice.java:68-131`). An empty `<apps/>` is acceptable to the writer.
+
+* **(inferred)** If the watch never gets this answer, it probably never sends `mgr_status_exchange_done`, and the handshake stalls. Not verified: **U1**.
+* For our app, `vendor` = manufacturer and `support.samsungpay`/`support.push` = `"false"` may be more honest. Whether the watch changes behaviour on these values is **U9**.
+
+### 3.6 Step 7 — W→P `mgr_status_exchange_done`
+
+* Enum: `("mgr_status_exchange_done", "String deviceid", "String result", "String reason")` (`P:jsonmodel/JSONUtil.java:180`).
+* `result` holds the exchange type. Null means `"connect"` (`P:.../connectionexchange/StatusExchangeDone.java:112-114`).
+* If `result` is not `"connect"`, the phone only stores the timestamp. Nothing else happens (`:118-120`).
+* For `"connect"` the phone (`:122-233`) does the following:
+  * `SamsungAccountController.getInstance().requestTokenFromHM(...)`, and on Samsung phones that are not signed in, `sendSALogOutMessageToWMS(...)` (`:133-136`).
+    **Do not copy this.** It sends `mgr_3g_connection_setting_req` with **empty** SA tokens (`P:service/samsungaccount/SamsungAccountController.java:233-251`). See §6.
+  * **RESET-NEEDED TRAP (`:146-161`)**: `if (!hasCurrentDeviceDataFiles && !ICHostManager.getInstance().isGearInitialed(...)) { ... HMLog.e(str5, "CM::handleStatusExchangeDone() sendBroadcast to RESET GEAR"); ... "android.intent.watchmanager.action.WEARABLE_RESET_NEEDED" ... return false; }`
+    * A phone with **no saved data for a set-up watch** (a fresh phone app, which is our exact situation) tells the *user* to reset the watch, and stops the handshake.
+    * This is phone UI only; no reset message is sent.
+    * **Our app must skip this branch** and continue as if the data files existed.
+  * Wi-Fi profile sync and SCloud auto backup (`:168-182`). Optional / server-dependent.
+* The next message depends on `sync_required` (`:196-230`):
+  * **0**: sends `mgr_wearable_ready_for_restore_req` (`:203`).
+    * One exception: if the phone has no icons yet and the watch is not initialed, it first sends `mgr_apps_icon_req` (`RE_SYNC_AFTER_OOBE_FAILED`) and sends ready_for_restore after the icons arrive (`:200-201`, `ConnectionExchangeJSONReceiver.java:1231,1250`).
+  * **1 or 2**, watch not initialed: `this.mCommandQueue.queueCommand(new GetInitialDataRequest(this.mDeviceId, i));` (`:209`). This sends `mgr_apps_info_req` (`GetInitialDataRequest.java:31-36`).
+  * **-1** (absent), phone has no data files: sends `mgr_wearable_ready_for_restore_req` (`:216-219`).
+  * **-1**, phone has data files: sends `GetInitialDataRequest`, which is `mgr_appinfo_list_req` for -1 (`:228`; `GetInitialDataRequest.java:32`).
+* **Our app:** for 0 or -1, send `mgr_wearable_ready_for_restore_req`. For 1 or 2, do the apps-info round trip (3.7) first.
+
+### 3.7 Step 8 (sync_required 1/2 only) — the apps-info round trip
+
+* P→W `mgr_apps_info_req {deviceid, locale}` (`P:jsonmodel/JSONUtil.java:61`).
+  For -1 it is `mgr_appinfo_list_req` with the same fields (`:39`).
+* W→P `mgr_apps_info_res`. Its fields are `clocklist, wapplist, fontlist, imelist, widgetlist` (XML strings) plus `settingnamearray/settingdataarray/resultnamearray/resultdataarray` (JSON arrays of file names and contents) (`:62`; parser `P:jsonmodel/connectionexchange/AppsInfo.java:120`).
+* The phone stores these as files (`HandleAppsInfoList.java:56-63`). Then:
+  * **sync_required 1**: it requests icons, `mgr_apps_icon_req {deviceid, sync:"all"}` (`ConnectionExchangeJSONReceiver.java:1231`).
+  * **sync_required 2**: it requests icons and also runs "initial done" right away (`HandleAppsInfoList.java:64-73`).
+  * In both cases it then sends `mgr_clocks_order_req {deviceid}` (`:74-78`; msgId at `P:message/modules/Watchfaces.java:57-58`).
+* W→P `mgr_apps_icon_res {imagenamearray[], imagedataarray[] (base64)}` (`JSONUtil.java:64`).
+  Once the icons are in, "initial done" runs for `NORMAL_FULL_SYNC` (`ConnectionExchangeJSONReceiver.java:1243-1246`).
+* In this branch, `mgr_wearable_ready_for_restore_req` goes out **after** `mgr_sync_init_setting_res`:
+  `if (!readPrefIsSendedReadyForRestoreReq) { ... MGR_WEARABLE_READY_FOR_RESTORE_REQ ... }` (`P:.../connectionexchange/HandleSyncInitSetting.java:50-52`).
+  The flag is cleared at the start of every connection (`HandleWatchInformation.java:71`).
+
+### 3.8 `mgr_wearable_ready_for_restore_req` / `_res` — the "connected" milestone
+
+* Enum: `("mgr_wearable_ready_for_restore_req", "String deviceid")` and `_res`, also `{deviceid}` (`P:jsonmodel/JSONUtil.java:43-44`).
+* **The name is misleading. This is the normal reconnect handshake, not a backup restore.**
+  The original phone sends it on every ordinary reconnect of a set-up watch (`StatusExchangeDone.java:203,213,219,226`).
+  The real restore is `mgr_restore_start` (§6).
+* When the phone receives `_res`, it declares the device connected:
+  `if (JSONUtil.HMMessage.MGR_WEARABLE_READY_FOR_RESTORE_RES.getMsgId().equals(str)) { ... bundle.putInt("connectStatus", 2); ...` (`P:service/HMSAPProviderService.java:422-446`).
+  **(inferred)** The watch treats the same exchange as the end of its handshake (**U1**).
+* The phone's other reactions to `_res`:
+  * `handleReadyForRestore` (`ConnectionExchangeJSONReceiver.java:574-640`): with sync_required 0 and data sync complete (default `true`), `JSONControllerUtils.callInitialDoneInternally(deviceId)` (`:600`) starts the "initial done" bundle (3.9).
+    With sync_required -1 it only requests watch-face resources (`:611`, optional).
+  * `TimeJSONReceiver`: `sendTimeZone(deviceId);` (`P:jsoncontroller/TimeJSONReceiver.java:88-90`), so **P→W `mgr_sync_time_zone_req`** (3.10).
+  * HomeScreen: `sendClockDateStringReq` (`P:jsoncontroller/HomeScreenJSONReceiver.java:90-91`), which sends `mgr_clocks_get_datestring_req {deviceid, skeleton, bestpattern, timestamp}` (`P:message/modules/Watchfaces.java:15-16`). Optional; it localises clock date strings.
+  * SA, CF, BnR, Settings and Circle receivers do server or optional work (§5). The Circle one may send `mgr_wearable_auto_pairing_req`. Do not send it (§6).
+
+### 3.9 The "initial done" bundle (P→W)
+
+`handleInitialDone` (`P:jsoncontroller/ConnectionExchangeJSONReceiver.java:656-671`). This is an internal event (`mgr_initial_done` is never sent on the wire; `JSONControllerUtils.java:187-189`). It sends:
+
+1. `mgr_apps_order_req {deviceid}` (`:659`). Reply: `mgr_apps_order_res {deviceid, data:<apps order XML>}` (`JSONUtil.java:50-51`).
+2. If the watch has feature `support.widgets`: `mgr_widgets_order_req {deviceid}` (`:660-663`). Reply: `mgr_widgets_order_res {data: XML}` (`:55-56`).
+3. Runestone (Samsung personalisation): `mgr_host_message_delivery_req` with `data`=`{"msgId":"mgr_runestone_supported_applist_req","deviceid":..}`, sent with **secureSend** (`:665`). Optional.
+4. `mgr_clocks_order_req {deviceid}` (`:666`). Reply: `mgr_clocks_order_res {deviceid, data}` (`Watchfaces.java:57-60`).
+5. Local refresh only (`refreshSetupManagerAllData`, `:667`).
+6. **`mgr_sync_init_setting_req`** via `jsonSendInitSyncSettingValue(true, deviceId)` (`:668`; see 3.11).
+7. `syncAgreementSOSStatus`: SOS agreement messages over the delivery tunnel. Optional (`:670`).
+
+Items 1, 2 and 4 are requests whose answers feed the phone's app-order and watch-face UI.
+They are optional for staying connected (**(inferred)**, **U2**).
+
+### 3.10 Time, date, timezone, 12/24 h, locale (P→W)
+
+All are sent with `send`. Sources are in `P:jsoncontroller/TimeJSONReceiver.java`.
+
+| msgId | fields (`JSONUtil.java`) | values | when |
+|---|---|---|---|
+| `mgr_sync_time_zone_req` | deviceid, data, gmt, hometimezone (`:144`) | data = `TimeZone.getDefault().getID()` (e.g. `Europe/Athens`); gmt = `Long.toString(getRawOffset())` in ms; hometimezone = Samsung `homecity_timezone` setting, `""` on others (`:127-130`) | on ready_for_restore_res; TIMEZONE_CHANGED (`P:service/HostManager.java:364-381`); on watch `mgr_auto_sync_date_time` |
+| `mgr_only_sync_date_time_req` | deviceid, datetime, datetimeepoch (`:131`) | `"yyyy MM dd HH mm ss"` local time, and epoch ms as a string (`:104`) | DATE_CHANGED/TIME_SET (`HostManager.java:352`), TZ change, `mgr_auto_sync_date_time` |
+| `mgr_sync_time_1224_time` | deviceid, data (`:141`) | `"24"` or `"12"` (`DateFormat.is24HourFormat ? "24" : "12"`, `:157`; `MAINLAND_CHINA_CTC_MNC_12 = "12"`) | DATE_CHANGED/TIME_SET (`HostManager.java:353`) |
+| `mgr_setting_time_format_req` | deviceid, data (`:174`) | date format: `"MM-dd-yyyy"`, `"dd-MM-yyyy"` or `"yyyy-MM-dd"` (`:165-177`) | date-format setting change (`SettingsJSONReceiver.java:209`) |
+| `mgr_only_sync_locale_req` | deviceid, data (`:132`) | locale string (`fil_PH` becomes `tl_PH`) (`:110-115`) | LOCALE_CHANGED (`HostManager.java:392`) |
+| `mgr_autotimesync_ind` | deviceid, autotimesync int (`:235`) | Android `auto_time` 0/1 | when the auto-time setting changes (`P:jsoncontroller/SettingsJSONReceiver.java:262`) |
+
+### 3.11 `mgr_sync_init_setting_req` (P→W, secureSend) and `mgr_sync_init_setting_res` (W→P)
+
+* The request is built in `SendInitSyncSettingValue` and sent 300 ms later with **secureSend**:
+  `JSONSender.getInstance().sendSecureMessage(SendInitSyncSettingValue.this.initSyncJson.toString()); ... }, 300L);` (`R:hm-SendInit` `SendInitSyncSettingValue.java:278-282`).
+* The 41 fields follow `JSONUtil.java:41`, with values from the call at `R:hm-SendInit :272`:
+
+| field | type | value used by the original phone (our proposal) |
+|---|---|---|
+| deviceid | str | watch MAC |
+| timezone | str | `TimeZone.getDefault().getID()` |
+| dateformat | str | phone date format (see 3.10) |
+| date1224 | str | `"24"`/`"12"`. Bad-code line `:129` shows the inverted form `!is24HourFormat ? "24" : "12"`; trust `TimeJSONReceiver.java:157` (is24 means `"24"`). |
+| datetime | str | `"yyyy MM dd HH mm ss"` |
+| autotimesync | int | `Settings.System auto_time` (`:133`) |
+| isfrominitial | bool | `true` (from the initial-done path) |
+| locale | str | locale string |
+| tablet | str | literal `"true"` in the call (odd; send `"false"` only if **U3** is resolved) |
+| datetimeepoch | str | epoch ms |
+| safety, safety_cam, safety_voice, safety_declared | str | SOS settings (`"false"`, `"1"`, `"1"`, `"0"` are safe "off" values per `:139-162`). Condition polarity uncertain (bad code). |
+| incomingCall, usingCamera | str | `"false"`, `"false"` |
+| safetyVersion | int | Samsung SafetyAssurance app versionCode; `0` if not installed (`getSafetyAssurancehVersionCode`) |
+| dualModel | bool | false |
+| PhoneTypeSim1/2, PhoneNumberSim1/2 | str | omit (null) unless the host supports CF |
+| LastCallForwardingAction, LastCallForwardingActionSim2 | int | `-1`, `-1` (literals) |
+| hostcftype | str | CF type (`GlobalConst.FIELD_CF_TYPE_SS` when not voicecall) |
+| showautocfd, isautocallforward | str | `"false"` |
+| callfwduseragreement | bool | `false` (literal) |
+| gmt | str | raw offset in ms |
+| editPhoneNumberSIM1/2 | str | omit |
+| screenOnOff, gestureDetail | int (declared boolean) | notification "turn on screen" and "show details", each 0/1 |
+| smartreply | str | `"true"` default |
+| isRoaming | bool | phone roaming |
+| show_noti_while_wearing_gear | bool | default `true` |
+| safety_delay | int | 0 |
+| safety_silent_call, safety_silent_call_name, safety_silent_call_number | str | prefs, default `"0"` |
+| hometimezone | str | `""` on non-Samsung |
+
+* Response enum: `MGR_SYNC_INIT_SETTING_RES("mgr_sync_init_setting_res", "String deviceid", "boolean sim_attached", "int noti_onoff", "int wakeup", "int smart", "String powerkeydoublepressing", "String idle_clock", "String orderType", "String incomingcall", "String usingcamera", "String idle_font_familyname", ... "int wear_onoff", ... "int ups_status", ... "boolean error_log", "boolean support_cmc_phase2")` (`JSONUtil.java:42`).
+  It is the watch's current settings snapshot. Store it.
+* Phone reactions to the response:
+  * `HandleSyncInitSetting` sends ready_for_restore if it is still pending, otherwise broadcasts `DATA_EXCHANGE_FINISHED` (`HandleSyncInitSetting.java:39-73`).
+  * It may send `mgr_d2d_sync_req` (`:75-77`, optional).
+  * `SettingsJSONReceiver` sends primary contacts (`:369-372`).
+  * `BatteryStateJSONReceiver` sends `mgr_phone_battery_state_ind {state}` on AOD-capable Samsung phones (`P:jsoncontroller/BatteryStateJSONReceiver.java:79-81`; `state` is the Android `BatteryManager` status, 2 = charging … 5 = full).
+  * `PMJSONReceiver` initialises the package manager (`:324-330`).
+
+### 3.12 Reconnect handling
+
+* Every SAP connect repeats the whole sequence from step 1: `onWearableConnected` creates a new `CommandQueue` and queues `GetWatchInformation` (`ConnectionExchangeJSONReceiver.java:517-525`).
+* `isReConnected` only adds an SOS-settings fetch over the delivery tunnel (`HandleWatchInformation.java:179-186`).
+* On a socket loss the phone only clears its state (`P:service/HMSAPProviderService.java:469-496`). It never sends anything.
+
+### 3.13 Timeouts / no answer
+
+* The phone side has **no** HM-level timeouts or retries. The ready-for-restore timer is an empty stub (`P:service/ICHostManager.java:98-99`).
+* The only retry is the transport-level `send_data` re-call on exception, `if (this.number_of_send < 10)` (`R:hm-sock` `HMSAPSASocket.java:317`).
+* What the **watch** does when the phone stays silent is not visible here (**U1**). Possibilities include showing "disconnected", retrying, or dropping the SAP link.
+
+### 3.14 MINIMUM SET for "connected and quiet" (proposal)
+
+Send:
+
+* `mgr_watch_info_req`
+* `mgr_wearable_status_req` (type `connect`)
+* `mgr_host_status_res` (secure, a reasonable HostStatus XML)
+* `mgr_wearable_ready_for_restore_req`
+* `mgr_sync_time_zone_req`
+* `mgr_only_sync_date_time_req`
+* `mgr_sync_time_1224_time`
+* `mgr_sync_init_setting_req` (secure)
+
+Answer: everything in §4 marked **must**.
+
+If `sync_required` is 1 or 2, also do `mgr_apps_info_req`, then `mgr_apps_icon_req` (sync `"all"`), before ready_for_restore.
+
+Probably harmless and recommended: `mgr_apps_order_req`, `mgr_clocks_order_req`, `mgr_widgets_order_req`. Their responses give us the watch's app/face lists.
+
+Whether the watch needs all of these, or only steps 1–9, is **U1/U2**. Confirm on the device by logging the watch's messages after each step.
+
+---
+
+## 4. PRIORITY 2 — watch-initiated requests during normal use
+
+"must" means the phone always answers and the watch expects the answer. "ack" means the phone only stores the value.
+
+| W→P msgId | fields | phone reply | priority | source |
+|---|---|---|---|---|
+| `mgr_host_status_req` | deviceid, type | `mgr_host_status_res` (secure, 3.5) | **must** | `ConnectionExchangeJSONReceiver.java:215-218,550-567` |
+| `mgr_systemtime_req` | deviceid, long t1 | `mgr_systemtime_res {deviceid, t1 (echo), t2 = recv ms, t3 = send ms}` | **must** (watch clock) | `TimeJSONReceiver.java:81-87`; enum `JSONUtil.java:136-137` |
+| `mgr_time_req` | deviceid, long t1 | `mgr_time_res {deviceid, t1, t2, t3, ntp_t2, ntp_t3}`. NTP from `pool.ntp.org` with a 5 s timeout; `ntp_*` = 0 if NTP fails | **must** | `TimeJSONReceiver.java:28,80,180-216`; enum `:134-135` |
+| `mgr_auto_sync_date_time` | deviceid, data | `mgr_sync_time_zone_req` + `mgr_only_sync_date_time_req` | **must** | `TimeJSONReceiver.java:76-78` |
+| `mgr_host_battery_level_req` | deviceid | `mgr_host_battery_level_res {deviceid, int battery_level}` (`BatteryManager` property 4 = capacity %) | **must** (phone-battery complication) | `SettingsJSONReceiver.java:474-476,786-792`; enum `JSONUtil.java:322-323` |
+| `mgr_datanetwork_req` | deviceid | `mgr_datanetwork_res {deviceid, int data}`: 0 none, 1 mobile, 2 wifi | **must** | `SettingsJSONReceiver.java:438-440,2092-2095,108-111` |
+| `mgr_datanetwork_monitor_req` | deviceid, int data (1 = start) | `mgr_datanetwork_monitor_res {deviceid, result:"true", reason:0}`, then `mgr_datanetwork_ind {deviceid, data}` on change | should | `:442-444,2097-2107`; enum `JSONUtil.java:264-266` |
+| `mgr_wifi_network_monitor_req` | deviceid, is_request | none at once. On a later connect, if Wi-Fi is up: `mgr_wifi_network_monitor_res {deviceid, res:true}` | optional | `:470-472,794-798`; `ConnectionExchangeJSONReceiver.java:642-654` |
+| `mgr_app_user_agreement_req` | deviceid, booleans `S-Voice`, `FMD&FMG`, `ErrorLog` (or `data` object) | `mgr_app_user_agreement_res {deviceid}` | **must** (ack) | `SettingsJSONReceiver.java:426-428,2054-2060`; enum `JSONUtil.java:91-96` |
+| `mgr_noti_indicator_req` | deviceid, bool state | `mgr_noti_indicator_res {deviceid, result:"success"}` (string, although the enum says boolean) | should | `:386-388,943-958` |
+| `mgr_noti_onoff_req` | deviceid, int value | none (store) | ack | `:380-382,859-866` |
+| `mgr_gear_wear_onoff_req` | deviceid, int value (-1 means 0) | none (store wear state) | ack | `:450-452,2131-2156` |
+| `mgr_ups_mode_ind` | status int | none (power-saving state) | ack | `:418-420,1364-…` |
+| `mgr_FeatureChange_req` | deviceid, feature, bool value | none (update deviceFeature map) | ack | `:376-378,808-815`; enum `JSONUtil.java:34` |
+| `gear_setting_mirroring_sync_req`, `tts_setting_mirroring_sync_req`, `input_settings_mirroring_sync_req` | data | none (settings mirror) | ack | `:466-469`; `P:constant/SettingConstant.java:205,208,369` |
+| `mgr_wearable_device_status_res` | battery_level, charging_mode, lock_status, memory_* … | none (status card) | ack | `JSONUtil.java:206`; `HandleWearableDeviceStatus.java` |
+| `mgr_wearable_battery_state_ind` | state, level, remaining_time | none | ack | `JSONUtil.java:365` |
+| `mgr_update_checklist_ind` | clocklist, wapplist, fontlist (XML) | none (store) | ack | `ConnectionExchangeJSONReceiver.java:841-862` |
+| `mgr_wapps_list_req`, `mgr_font_list_req`, `mgr_tts_list_req`, `mgr_ime_list_req` | XML lists | `mgr_*_list_res {deviceid, result, reason}` (commands not decompiled; result values **U4**) | should (after app install/locale) | `JSONUtil.java:221-237` |
+| `mgr_android_intent_req` | remote_app_id, host_package_name, host_class_name, extra_data, reply_requested, request_type | `mgr_android_intent_res {deviceid, remote_app_id, remote_extra_data, result, error_code}` when reply_requested | optional (watch wants to open a phone app) | `JSONUtil.java:304-305`; `AndroidIntent.java:77-83` |
+| `mgr_launch_remote_browser_req` | deviceid, url | none (opens the URL on the phone) | optional | `ConnectionExchangeJSONReceiver.java:527-538` |
+| `mgr_show_on_device_req`, `mgr_startactivity_req`, `mgr_tts_show_on_device_req` | data / package, class | `mgr_show_on_device_res` / `mgr_startactivity_res {result, reason}` | optional | `JSONUtil.java:97-100,269-270` |
+| `mgr_app_message_delivery_req` with inner `samsung_connect_eula_state_req` | from, data | `mgr_app_message_delivery_res {to:<from>, data:"{msgId:samsung_connect_eula_state_res, result:<int 0/1>}"}` | should (send 0) | `ConnectionExchangeJSONReceiver.java:338-340` |
+| `mgr_location_set_req` | int state | (host-location toggle) | optional | `ControlMyDeviceJSONReceiver.java:101-102` |
+| `mgr-stopalert-rsq` | reason, deviceid | (watch stops find-my-watch alert) | optional | `ControlMyDeviceJSONReceiver.java:82` |
+| `mgr_setting_apps_order_type_req` | isSortByRecentsEnabled | none | ack | `ControlMyDeviceJSONReceiver.java:95-96` |
+| `mgr_account_info_req` | deviceid | `mgr_account_info_res {result:"success"/"failure", errorcode, deviceid}` (`HostManager.java` decompile, case 5048). Answer `"failure"`, errorcode 1 (meaning **U4**) | SA, server | `SAJSONReceiver.java:72-75` |
+| `mgr_push_*_req`, `samsung_account_login`, `mgr_samsung_account_login_req` | tokens | none / Samsung server | ignore | `PushJSONReceiver`, `SAJSONReceiver.java:76-106` |
+
+---
+
+## 5. PRIORITY 3 — remaining HM features (P→W unless noted)
+
+`OK` = useful without Samsung servers; `SRV` = needs Samsung servers or account; `RISK` = see §6.
+
+| feature | msgIds | verdict |
+|---|---|---|
+| Watch status / storage / RAM | `mgr_wearable_device_status_req/res`, `mgr_about_gear_battery_storage_ram_info_req/res`, `mgr_ram_usage_info_req/res`, `mgr_battery_status_req/res` (`JSONUtil.java:205-216`) | OK, read-only |
+| RAM / storage clean | `mgr_ram_clean_now_req {applist}`, `mgr_storage_clean_now_req` (`:217-220`) | OK, low risk |
+| Phone battery to watch | `mgr_phone_battery_state_ind {state}` (`:364`), `mgr_host_battery_level_res` | OK |
+| Time / locale | 3.10 | OK (NTP not Samsung) |
+| Notifications settings | `mgr_noti_onoff_req`, `mgr_noti_screen_onoff_req`, `mgr_noti_detail_gesture_req`, `mgr_noti_indicator_req`, `mgr_show_noti_while_wearing_gear_req`, `mgr_notification_gear_app_block/unblock_req` (`:121-130,309-316`) | OK (notification *content* uses another service) |
+| App list / order / launch / hide | `mgr_apps_order_req/res`, `mgr_wappslist_req/res`, `mgr_application_launch_req {packageName, className}`, `mgr_hide_apps_res`, `mgr_setting_apps_order_type_req` (`:47-54`) | OK |
+| Widgets (tiles) | `mgr_widgets_order_req/res`, `mgr_widget_install_req`, `mgr_edit_widgets_req/res` (`:55-60,171-172`) | OK |
+| Watch faces | `mgr_clocks_order_req/res`, `mgr_clockslist_req/res`, `mgr_clock_set_idle_req {deviceid, pkgName}`, `mgr_clocks_get_datestring_req`, `mgr_watchface_*` (`P:message/modules/Watchfaces.java:9-101`) | OK for switching or ordering preinstalled faces. Installing new faces is SRV (store). |
+| Watch-face gallery (photo face) | `mgr_watch_gallery_add/del/sync/img_send_req/res` (`:181-188`) | OK |
+| Fonts / IME / TTS | `mgr_font_set_req`, `mgr_ime_set_req`, `mgr_ime_*_file_*`, `mgr_tts_list_*` (`:223-245`) | OK (Swift language files SRV) |
+| Text templates (quick replies) | `mgr_text_template_update_req {quick_response[], call_decline[]}`, `mgr_text_template_in_edit_*` (`:250-254`) | OK |
+| Palm / gestures / voice control | `mgr_setting_palm_motion_req`, `mgr_setting_voice_control_req`, `mgr_setting_smartreply_req` (`:115,189,199`) | OK |
+| Power saving | `mgr_ups_mode_req {status}`, `_res`, `_ind` (`:224-226`) | OK |
+| Find my watch (ring) | `mgr-startalert-rsq {alertTime, callstate, deviceid}` / `mgr-stopalert-rsq {reason, deviceid}` / `-res` (`:105-114`) | OK (ring only). Not the lock variant. |
+| Watch location | `mgr_wearable_location_req {deviceid, reason}` / `_res {result, latitude, longitude, time}` (`:103-104`) | OK |
+| Network monitor | `mgr_datanetwork_*`, `mgr_wifi_network_monitor_*`, `mgr_wifi_networks_info_ind {WifiData}` (`:264-271,359-360`) | OK (Wi-Fi profile push: use care) |
+| SOS / safety | `mgr_setting_safety_req`, `sosrequests-*` (tunnel), `mgr_ns_primary_contactlist_req` (`:149-170,45`) | OK in principle, but fall detection / SOS is safety-critical, so leave it untouched |
+| Call forwarding / NumberSync | `mgr_setting_call_forward_*`, `mgr_callforwarding_set_primary_*`, `mgr_numbersync_*`, `auto_tac` (`:70-79,282-293`) | SRV/carrier (LTE models) |
+| eSIM | `mgr_esim2*`, `mgr_onenumberInfo*` (`:332-353,379-389`) | SRV, RISK (profile changes) |
+| Samsung account / tokens | `mgr_3g_connection_setting_req/res`, `mgr_gear_authcode_req/res`, `mgr_account_info_*`, `mgr_generic_apps_token_deliver_req`, `samsung_account_*`, `mgr_samsung_account_login_*` (`:191-197,324-329`) | SRV, RISK |
+| Reactivation lock | `mgr_reactivationlock_set/unlock_req/res` (`:272-279`) | SRV, **RISK, never send** |
+| Push | `mgr_push_*` (`:294-303`) | SRV |
+| Find My Mobile config / lock | `mgr_fmm_config_info_*`, `mgr_fmm_set_config_*`, `mgr_lock_device_req`, `mgr_lockRandom_req` (`:84-90,109-112`) | SRV, RISK |
+| Runestone (personalisation) | `mgr_runestone_*` (`:58-59,375-378`) | SRV |
+| Backup & restore | `bnr_*` / `MGR_GENERAL_BNR_*` (BnRJSONReceiver), `mgr_restore_start` (`:143`) | SRV (SCloud), RISK |
+| Logs | `mgr_wearable_dumpfile_req/res`, `mgr_samsungmembers_dumpfile_*` (`:145-148`) | OK but unneeded |
+| CMC (call & message continuity) | `mgr_watch_cmc_*` (`:368-370`) | SRV |
+| SmartThings / Tracker | `iot-gearAsThing-req`, `geofinder-activate-req` (`:354-358`) | SRV |
+| Weather / news | `mgr-weather-res`, `mgr-news-req/res` (`:118-120`) | separate providers |
+| Package manager (install/uninstall watch apps) | `PMMessage.MGR_WAPPS_INSTALL_*`, `MGR_WAPPS_UNINSTALL_*` (PMJSONReceiver) | SRV for downloads. Uninstall is RISK. |
+
+**The catalog in `../hostmanager-messages.txt` is incomplete.** It is missing the
+`Watchfaces` module ids (`P:message/modules/Watchfaces.java`), the `PMMessage` ids,
+`mgr_watchResourceSend_*`, `mgr-startalert-rsq`, `mgr_screenlock-rsp`,
+`mgr_launch_remote_browser_req`, the `sosrequests-*` ids and the `bnr_*` ids.
+
+---
+
+## 6. DANGEROUS — our app must NEVER send these
+
+| msgId | why | evidence |
+|---|---|---|
+| **`mgr_factory_reset_device_req`** (`MGR_HANDLE_FACTORY_RESET_REQ`) | factory reset of the watch | `JSONUtil.java:82`; sent for app request 5029 "RESET_GEAR": `JSONUtil.toJSON(JSONUtil.HMMessage.MGR_HANDLE_FACTORY_RESET_REQ, deviceID)` (`R:hm-HostManager` `HostManager.java:2242`; `P:constant/GlobalConst.java:334`) |
+| **`mgr_reset_device_req`** (`MGR_RESET_DEVICE_REQ`) | "WEARABLE_RESET" from the app | `JSONUtil.java:176`; `R:hm-HostManager` `HostManager.java:2218` (case 5016 `JSON_MESSAGE_REQUEST_WEARABLE_RESET_FROM_APPSIDE`). The reply is `mgr_factory_reset_device_res` (`JSONUtil.java:83`) |
+| **`mgr_reactivationlock_set_req`**, **`mgr_reactivationlock_unlock_req`** (both enum variants) | changes Reactivation Lock. It needs Samsung auth codes; a failed or partial change could lock us out | `JSONUtil.java:272-279`; `P:service/samsungaccount/SAResponseManager.java:170-178` |
+| **`mgr_lock_device_req`** (all 4 variants: type, ownerInfo, hash/PIN), **`mgr_lockRandom_req`** | FMM remote lock | `JSONUtil.java:84-90`; `P:fmm/utils/FmmUtils.java:383-398` |
+| **`samsung_account_logout`** (host_message_delivery tunnel) | removes the Samsung account from the watch | `P:service/samsungaccount/SamsungAccountController.java:449` |
+| **`mgr_3g_connection_setting_req`** | carries SA tokens. The original "logout" sends it with **empty** strings, which wipes the watch's tokens | `SamsungAccountController.java:233-251` (called from `StatusExchangeDone.java:133-136`) |
+| `mgr_samsung_account_login_req`, `mgr_generic_apps_token_deliver_req`, `mgr_gear_authcode_req` | account / token changes; no servers to back them | `JSONUtil.java:193,197,324` |
+| **`mgr_setupwizard_eula_finished_req`**, `mgr_eula_screen_launched_req` | OOBE / setup-wizard steps | `ConnectionExchangeJSONReceiver.java:1103-1106`; `JSONUtil.java:177,201` |
+| **`mgr_restore_start`**, all `bnr_*` / `MGR_GENERAL_BNR_*` (including `DELETE_DEVICE`, `RESTORE_START`) | backup restore / delete | `P:br/RestoreProgress.java:976`; BnRJSONReceiver map |
+| `mgr_fmm_set_config_req` | changes Find-My-Mobile config (remote lock/wipe enablement) | `JSONUtil.java:111` |
+| `mgr_esim2ModifyProfile_req`, `mgr_esim2ActivateProfile_req`, `mgr_esim2ProfileDownload_req` | eSIM profile changes or deletion | `JSONUtil.java:335,339,345` |
+| `mgr_wearable_auto_pairing_req` | asks the watch to BT-pair with a headset ("Gear Circle") | `CircleJSONReceiver.java:127-131` |
+| `mgr_silent_disconnect_req` | silent disconnect for a background update | `P:service/SAPHolder.java:197-199` |
+| PM uninstall (`MGR_WAPPS_UNINSTALL_REQ`) | removes watch apps | PMJSONReceiver |
+
+Also never copy these **phone-side** behaviours:
+
+* The reset-needed prompt (`StatusExchangeDone.java:146-161`).
+* Any reaction to `is_initialed_watch == true`: stop and alert instead.
+* Never answer `mgr_wearable_ready_for_restore_*` by starting a restore.
+
+---
+
+## 7. Samsung-server dependencies (summary)
+
+* SA tokens and login: `SamsungAccountController`, `requestTokenFromHM`.
+* Push: SPP / GCM ids.
+* Reactivation lock, FMM, eSIM (SGC server), NumberSync / CF (carrier).
+* SCloud BnR, runestone, CMC.
+* Galaxy Store, watch-face and app download: `ServerChecker`/`ClientChecker` in `HandleWatchInformation.java:203-207`.
+* SmartThings.
+
+None of these are needed for the connect sequence in §3, as far as the phone code shows.
+
+---
+
+## 8. UNKNOWNs (not guessed)
+
+* **U1** The watch's timeouts and retries, and what it shows when the phone does not answer a step. That includes whether it drops SAP, shows "disconnected", or nags.
+  We also do not know which exact message the watch treats as "connected". Ready_for_restore is inferred from the phone side.
+* **U2** Whether the watch needs the "initial done" bundle (apps/widgets/clocks order, `mgr_sync_init_setting_req`), or only up to ready_for_restore.
+* **U3** Which of the 41 `mgr_sync_init_setting_req` fields the watch requires. The SOS and 12/24 h polarities are uncertain in the bad-code decompile.
+  The literal `tablet:"true"` is suspicious.
+* **U4** Result string conventions for `mgr_*_list_res`, the `mgr_account_info_res` errorcode, and the `mgr_apps_order_res` XML schema. `AppsDataJSONReceiver.onDataAvailable` and `sendAppsOrderFile` were not decompiled.
+* **U5** Whether the watch validates `deviceid`, or `btMac` in `mgr_watch_info_req`, against the bonded phone. That matters for an app that cannot read the real phone MAC.
+* **U6** The exact `hmVer` the watch expects, and whether it gates features on it.
+* **U7** What the watch does with `watchResourceTransferDone:false`. It might push large watch-face resources (`mgr_watch_face_resource_send_*`, file transfer).
+* **U8** Whether the watch validates the `timestamp` format of `mgr_wearable_status_req`, and what it sends back when the timestamp matches.
+* **U9** Whether any HostStatus `deviceFeature` value (vendor, `support.push`, `support.samsungpay`, `support.callforward`) changes watch behaviour.
+* **U10** `SetupManager.manageSetupInfo(int)` was not decompiled. It is assumed to be phone-local file parsing. It is called from `refreshSetupManagerAllData` and from the wearable-status handler.
+
+Proposed verification: a capture on the real watch with logging only. Send each step in §3.14 and log every W→P msgId. Never send anything in §6.

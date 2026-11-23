@@ -1,0 +1,642 @@
+package io.github.nicosp.watchbridge.transport;
+
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothSocket;
+import android.util.Log;
+
+import io.github.nicosp.watchbridge.transport.secure.CipherChannel;
+import io.github.nicosp.watchbridge.transport.secure.WsmCrypto;
+import io.github.nicosp.watchbridge.transport.SapMessages.*;
+
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Phone-side SAP link to a Tizen watch. Flow (verified vs sapd + Samsung code):
+ *
+ *  A. RAW phase — [u16 len][body], no SAP header, no CRC:
+ *     1. watch -> peer description (type 5); phone replies type 6 (copy + strings)
+ *     2. WSM auth via raw security frames [type][authType][AuthPacket]:
+ *        v2 (peer version >= 773): phone sends INIT(0x20) first; v1: watch sends REQUEST.
+ *        authType==1 on the watch's REQUEST = role switch (phone becomes server).
+ *  B. FRAMED phase — reconfigure: CRC iff version==513||clMode==1; 1-byte length
+ *     iff version>=1025 && CSDU<=256. Every frame = [2B SAP header][body].
+ *     - session 0x3FF: control msgs (service connection request/response/terminate)
+ *     - capability discovery: profile /System/Reserved/ServiceCapabilityDiscovery,
+ *       agent 0xFFFF, channel 255, QoS restricted — both sides query & answer.
+ *     - the WATCH opens connections to our provider services; we accept.
+ *     - data body per QoS: reliable [u16 seq][u8 frag][msg] (+ BlockAck),
+ *       reliability-disable [u8 frag][msg], others [msg].
+ *     - service msg = [flags][data]; flags 0x04 => data AppCipher-encrypted
+ *       with (providerAgentId, consumerAgentId) of that connection.
+ * SapConnection never references the JNI blob; crypto is injected via WsmCrypto.
+ */
+public class SapConnection {
+    private static final String T = "SAP";
+
+    public interface Listener {
+        void onServiceConnected(SapService svc, Session s);
+        void onData(SapService svc, Session s, byte[] payload);
+        void onDisconnected(Exception cause);
+        /** One service connection was closed (the watch terminated it, or our open failed). */
+        default void onServiceDisconnected(SapService svc, Session s) {}
+    }
+
+    public static final class Session {
+        public final int sessionId, channelId, qos; public final SapService service;
+        public final int providerAgentId, consumerAgentId;
+        volatile boolean active; CipherChannel cipher; int outSeq = SapProtocol.STARTING_SEQ;
+        SapFragments.Reassembler reassembler;           // created on first data
+        final SapReliability.Receiver rx = new SapReliability.Receiver();
+        final SapReliability.Sender tx = new SapReliability.Sender();
+        java.util.concurrent.ScheduledFuture<?> rxTimer, txTimer;
+        Session(int sid, int ch, int qos, SapService svc, int prov, int cons) {
+            sessionId = sid; channelId = ch; this.qos = qos; service = svc; providerAgentId = prov; consumerAgentId = cons;
+        }
+    }
+
+    private final String watchAddr, phoneAddr;
+    private final List<SapService> services;
+    private final SapService capProvider = SapService.capability(SapProtocol.ROLE_PROVIDER);
+    private final SapService capConsumer = SapService.capability(SapProtocol.ROLE_CONSUMER);
+    private final Map<Integer, Session> sessions = new ConcurrentHashMap<>();
+    private final Map<String, Integer> remoteProviders = new ConcurrentHashMap<>(); // profile -> watch componentId
+    private final Map<String, Integer> remoteConsumers = new ConcurrentHashMap<>(); // profile -> watch consumer componentId
+    private final java.util.concurrent.CountDownLatch discovered = new java.util.concurrent.CountDownLatch(1);
+    /** Phone-initiated connections waiting for the watch's response, by profile. */
+    private final Map<String, java.util.concurrent.CompletableFuture<Session>> opening = new ConcurrentHashMap<>();
+    private final Map<String, List<Integer>> openSids = new ConcurrentHashMap<>();
+    /** Pending opens per profile AND role (the two SAFT services share a profile). */
+    private static String openKey(SapService s) { return s.profile + "#" + s.role; }
+    public static final long OPEN_TIMEOUT_MS = 8000;
+    private BluetoothSocket socket;
+    private InputStream in;
+    private OutputStream out;
+    private WsmCrypto wsm;
+    private Listener listener;
+    private volatile boolean running;
+
+    private PeerHandshake.Result peer;
+    private boolean weOpened;          // phone opened the RFCOMM link -> may speak first
+    private byte[] pendingRaw;         // frame read during the handshake, owed to auth
+    private boolean compression;       // negotiated in the peer description
+    private int peerVersion = SapProtocol.PHONE_PROTOCOL_VERSION, peerAuthMode = SapProtocol.AUTH_MODE_SECURE;
+    private int version = SapProtocol.PHONE_PROTOCOL_VERSION, clMode = SapProtocol.PHONE_CL_MODE, tlMode = SapProtocol.PHONE_TL_MODE;   // negotiated
+    private int forceAuthMode = -1, peerAuthOff = -1, lengthOverride = -1;
+    private int lenSize = 2; private boolean crc = false;   // RAW phase defaults
+
+    public SapConnection(String watchAddr, String phoneAddr, List<SapService> services) {
+        this.watchAddr = watchAddr; this.phoneAddr = phoneAddr; this.services = services;
+    }
+    /** Backwards-compatible: default service set. */
+    public SapConnection(String watchAddr, String phoneAddr) { this(watchAddr, phoneAddr, SapService.defaults()); }
+
+    public void setListener(Listener l) { this.listener = l; }
+    /** Capture overrides (CaptureConfig). -1 = auto. peerVerOffset is unused now
+     *  (the peer description is parsed structurally). */
+    public void setGated(int forceAuthMode, int peerVerOffset, int peerAuthOffset) {
+        this.forceAuthMode = forceAuthMode; this.peerAuthOff = peerAuthOffset;
+    }
+    public void setLengthSizeOverride(int n) { this.lengthOverride = n; }
+
+    // ---------------------------------------------------------------- link setup
+    /** Phone connects OUT to the watch ("nudge" service). */
+    public void connect(BluetoothDevice watch) throws Exception {
+        attach(watch.createRfcommSocketToServiceRecord(SapProtocol.SAP_RFCOMM_UUID), true);
+    }
+    /** Use a socket the watch opened to our SAP_DATA_UUID listener (or connect it). */
+    public void attach(BluetoothSocket s, boolean needsConnect) throws Exception {
+        socket = s; weOpened = needsConnect;
+        if (needsConnect) socket.connect();
+        in = socket.getInputStream(); out = socket.getOutputStream();
+        Log.i(T, "RFCOMM link up with " + watchAddr);
+    }
+
+    /** Run over arbitrary streams (tests / simulated watch over a local socket). */
+    public void attachStreams(InputStream in, OutputStream out) { this.in = in; this.out = out; }
+    /** Tests: as attachStreams, but behave as if the phone opened the link. */
+    public void attachStreams(InputStream in, OutputStream out, boolean weOpened) { attachStreams(in, out); this.weOpened = weOpened; }
+
+    // ------------------------------------------------------------- A. RAW phase
+    /** Optional raw-frame recorder (diagnostics): every frame in both directions, as on the wire. */
+    public interface FrameTap { void frame(boolean outgoing, byte[] frame); }
+    private volatile FrameTap tap;
+    public void setFrameTap(FrameTap t) { tap = t; }
+    private byte[] tapIn(byte[] f) { FrameTap t = tap; if (t != null && f != null) try { t.frame(false, f); } catch (Throwable ignored) {} return f; }
+    private void tapOut(byte[] f) { FrameTap t = tap; if (t != null && f != null) try { t.frame(true, f); } catch (Throwable ignored) {} }
+
+    private byte[] readRaw() throws Exception {
+        if (pendingRaw != null) { byte[] f = pendingRaw; pendingRaw = null; return f; }
+        return tapIn(SapFrame.read(in, 2, false));
+    }
+    /** Raw read with a timeout (null on timeout), by polling available(). */
+    private byte[] readRawTimed(long ms) throws java.io.IOException {
+        if (ms <= 0) return tapIn(SapFrame.read(in, 2, false));
+        long end = System.currentTimeMillis() + ms;
+        while (in.available() <= 0) {
+            if (System.currentTimeMillis() >= end) return null;
+            try { Thread.sleep(20); } catch (InterruptedException e) { throw new java.io.InterruptedIOException(); }
+        }
+        return tapIn(SapFrame.read(in, 2, false));
+    }
+    private void writeRaw(byte[] b) throws Exception { tapOut(b); synchronized (this) { SapFrame.write(out, b, 2, false); } }
+
+    /** Peer-description handshake for every watch generation (see PeerHandshake).
+     *  Throws PeerHandshake.Rejected (with .permanent) when the watch can't be served. */
+    public void exchangePeerDescription() throws Exception {
+        String mfr = android.os.Build.MANUFACTURER == null ? "generic" : android.os.Build.MANUFACTURER;
+        String id = java.util.UUID.nameUUIDFromBytes(("watchbridge:" + phoneAddr)
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+        PeerHandshake hs = new PeerHandshake("WatchBridge", mfr, "WatchBridge", id, phoneAddr, services.size() + 2)
+                .setLog(m -> Log.i(T, m));
+        peer = hs.run(new PeerHandshake.Link() {
+            @Override public byte[] read(long ms) throws java.io.IOException { return readRawTimed(ms); }
+            @Override public void write(byte[] f) throws java.io.IOException {
+                tapOut(f); synchronized (SapConnection.this) { SapFrame.write(out, f, 2, false); }
+            }
+        }, weOpened);
+        pendingRaw = peer.pending;
+        compression = peer.compression == 1;
+        peerVersion = peer.peerVersion; version = peer.version; clMode = peer.clMode; tlMode = peer.tlMode;
+        int am = forceAuthMode >= 0 ? forceAuthMode : peer.authMode;
+        peerAuthMode = am;
+        Log.i(T, "peer: " + peer + (forceAuthMode >= 0 ? " (authMode override " + am + ")" : ""));
+    }
+
+    public boolean needsAuth() { return !SapProtocol.skipAuth(version, peerAuthMode); }
+    /** WSM protocol version the blob must use (Common.set_protocol_version). */
+    public int authProtocolVersion() { return version < SapProtocol.AUTH_V2_MIN_VERSION ? 1 : 2; }
+
+    private static final int SEC_REQUEST = 0x10, SEC_RESPONSE = 0x11, SEC_CONFIRM = 0x12, SEC_INIT = 0x20;
+
+    /** Fresh WSM handshake over raw security frames. Handles v1/v2 and role switch. */
+    public void authenticate(WsmCrypto crypto) throws Exception {
+        this.wsm = crypto;
+        if (authProtocolVersion() == 2)
+            writeRaw(SapMessages.securityFrame(SEC_INIT, 0, crypto.commitment()));
+        byte[] f = readRaw();
+        if (SapMessages.securityAuthType(f) == 1) {                       // role switch
+            Log.i(T, "watch requested role switch -> phone becomes server");
+            crypto.switchToServer();
+            writeRaw(SapMessages.securityFrame(SEC_REQUEST, 0, crypto.serverClientChallenge(SapMessages.securityPayload(f))));
+            byte[] resp = readRaw();
+            writeRaw(SapMessages.securityFrame(SEC_CONFIRM, 0, crypto.serverClientResponse(SapMessages.securityPayload(resp))));
+        } else {
+            writeRaw(SapMessages.securityFrame(SEC_RESPONSE, 0, crypto.serverChallenge(SapMessages.securityPayload(f))));
+            byte[] conf = readRaw();
+            crypto.verifyResponse(SapMessages.securityPayload(conf));
+        }
+        Log.i(T, "WSM auth complete (v" + authProtocolVersion() + ", confirm=" + crypto.confirmCode() + ")");
+    }
+
+    /** Re-auth from a stored session key (watch sends the challenge first). Lenient on types. */
+    public void reauthenticate(WsmCrypto crypto) throws Exception {
+        this.wsm = crypto;
+        byte[] f = readRaw();
+        writeRaw(SapMessages.securityFrame(SEC_RESPONSE, 0, crypto.reauthServerChallenge(SapMessages.securityPayload(f))));
+        crypto.reauthVerify(SapMessages.securityPayload(readRaw()));
+        Log.i(T, "WSM re-auth complete (confirm=" + crypto.confirmCode() + ")");
+    }
+
+    public byte[] exportSessionKey() throws Exception { return wsm == null ? null : wsm.exportSessionKey(); }
+
+    // ---------------------------------------------------------- B. FRAMED phase
+    /** Reconfigure framing, start the reader, kick off capability discovery. */
+    public void start() throws Exception {
+        crc = SapProtocol.crcEnabled(version, clMode);
+        // watches never exchange CSDU (65531) -> 2-byte lengths
+        lenSize = lengthOverride > 0 ? lengthOverride
+                : SapProtocol.lengthSize(version, peer == null ? SapProtocol.PHONE_CSDU : peer.csdu);
+        Log.i(T, "framed phase: crc=" + crc + " lengthSize=" + lenSize);
+        running = true;
+        Thread r = new Thread(this::readerLoop, "sap-reader-" + watchAddr);
+        r.setDaemon(true); r.start();
+        requestCapabilityConnection();
+    }
+
+    private final java.util.concurrent.ScheduledExecutorService timers =
+        java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "sap-timers"); t.setDaemon(true); return t; });
+    private static final long SEND_WINDOW_WAIT_MS = 30_000;
+
+    /** Link-level failure (e.g. retries exhausted): close and tell the listener once. */
+    private void failLink(Exception why) {
+        if (!running) return;
+        running = false;
+        Log.w(T, "link failed: " + why.getMessage());
+        try { close(); } catch (Exception ignored) {}
+        notifyDisconnected(why);
+    }
+    private final java.util.concurrent.atomic.AtomicBoolean disconnectNotified = new java.util.concurrent.atomic.AtomicBoolean();
+    /** onDisconnected exactly once per connection (failLink and the reader both end up here). */
+    private void notifyDisconnected(Exception why) { if (disconnectNotified.compareAndSet(false, true) && listener != null) listener.onDisconnected(why); }
+    /** Drop a session for good: stop its retransmissions and timers, tell the app. */
+    private void closeSession(Session s, boolean notify) {
+        sessions.remove(s.sessionId, s);
+        s.active = false;
+        s.tx.fail();
+        if (s.txTimer != null) s.txTimer.cancel(false);
+        if (s.rxTimer != null) s.rxTimer.cancel(false);
+        if (notify && listener != null && s.service != capProvider && s.service != capConsumer)
+            try { listener.onServiceDisconnected(s.service, s); } catch (Exception e) { Log.w(T, "onServiceDisconnected: " + e); }
+    }
+
+    // ---- receive side of reliable sessions
+    private void applyRx(Session s, SapReliability.RxResult r) throws Exception {
+        if (r.control != null) sendControl(s.sessionId, r.control);
+        synchronized (s.rx) {
+            if (r.cancelTimers || r.armAckTimer || r.armNakTimer) { if (s.rxTimer != null) s.rxTimer.cancel(false); s.rxTimer = null; }
+            if (r.armAckTimer || r.armNakTimer) {
+                final boolean nak = r.armNakTimer;
+                s.rxTimer = timers.schedule(() -> {
+                    try {
+                        SapReliability.RxResult t;
+                        synchronized (s.rx) { s.rxTimer = null; t = nak ? s.rx.onNakTimer() : s.rx.onAckTimer(); }
+                        if (t.gaveUp) Log.w(T, "gave up waiting for missing frames on session " + s.sessionId);
+                        applyRx(s, t);
+                    } catch (Exception e) { Log.w(T, "rx timer: " + e); }
+                }, nak ? SapReliability.RX_NAK_RETRY_MS : SapReliability.RX_ACK_DELAY_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
+            }
+        }
+    }
+
+    // ---- send side of reliable sessions
+    private void armTx(Session s) {
+        synchronized (s.tx) {
+            if (s.txTimer != null) s.txTimer.cancel(false);
+            s.txTimer = s.tx.empty() ? null : timers.schedule(() -> {
+                try {
+                    java.util.List<byte[]> again = s.tx.onTimeout();
+                    Log.w(T, "no ack on session " + s.sessionId + " for " + SapReliability.TX_ACK_TIMEOUT_MS + " ms; resending " + again.size());
+                    for (byte[] b : again) sendData(s.sessionId, b);
+                    armTx(s);
+                } catch (Exception e) { failLink(e); }
+            }, SapReliability.TX_ACK_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
+        }
+    }
+
+    private void handleTransportControl(int sid, byte[] body) {
+        Session s = sessions.get(sid);
+        SapReliability.Control c = SapReliability.parseControl(body);
+        if (s == null || c == null) { Log.d(T, "ignored control frame on session " + sid); return; }
+        try {
+            if (c.type == 2) {
+                java.util.List<byte[]> again = s.tx.onNak(c.ranges);
+                Log.i(T, "watch NAK on session " + sid + ": resending " + again.size());
+                for (byte[] b : again) sendData(sid, b);
+            } else s.tx.onAck(c.ackSeq);
+            armTx(s);
+        } catch (Exception e) { failLink(e); }
+    }
+
+    private void readerLoop() {
+        try {
+            while (running) {
+                byte[] p = tapIn(SapFrame.read(in, lenSize, crc));
+                int frameType = SapFrame.headerFrameType(p), sid = SapFrame.headerSessionId(p);
+                byte[] body = Arrays.copyOfRange(p, SapProtocol.HEADER_LENGTH, p.length);
+                if (frameType == SapProtocol.FRAME_CONTROL) {
+                    handleTransportControl(sid, body);
+                } else if (sid == SapProtocol.DEFAULT_SESSION) {
+                    handleControlMessage(body);
+                } else {
+                    handleSessionData(sid, body);
+                }
+            }
+        } catch (Exception e) {
+            running = false;
+            Log.w(T, "reader stopped: " + e);
+            notifyDisconnected(e);
+        }
+    }
+
+    // ----------------------------------------------------------- control session
+    private void handleControlMessage(byte[] m) throws Exception {
+        switch (m[0] & 0xFF) {
+            case SapProtocol.MSG_SERVICE_CONN_CREATE_REQ: onConnRequest(ConnRequest.parse(m)); break;
+            case SapProtocol.MSG_SERVICE_CONN_CREATE_RSP: onConnResponse(ConnResponse.parse(m)); break;
+            case SapProtocol.MSG_SERVICE_CONN_TERM_REQ: {
+                ConnRequest t = SapMessages.parseTermRequest(m);
+                List<Session> gone = new ArrayList<>();
+                for (Session s : sessions.values())
+                    if (s.service.profile.equals(t.profile) && ((s.providerAgentId == t.acceptorId && s.consumerAgentId == t.initiatorId)
+                            || (s.providerAgentId == t.initiatorId && s.consumerAgentId == t.acceptorId))) gone.add(s);
+                for (Session s : gone) closeSession(s, true);
+                Log.i(T, "watch closed " + t.profile + " (" + gone.size() + " session(s))");
+                sendData(SapProtocol.DEFAULT_SESSION, SapMessages.termResponse(t.acceptorId, t.initiatorId, t.profile, 0));
+                break;
+            }
+            default: Log.d(T, "unhandled control msg " + (m[0] & 0xFF));
+        }
+    }
+
+    /** The watch opens a connection to one of our services (or to capability). */
+    private void onConnRequest(ConnRequest q) throws Exception {
+        SapService svc = null;
+        if (q.acceptorId == SapProtocol.CAP_AGENT_ID && SapProtocol.CAP_PROFILE.equals(q.profile)) svc = capProvider;
+        else {
+            for (SapService s : services) if (s.agentId == q.acceptorId) { svc = s; break; }      // the agent the watch addressed
+            if (svc == null) for (SapService s : services) if (s.profile.equals(q.profile) && s.role == SapProtocol.ROLE_CONSUMER && !s.initiate) { svc = s; break; }   // SAFT: the watch's sender opens our receiver
+            if (svc == null) for (SapService s : services) if (s.profile.equals(q.profile) && s.role == SapProtocol.ROLE_PROVIDER) { svc = s; break; }
+            if (svc == null) for (SapService s : services) if (s.profile.equals(q.profile)) { svc = s; break; }
+        }
+        ConnResponse r = new ConnResponse();
+        r.acceptorId = q.acceptorId; r.initiatorId = q.initiatorId; r.profile = q.profile;
+        boolean clash = false;
+        for (ChannelReq c : q.channels) clash |= sessions.containsKey(c.sessionId);
+        if (svc == null || clash) {
+            r.status = 1;
+            Log.w(T, "rejecting connection to " + q.profile + (clash ? ": session id already in use" : ": unknown profile"));
+        } else {
+            for (ChannelReq c : q.channels) {
+                boolean weProvide = svc.role != SapProtocol.ROLE_CONSUMER;     // the watch opened one of our consumers (SAFT): it provides
+                int prov = weProvide ? svc.agentId : q.initiatorId, cons = weProvide ? q.initiatorId : svc.agentId;
+                Session s = new Session(c.sessionId, c.channelId, c.qosType, svc, prov, cons);
+                s.cipher = (wsm != null && svc != capProvider) ? wsm.openChannel(prov, cons) : null;
+                s.active = true;
+                sessions.put(c.sessionId, s);
+                r.sessions.add(c.sessionId);
+            }
+            r.status = 0;
+        }
+        sendData(SapProtocol.DEFAULT_SESSION, r.toBytes());
+        if (svc != null && svc != capProvider && listener != null)
+            for (int sid : r.sessions) listener.onServiceConnected(svc, sessions.get(sid));
+    }
+
+    private void onConnResponse(ConnResponse r) throws Exception {
+        List<Session> mine = new ArrayList<>();
+        for (int sid : r.sessions) { Session s = sessions.get(sid); if (s != null) mine.add(s); }
+        SapService initiator = null;                                    // our agent id identifies which open this answers
+        for (SapService sv : services) if (sv.agentId == r.initiatorId) { initiator = sv; break; }
+        String key = initiator != null ? openKey(initiator) : r.profile;
+        java.util.concurrent.CompletableFuture<Session> waiting = key == null ? null : opening.remove(key);
+        List<Integer> asked = key == null ? null : openSids.remove(key);
+        if (r.status == 0 && mine.isEmpty() && initiator != null) {     // accepted after we gave up: close it again
+            Log.w(T, "late accept of " + r.profile + ": terminating");
+            sendData(SapProtocol.DEFAULT_SESSION, SapMessages.termRequest(r.acceptorId, r.initiatorId, r.profile));
+            return;
+        }
+        if (r.status != 0) {
+            Log.w(T, "watch rejected connection to " + r.profile + " status=" + r.status);
+            for (Session s : mine) closeSession(s, false);
+            if (asked != null) for (int sid : asked) { Session s = sessions.get(sid); if (s != null && !s.active) closeSession(s, false); }
+            if (waiting != null) waiting.completeExceptionally(new java.io.IOException("watch rejected " + r.profile + " (status " + r.status + ")"));
+            return;
+        }
+        for (Session s : mine) s.active = true;                         // active BEFORE the opener is woken (it sends at once)
+        if (waiting != null && !mine.isEmpty()) waiting.complete(mine.get(0));
+        for (Session s : mine) {
+            if (s.service == capConsumer) {
+                List<String> profiles = new ArrayList<>();
+                for (SapService svc : services) profiles.add(svc.profile);
+                sendOnSession(s, SapMessages.capQuery(2, 1, profiles), false);
+            } else if (listener != null) listener.onServiceConnected(s.service, s);
+        }
+    }
+
+    // ------------------------------------------------------ capability discovery
+    private void requestCapabilityConnection() throws Exception {
+        int sid = freeSessionId();
+        Session s = new Session(sid, SapProtocol.CAP_CHANNEL, SapProtocol.QOS_RESTRICTED, capConsumer,
+                SapProtocol.CAP_AGENT_ID, SapProtocol.CAP_AGENT_ID);
+        sessions.put(sid, s);
+        ConnRequest q = new ConnRequest();
+        q.acceptorId = SapProtocol.CAP_AGENT_ID; q.initiatorId = SapProtocol.CAP_AGENT_ID; q.profile = SapProtocol.CAP_PROFILE;
+        q.channels.add(new ChannelReq(sid, SapProtocol.CAP_CHANNEL, SapProtocol.QOS_RESTRICTED,
+                SapProtocol.RATE_HIGH, SapProtocol.PRIO_HIGH, SapProtocol.PAYLOAD_BINARY));
+        sendData(SapProtocol.DEFAULT_SESSION, q.toBytes());
+    }
+
+    private void handleCapability(Session s, byte[] m) throws Exception {
+        int type = m[0] & 0xFF;
+        if (type == SapProtocol.CAP_QUERY) {
+            List<CapProvider> providers = new ArrayList<>();
+            for (SapService svc : services) {
+                CapProvider p = new CapProvider(SapService.aleId(SapService.PHONE_PACKAGE), svc.name);
+                p.services.add(new CapService(svc.agentId, svc.profile, svc.aspVersion, svc.role, svc.connTimeout));
+                providers.add(p);
+            }
+            sendOnSession(s, SapMessages.capResponse(3, 1, providers), false);
+            Log.i(T, "answered capability query (" + providers.size() + " services)");
+        } else if (type == SapProtocol.CAP_RESPONSE) {
+            for (CapProvider p : SapMessages.parseCapResponse(m))
+                for (CapService cs : p.services)
+                    if (cs.componentId <= SapService.COMPONENT_ID_MAX) {            // >65279 = system, ignored (Samsung updateServices)
+                        if (cs.role == SapProtocol.ROLE_PROVIDER) remoteProviders.put(cs.profile, cs.componentId);
+                        else if (cs.role == SapProtocol.ROLE_CONSUMER) remoteConsumers.put(cs.profile, cs.componentId);
+                    }
+            Log.i(T, "watch providers: " + remoteProviders.keySet() + " consumers: " + remoteConsumers.keySet());
+            discovered.countDown();
+            connectConsumerServices();
+        }
+    }
+
+    /** For our CONSUMER services (e.g. watch_pedometer) WE initiate the connection. */
+    private void connectConsumerServices() throws Exception {
+        for (SapService svc : services) {
+            if (svc.role != SapProtocol.ROLE_CONSUMER || !svc.initiate) continue;
+            Integer remote = remoteProviders.get(svc.profile);
+            if (remote == null) continue;
+            ConnRequest q = new ConnRequest();
+            q.acceptorId = remote; q.initiatorId = svc.agentId; q.profile = svc.profile;
+            addChannels(q, svc, remote, svc.agentId);
+            sendData(SapProtocol.DEFAULT_SESSION, q.toBytes());
+        }
+    }
+
+    /** One session per channel (main + extras), registered before the request goes out. */
+    private synchronized void addChannels(ConnRequest q, SapService svc, int prov, int cons) throws Exception {
+        java.util.List<int[]> chans = new java.util.ArrayList<>();
+        chans.add(new int[]{ svc.channelId, svc.qosType, svc.qosRate, svc.qosPriority });
+        for (int[] e : svc.extraChannels) chans.add(e);
+        for (int[] c : chans) {
+            int sid = freeSessionId();
+            Session s = new Session(sid, c[0], c[1], svc, prov, cons);
+            s.cipher = (wsm != null) ? wsm.openChannel(prov, cons) : null;
+            sessions.put(sid, s);
+            q.channels.add(new ChannelReq(sid, c[0], c[1], c[2], c[3], svc.payloadType));
+        }
+    }
+
+    // --------------------------------------------------------------- data path
+    private boolean seqOn(Session s) { return SapMessages.hasSeq(s.qos, version, tlMode); }
+
+    private void handleSessionData(int sid, byte[] body) throws Exception {
+        Session s = sessions.get(sid);
+        if (s == null) { Log.w(T, "data on unknown session " + sid); return; }
+        byte[][] msg = new byte[1][];
+        boolean on = seqOn(s);
+        int seq = SapMessages.unwrapData(on, body, msg);
+        if (!on) { handleMessage(s, msg[0]); return; }
+        SapReliability.RxResult r;
+        synchronized (s.rx) { r = s.rx.onData(seq, msg[0]); }        // in order, de-duplicated, holes filled
+        applyRx(s, r);
+        for (byte[] m : r.deliver) handleMessage(s, m);
+    }
+
+    private void handleMessage(Session s, byte[] m) throws Exception {
+        if (s.service == capProvider || s.service == capConsumer) { handleCapability(s, m); return; }
+        if (m.length == 0) return;
+        int flags = m[0] & 0xFF;                       // per-message header: frag bits 0-1, 0x04, 0x10
+        byte[] data = Arrays.copyOfRange(m, 1, m.length);
+        if ((flags & SapProtocol.MSGFLAG_ENCRYPTED) != 0) {          // per piece: decrypt -> inflate
+            if (s.cipher == null) { Log.w(T, "encrypted msg but no cipher on " + s.service.profile); return; }
+            data = s.cipher.decrypt(data);
+        }
+        if ((flags & SapProtocol.MSGFLAG_COMPRESSED) != 0) {
+            if (!compression) Log.w(T, "compressed message although compression was not negotiated; inflating anyway");
+            byte[] plain = SapCompression.inflate(data);
+            if (plain == null) { Log.w(T, "dropping corrupt compressed message on " + s.service.profile); return; }  // as Samsung
+            data = plain;
+        }
+        if (s.reassembler == null) s.reassembler = new SapFragments.Reassembler(peer == null ? SapProtocol.PHONE_APDU : peer.apdu);
+        byte[] whole = s.reassembler.accept(flags, data);              // -> reassemble
+        if (s.reassembler.lastError != null) Log.w(T, "reassembly on " + s.service.profile + ": " + s.reassembler.lastError);
+        if (whole != null && listener != null) listener.onData(s.service, s, whole);
+    }
+
+    /**
+     * Open a service connection to the watch ourselves (Samsung's phone does this for
+     * its providers to push: weather after a refresh, a ringing alarm, calendar
+     * changes). For our provider services the acceptor is the watch's CONSUMER agent
+     * from capability discovery; for consumer services, its provider. Blocks until
+     * the watch answers. Returns the existing session if one is already open.
+     */
+    public Session openService(SapService svc, long timeoutMs) throws Exception {
+        Session have = activeSession(svc, -1);
+        if (have != null) return have;
+        if (!running) throw new java.io.IOException("link not running");
+        if (!discovered.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS))
+            throw new java.io.IOException("service discovery with the watch has not completed");
+        Integer remote = (svc.role == SapProtocol.ROLE_PROVIDER ? remoteConsumers : remoteProviders).get(svc.profile);
+        if (remote == null) throw new IllegalStateException("the watch has no " + (svc.role == SapProtocol.ROLE_PROVIDER ? "consumer" : "provider") + " for " + svc.profile);
+        java.util.concurrent.CompletableFuture<Session> f = new java.util.concurrent.CompletableFuture<>();
+        java.util.concurrent.CompletableFuture<Session> prev = opening.putIfAbsent(openKey(svc), f);
+        if (prev != null) f = prev;                                    // someone is already opening it: wait for that
+        else {
+            boolean weProvide = svc.role == SapProtocol.ROLE_PROVIDER;
+            int prov = weProvide ? svc.agentId : remote, cons = weProvide ? remote : svc.agentId;
+            ConnRequest q = new ConnRequest();
+            q.acceptorId = remote; q.initiatorId = svc.agentId; q.profile = svc.profile;
+            addChannels(q, svc, prov, cons);
+            List<Integer> sids = new ArrayList<>(); for (ChannelReq c : q.channels) sids.add(c.sessionId);
+            openSids.put(openKey(svc), sids);
+            sendData(SapProtocol.DEFAULT_SESSION, q.toBytes());
+            Log.i(T, "opening " + svc.profile + " to the watch (session " + q.channels.get(0).sessionId + ")");
+        }
+        try { return f.get(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS); }
+        catch (java.util.concurrent.TimeoutException e) {
+            if (opening.remove(openKey(svc), f)) {                       // our open: drop its never-answered sessions
+                List<Integer> sids = openSids.remove(openKey(svc));
+                if (sids != null) for (int sid : sids) { Session s = sessions.get(sid); if (s != null && !s.active) closeSession(s, false); }
+            }
+            throw new java.io.IOException("watch did not answer the connection to " + svc.profile);
+        }
+        catch (java.util.concurrent.ExecutionException e) { throw (e.getCause() instanceof Exception) ? (Exception) e.getCause() : e; }
+    }
+
+    /** Send a service payload to the watch; opens the service first if needed (as Samsung's phone does). */
+    public void send(SapService svc, int channelId, byte[] payload) throws Exception { send(svc, channelId, payload, svc.secure); }
+    /** secure=false is Samsung's SASocket.send() (no 0x04 encryption); true is secureSend(). */
+    public void send(SapService svc, int channelId, byte[] payload, boolean secure) throws Exception { send(svc, channelId, payload, secure, true); }
+    /** compress=false is Samsung's sendUncompressed() (SAFT data of already-compressed files). */
+    public void send(SapService svc, int channelId, byte[] payload, boolean secure, boolean compress) throws Exception {
+        Session s = activeSession(svc, channelId);
+        if (s == null && svc.role == SapProtocol.ROLE_CONSUMER && !svc.initiate)       // e.g. SAFT receiver: only the watch opens it
+            throw new IllegalStateException("the watch's connection to " + svc.profile + " is closed");
+        if (s == null) { openService(svc, OPEN_TIMEOUT_MS); s = activeSession(svc, channelId); }
+        if (s == null) throw new IllegalStateException("watch has not connected " + svc.profile + " yet");
+        int ssdu = peer == null ? SapProtocol.PHONE_SSDU : peer.ssdu;
+        java.util.List<byte[]> pieces = SapFragments.split(payload, SapFragments.pieceSize(ssdu, secure && s.cipher != null));
+        synchronized (s) {                                           // pieces of one message stay contiguous
+            for (int i = 0; i < pieces.size(); i++) {                // per piece: split -> compress -> encrypt
+                int flags = SapFragments.bits(i, pieces.size()); byte[] data = pieces.get(i);
+                if (compress && SapCompression.shouldCompress(compression, data.length)) {
+                    byte[] z = SapCompression.deflate(data);
+                    if (z != null) { data = z; flags |= SapProtocol.MSGFLAG_COMPRESSED; }
+                }
+                if (secure && s.cipher != null) { data = s.cipher.encrypt(data); flags |= SapProtocol.MSGFLAG_ENCRYPTED; }
+                sendOnSession(s, SapMessages.withFlags(flags, data), true);
+            }
+        }
+    }
+
+    /** Services are matched by profile + role, not object identity (callers may hold
+     *  their own SapService instances, e.g. from SapService.defaults()). */
+    private static boolean sameService(SapService a, SapService b) {
+        return a == b || (a != null && b != null && a.role == b.role && a.profile.equals(b.profile));
+    }
+    /** This connection's registered service for a profile (null if not offered). */
+    public SapService service(String profile) {
+        for (SapService s : services) if (s.profile.equals(profile)) return s;
+        return null;
+    }
+
+    /** The watch's agent id for a profile from capability discovery (its consumer / provider), or null. */
+    public Integer remoteConsumer(String profile) { return remoteConsumers.get(profile); }
+    public Integer remoteProvider(String profile) { return remoteProviders.get(profile); }
+    /** Our registered service for a profile and role. */
+    public SapService service(String profile, int role) {
+        for (SapService s : services) if (s.profile.equals(profile) && s.role == role) return s;
+        return null;
+    }
+
+    public boolean isServiceConnected(SapService svc) { return activeSession(svc, -1) != null; }
+
+    private Session activeSession(SapService svc, int channelId) {
+        for (Session s : sessions.values())
+            if (s.active && sameService(s.service, svc) && (channelId <= 0 || s.channelId == channelId)) return s;
+        return null;
+    }
+
+    private void sendOnSession(Session s, byte[] msg, boolean service) throws Exception {
+        int seq;
+        boolean on = seqOn(s);
+        if (!on) { sendData(s.sessionId, SapMessages.wrapData(false, 0, msg)); return; }
+        s.tx.awaitRoom(SEND_WINDOW_WAIT_MS);                            // at most WINDOW unacked frames
+        seq = s.tx.allocate();
+        byte[] body = SapMessages.wrapData(true, seq, msg);
+        s.tx.sent(seq, body);
+        sendData(s.sessionId, body);
+        synchronized (s.tx) { if (s.txTimer == null) armTx(s); }
+    }
+
+    private void sendData(int sid, byte[] body) throws Exception { sendFramed(SapProtocol.FRAME_DATA, sid, body); }
+    private void sendControl(int sid, byte[] body) throws Exception { sendFramed(SapProtocol.FRAME_CONTROL, sid, body); }
+    private void sendFramed(int frameType, int sid, byte[] body) throws Exception {
+        byte[] h = SapFrame.header(SapProtocol.PROTOCOL_VERSION, frameType, 0, sid);
+        byte[] p = new byte[h.length + body.length];
+        System.arraycopy(h, 0, p, 0, h.length); System.arraycopy(body, 0, p, h.length, body.length);
+        tapOut(p); synchronized (this) { SapFrame.write(out, p, lenSize, crc); }
+    }
+
+    private static final java.security.SecureRandom RNG = new java.security.SecureRandom();
+    /** Samsung SASession.generateUniqueId: random 1..limit, unused; ids above the limit are reserved. */
+    static int sessionIdLimit(int version) { return version >= 771 ? 992 : version >= 770 ? 1021 : 1022; }
+    private int freeSessionId() {
+        int limit = sessionIdLimit(version);
+        if (sessions.size() >= limit) throw new IllegalStateException("no free SAP session");
+        int id; do { id = RNG.nextInt(limit) + 1; } while (sessions.containsKey(id));
+        return id;
+    }
+
+    public int peerVersion()  { return peerVersion; }
+    public int negotiatedVersion() { return version; }
+    public boolean compressionEnabled() { return compression; }
+    /** The watch's 36-char peer id from the peer description (null if it sent none). */
+    public String peerUniqueId() { return peer == null ? null : peer.uniqueId; }
+    /** WSM remote identity, as Samsung SASecurityUtil.getRemoteAddress: peer id for version >= 770, else the BT address. */
+    public String wsmRemoteIdentity() { String id = peerUniqueId(); return (version >= 770 && id != null && !id.trim().isEmpty()) ? id.trim() : watchAddr; }
+    public String peerFlavour() { return peer == null ? null : peer.flavour; }
+    public int peerAuthMode() { return peerAuthMode; }
+    public void close() throws Exception {
+        running = false;
+        timers.shutdownNow();
+        for (Session x : sessions.values()) x.tx.fail();
+        try { if (wsm != null) wsm.close(); } catch (Exception ignored) {}
+        if (socket != null) socket.close();
+        else { try { if (in != null) in.close(); } catch (Exception ignored) {} try { if (out != null) out.close(); } catch (Exception ignored) {} }
+    }
+}

@@ -1,0 +1,183 @@
+package io.github.nicosp.watchbridge.app;
+
+import android.content.ComponentName;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
+import android.media.MediaMetadata;
+import android.media.session.MediaController;
+import android.media.session.MediaSession;
+import android.media.session.MediaSessionManager;
+import android.media.session.PlaybackState;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Base64;
+import android.util.Log;
+import android.view.KeyEvent;
+
+import io.github.nicosp.watchbridge.services.MusicControlCodec;
+import io.github.nicosp.watchbridge.services.MusicControlCodec.NowPlaying;
+
+import java.io.ByteArrayOutputStream;
+import java.util.List;
+
+/**
+ * Music remote control (services/music/MUSIC-CONTROL.md) on the public API:
+ * MediaSessionManager.getActiveSessions (allowed because we are a notification
+ * listener), MediaController for state + commands. Pushes only while the watch is
+ * subscribed (music-mediachanged-req value=true), as Samsung.
+ */
+final class MediaBridge {
+    private static final String TAG = "MediaBridge";
+    private static final int ART_MAX = 320, ART_QUALITY = 50;      // Samsung: longest side 320, JPEG q50, NO_WRAP
+    private static final Handler main = new Handler(Looper.getMainLooper());
+    private static MediaController active;
+    private static volatile boolean subscribed;
+    private static int savedVolume = -1;
+    private static String lastArtKey; private static String lastArt;
+
+    private MediaBridge() {}
+
+    private static final MediaController.Callback cb = new MediaController.Callback() {
+        @Override public void onMetadataChanged(MediaMetadata m) { push(true, true, false, false); }
+        @Override public void onPlaybackStateChanged(PlaybackState s) { push(false, true, false, false); }
+        @Override public void onQueueChanged(List<MediaSession.QueueItem> q) { push(false, false, true, false); }
+        @Override public void onAudioInfoChanged(MediaController.PlaybackInfo i) { push(false, false, false, true); }
+        @Override public void onSessionDestroyed() { main.post(() -> refresh(WatchService.appContext())); }
+    };
+    private static final MediaSessionManager.OnActiveSessionsChangedListener sessionsChanged = l -> main.post(() -> {
+        MediaController before = active; refresh(WatchService.appContext());
+        if (before != active) { NowPlaying n = snapshot(WatchService.appContext()); send(MusicControlCodec.appCount(n)); push(true, true, true, true); }
+    });
+
+    /** Called when our notification listener connects (needed for getActiveSessions). */
+    static void start(Context ctx) {
+        main.post(() -> {
+            try {
+                MediaSessionManager m = ctx.getSystemService(MediaSessionManager.class);
+                m.addOnActiveSessionsChangedListener(sessionsChanged, new ComponentName(ctx, PhoneNotificationListener.class), main);
+                refresh(ctx);
+            } catch (SecurityException e) { Log.w(TAG, "needs notification access: " + e.getMessage()); }
+        });
+    }
+
+    private static void refresh(Context ctx) {
+        if (ctx == null) return;
+        MediaController pick = null;
+        try {
+            List<MediaController> list = ctx.getSystemService(MediaSessionManager.class)
+                    .getActiveSessions(new ComponentName(ctx, PhoneNotificationListener.class));
+            for (MediaController c : list) {                    // prefer the one that's playing
+                PlaybackState s = c.getPlaybackState();
+                if (s != null && s.getState() == PlaybackState.STATE_PLAYING) { pick = c; break; }
+            }
+            if (pick == null && !list.isEmpty()) pick = list.get(0);
+        } catch (SecurityException e) { Log.w(TAG, "no notification access: " + e.getMessage()); }
+        if (pick == active || (pick != null && active != null && pick.getSessionToken().equals(active.getSessionToken()))) return;
+        if (active != null) active.unregisterCallback(cb);
+        active = pick;
+        if (active != null) active.registerCallback(cb, main);
+    }
+
+    static void setSubscribed(boolean on) { subscribed = on; if (on) main.post(() -> refresh(WatchService.appContext())); }
+
+    /** Build the now-playing state (callable from any thread). */
+    static NowPlaying snapshot(Context ctx) {
+        NowPlaying n = new NowPlaying();
+        AudioManager am = ctx == null ? null : ctx.getSystemService(AudioManager.class);
+        MediaController c = active;
+        if (am != null) {
+            n.volumeMax = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+            n.volume = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+            for (AudioDeviceInfo d : am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+                int t = d.getType();
+                if (t == AudioDeviceInfo.TYPE_WIRED_HEADSET || t == AudioDeviceInfo.TYPE_WIRED_HEADPHONES
+                        || t == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || t == AudioDeviceInfo.TYPE_USB_HEADSET) n.earjack = true;
+            }
+        }
+        if (c == null) return n;
+        n.appId = c.getPackageName();
+        try { n.appName = ctx.getPackageManager().getApplicationLabel(ctx.getPackageManager().getApplicationInfo(n.appId, 0)).toString(); }
+        catch (Exception e) { n.appName = n.appId; }
+        MediaController.PlaybackInfo pi = c.getPlaybackInfo();
+        if (pi != null && pi.getPlaybackType() == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE) { n.volume = pi.getCurrentVolume(); n.volumeMax = pi.getMaxVolume(); }
+        MediaMetadata m = c.getMetadata();
+        if (m != null) {
+            n.title = str(m, MediaMetadata.METADATA_KEY_TITLE); n.artist = str(m, MediaMetadata.METADATA_KEY_ARTIST);
+            if (n.artist.isEmpty()) n.artist = str(m, MediaMetadata.METADATA_KEY_ALBUM_ARTIST);
+            n.album = str(m, MediaMetadata.METADATA_KEY_ALBUM); n.durationMs = Math.max(0, m.getLong(MediaMetadata.METADATA_KEY_DURATION));
+            n.artJpegBase64 = art(m, n.appId + "|" + n.title + "|" + n.album);
+        }
+        PlaybackState s = c.getPlaybackState();
+        if (s != null) { n.playbackState = s.getState(); n.positionMs = Math.max(0, s.getPosition()); }
+        List<MediaSession.QueueItem> q = c.getQueue();
+        if (q != null) for (MediaSession.QueueItem it : q) {
+            MusicControlCodec.QueueItem x = new MusicControlCodec.QueueItem();
+            x.id = String.valueOf(it.getQueueId());
+            x.title = it.getDescription().getTitle() == null ? "" : it.getDescription().getTitle().toString();
+            x.artist = it.getDescription().getSubtitle() == null ? "" : it.getDescription().getSubtitle().toString();
+            n.queue.add(x);
+            if (n.queue.size() >= 50) break;                     // keep the message small
+        }
+        return n;
+    }
+
+    static void key(Context ctx, int keyCode, boolean down) {
+        KeyEvent e = new KeyEvent(down ? KeyEvent.ACTION_DOWN : KeyEvent.ACTION_UP, keyCode);
+        MediaController c = active;
+        if (c != null) c.dispatchMediaButtonEvent(e);
+        else ctx.getSystemService(AudioManager.class).dispatchMediaKeyEvent(e);
+    }
+
+    static void volume(Context ctx, String mute, String dir) {
+        AudioManager am = ctx.getSystemService(AudioManager.class);
+        MediaController c = active;
+        if ("on".equals(mute)) { savedVolume = am.getStreamVolume(AudioManager.STREAM_MUSIC); setVol(c, am, 0); }
+        else if ("off".equals(mute)) { setVol(c, am, savedVolume > 0 ? savedVolume : 1); savedVolume = -1; }
+        int d = "up".equals(dir) ? AudioManager.ADJUST_RAISE : "down".equals(dir) ? AudioManager.ADJUST_LOWER : 0;
+        if (d != 0) { if (c != null) c.adjustVolume(d, AudioManager.FLAG_SHOW_UI); else am.adjustStreamVolume(AudioManager.STREAM_MUSIC, d, AudioManager.FLAG_SHOW_UI); }
+        push(false, false, false, true);
+    }
+    private static void setVol(MediaController c, AudioManager am, int v) {
+        if (c != null) c.setVolumeTo(v, AudioManager.FLAG_SHOW_UI); else am.setStreamVolume(AudioManager.STREAM_MUSIC, v, AudioManager.FLAG_SHOW_UI);
+    }
+
+    static void selectQueueItem(String id) {
+        MediaController c = active;
+        try { if (c != null && id != null) c.getTransportControls().skipToQueueItem(Long.parseLong(id)); } catch (NumberFormatException ignored) {}
+    }
+
+    private static void push(boolean media, boolean state, boolean queue, boolean volume) {
+        if (!subscribed) return;
+        Context ctx = WatchService.appContext(); if (ctx == null) return;
+        NowPlaying n = snapshot(ctx);
+        if (media) send(MusicControlCodec.media(n));
+        if (state) send(MusicControlCodec.state(n));
+        if (queue) send(MusicControlCodec.queue(n));
+        if (volume) send(MusicControlCodec.volume(n));
+    }
+    private static void send(byte[] msg) {
+        ServiceChannel ch = WatchService.musicChannel();
+        if (ch == null) return;
+        try { ch.send(msg); } catch (Exception e) { Log.d(TAG, "push: " + e.getMessage()); }
+    }
+
+    private static String art(MediaMetadata m, String key) {
+        if (key.equals(lastArtKey)) return lastArt;                 // same track: reuse
+        Bitmap b = m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+        if (b == null) b = m.getBitmap(MediaMetadata.METADATA_KEY_ART);
+        if (b == null) b = m.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
+        String out = null;
+        if (b != null) {
+            float k = Math.min(1f, (float) ART_MAX / Math.max(b.getWidth(), b.getHeight()));
+            Bitmap s = k < 1f ? Bitmap.createScaledBitmap(b, Math.max(1, Math.round(b.getWidth() * k)), Math.max(1, Math.round(b.getHeight() * k)), true) : b;
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            s.compress(Bitmap.CompressFormat.JPEG, ART_QUALITY, o);
+            out = Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP);
+        }
+        lastArtKey = key; lastArt = out;
+        return out;
+    }
+    private static String str(MediaMetadata m, String k) { CharSequence v = m.getText(k); return v == null ? "" : v.toString(); }
+}

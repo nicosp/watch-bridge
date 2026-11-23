@@ -1,0 +1,189 @@
+import io.github.nicosp.watchbridge.services.*;
+
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+
+public class HostManagerTests {
+    static int pass = 0, fail = 0;
+    static void ok(String n, boolean c) { if (c) { pass++; System.out.println("  PASS " + n); } else { fail++; System.out.println("  FAIL " + n); } }
+    static byte[] u(String s) { return s.getBytes(StandardCharsets.UTF_8); }
+    static final String MAC = "34:14:5F:00:11:22";
+
+    static final class Host implements HostManagerSession.Host {
+        public String phoneBtMac() { return "AA:BB:CC:DD:EE:FF"; } public String phoneBtName() { return "Pixel & Co"; } public String model() { return "Pixel 9"; }
+        public String release() { return "17"; } public String display() { return "BP1A"; } public int sdk() { return 37; } public String resolution() { return "1080x2400"; }
+        public String manufacturer() { return "Google"; } public String locale() { return "en_GB"; } public TimeZone zone() { return TimeZone.getTimeZone("Europe/Athens"); }
+        public boolean is24h() { return true; } public String dateFormat() { return "dd-MM-yyyy"; } public int autoTime() { return 1; }
+        public int batteryPercent() { return 77; } public int dataNetwork() { return 2; } public long[] ntp() { return new long[]{ 11, 12 }; } public String hmVersion() { return "2.2.09.24012551"; }
+    }
+    /** Router harness: records what goes to the watch (un-framed) and the secure flag. */
+    static final class Rec implements WatchRouter.Actions, WatchRouter.Replier {
+        final HostManagerSession hm; final HmFraming.Reader rd = new HmFraming.Reader();
+        Rec() { this(new HostManagerSession(MAC, new Host())); }
+        Rec(HostManagerSession h) { hm = h; }
+        HostManagerSession.State setupState;
+        public void hostManagerSetupState(HostManagerSession.State st) { setupState = st; }
+        final List<String> sent = new ArrayList<>(); final List<Boolean> secure = new ArrayList<>(); String stopped; final HmFraming.Reader outRd = new HmFraming.Reader();
+        public HostManagerSession hostManagerSession() { return hm; } public HmFraming.Reader hostManagerReader() { return rd; }
+        public void hostManagerStopped(String r) { stopped = r; }
+        public void notificationPacket(io.github.nicosp.watchbridge.services.NotificationCodec.In in) {} public void answerCall(boolean v) {} public void rejectCall(String n) {}
+        public boolean startRinging(String t) { return true; } public void stopRinging() {} public void hostManager(String id, String j) {}
+        public void pedometer(byte[] r) {} public void unhandled(String p, String w, byte[] b) {}
+        public void reply(String p, byte[] b) { reply(p, b, true); }
+        public void reply(String p, byte[] b, boolean sec) { byte[] j = outRd.accept(b); if (j != null) { sent.add(new String(j, StandardCharsets.UTF_8)); secure.add(sec); } }
+        String last() { return sent.isEmpty() ? "" : sent.get(sent.size() - 1); }
+        boolean sentId(String id) { for (String s : sent) if (s.contains("\"msgId\":\"" + id + "\"")) return true; return false; }
+        int idx(String id) { for (int i = 0; i < sent.size(); i++) if (sent.get(i).contains("\"msgId\":\"" + id + "\"")) return i; return -1; }
+    }
+    static byte[] hm(String json) { return HmFraming.frame(u(json)).get(0); }
+
+    public static void main(String[] a) throws Exception {
+        System.out.println("Framing (HMSAPSASocket):");
+        byte[] one = HmFraming.frame(u("{\"msgId\":\"x\"}")).get(0);
+        ok("single message = 00 00 + JSON", one[0] == 0 && one[1] == 0 && new String(one, 2, one.length - 2, StandardCharsets.UTF_8).equals("{\"msgId\":\"x\"}"));
+        byte[] big = new byte[150000]; Arrays.fill(big, (byte) 'a');
+        List<byte[]> parts = HmFraming.frame(big);
+        ok("150000 B -> 3 chunks, LE headers: idx<<2 | frag | last", parts.size() == 3 && (parts.get(0)[0] & 0xFF) == ((1 << 2) | 1) && (parts.get(2)[0] & 0xFF) == ((3 << 2) | 3) && parts.get(0).length == 65529);
+        HmFraming.Reader r = new HmFraming.Reader(); byte[] got = null; for (byte[] p : parts) got = r.accept(p);
+        ok("reassembled", got != null && got.length == 150000);
+        HmFraming.Reader r2 = new HmFraming.Reader(); r2.accept(parts.get(0));
+        ok("out-of-order fragment -> dropped with error", r2.accept(parts.get(2)) == null && r2.lastError != null);
+
+        System.out.println("Connect sequence (already set-up watch):");
+        Rec x = new Rec(); WatchRouter w = new WatchRouter(x, x);
+        w.onServiceConnected(WatchRouter.P_HOSTMANAGER);
+        ok("phone speaks first: watch_info_req (plain) with btMac/hmVer/locale/fbe_mode", x.last().contains("\"msgId\":\"mgr_watch_info_req\"") && !x.secure.get(0)
+            && x.last().contains("\"deviceid\":\"" + MAC + "\"") && x.last().contains("\"hmVer\":\"2.2.09.24012551\"") && x.last().contains("\"fbe_mode\":\"disable\"")
+            && x.last().contains("\"watchResourceTransferDone\":false"));
+        w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_watch_info_res\",\"model_name\":\"SM-R840\",\"is_initialed_watch\":false,\"sync_required\":0}"));
+        ok("watch_info_res -> wearable_status_req type connect + fresh token", x.last().contains("mgr_wearable_status_req") && x.last().contains("\"type\":\"connect\"")
+            && x.last().matches(".*\"timestamp\":\"\\d{13}[^\"]{12}\".*"));
+        w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_wearable_status_res\",\"data\":\"<DeviceStatus><device><deviceFeature><support.widgets>true</support.widgets><voicecall>true</voicecall></deviceFeature></device></DeviceStatus>\"}"));
+        ok("watch deviceFeature parsed", "true".equals(x.hm.features.get("support.widgets")) && "true".equals(x.hm.features.get("voicecall")));
+        int n = x.sent.size();
+        w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_host_status_req\",\"type\":\"connect\"}"));
+        ok("host_status_req -> host_status_res SECURE with DeviceStatus XML (escaped name)", x.sent.size() == n + 1 && x.last().contains("mgr_host_status_res") && x.secure.get(n)
+            && new org.json.JSONObject(x.last()).getString("data").contains("<deviceType>Host</deviceType>")
+            && new org.json.JSONObject(x.last()).getString("data").contains("<deviceName>Pixel &amp; Co</deviceName>") && x.last().contains("\"preinstalled\":\"true\""));
+        w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_status_exchange_done\",\"result\":\"connect\"}"));
+        ok("status_exchange_done (sync 0) -> ready_for_restore_req (no reset prompt)", x.last().contains("mgr_wearable_ready_for_restore_req"));
+        n = x.sent.size();
+        w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_wearable_ready_for_restore_res\"}"));
+        ok("ready_for_restore_res -> CONNECTED", x.hm.state == HostManagerSession.State.CONNECTED);
+        ok("then time zone, date/time, 12/24", x.idx("mgr_sync_time_zone_req") >= n && x.sent.get(x.idx("mgr_sync_time_zone_req")).contains("\"data\":\"Europe/Athens\"")
+            && x.idx("mgr_only_sync_date_time_req") > 0 && x.sent.get(x.idx("mgr_sync_time_1224_time")).contains("\"data\":\"24\""));
+        ok("then initial-done: apps, widgets (feature on), clocks order", x.idx("mgr_apps_order_req") > 0 && x.idx("mgr_widgets_order_req") > 0 && x.idx("mgr_clocks_order_req") > 0);
+        int si = x.idx("mgr_sync_init_setting_req");
+        ok("then sync_init_setting_req SECURE with timezone/locale/24h", si > 0 && x.secure.get(si) && x.sent.get(si).contains("\"isfrominitial\":true")
+            && x.sent.get(si).contains("\"locale\":\"en_GB\"") && x.sent.get(si).contains("\"date1224\":\"24\""));
+
+        System.out.println("Watch requests during normal use:");
+        w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_systemtime_req\",\"t1\":123}")); ok("systemtime -> t1 echo + t2/t3", x.last().contains("mgr_systemtime_res") && x.last().contains("\"t1\":123") && x.last().contains("\"t3\":"));
+        w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_time_req\",\"t1\":5}")); ok("time_req -> with NTP times", x.last().contains("mgr_time_res") && x.last().contains("\"ntp_t2\":11"));
+        w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_host_battery_level_req\"}")); ok("phone battery", x.last().contains("\"battery_level\":77"));
+        w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_datanetwork_req\"}")); ok("data network (2 = wifi)", x.last().contains("mgr_datanetwork_res") && x.last().contains("\"data\":2"));
+        w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_app_user_agreement_req\",\"S-Voice\":false}")); ok("user agreement ack", x.last().contains("mgr_app_user_agreement_res"));
+        n = x.sent.size(); w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_auto_sync_date_time\"}")); ok("auto_sync_date_time -> tz + date + 12/24", x.sent.size() == n + 3);
+        w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_app_message_delivery_req\",\"from\":\"x.app\",\"data\":\"{\\\"msgId\\\":\\\"samsung_connect_eula_state_req\\\"}\"}"));
+        ok("EULA-state tunnel -> result 0 to the sender", x.last().contains("mgr_app_message_delivery_res") && x.last().contains("\"to\":\"x.app\"") && x.last().contains("samsung_connect_eula_state_res"));
+        n = x.sent.size(); w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_something_new\"}")); ok("unknown msgId ignored", x.sent.size() == n);
+
+        System.out.println("Other paths:");
+        Rec y = new Rec(); WatchRouter wy = new WatchRouter(y, y); wy.onServiceConnected(WatchRouter.P_HOSTMANAGER);
+        wy.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_watch_info_res\",\"is_initialed_watch\":true}"));
+        n = y.sent.size(); wy.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_host_status_req\"}"));
+        ok("RESET watch -> stop, alert user, send nothing more", y.stopped != null && y.hm.state == HostManagerSession.State.STOPPED_RESET && y.sent.size() == n);
+        Rec s1 = new Rec(); WatchRouter w1 = new WatchRouter(s1, s1); w1.onServiceConnected(WatchRouter.P_HOSTMANAGER);
+        w1.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_watch_info_res\",\"sync_required\":1}"));
+        w1.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_status_exchange_done\"}"));
+        ok("sync_required 1 -> apps_info_req first (not ready yet)", s1.last().contains("mgr_apps_info_req") && !s1.sentId("mgr_wearable_ready_for_restore_req"));
+        w1.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_apps_info_res\"}")); ok("apps_info_res -> icons (sync all)", s1.sentId("mgr_apps_icon_req") && s1.sent.get(s1.idx("mgr_apps_icon_req")).contains("\"sync\":\"all\""));
+        w1.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_apps_icon_res\"}")); ok("icons -> initial done (sync_init_setting)", s1.sentId("mgr_sync_init_setting_req"));
+        w1.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_sync_init_setting_res\",\"noti_onoff\":1}")); ok("init settings res -> ready_for_restore now", s1.sentId("mgr_wearable_ready_for_restore_req") && s1.hm.watchSettings != null);
+        Rec fr = new Rec(); WatchRouter wf = new WatchRouter(fr, fr); wf.onServiceConnected(WatchRouter.P_HOSTMANAGER);
+        byte[][] pieces = HmFraming.frame(u("{\"msgId\":\"mgr_watch_info_res\",\"pad\":\"" + "x".repeat(70000) + "\"}")).toArray(new byte[0][]);
+        for (byte[] pc : pieces) wf.route(WatchRouter.P_HOSTMANAGER, pc);
+        ok("fragmented watch message reassembled and handled", pieces.length == 2 && fr.last().contains("mgr_wearable_status_req"));
+
+        System.out.println("Never-send list (HOSTMANAGER.md section 6):");
+        boolean all = true;
+        for (String d : new String[]{ "mgr_factory_reset_device_req", "mgr_reset_device_req", "mgr_reactivationlock_set_req", "MGR_REACTIVATIONLOCK_UNLOCK_REQ",
+                "mgr_lock_device_req", "samsung_account_logout", "mgr_3g_connection_setting_req", "mgr_restore_start", "bnr_delete_device", "mgr_esim2ModifyProfile_req",
+                "mgr_wearable_auto_pairing_req", "mgr_setupwizard_eula_finished_req", "mgr_fmm_set_config_req" })
+            try { HostManagerSession.guard(d); all = false; } catch (SecurityException e) { }
+        ok("guard refuses every dangerous msgId (case-insensitive, prefixes)", all);
+        boolean clean = true; for (Rec z : new Rec[]{ x, y, s1, fr }) for (String m : z.sent) for (String d : HostManagerSession.FORBIDDEN) clean &= !m.contains("\"msgId\":\"" + d + "\"");
+        ok("nothing dangerous was sent in any flow above", clean);
+        boolean safe = true; try { HostManagerSession.guard("mgr_sync_init_setting_req"); HostManagerSession.guard("mgr_watch_info_req"); } catch (SecurityException e) { safe = false; }
+        ok("normal messages pass the guard", safe);
+
+        System.out.println("First-time setup of a new watch (OOBE.md §7):");
+        String fresh = "{\"msgId\":\"mgr_watch_info_res\",\"model_name\":\"SM-R840\",\"is_initialed_watch\":true,\"sync_required\":1,\"isReactivationlocked\":false}";
+        Rec n0 = new Rec(); WatchRouter wn0 = new WatchRouter(n0, n0); wn0.onServiceConnected(WatchRouter.P_HOSTMANAGER); int b0 = n0.sent.size();
+        wn0.route(WatchRouter.P_HOSTMANAGER, hm(fresh));
+        ok("normal mode + factory watch: STOPPED_RESET, nothing sent", n0.hm.state == HostManagerSession.State.STOPPED_RESET && n0.sent.size() == b0 && n0.stopped != null);
+
+        Rec lk = new Rec(new HostManagerSession(MAC, new Host(), true, false)); WatchRouter wl = new WatchRouter(lk, lk); wl.onServiceConnected(WatchRouter.P_HOSTMANAGER); int b1 = lk.sent.size();
+        wl.route(WatchRouter.P_HOSTMANAGER, hm(fresh.replace("\"isReactivationlocked\":false", "\"isReactivationlocked\":true")));
+        wl.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_host_status_req\",\"type\":\"connect\"}"));
+        ok("setup mode + Reactivation Lock on: STOPPED_LOCKED, silent afterwards", lk.hm.state == HostManagerSession.State.STOPPED_LOCKED && lk.sent.size() == b1 && lk.stopped.contains("Reactivation Lock"));
+        Rec uk = new Rec(new HostManagerSession(MAC, new Host(), true, false)); WatchRouter wu = new WatchRouter(uk, uk); wu.onServiceConnected(WatchRouter.P_HOSTMANAGER);
+        wu.route(WatchRouter.P_HOSTMANAGER, hm(fresh.replace(",\"isReactivationlocked\":false", "")));
+        ok("lock state not reported: refused by default", uk.hm.state == HostManagerSession.State.STOPPED_LOCKED);
+        Rec uk2 = new Rec(new HostManagerSession(MAC, new Host(), true, true)); WatchRouter wu2 = new WatchRouter(uk2, uk2); wu2.onServiceConnected(WatchRouter.P_HOSTMANAGER);
+        wu2.route(WatchRouter.P_HOSTMANAGER, hm(fresh.replace(",\"isReactivationlocked\":false", "")));
+        ok("lock state not reported + compatibility override: proceeds", uk2.hm.state == HostManagerSession.State.OOBE_EXCHANGE);
+
+        Rec ob = new Rec(new HostManagerSession(MAC, new Host(), true, false)); WatchRouter wo = new WatchRouter(ob, ob);
+        wo.onServiceConnected(WatchRouter.P_HOSTMANAGER);
+        wo.route(WatchRouter.P_HOSTMANAGER, hm(fresh));
+        ok("setup mode + factory watch: OOBE starts with wearable_status_req", ob.hm.oobe && ob.last().contains("mgr_wearable_status_req"));
+        wo.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_wearable_status_res\",\"data\":\"<DeviceStatus><device><deviceFeature></deviceFeature></device></DeviceStatus>\"}"));
+        wo.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_host_status_req\",\"type\":\"connect\"}"));
+        wo.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_status_exchange_done\",\"result\":\"connect\"}"));
+        ok("OOBE: ready_for_restore right after status_exchange_done (whatever sync_required)", ob.last().contains("mgr_wearable_ready_for_restore_req") && !ob.sentId("mgr_apps_info_req"));
+        wo.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_wearable_ready_for_restore_res\"}"));
+        ok("OOBE: time sync, then apps_info (sync_required 1)", ob.sentId("mgr_sync_time_zone_req") && ob.last().contains("mgr_apps_info_req"));
+        wo.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_apps_info_res\"}"));
+        wo.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_apps_icon_res\"}"));
+        ok("OOBE: icons -> initial settings (secure, isfrominitial)", ob.sentId("mgr_sync_init_setting_req") && ob.secure.get(ob.idx("mgr_sync_init_setting_req")) && ob.sent.get(ob.idx("mgr_sync_init_setting_req")).contains("\"isfrominitial\":true"));
+        wo.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_sync_init_setting_res\"}"));
+        ok("OOBE: waits for the user; nothing that ends setup was sent", ob.hm.state == HostManagerSession.State.OOBE_WAIT_USER && ob.setupState == HostManagerSession.State.OOBE_WAIT_USER
+            && !ob.sentId("mgr_setupwizard_eula_finished_req") && !ob.sentId("mgr_app_user_agreement_req"));
+        int b2 = ob.sent.size();
+        wo.hostManagerSend(ob.hm.oobeFinish());
+        ok("user confirmed: user agreement (no diagnostics/HERE) then eula_finished {isOld:1, btMac}", ob.sent.size() == b2 + 2
+            && ob.sent.get(b2).contains("\"msgId\":\"mgr_app_user_agreement_req\"") && ob.sent.get(b2).contains("\"ErrorLog\":false") && ob.sent.get(b2).contains("\"HERE\":false") && ob.sent.get(b2).contains("\"S-Voice\":true")
+            && ob.sent.get(b2 + 1).contains("\"msgId\":\"mgr_setupwizard_eula_finished_req\"") && ob.sent.get(b2 + 1).contains("\"isOld\":1") && ob.sent.get(b2 + 1).contains("\"btMac\""));
+        int b3 = ob.sent.size(); wo.hostManagerSend(ob.hm.oobeFinish());
+        ok("finish is one-shot", ob.sent.size() == b3);
+        boolean reuse; try { ob.hm.checkOutgoing("mgr_setupwizard_eula_finished_req"); reuse = true; } catch (SecurityException e) { reuse = false; }
+        ok("the release is consumed: eula_finished forbidden again", !reuse);
+        wo.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_setupwizard_eula_finished_res\",\"isOld\":1}"));
+        ok("watch confirmed: OOBE_DONE", ob.hm.state == HostManagerSession.State.OOBE_DONE && !ob.hm.oobe && ob.setupState == HostManagerSession.State.OOBE_DONE);
+        boolean resetOk; try { ob.hm.checkOutgoing("mgr_reset_device_req"); resetOk = true; } catch (SecurityException e) { resetOk = false; }
+        ok("factory reset still forbidden in setup mode", !resetOk);
+        boolean otherWatch; try { new HostManagerSession(MAC, new Host(), true, false).checkOutgoing("mgr_setupwizard_eula_finished_req"); otherWatch = true; } catch (SecurityException e) { otherWatch = false; }
+        ok("no release without oobeFinish (other sessions)", !otherWatch);
+        Rec early = new Rec(new HostManagerSession(MAC, new Host(), true, false)); WatchRouter we = new WatchRouter(early, early); we.onServiceConnected(WatchRouter.P_HOSTMANAGER);
+        we.route(WatchRouter.P_HOSTMANAGER, hm(fresh));
+        ok("finish before the data exchange is done: refused", early.hm.oobeFinish().isEmpty());
+
+        Rec set = new Rec(new HostManagerSession(MAC, new Host(), true, false)); WatchRouter ws = new WatchRouter(set, set); ws.onServiceConnected(WatchRouter.P_HOSTMANAGER);
+        ws.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_watch_info_res\",\"is_initialed_watch\":false,\"sync_required\":0}"));
+        ok("setup mode but the watch is already set up: normal mode, no OOBE", !set.hm.oobe && set.hm.state == HostManagerSession.State.WAIT_STATUS_EXCHANGE && set.hm.oobeFinish().isEmpty());
+        Rec sy0 = new Rec(new HostManagerSession(MAC, new Host(), true, false)); WatchRouter w0 = new WatchRouter(sy0, sy0); w0.onServiceConnected(WatchRouter.P_HOSTMANAGER);
+        w0.route(WatchRouter.P_HOSTMANAGER, hm(fresh.replace("\"sync_required\":1", "\"sync_required\":0")));
+        w0.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_status_exchange_done\",\"result\":\"connect\"}"));
+        w0.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_wearable_ready_for_restore_res\"}"));
+        ok("OOBE with sync_required 0: straight to initial settings", sy0.sentId("mgr_sync_init_setting_req") && !sy0.sentId("mgr_apps_info_req"));
+        Rec ic = new Rec(new HostManagerSession(MAC, new Host(), true, false)); WatchRouter wi = new WatchRouter(ic, ic); wi.onServiceConnected(WatchRouter.P_HOSTMANAGER);
+        wi.route(WatchRouter.P_HOSTMANAGER, hm(fresh)); wi.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_status_exchange_done\",\"result\":\"connect\"}"));
+        wi.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_wearable_ready_for_restore_res\"}"));
+        wi.hostManagerSend(ic.hm.oobeIconTimeout());
+        ok("icons never come: timeout moves on to initial settings", ic.sentId("mgr_sync_init_setting_req"));
+
+        System.out.println(); System.out.println("RESULT: " + pass + " passed, " + fail + " failed");
+        if (fail > 0) System.exit(1);
+    }
+}

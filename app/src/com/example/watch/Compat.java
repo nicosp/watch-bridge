@@ -1,0 +1,41 @@
+package io.github.nicosp.watchbridge.app;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+/**
+ * Compatibility options for choices the decompiled phone code can't settle (only the watch can).
+ * Each defaults to Samsung's behaviour; the first real session can flip them without a rebuild.
+ * Read on use, so most apply to the next message; the WSM identity applies to the next connection.
+ */
+final class Compat {
+    private Compat() {}
+    /** key -> {label, values...}; the first value is the default (Samsung's behaviour). */
+    static final String[][] OPTIONS = {
+        { "wsm_identity", "Login identity for the watch", "auto (peer id, as Samsung)", "watch Bluetooth address" },
+        { "noti_title_body", "Notification line 1/2 (TITLE/BODY)", "as Samsung (ticker / empty)", "fill with title / text" },
+        { "contacts_crypt", "Contacts files", "as Samsung (watch's last message decides)", "always encrypted + zipped", "always plain" },
+        { "saft_ids", "File-transfer agent ids", "decimal", "hex" },
+        { "saft_accid", "File-transfer accId", "1", "0" },
+        { "oobe_unknown_lock", "New-watch setup when the lock state isn't reported", "refuse (safe)", "allow" },
+    };
+    private static SharedPreferences p(Context c) { return c.getSharedPreferences("compat", Context.MODE_PRIVATE); }
+    /** Index of the chosen value (0 = default). */
+    static int get(Context c, String key) { return c == null ? 0 : p(c).getInt(key, 0); }
+    static int cycle(Context c, String key, int count) { int v = (get(c, key) + 1) % count; p(c).edit().putInt(key, v).apply(); return v; }
+    static boolean frameCapture(Context c) { return c != null && p(c).getBoolean("frame_capture", false); }
+    static void setFrameCapture(Context c, boolean on) { p(c).edit().putBoolean("frame_capture", on).apply(); }
+    static String summary(Context c) {
+        StringBuilder b = new StringBuilder();
+        for (String[] o : OPTIONS) b.append(o[1]).append(": ").append(o[2 + get(c, o[0])]).append('\n');
+        return b.append("Raw frame capture: ").append(frameCapture(c) ? "on" : "off").append('\n').toString();
+    }
+    // ---- the decisions
+    static boolean wsmUseMac(Context c) { return get(c, "wsm_identity") == 1; }
+    static boolean notiFillTitleBody(Context c) { return get(c, "noti_title_body") == 1; }
+    /** null = Samsung's rule, else forced. */
+    static Boolean contactsCrypt(Context c) { int v = get(c, "contacts_crypt"); return v == 0 ? null : v == 1; }
+    static String agentId(Context c, int id) { return get(c, "saft_ids") == 1 ? Integer.toHexString(id) : Integer.toString(id); }
+    static boolean oobeAllowUnknownLock(Context c) { return get(c, "oobe_unknown_lock") == 1; }
+    static long accId(Context c) { return get(c, "saft_accid") == 1 ? 0 : 1; }
+}

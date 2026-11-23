@@ -1,0 +1,30 @@
+# Local-only material: Samsung APKs and anything extracted from them, frida,
+# Bluetooth/HCI logs and captures. Never commit; see README "Samsung libraries".
+/private/
+
+# Samsung binaries must never end up in the repo, wherever they are copied.
+*.apk
+*.so
+*.dex
+
+# Build and test output
+build/
+out/
+out2/
+capture/out/
+__pycache__/
+*.class
+
+# Logs and captures (may contain Bluetooth addresses and message contents)
+*.log
+*.btsnoop
+*.pcap
+
+# Signing keys (build scripts create a throwaway debug key when missing)
+*.keystore
+*.jks
+
+# Tooling
+.venv/
+.idea/
+.vscode/

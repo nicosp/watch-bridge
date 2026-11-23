@@ -1,0 +1,27 @@
+package io.github.nicosp.watchbridge.app;
+
+import android.service.notification.NotificationListenerService;
+import android.service.notification.StatusBarNotification;
+
+/**
+ * Notification access: feeds posted/removed notifications to NotificationForwarder (the
+ * Samsung wire format lives there and in NotificationCodec), the ringing alarm to AlarmMirror
+ * and media sessions to MediaBridge. The user grants "Notification access" once.
+ */
+public class PhoneNotificationListener extends NotificationListenerService {
+    private static volatile PhoneNotificationListener sInstance;
+    static PhoneNotificationListener instance() { return sInstance; }
+
+    @Override public void onListenerConnected() { sInstance = this; MediaBridge.start(getApplicationContext()); }
+    @Override public void onListenerDisconnected() { sInstance = null; }
+
+    @Override public void onNotificationPosted(StatusBarNotification sbn, RankingMap map) {
+        if (AlarmMirror.isAlarm(sbn)) { AlarmMirror.onPosted(sbn); NotificationForwarder.removed(sbn); return; }   // ringing alarm -> alarm service (clear any card)
+        Ranking r = new Ranking();
+        NotificationForwarder.posted(this, sbn, map != null && map.getRanking(sbn.getKey(), r) ? r : null);
+    }
+    @Override public void onNotificationRemoved(StatusBarNotification sbn, RankingMap map) {
+        AlarmMirror.onRemoved(sbn);
+        NotificationForwarder.removed(sbn);
+    }
+}

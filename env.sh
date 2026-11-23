@@ -1,0 +1,86 @@
+# Shared settings for the build, test and capture scripts. Source it; don't run it.
+# Every value can be overridden from the environment.
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Optional machine-specific overrides (gitignored), e.g. export ANDROID_HOME=...
+[ -f "$ROOT/private/env.local.sh" ] && . "$ROOT/private/env.local.sh"
+
+# Android SDK: ANDROID_SDK_ROOT, then ANDROID_HOME, then Android Studio's default.
+SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Android/Sdk}}"
+ADB="${ADB:-$SDK/platform-tools/adb}"
+# Newest installed build-tools / platform unless pinned.
+BT="${BUILD_TOOLS:-$(ls -d "$SDK"/build-tools/* 2>/dev/null | sort -V | tail -1)}"
+JAR="${ANDROID_JAR:-$(ls -d "$SDK"/platforms/android-* 2>/dev/null | sort -V | tail -1)/android.jar}"
+
+# Local, never-committed material (gitignored): Samsung APKs, tools, logs.
+PRIVATE="$ROOT/private"
+# Samsung Accessory Service APK. Its libwsm2.so / libwsm2_jni.so are bundled into
+# the app at build time; we cannot redistribute them. See README "Samsung libraries".
+SAMSUNG_ACCESSORY_APK="${SAMSUNG_ACCESSORY_APK:-$PRIVATE/apk/com.samsung.accessory.apk}"
+
+need_samsung_apk() {
+  [ -f "$SAMSUNG_ACCESSORY_APK" ] && return 0
+  echo "Samsung Accessory Service APK not found at: $SAMSUNG_ACCESSORY_APK" >&2
+  echo "See README.md, section 'Samsung libraries', or set SAMSUNG_ACCESSORY_APK." >&2
+  return 1
+}
+
+# SHA-256 of Samsung WSM library builds that have been privacy-audited
+# (re/wsm_audit.py; results in SAMSUNG-BLOB.md). Format: "<sha256> <file>".
+WSM_AUDITED="
+1d4516ff414e9d078098668d52123c544974d7fc57349a83648d2c64adc27cd8 libwsm2.so
+d2f95e2d85082150fbecaec87e35ca5656123445f5c99a7d62168aed1a6bd93a libwsm2_jni.so
+"
+
+# verify_wsm_libs <dir> <file>...
+# Refuses library files whose hash is not in WSM_AUDITED unless WSM_ALLOW_UNAUDITED=1.
+verify_wsm_libs() {
+  local dir="$1" f h bad=0; shift
+  for f in "$@"; do
+    h="$(sha256sum "$dir/$f" | cut -d' ' -f1)"
+    if printf '%s\n' "$WSM_AUDITED" | grep -qx "$h $f"; then
+      echo "$f: audited build ($h)"
+    else
+      echo "$f: NOT an audited build ($h)" >&2; bad=1
+    fi
+  done
+  [ "$bad" = 0 ] && return 0
+  if [ "${WSM_ALLOW_UNAUDITED:-0}" = 1 ]; then
+    echo "WSM_ALLOW_UNAUDITED=1: building anyway. Run re/wsm_audit.py on these libraries (see SAMSUNG-BLOB.md)." >&2
+    return 0
+  fi
+  echo "Refusing to build with unaudited Samsung libraries. Audit them with re/wsm_audit.py" >&2
+  echo "(see SAMSUNG-BLOB.md), or set WSM_ALLOW_UNAUDITED=1 to build anyway." >&2
+  return 1
+}
+
+# Which Java<->native bridge to package:
+#   WSM_JNI=samsung (default)  Samsung's libwsm2_jni.so from the APK
+#   WSM_JNI=open               our app/wsm-jni/wsm_jni.c, compiled with the Android NDK
+# Either way libwsm2.so (the WSM engine) comes from Samsung's APK.
+WSM_JNI="${WSM_JNI:-samsung}"
+NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-$(ls -d "$SDK"/ndk/* 2>/dev/null | sort -V | tail -1)}}"
+
+# wsm_libs <dest dir>: put libwsm2.so and libwsm2_jni.so (per WSM_JNI) into <dest dir>.
+wsm_libs() {
+  local dest="$1" tmp; tmp="$(mktemp -d)"
+  need_samsung_apk || return 1
+  mkdir -p "$dest"
+  case "$WSM_JNI" in
+    samsung)
+      unzip -qo "$SAMSUNG_ACCESSORY_APK" 'lib/arm64-v8a/libwsm2.so' 'lib/arm64-v8a/libwsm2_jni.so' -d "$tmp" || return 1
+      verify_wsm_libs "$tmp/lib/arm64-v8a" libwsm2.so libwsm2_jni.so || return 1
+      cp "$tmp/lib/arm64-v8a/libwsm2.so" "$tmp/lib/arm64-v8a/libwsm2_jni.so" "$dest/" ;;
+    open)
+      local cc="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+      [ -x "$cc" ] || { echo "WSM_JNI=open needs the Android NDK (sdkmanager \"ndk;<version>\", or set ANDROID_NDK_HOME)" >&2; return 1; }
+      unzip -qo "$SAMSUNG_ACCESSORY_APK" 'lib/arm64-v8a/libwsm2.so' -d "$tmp" || return 1
+      verify_wsm_libs "$tmp/lib/arm64-v8a" libwsm2.so || return 1
+      cp "$tmp/lib/arm64-v8a/libwsm2.so" "$dest/"
+      "$cc" -shared -fPIC -O2 -Wall -Werror -fstack-protector-strong -D_FORTIFY_SOURCE=2 \
+        -Wl,-soname,libwsm2_jni.so -Wl,-z,max-page-size=16384 -Wl,--no-undefined \
+        -o "$dest/libwsm2_jni.so" "$ROOT/app/wsm-jni/wsm_jni.c" -L"$dest" -lwsm2 -llog || return 1
+      echo "libwsm2_jni.so: built from app/wsm-jni/wsm_jni.c (open source)" ;;
+    *) echo "WSM_JNI must be 'samsung' or 'open' (got '$WSM_JNI')" >&2; return 1 ;;
+  esac
+  rm -rf "$tmp"
+}

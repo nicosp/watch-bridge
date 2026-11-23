@@ -1,0 +1,36 @@
+package io.github.nicosp.watchbridge.app;
+
+import android.util.Log;
+
+import io.github.nicosp.watchbridge.transport.SapConnection;
+import io.github.nicosp.watchbridge.transport.SapService;
+
+/**
+ * A phone-side service the app pushes on. send() is asynchronous and ordered: if the
+ * watch hasn't opened the service, SapConnection opens it (can take seconds), so it
+ * must never block the caller (often Android's main thread).
+ */
+public class ServiceChannel {
+    private static final java.util.concurrent.ExecutorService SENDER =
+        java.util.concurrent.Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "watch-send"); t.setDaemon(true); return t; });
+    private final SapConnection conn;
+    private final SapService service;
+    private final int channelId;
+
+    public ServiceChannel(SapConnection conn, SapService service, int channelId) {
+        this.conn = conn; this.service = service; this.channelId = channelId;
+    }
+    public void send(byte[] payload) {
+        if ("/system/hostmanager".equals(service.profile)) {                          // only WatchRouter (guarded) talks to the host manager
+            Log.e("ServiceChannel", "refused: host-manager traffic must go through the guarded router"); return;
+        }
+        if (!Features.enabled(WatchService.appContext(), service.profile)) return;   // feature switched off
+        SENDER.execute(() -> {
+            try { conn.send(service, channelId, payload); }
+            catch (Exception e) { Log.w("ServiceChannel", service.profile + ": " + e.getMessage()); }
+        });
+    }
+    public boolean isConnected() { return conn.isServiceConnected(service); }
+    public SapService service() { return service; }
+    public int channelId() { return channelId; }
+}

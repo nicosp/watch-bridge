@@ -1,0 +1,163 @@
+package io.github.nicosp.watchbridge.simtest;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.net.LocalSocket;
+import android.net.LocalSocketAddress;
+import android.os.Bundle;
+import android.util.Log;
+
+import io.github.nicosp.watchbridge.app.secure.WsmBlobCrypto;
+import io.github.nicosp.watchbridge.transport.SapConnection;
+import io.github.nicosp.watchbridge.transport.SapService;
+import io.github.nicosp.watchbridge.services.WatchRouter;
+
+import java.nio.charset.StandardCharsets;
+
+/** Phone side: the REAL SapConnection + real libwsm2 client, talking to SimWatch. */
+public class PhoneActivity extends Activity {
+    static final String T = "WBSIM";
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        String mode = getIntent().getStringExtra("mode");
+        HM = new io.github.nicosp.watchbridge.services.HostManagerSession(SimWatch.WATCH, HOST, "oobe".equals(mode), false);   // oobe: the user chose "set up a new watch"
+        startService(new Intent(this, SimWatchService.class).putExtra("mode", mode));
+        new Thread(this::run, "phone").start();
+    }
+
+    static final io.github.nicosp.watchbridge.services.ShealthSync SH = new io.github.nicosp.watchbridge.services.ShealthSync();
+    static final io.github.nicosp.watchbridge.services.HmFraming.Reader HMR = new io.github.nicosp.watchbridge.services.HmFraming.Reader();
+    static volatile io.github.nicosp.watchbridge.services.HostManagerSession HM;
+    static final io.github.nicosp.watchbridge.services.HostManagerSession.Host HOST =
+        new io.github.nicosp.watchbridge.services.HostManagerSession.Host() {
+            public String phoneBtMac() { return SimWatch.PHONE; } public String phoneBtName() { return "Phone"; } public String model() { return "emu"; }
+            public String release() { return "17"; } public String display() { return "x"; } public int sdk() { return 37; } public String resolution() { return "1x1"; }
+            public String manufacturer() { return "Google"; } public String locale() { return "en_US"; } public java.util.TimeZone zone() { return java.util.TimeZone.getDefault(); }
+            public boolean is24h() { return true; } public String dateFormat() { return "dd-MM-yyyy"; } public int autoTime() { return 1; }
+            public int batteryPercent() { return 50; } public int dataNetwork() { return 2; } public long[] ntp() { return null; } public String hmVersion() { return "2.2.09.24012551"; }
+        };
+    private static WatchRouter router(SapConnection c) {
+        return new WatchRouter(new WatchRouter.Actions() {
+            public void notificationPacket(io.github.nicosp.watchbridge.services.NotificationCodec.In in) { Log.i(T, "routed notification v" + in.version + " type " + in.type); }
+            public void answerCall(boolean asVoice) { Log.i(T, "routed answer " + asVoice); }
+            public void rejectCall(String n) {}
+            public boolean startRinging(String time) { Log.i(T, "ROUTED_RING time=" + time); return true; }
+            public void stopRinging() {}
+            public void hostManager(String id, String j) { Log.i(T, "routed hm " + id); }
+            public void pedometer(byte[] r) {}
+            public void unhandled(String p, String why, byte[] b) { Log.w(T, "routed unhandled " + p + ": " + why); }
+            public boolean healthReportInstalled() { return true; }
+            public io.github.nicosp.watchbridge.services.HostManagerSession hostManagerSession() { return HM; }
+            public void hostManagerSetupState(io.github.nicosp.watchbridge.services.HostManagerSession.State st) {
+                Log.i(T, "OOBE_STATE " + st);
+                if (st == io.github.nicosp.watchbridge.services.HostManagerSession.State.OOBE_WAIT_USER)   // the user taps "Finish setting up"
+                    new Thread(() -> { try { router(c).hostManagerSend(HM.oobeFinish()); } catch (Exception e) { Log.e(T, "OOBE finish: " + e, e); } }).start();
+            }
+            public void hostManagerStopped(String r) { Log.i(T, "HM_STOPPED " + r); }
+            public io.github.nicosp.watchbridge.services.HmFraming.Reader hostManagerReader() { return HMR; }
+            public io.github.nicosp.watchbridge.services.ShealthSync shealthSync() { return SH; }
+            public void healthRecords(java.util.List<io.github.nicosp.watchbridge.services.ShealthSync.Rec> recs, io.github.nicosp.watchbridge.services.ShealthSync.Sync raw) {
+                for (io.github.nicosp.watchbridge.services.ShealthSync.Rec x : recs) Log.i(T, "ROUTED_HEALTH " + x.kind + " " + (long) x.value + " id=" + x.id);
+            }
+        }, new WatchRouter.Replier() {
+            public void reply(String profile, byte[] reply) throws Exception { SapService d = c.service(profile); reply(profile, reply, d != null && d.secure); }
+            public void reply(String profile, byte[] reply, boolean secure) throws Exception { SapService s = c.service(profile); c.send(s, s.channelId, reply, secure); }
+        });
+    }
+
+    // SAFT engines on the REAL SapConnection: receiver (our consumer) and sender (our provider)
+    static volatile io.github.nicosp.watchbridge.services.Saft ftRx, ftTx;
+    static io.github.nicosp.watchbridge.services.Saft saft(SapConnection c, int role) {
+        SapService svc = c.service("/system/filetransfer", role);
+        return new io.github.nicosp.watchbridge.services.Saft(new io.github.nicosp.watchbridge.services.Saft.Link() {
+            public void ctrl(byte[] j) throws Exception { c.send(svc, 100, j); }
+            public void data(byte[] f) throws Exception { c.send(svc, 101, f); }
+            public void data(byte[] f, boolean compress) throws Exception { c.send(svc, 101, f, svc.secure, compress); }
+        }, role == io.github.nicosp.watchbridge.transport.SapProtocol.ROLE_CONSUMER ? new io.github.nicosp.watchbridge.services.Saft.Receiver() {
+            final java.io.ByteArrayOutputStream got = new java.io.ByteArrayOutputStream();
+            public java.io.OutputStream onSetup(io.github.nicosp.watchbridge.services.Saft.Setup st, int[] r) { Log.i(T, "SAFT phone accepting " + st.fileName + " " + st.fileSize + " B"); return got; }
+            public void onReceived(io.github.nicosp.watchbridge.services.Saft.Setup st, boolean ok, int reason) {
+                boolean same = java.util.Arrays.equals(got.toByteArray(), SimWatch.saftPayload("w2p", (int) st.fileSize));
+                Log.i(T, (ok && same ? "SAFT_RX_OK" : "SAFT_RX_FAIL") + " " + st.fileName + " " + got.size() + " bytes ok=" + ok + " reason=" + reason);
+            }
+        } : null, m -> Log.i(T, "phone " + m));
+    }
+
+    private void run() {
+        try {
+            LocalSocket s = new LocalSocket();
+            for (int i = 0; ; i++) {
+                try { s.connect(new LocalSocketAddress(SimWatchService.SOCKET)); break; }
+                catch (Exception e) { if (i > 50) throw e; Thread.sleep(100); s = new LocalSocket(); }
+            }
+            SapConnection c = new SapConnection(SimWatch.WATCH, SimWatch.PHONE, SapService.defaults());
+            c.attachStreams(s.getInputStream(), s.getOutputStream());
+            final int[] tapN = new int[2]; final byte[][] firstOut = new byte[1][];
+            c.setFrameTap((outgoing, f) -> { tapN[outgoing ? 1 : 0]++; if (outgoing && firstOut[0] == null) firstOut[0] = f;
+                if (tapN[0] + tapN[1] == 60) Log.i(T, "TAP_OK in=" + tapN[0] + " out=" + tapN[1] + " first out frame type=" + (firstOut[0][0] & 0xFF)); });
+            ftRx = saft(c, io.github.nicosp.watchbridge.transport.SapProtocol.ROLE_CONSUMER);
+            ftTx = saft(c, io.github.nicosp.watchbridge.transport.SapProtocol.ROLE_PROVIDER);
+            c.setListener(new SapConnection.Listener() {
+                @Override public void onServiceConnected(SapService svc, SapConnection.Session ses) {
+                    Log.i(T, "SVC_CONNECTED " + svc.profile + " session=" + ses.sessionId);
+                    if (svc.profile.equals("/system/hostmanager")) new Thread(() -> {
+                        try { router(c).onServiceConnected(svc.profile); } catch (Exception e) { Log.e(T, "HM FAIL: " + e, e); }
+                    }).start();
+                    if (svc.profile.equals("/system/NotificationService")) {
+                        // phone-initiated push on a service the watch never opened (a ringing alarm)
+                        new Thread(() -> {
+                            try {
+                                io.github.nicosp.watchbridge.services.AlarmCodec.Ringing ring = new io.github.nicosp.watchbridge.services.AlarmCodec.Ringing();
+                                ring.id = 7; ring.name = "Wake up"; ring.hhmm = 730; ring.alertTimeMs = System.currentTimeMillis(); ring.nowMs = ring.alertTimeMs;
+                                SapService alarm = c.service("/system/alarm");
+                                c.send(alarm, alarm.channelId, io.github.nicosp.watchbridge.services.AlarmCodec.alertOn(ring));
+                                Log.i(T, "PHONE pushed alarm on a phone-opened session");
+                            } catch (Exception e) { Log.e(T, "PUSH FAIL: " + e, e); }
+                        }, "alarm-push").start();
+                        new Thread(() -> {                                   // phone -> watch file over a phone-opened 2-channel SAFT connection
+                            try {
+                                c.openService(c.service("/system/filetransfer", io.github.nicosp.watchbridge.transport.SapProtocol.ROLE_PROVIDER), 10000);
+                                byte[] f = SimWatch.saftPayload("p2w", 5000);
+                                ftTx.send(SimWatch.SAFT_P2W_NAME, "/storage/emulated/0/DCIM/Camera/" + SimWatch.SAFT_P2W_NAME, new java.io.ByteArrayInputStream(f), f.length,
+                                    Integer.toString(SimWatch.WATCH_FT_CONSUMER), "308", 1, new io.github.nicosp.watchbridge.services.Saft.SendListener() {
+                                        public void done(boolean ok, int reason) { Log.i(T, (ok ? "SAFT_TX_DONE_OK" : "SAFT_TX_DONE_FAIL") + " reason=" + reason); }
+                                    });
+                            } catch (Exception e) { Log.e(T, "SAFT_TX_DONE_FAIL " + e, e); }
+                        }, "saft-push").start();
+                        try { c.send(svc, 104, SimWatch.P2W_TEXT.getBytes(StandardCharsets.UTF_8));
+                              c.send(svc, 104, SimWatch.big("phone").getBytes(StandardCharsets.UTF_8)); }
+                        catch (Exception e) { Log.e(T, "send failed: " + e, e); }
+                    }
+                }
+                @Override public void onData(SapService svc, SapConnection.Session ses, byte[] payload) {
+                    if (svc.profile.equals("/system/filetransfer")) {
+                        io.github.nicosp.watchbridge.services.Saft e = svc.role == io.github.nicosp.watchbridge.transport.SapProtocol.ROLE_PROVIDER ? ftTx : ftRx;
+                        if (e != null) e.onMessage(payload); else Log.e(T, "SAFT_FAIL no engine for role " + svc.role);
+                        return;
+                    }
+                    if (!svc.profile.equals("/system/NotificationService")) {          // the app's real router
+                        try { router(c).route(svc.profile, payload); } catch (Exception e) { Log.e(T, "ROUTE FAIL: " + e, e); }
+                        return;
+                    }
+                    String txt = new String(payload, StandardCharsets.UTF_8);
+                    if (payload.length > 512) { Log.i(T, (SimWatch.big("watch").equals(txt) ? "DATA_W2P_BIG_OK" : "DATA_W2P_BIG_FAIL") + " plain=" + payload.length + "B reassembled, compression=" + c.compressionEnabled()); return; }
+                    Log.i(T, (SimWatch.W2P_TEXT.equals(txt) ? "DATA_W2P_OK" : "DATA_W2P_FAIL") + " on " + svc.profile + " text=" + txt);
+                }
+                @Override public void onDisconnected(Exception cause) { Log.i(T, "phone link closed: " + cause); }
+                @Override public void onServiceDisconnected(SapService svc, SapConnection.Session ses) {
+                    Log.i(T, "SVC_DISCONNECTED " + svc.profile + " role=" + (svc.role == io.github.nicosp.watchbridge.transport.SapProtocol.ROLE_CONSUMER ? "consumer" : "provider") + " session=" + ses.sessionId);
+                }
+            });
+            c.exchangePeerDescription();
+            Log.i(T, "PHONE flavour=" + c.peerFlavour() + " peer version=" + c.peerVersion() + " negotiated=" + c.negotiatedVersion() + " authMode=" + c.peerAuthMode() + " needsAuth=" + c.needsAuth());
+            if (c.needsAuth()) {
+                Log.i(T, "PHONE WSM remote identity=" + c.wsmRemoteIdentity());
+                WsmBlobCrypto crypto = new WsmBlobCrypto(c.wsmRemoteIdentity(), SimWatch.PHONE, c.authProtocolVersion());
+                c.authenticate(crypto);
+                Log.i(T, "PHONE_CONFIRM=" + crypto.confirmCode());
+            }
+            c.start();
+        } catch (Throwable e) { Log.e(T, "PHONE FAIL: " + e, e); }
+    }
+}

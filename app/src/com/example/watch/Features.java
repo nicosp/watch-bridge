@@ -1,0 +1,52 @@
+package io.github.nicosp.watchbridge.app;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/** Per-feature on/off switches (so a misbehaving feature can be turned off without a rebuild). */
+final class Features {
+    private static final String PREF = "features";
+    /** profile -> label shown in the UI (the host manager keeps the watch's connection itself). */
+    static final Map<String, String> ALL = new LinkedHashMap<>();
+    static {
+        ALL.put("/system/hostmanager", "Watch setup handshake (host manager)");
+        ALL.put("/system/NotificationService", "Notifications");
+        ALL.put("/system/callhandler", "Calls");
+        ALL.put("/system/fmp", "Find my phone");
+        ALL.put("/system/alarm", "Alarm mirror");
+        ALL.put("/system/music", "Music control");
+        ALL.put("/system/weather2", "Weather (Open-Meteo)");
+        ALL.put("/system/calendar", "Calendar");
+        ALL.put("/system/watch_pedometer", "Health sync");
+        ALL.put("/system/b2contacts", "Contacts on the watch");
+        ALL.put("/system/voicememo", "Voice memos from the watch");
+        ALL.put("/app/gallery/receiver", "Pictures from the watch");
+        ALL.put("/app/gallery/transfer", "Send photos to the watch");
+        ALL.put("/system/musictransfer", "Send music to the watch");
+        ALL.put("/app/minimessage", "Reply to SMS from the watch");
+        ALL.put("/system/webproxy", "Internet for watch apps (via the phone; local network blocked)");
+        ALL.put("/system/lbs-server", "Share phone location with the watch (off by default)");
+    }
+    static final String HEALTH_FULL = "health_full_sync";
+    private Features() {}
+
+    private static SharedPreferences p(Context c) { return c.getSharedPreferences(PREF, Context.MODE_PRIVATE); }
+    /** Opt-in features (privacy): default off. */
+    private static final java.util.Set<String> OPT_IN = new java.util.HashSet<>(java.util.Arrays.asList("/system/lbs-server"));
+    static boolean enabled(Context c, String profile) { return c == null ? !OPT_IN.contains(profile) : p(c).getBoolean(profile, !OPT_IN.contains(profile)); }
+    static void set(Context c, String key, boolean on) {
+        p(c).edit().putBoolean(key, on).apply();
+        if (!on && key.equals("/system/lbs-server")) LocationBridge.stopAll(c);   // stop GPS right away
+    }
+    /** Play Samsung Health (full history) vs daily summary only. Default: full. */
+    static boolean healthFull(Context c) { return c == null ? CaptureConfig.HEALTH_REPORT_SHEALTH_INSTALLED : p(c).getBoolean(HEALTH_FULL, CaptureConfig.HEALTH_REPORT_SHEALTH_INSTALLED); }
+    static String summary(Context c) {
+        StringBuilder b = new StringBuilder();
+        for (Map.Entry<String, String> e : ALL.entrySet()) b.append(enabled(c, e.getKey()) ? "on  " : "OFF ").append(e.getValue()).append('\n');
+        b.append(healthFull(c) ? "on  " : "OFF ").append("Health: full history (we act as Samsung Health)\n");
+        return b.toString();
+    }
+}

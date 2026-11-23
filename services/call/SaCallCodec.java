@@ -1,0 +1,74 @@
+package io.github.nicosp.watchbridge.services;
+
+import java.nio.charset.StandardCharsets;
+
+/**
+ * Call handler (/system/callhandler, channel 104), exactly as the plugin's
+ * sacallhandler provider (SACallHandlerModel / SACallHandlerCallModelImpl /
+ * SACallJSONForNoModem / SACallHandlerService.onDataAvailableOnChannel):
+ * plain UTF-8 JSON, plain send, message type in "identifier". There are NO
+ * numeric button codes: answer is a STRING command, reject/end is its own message.
+ *   phone -> watch: {"identifier":"identifier_call_state_change","call_state_change":"ringing"|"waiting"|"offhook"|"idle",
+ *                    "call_state_change_number":"...","acceptable":bool}
+ *   watch -> phone: {"identifier":"identifier_call_control_command","call_control_command":"answer_call"|"answer_as_voice_call"}
+ *                   {"identifier":"identifier_reject_call","reject_call_number":"..."}          (reject or end)
+ *                   {"identifier":"identifier_request_call","request_call_number":"..."}        (place a call)
+ *                   {"identifier":"general_command_id","general_command":"SILENCE_RINGER",...,"general_command_extra":"..."}
+ * Samsung dispatches by substring on the raw text (reject first, then request,
+ * then control command, then general command).
+ */
+public final class SaCallCodec {
+    public static final int CHANNEL_ID = 104;
+    public static final String KEY_IDENTIFIER = "identifier";
+
+    public static final String ID_CALL_STATE_CHANGE = "identifier_call_state_change";       // phone -> watch
+    public static final String ID_CALL_CONTROL_COMMAND = "identifier_call_control_command"; // watch -> phone
+    public static final String ID_REJECT_CALL = "identifier_reject_call";                   // watch -> phone
+    public static final String ID_REQUEST_CALL = "identifier_request_call";                 // watch -> phone
+    public static final String ID_GENERAL_COMMAND = "general_command_id";                   // watch -> phone
+    public static final String ID_RTT_STATE = "identifier_rtt_state";
+    public static final String ID_SMARTCALL_ITEM = "identifier_smartcall_item";
+    public static final String ID_CALL_CONNECTION_SERVICE = "identifier_call_connection_service";
+
+    public static final String F_CALL_STATE = "call_state_change", F_CALL_STATE_NUMBER = "call_state_change_number",
+        F_ACCEPTABLE = "acceptable", F_CTRL_COMMAND = "call_control_command", F_CTRL_COMMAND_NUM = "call_control_command_number",
+        F_REJECT_NUMBER = "reject_call_number", F_REQUEST_NUMBER = "request_call_number",
+        F_GENERAL_COMMAND = "general_command", F_GENERAL_EXTRA = "general_command_extra",
+        F_CALL_NAME = "call_name", F_CALL_NUMBER = "call_number",
+        F_CNAP_ACTIVE = "cnap_active", F_CNAP_BACKGROUND = "cnap_background", F_CNAP_INCOMING = "cnap_incoming";
+
+    public static final String STATE_IDLE = "idle", STATE_RINGING = "ringing", STATE_WAITING = "waiting", STATE_OFFHOOK = "offhook";
+    public static final String CMD_ANSWER = "answer_call", CMD_ANSWER_AS_VOICE = "answer_as_voice_call";
+    public static final String GC_SILENCE_RINGER = "SILENCE_RINGER", GC_CLEAR_MISSED = "CLS_MISSED_NOTI_WITHOUT_DB",
+        GC_INFO_DURING_CALL = "GET_INFO_DURING_CALL", GC_CALL_IMAGE = "GET_CALL_IMAGE", GC_MUTE_STATUS = "MUTE_BUTTON_STATUS",
+        GC_CNAP = "REQ_CNAP_INFO";
+
+    private SaCallCodec() {}
+
+    /** phone -> watch: state is STATE_*; number may be null (Samsung's put(null) omits the key). */
+    public static byte[] callStateChange(String state, String number, boolean acceptable) {
+        StringBuilder b = new StringBuilder("{\"identifier\":\"" + ID_CALL_STATE_CHANGE + "\",\"call_state_change\":\"").append(state).append('"');
+        if (number != null) b.append(",\"call_state_change_number\":").append(AlarmCodec.quote(number));
+        return b.append(",\"acceptable\":").append(acceptable).append('}').toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** Samsung's dispatch order (substring match on the raw payload). */
+    public static String kind(byte[] payload) {
+        String s = new String(payload, StandardCharsets.UTF_8);
+        if (s.contains(ID_REJECT_CALL)) return ID_REJECT_CALL;
+        if (s.contains(ID_REQUEST_CALL)) return ID_REQUEST_CALL;
+        if (s.contains(ID_CALL_CONTROL_COMMAND)) return ID_CALL_CONTROL_COMMAND;
+        if (s.contains(ID_GENERAL_COMMAND)) return ID_GENERAL_COMMAND;
+        return identifierOf(payload);
+    }
+
+    /** The "identifier" value, or null. */
+    public static String identifierOf(byte[] payload) {
+        String s = new String(payload, StandardCharsets.UTF_8);
+        int k = s.indexOf("\"identifier\"");
+        if (k < 0) return null;
+        int q1 = s.indexOf('"', s.indexOf(':', k)); if (q1 < 0) return null;
+        int q2 = s.indexOf('"', q1 + 1); if (q2 < 0) return null;
+        return s.substring(q1 + 1, q2);
+    }
+}

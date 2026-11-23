@@ -1,0 +1,248 @@
+# Watch Bridge — Galaxy Watch3 (Tizen) on modern Android
+
+Samsung has ended support for its Tizen watches. On current Android versions
+Galaxy Wearable can no longer install the Watch3 plugin, and its cloud services
+are gone. **Watch Bridge** (`io.github.nicosp.watchbridge`) is an independent
+companion app: it talks to the watch directly over Bluetooth, replacing Galaxy
+Wearable, the Watch3 plugin and Samsung Accessory Service.
+
+The protocols were reverse-engineered from Samsung's Android apps for
+interoperability. This project is not affiliated with or endorsed by Samsung.
+"Samsung", "Galaxy" and "Tizen" are trademarks of their owners.
+
+> **Status: experimental.** Everything is unit-tested and runs against a
+> simulated watch on the Android emulator, but it has not yet been validated
+> end-to-end against a real Watch3. Expect rough edges. Read
+> [Safety](#safety) before connecting a watch you care about.
+
+## Features
+
+| Area | What works (in code + tests) |
+|---|---|
+| Transport | SAP over RFCOMM, WSM mutual authentication, AppCipher encryption, multi-channel services |
+| Setup | Pair via Android's companion-device "watch" profile; optional first-time setup (OOBE) for a factory-reset watch |
+| Notifications | Forwarding with icons, dismiss sync both ways, actions / quick replies |
+| Calls | Incoming call alerts, answer / reject, call log sync |
+| Messages | SMS list and reply |
+| Contacts | Encrypted contact sync |
+| Calendar | Events, edits from the watch, alerts and reminders |
+| Weather | Open-Meteo forecast pushed to the watch's weather app |
+| Media | Music control, music / photo transfer to the watch, voice memos and photos from the watch |
+| Location | Phone GPS for the watch (opt-in) |
+| Internet | Web proxy through the phone (local-network destinations blocked) |
+| Health | Samsung Health data mapped to Health Connect (partial) |
+| Other | Find my phone, alarms |
+
+Per-feature protocol notes live next to the code in `services/*/*.md`;
+`FINDINGS.md` is the running research log.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `app/` | The Android app (plumbing, UI, Android integrations) |
+| `app/wsm-min/` | Our minimal JNI wrapper for Samsung's WSM crypto library (no Samsung code) |
+| `app/wsm-jni/` | Optional open-source replacement for Samsung's `libwsm2_jni.so` (`WSM_JNI=open`) |
+| `sap/` | SAP transport: framing, reliability, service connections, encryption |
+| `services/` | One folder per watch service: pure-Java codecs, tests and protocol specs |
+| `sim-test/` | A simulated watch that runs on the emulator and drives the real app |
+| `wsm-test/` | Integration test of Samsung's WSM handshake and AppCipher |
+| `capture/` | Tools for recording a real session, switching between Samsung's apps and Watch Bridge |
+| `re/` | Reverse-engineering helpers (`decompile.sh`, `wsm_audit.py` privacy audit, libwsm2 disassembly scripts) |
+| `env.sh` | Shared paths for all scripts (SDK, Samsung APK location) |
+| `private/` | **Gitignored.** Your Samsung APKs, extracted libraries, logs, tools |
+
+## Samsung libraries (required, not included)
+
+The watch authenticates the phone with Samsung's WSM protocol, implemented in a
+closed native library. Watch Bridge loads Samsung's own copy of it at runtime:
+
+| File | From |
+|---|---|
+| `lib/arm64-v8a/libwsm2.so` | Samsung Accessory Service (`com.samsung.accessory`) |
+| `lib/arm64-v8a/libwsm2_jni.so` | same APK |
+
+[SAMSUNG-BLOB.md](SAMSUNG-BLOB.md) explains why the app needs them and shows
+our audit: they have no network, file, process or Android API access. You can
+re-run the audit yourself.
+
+We **cannot redistribute** these files, so this repository contains no Samsung
+binaries or decompiled Samsung code. You extract them yourself from an APK you
+obtained, and the build bundles them into your own local APK. Do not publish
+APKs built this way.
+
+### 1. Get the Samsung Accessory Service APK
+
+Install **Samsung Accessory Service** from Google Play on any arm64 Android
+phone (it installs on non-Samsung phones too), then pull it to your PC:
+
+```sh
+mkdir -p private/apk
+adb shell pm path com.samsung.accessory
+#   package:/data/app/~~.../com.samsung.accessory-.../base.apk
+#   package:/data/app/~~.../split_config.arm64_v8a.apk   (only on some installs)
+adb pull /data/app/~~.../base.apk private/apk/com.samsung.accessory.apk
+```
+
+If `pm path` lists a `split_config.arm64_v8a.apk`, the native libraries are in
+that split instead: pull that one and point the build at it with
+`export SAMSUNG_ACCESSORY_APK=/path/to/split_config.arm64_v8a.apk`.
+
+If you already have the APK from another source, copy it to
+`private/apk/com.samsung.accessory.apk`.
+
+### 2. Verify it is Samsung's original
+
+```sh
+"$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs private/apk/com.samsung.accessory.apk | grep SHA-256
+#   Signer #1 certificate SHA-256 digest: 34df0e7a9f1cf1892e45c056b4973cd81ccf148a4050d11aea4ac5a65f900a42
+```
+
+To check the libraries themselves:
+
+```sh
+unzip -o private/apk/com.samsung.accessory.apk 'lib/arm64-v8a/libwsm2*.so' -d private/lib
+sha256sum private/lib/lib/arm64-v8a/*.so
+```
+
+Tested with Accessory Service 3.1.96.61123:
+
+```
+1d4516ff414e9d078098668d52123c544974d7fc57349a83648d2c64adc27cd8  libwsm2.so
+d2f95e2d85082150fbecaec87e35ca5656123445f5c99a7d62168aed1a6bd93a  libwsm2_jni.so
+```
+
+Other versions probably work, since the JNI interface has been stable, but
+the build accepts only audited versions (see
+[SAMSUNG-BLOB.md](SAMSUNG-BLOB.md#check-it-yourself)).
+
+### 3. Build
+
+`app/build-app.sh` extracts the two libraries from `$SAMSUNG_ACCESSORY_APK`
+(default `private/apk/com.samsung.accessory.apk`) at build time. Nothing is
+copied into the source tree.
+
+The libraries are arm64 only, so Watch Bridge runs on arm64 phones (and on
+x86_64 emulators with ARM translation, which is how the tests run).
+
+### Optional: the other Samsung APKs (for research only)
+
+Only needed for reverse engineering or for recording a session with Samsung's
+own apps (`capture/`). Pull them from a phone the same way, into `private/apk/`:
+
+| File name | Package |
+|---|---|
+| `gearnplugin.apk` | `com.samsung.android.gearnplugin` (Galaxy Watch3 Plugin) |
+| `com.samsung.android.app.watchmanager.apk` | `com.samsung.android.app.watchmanager` (Galaxy Wearable) |
+
+`re/decompile.sh` decompiles all three with [jadx](https://github.com/skylot/jadx)
+into `private/re/`. The specs cite sources as `$RE/re/plugin-src/...`, which
+means `private/re/plugin-src/...`.
+
+## Building
+
+Requirements: JDK 17+, the Android SDK (build-tools and a recent platform,
+tested with build-tools 37.0.0 and android-37), `zip`/`unzip`, and the
+Samsung Accessory Service APK as above.
+
+```sh
+export ANDROID_HOME=~/Android/Sdk          # or ANDROID_SDK_ROOT
+app/build-app.sh                           # -> app/build/app.apk
+adb install -r app/build/app.apk
+```
+
+Machine-specific settings can go in `private/env.local.sh` (sourced by
+`env.sh`, gitignored). `env.sh` picks the newest installed build-tools and platform; pin them with
+`BUILD_TOOLS=` / `ANDROID_JAR=`. A throwaway debug signing key is generated on
+the first build (gitignored).
+
+### Optional: open-source WSM bridge
+
+By default the APK bundles both Samsung libraries. With the Android NDK
+installed (`sdkmanager "ndk;<version>"`), you can replace Samsung's small
+Java-to-native bridge, `libwsm2_jni.so`, with our open-source one
+(`app/wsm-jni/wsm_jni.c`):
+
+```sh
+WSM_JNI=open app/build-app.sh
+```
+
+Then the only closed-source code in the app is Samsung's WSM engine,
+`libwsm2.so`, and every line that interacts with Java or Android is ours. See
+[SAMSUNG-BLOB.md](SAMSUNG-BLOB.md#the-open-source-bridge).
+
+There is no Gradle build. The scripts call `javac`, `d8`, `aapt2` and
+`apksigner` directly, so the build has no third-party dependencies.
+
+## Testing
+
+```sh
+./run-all-tests.sh
+```
+
+- **Pure-Java unit tests** for the transport and every codec. These need no
+  device. Some tests use `org.json`, and the script finds a `json-*.jar` in
+  `~/.m2` or `/usr/share/java`.
+- **WSM crypto test and simulated watch**: these run only when an emulator is
+  attached (an arm64-capable Android image). The simulated watch exercises
+  pairing, notifications, calls, file transfer and first-time setup against the
+  real app.
+- **Full app build**: skipped when the Samsung APK is missing.
+
+## Using it with a watch
+
+`capture/FIRST-SESSION.md` walks through the first connection. In short:
+
+1. Build and install, then in the app choose **Set up your Galaxy watch**.
+   Android's companion-device dialog grants the needed permissions.
+2. If Samsung's apps are still installed, `capture/switch-to-watchbridge.sh`
+   stops them so they don't compete for the watch, and
+   `capture/restore-samsung.sh` undoes that. Both accept `--dry-run`.
+
+`capture/NEW-WATCH.md` covers setting up a factory-reset watch.
+
+**Help wanted:** reports from real watches are the most useful contribution.
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to export diagnostics, remove
+personal data from them, read the watch's own log, and file a Watch report.
+
+## Emulator with your PC's Bluetooth (optional)
+
+For development, the Android emulator can use a real USB Bluetooth adapter via
+Google's [Bumble](https://github.com/google/bumble) HCI bridge:
+
+```sh
+AVD=<your-avd> BT_USB_ID=8087:0029 ./bt-to-emulator.sh   # Linux loses Bluetooth while it runs
+./bt-to-linux.sh                                         # give the adapter back
+```
+
+The first run creates `.venv/` with Bumble. HCI traffic is logged to
+`private/logs/bridge.log`. Your user needs access to the USB device, for
+example with a udev rule (adjust vendor/product IDs to your adapter):
+
+```sh
+echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="8087", ATTR{idProduct}=="0029", MODE="0660", GROUP="plugdev"' \
+  | sudo tee /etc/udev/rules.d/51-bt-passthrough.rules
+sudo udevadm control --reload-rules && sudo udevadm trigger
+```
+
+## Safety
+
+Samsung's servers are gone, so a watch that gets factory-reset or
+reactivation-locked may not be recoverable. Watch Bridge therefore **never
+sends** the host-manager messages that reset, lock, log out of, or wipe the
+watch, and never builds destructive messages on other services. The block list
+is enforced in `services/hostmanager/HostManagerSession.java` and covered by
+tests. First-time setup (OOBE) mode is only for a watch that is already reset;
+don't enable it for a watch that is set up and working.
+
+## License
+
+Watch Bridge is free software under the **GNU General Public License v3.0 or
+later** ([LICENSE](LICENSE)). Anyone who distributes the app or a modified
+version must publish the complete source under the same license.
+
+Because the app loads Samsung's closed-source WSM libraries at runtime, it adds
+a GPL section 7 **permission to combine it with those libraries**
+([LICENSE-EXCEPTION](LICENSE-EXCEPTION)). The permission covers only the
+combination. It gives no rights to Samsung's libraries, which you still have to
+obtain yourself (see [Samsung libraries](#samsung-libraries-required-not-included)).

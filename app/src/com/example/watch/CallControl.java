@@ -1,0 +1,46 @@
+package io.github.nicosp.watchbridge.app;
+
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.telecom.TelecomManager;
+import android.util.Log;
+
+import io.github.nicosp.watchbridge.services.SaCallCodec;
+
+/** Watch call controls -> TelecomManager, as the plugin's SACallJSONForNoModem. Needs ANSWER_PHONE_CALLS (+ CALL_PHONE to dial). */
+final class CallControl {
+    private static final String TAG = "CallControl";
+    private CallControl() {}
+
+    static void answer(Context ctx, boolean asVoice) {
+        try {
+            TelecomManager tm = ctx.getSystemService(TelecomManager.class);
+            if (asVoice) tm.acceptRingingCall(0 /* VideoProfile.STATE_AUDIO_ONLY */); else tm.acceptRingingCall();
+            Log.i(TAG, "answered from watch" + (asVoice ? " (voice only)" : ""));
+        } catch (SecurityException e) { Log.w(TAG, "answering needs the 'Phone calls' permission: " + e.getMessage()); }
+    }
+
+    /** Reject a ringing call or end the active one (the watch uses one message for both). */
+    @SuppressWarnings("deprecation")
+    static void end(Context ctx) {
+        try { boolean ok = ctx.getSystemService(TelecomManager.class).endCall(); Log.i(TAG, "reject/end from watch: " + ok); }
+        catch (SecurityException e) { Log.w(TAG, "ending calls needs the 'Phone calls' permission: " + e.getMessage()); }
+    }
+
+    static void dial(Context ctx, String number) {
+        if (number == null || number.trim().isEmpty()) return;
+        Intent i = new Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(number.trim()))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { ctx.startActivity(i); Log.i(TAG, "dialling from watch"); }
+        catch (Exception e) { Log.w(TAG, "dial from watch: " + e.getMessage()); }
+    }
+
+    static void general(Context ctx, String cmd, String extra) {
+        TelecomManager tm = ctx.getSystemService(TelecomManager.class);
+        try {
+            if (SaCallCodec.GC_SILENCE_RINGER.equals(cmd)) { tm.silenceRinger(); Log.i(TAG, "ringer silenced from watch"); }
+            else if (SaCallCodec.GC_CLEAR_MISSED.equals(cmd)) tm.cancelMissedCallsNotification();
+            else Log.i(TAG, "call general command not handled yet: " + cmd);
+        } catch (SecurityException e) { Log.w(TAG, cmd + ": " + e.getMessage()); }
+    }
+}

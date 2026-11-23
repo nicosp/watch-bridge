@@ -1,0 +1,286 @@
+package io.github.nicosp.watchbridge.services;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+
+/**
+ * Samsung Health's side of the Watch3 health sync (services/health/SHEALTH-SIDE.md):
+ * capability exchange, WearableMessage envelopes (type "DATA"), body codec, the
+ * SYNC_REQUEST/SYNC_RESPONSE conversation, and table rows -> neutral records.
+ * Pure Java + org.json; one instance per connected watch.
+ */
+public final class ShealthSync {
+    public static final String SYNC_MANAGER = "com.samsung.android.app.shealth.wearable.syncmanager";
+    public static final String NODE = "com.sec.android.app.shealth";
+    public static final String T_STEPS = "com.samsung.shealth.tracker.pedometer_step_count", T_HR = "com.samsung.shealth.tracker.heart_rate",
+        T_SLEEP = "com.samsung.shealth.sleep", T_STAGE = "com.samsung.health.sleep_stage", T_EXERCISE = "com.samsung.shealth.exercise",
+        T_FLOORS = "com.samsung.health.floors_climbed", T_STRESS = "com.samsung.shealth.stress";
+
+    // ---- negotiated per watch (from its capability)
+    public double protocolVersion = 4.51, messageVersion = 5.03;
+    public boolean watchCompression, wmBodyKey = true, capabilityReceived;
+    public String watchSyncAddress = "wearable", deviceType = "10050", deviceId;
+    public long watchLastSyncTime = -1, phoneLastSyncTime;
+    private int seq = 0;
+
+    // ================================================================ capability
+    /** Remember what the watch advertised (Samsung Health WearableDeviceCapability). */
+    public void onCapability(String json) {
+        try {
+            JSONObject c = new JSONObject(json);
+            protocolVersion = Math.min(4.51, c.optDouble("protocol_version", 4.51));
+            if (c.has("device_type")) deviceType = String.valueOf(c.opt("device_type"));
+            deviceId = c.optString("device_id", deviceId);
+            JSONObject wm = obj(c, "wearable_message");
+            if (wm != null) { messageVersion = Math.min(5.03, wm.optDouble("message_version", 5.03)); watchCompression = wm.optBoolean("message_compression", false); }
+            JSONObject pf = obj(c, "protocol_feature");
+            if (pf != null) wmBodyKey = !"false".equals(String.valueOf(pf.opt("wm_body_key")));
+            JSONObject sa = obj(c, "sync_address");
+            if (sa != null && sa.has("common_sync")) watchSyncAddress = sa.optString("common_sync", watchSyncAddress);
+            capabilityReceived = true;
+        } catch (Exception ignored) {}
+    }
+    /** Sub-objects may be nested objects or JSON strings (Samsung re-parses with getString). */
+    static JSONObject obj(JSONObject o, String k) {
+        Object v = o.opt(k);
+        if (v instanceof JSONObject) return (JSONObject) v;
+        if (v instanceof String) try { return new JSONObject((String) v); } catch (Exception e) { return null; }
+        return null;
+    }
+
+    /** Samsung Health's RESPONSE_CAPABILITY (W/capability/a.java builder). */
+    public static String capabilityResponse(int shealthVersion, int sdkInt, String countryIso) {
+        try {
+            JSONObject c = new JSONObject();
+            c.put("protocol_version", 4.51); c.put("shealth_version", shealthVersion);
+            c.put("message_type", "com.samsung.android.app.shealth.RESPONSE_CAPABILITY");
+            c.put("capability_type", "com.samsung.shealth.RESPONSE_CAPABILITY");
+            c.put("sender", "shealth"); c.put("receiver", "wearable");
+            c.put("binning", new JSONObject().put("pedometer", 4));
+            c.put("protocol_feature", new JSONObject().put("wearable_messaging", true).put("compression", true).put("sync_duration", 30)
+                    .put("wm_chunk_size", 10000).put("blob_compression", true));
+            c.put("compression", new JSONObject().put("format", "gzip"));
+            c.put("sync_address", new JSONObject().put("common_sync", SYNC_MANAGER));
+            JSONObject tf = new JSONObject();
+            tf.put("goal_support", new JSONObject().put("pedometer", 1).put("floor", 1).put("water", 0));
+            tf.put("goal_backsync", new JSONObject()
+                    .put("pedometer", new JSONObject().put("back_sync_support", true).put("default_target", 6000))
+                    .put("floor", new JSONObject().put("back_sync_support", true).put("default_target", 10))
+                    .put("water", new JSONObject().put("back_sync_support", true).put("default_target", 8)));
+            tf.put("pedometer_sync", new JSONObject().put("support_wearable_all_step", true));
+            tf.put("sleep_message", new JSONObject().put("sleep_message_version", 1001));
+            tf.put("wm_caloric_balance", new JSONObject().put("formula", "dcn"));
+            tf.put("daily_activity", new JSONObject().put("support", false));
+            c.put("tracker_feature", tf);
+            c.put("config", new JSONObject().put("os", "android").put("os_version", String.valueOf(sdkInt)).put("country_iso", countryIso == null ? "" : countryIso));
+            c.put("wearable_message", new JSONObject().put("message_version", 5.03).put("message_support", true).put("message_compression", true)
+                    .put("message_compression_format", "gzip").put("message_size", 10000));
+            return c.toString();
+        } catch (Exception e) { throw new RuntimeException(e); }
+    }
+
+    // ================================================================ body codec
+    /** Samsung Health: compress when (v>=5.01 && watch advertised message_compression) or v<5.01 (sync layer). */
+    public String encodeBody(String json) {
+        boolean compress = messageVersion < 5.01 || watchCompression;
+        if (!compress) return json;
+        try {
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            try (java.util.zip.GZIPOutputStream g = new java.util.zip.GZIPOutputStream(o)) { g.write(json.getBytes(StandardCharsets.UTF_8)); }
+            return Base64.getEncoder().encodeToString(o.toByteArray());
+        } catch (java.io.IOException e) { return json; }
+    }
+    /** Try base64+gunzip, else the raw string (W/message/g.java). */
+    public static String decodeBody(String body) {
+        if (body == null) return "";
+        String t = body.trim();
+        if (t.startsWith("{") || t.startsWith("[")) return t;
+        try {
+            byte[] z = Base64.getDecoder().decode(t);
+            try (java.util.zip.GZIPInputStream g = new java.util.zip.GZIPInputStream(new ByteArrayInputStream(z))) {
+                ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[8192]; int n;
+                while ((n = g.read(b)) > 0) { o.write(b, 0, n); if (o.size() > 32 << 20) return body; }
+                return o.toString("UTF-8");
+            }
+        } catch (Exception e) { return body; }
+    }
+
+    // ================================================================ envelopes
+    public static final class Envelope { public String message, sender, receiver, device, type, body; public double version; public int seq; }
+    public static Envelope parseEnvelope(String json) {
+        try {
+            JSONObject o = new JSONObject(json); Envelope e = new Envelope();
+            e.message = o.optString("message"); e.sender = o.optString("sender", null); e.receiver = o.optString("receiver", null);
+            e.device = o.has("device") ? String.valueOf(o.opt("device")) : null; e.type = o.optString("type", null);
+            e.version = o.optDouble("version", 0); e.seq = o.optInt("sequence_num"); e.body = o.optString("body", "");
+            return e;
+        } catch (Exception ex) { return null; }
+    }
+    /** The fields the plugin serializes toward the watch (WearableMessageManager:233-242). */
+    static String envelope(String message, String sender, String receiver, double version, String device, int seq, String type, String body) {
+        try {
+            return new JSONObject().put("message", message).put("sender", sender).put("receiver", receiver).put("version", version)
+                .put("device", device).put("sequence_num", seq).put("type", type).put("body", body).toString();
+        } catch (Exception e) { throw new RuntimeException(e); }
+    }
+    /** RESPONSE: swap sender/receiver, echo seq/type/version/device. */
+    public String response(Envelope req, String bodyJson) {
+        return envelope("RESPONSE", req.receiver != null ? req.receiver : SYNC_MANAGER, req.sender != null ? req.sender : watchSyncAddress,
+                req.version > 0 ? req.version : messageVersion, req.device != null ? req.device : deviceType, req.seq, req.type != null ? req.type : "DATA",
+                encodeBody(bodyJson));
+    }
+    /** Phone REQUEST (e.g. REQUEST_DATA to start a sync). */
+    public synchronized String request(String bodyJson) {
+        seq = seq >= Integer.MAX_VALUE - 1 ? 1 : seq + 1;
+        return envelope("REQUEST", SYNC_MANAGER, watchSyncAddress, messageVersion, deviceType, seq, "DATA", encodeBody(bodyJson));
+    }
+
+    // ================================================================ sync bodies
+    private JSONObject deviceInfo(String phoneModel) throws Exception {
+        return new JSONObject().put("device", phoneModel).put("device_type", 0).put("version", 4.51).put("last_sync_time", phoneLastSyncTime);
+    }
+    private String wrap(String key, JSONArray parts) throws Exception {
+        return wmBodyKey ? new JSONObject().put(key, parts).toString() : parts.toString();
+    }
+    public String requestDataBody(String phoneModel) {
+        try {
+            JSONArray a = new JSONArray().put(new JSONObject().put("device_info", new JSONArray().put(deviceInfo(phoneModel))))
+                .put(new JSONObject().put("message_info", new JSONArray().put(new JSONObject().put("action", "REQUEST_DATA"))));
+            return wrap("SYNC_REQUEST", a);
+        } catch (Exception e) { throw new RuntimeException(e); }
+    }
+    /** Our (empty) SYNC_DATA after the watch asks REQUEST_DATA: nothing from the phone, last chunk. */
+    public String emptySyncDataBody(String phoneModel, long now) {
+        try {
+            JSONObject di = deviceInfo(phoneModel).put("start_time", now).put("end_time", now).put("is_last_chunk", true);
+            JSONArray a = new JSONArray().put(new JSONObject().put("device_info", new JSONArray().put(di)))
+                .put(new JSONObject().put("message_info", new JSONArray().put(new JSONObject().put("action", "SYNC_DATA"))));
+            return wrap("SYNC_REQUEST", a);
+        } catch (Exception e) { throw new RuntimeException(e); }
+    }
+    String responseBody(String action, String result, String phoneModel) {
+        try {
+            JSONArray a = new JSONArray().put(new JSONObject().put("device_info", new JSONArray().put(deviceInfo(phoneModel))))
+                .put(new JSONObject().put("message_info", new JSONArray().put(new JSONObject().put("action", action).put("result", result))));
+            return wrap("SYNC_RESPONSE", a);
+        } catch (Exception e) { throw new RuntimeException(e); }
+    }
+
+    /** One decoded watch SYNC_REQUEST / SYNC_RESPONSE. */
+    public static final class Sync {
+        public String action, result; public boolean lastChunk = true; public long startTime, endTime, lastSyncTime = -1;
+        public final Map<String, List<JSONObject>> tables = new LinkedHashMap<>();
+        public final List<JSONObject> deleted = new ArrayList<>();
+    }
+    public static Sync parseSyncBody(String decoded) {
+        try {
+            String t = decoded.trim(); JSONArray parts;
+            if (t.startsWith("[")) parts = new JSONArray(t);
+            else { JSONObject o = new JSONObject(t); parts = o.optJSONArray("SYNC_REQUEST"); if (parts == null) parts = o.optJSONArray("SYNC_RESPONSE"); }
+            if (parts == null) return null;
+            Sync s = new Sync();
+            for (int i = 0; i < parts.length(); i++) {
+                JSONObject p = parts.optJSONObject(i); if (p == null) continue;
+                for (Iterator<String> it = p.keys(); it.hasNext(); ) {
+                    String k = it.next(); JSONArray rows = p.optJSONArray(k); if (rows == null) continue;
+                    if (k.equals("device_info")) {
+                        JSONObject d = rows.optJSONObject(0); if (d == null) continue;
+                        s.lastChunk = d.optBoolean("is_last_chunk", true); s.startTime = d.optLong("start_time"); s.endTime = d.optLong("end_time");
+                        if (d.has("last_sync_time")) s.lastSyncTime = d.optLong("last_sync_time");
+                    } else if (k.equals("message_info")) {
+                        JSONObject m = rows.optJSONObject(0); if (m != null) { s.action = m.optString("action", null); s.result = m.optString("result", null); }
+                    } else if (k.equals("deleted_data")) { for (int j = 0; j < rows.length(); j++) if (rows.optJSONObject(j) != null) s.deleted.add(rows.optJSONObject(j)); }
+                    else { List<JSONObject> l = s.tables.computeIfAbsent(k, x -> new ArrayList<>()); for (int j = 0; j < rows.length(); j++) if (rows.optJSONObject(j) != null) l.add(rows.optJSONObject(j)); }
+                }
+            }
+            return s;
+        } catch (Exception e) { return null; }
+    }
+
+    /** Result of handling one watch REQUEST. */
+    public static final class Handled { public String responseEnvelope, followUpRequest; public Sync sync; public boolean syncComplete; }
+    /** Answer a watch DATA REQUEST (SYNC_DATA / REQUEST_DATA / CHECK_STATUS / LOG_DATA) — always SUCCESS, as Samsung Health. */
+    public Handled onWatchRequest(Envelope req, String phoneModel, long now) {
+        Handled h = new Handled();
+        Sync s = parseSyncBody(decodeBody(req.body));
+        h.sync = s;
+        String action = s != null && s.action != null ? s.action : "SYNC_DATA";
+        String result = s == null ? "PARSING_ERROR" : "SUCCESS";
+        if (s != null && s.lastSyncTime >= 0) watchLastSyncTime = s.lastSyncTime;
+        h.responseEnvelope = response(req, responseBody(action, result, phoneModel));
+        if (s != null && "SYNC_DATA".equals(action) && s.lastChunk) h.syncComplete = true;
+        if (s != null && "REQUEST_DATA".equals(action)) h.followUpRequest = request(emptySyncDataBody(phoneModel, now));   // Samsung follows with its SYNC_DATA
+        return h;
+    }
+
+    // ================================================================ rows -> records
+    public enum Kind { STEPS, DISTANCE, ACTIVE_CALORIES, HEART_RATE, SLEEP, EXERCISE, FLOORS, STRESS }
+    /** Neutral record; id = the watch row's datauuid (+ suffix) for Health Connect upsert. */
+    public static final class Rec {
+        public Kind kind; public String id; public long start, end; public int offsetMs; public double value; public int exerciseType;
+        public final List<long[]> samples = new ArrayList<>();      // HR: {timeMs, bpm}; sleep: {start, end, stage}
+        @Override public String toString() { return kind + " " + id + " " + start + ".." + end + " v=" + value + " n=" + samples.size(); }
+    }
+    public static List<Rec> records(Sync s) {
+        List<Rec> out = new ArrayList<>();
+        if (s == null) return out;
+        Map<String, Rec> sleeps = new LinkedHashMap<>();
+        for (Map.Entry<String, List<JSONObject>> t : s.tables.entrySet()) {
+            for (JSONObject r : t.getValue()) {
+                String id = r.optString("datauuid", null); if (id == null || id.isEmpty()) id = t.getKey() + ":" + r.optLong("start_time");
+                long st = r.optLong("start_time"), en = r.optLong("end_time", st); int off = r.optInt("time_offset");
+                switch (t.getKey()) {
+                    case T_STEPS: {
+                        int c = r.optInt("count"); if (c > 0) out.add(rec(Kind.STEPS, id, st, en, off, c));
+                        double d = r.optDouble("distance", 0); if (d > 0) out.add(rec(Kind.DISTANCE, id + "#d", st, en, off, d));
+                        double k = r.optDouble("calorie", 0); if (k > 0) out.add(rec(Kind.ACTIVE_CALORIES, id + "#c", st, en, off, k));
+                        break;
+                    }
+                    case T_HR: {
+                        Rec h = rec(Kind.HEART_RATE, id, st, en, off, r.optDouble("heart_rate", 0));
+                        JSONArray bins = blobArray(r.opt("binning_data"));
+                        if (bins != null) for (int i = 0; i < bins.length(); i++) {
+                            JSONObject b = bins.optJSONObject(i); if (b == null) continue;
+                            double bpm = b.optDouble("heart_rate", 0); if (bpm > 0) h.samples.add(new long[]{ b.optLong("start_time", st), Math.round(bpm) });
+                        }
+                        if (h.samples.isEmpty() && h.value > 0) h.samples.add(new long[]{ st, Math.round(h.value) });
+                        if (!h.samples.isEmpty()) out.add(h);
+                        break;
+                    }
+                    case T_SLEEP: { Rec z = rec(Kind.SLEEP, id, st, en, off, r.optDouble("sleep_score", 0)); sleeps.put(id, z); out.add(z); break; }
+                    case T_STAGE: {
+                        String sid = r.optString("sleep_id", null); int stage = r.optInt("stage");
+                        Rec z = sid == null ? null : sleeps.get(sid);
+                        if (z == null && sid != null) { z = rec(Kind.SLEEP, sid, st, en, off, 0); sleeps.put(sid, z); out.add(z); }
+                        if (z != null) { z.samples.add(new long[]{ st, en, stage }); z.start = Math.min(z.start, st); z.end = Math.max(z.end, en); }
+                        break;
+                    }
+                    case T_EXERCISE: {
+                        Rec x = rec(Kind.EXERCISE, id, st, en, off, r.optDouble("calorie", 0)); x.exerciseType = r.optInt("exercise_type"); out.add(x);
+                        double d = r.optDouble("distance", 0); if (d > 0) out.add(rec(Kind.DISTANCE, id + "#d", st, en, off, d));
+                        break;
+                    }
+                    case T_FLOORS: { double f = r.optDouble("floor", 0); if (f > 0) out.add(rec(Kind.FLOORS, id, st, en, off, f)); break; }
+                    case T_STRESS: out.add(rec(Kind.STRESS, id, st, en, off, r.optDouble("score", 0))); break;
+                    default: break;                                    // other tables: kept raw by the app
+                }
+            }
+        }
+        return out;
+    }
+    private static Rec rec(Kind k, String id, long st, long en, int off, double v) {
+        Rec r = new Rec(); r.kind = k; r.id = id; r.start = st; r.end = Math.max(en, st); r.offsetMs = off; r.value = v; return r;
+    }
+    /** Blobs: base64(gzip(JSON)) when blob_compression, else plain JSON (string) or an inline array. */
+    static JSONArray blobArray(Object v) {
+        if (v instanceof JSONArray) return (JSONArray) v;
+        if (!(v instanceof String)) return null;
+        String s = decodeBody((String) v);
+        try { return new JSONArray(s.trim()); } catch (Exception e) { return null; }
+    }
+}
