@@ -142,7 +142,7 @@ step "WSM crypto integration test (emulator)"
 if have_emulator; then
   bash "$HERE/wsm-test/build.sh" | tail -3; [ "${PIPESTATUS[0]}" -eq 0 ] || fail "WSM crypto test"
 else
-  skip "no emulator attached (see README, 'Test emulator')" optional
+  skip "no emulator attached (start one with ./test-emulator.sh start)" optional
 fi
 
 step "Simulated watch (real SapConnection vs simulated watch, emulator)"
@@ -152,7 +152,7 @@ if have_emulator; then
   echo "$SIMOUT" | tail -12
   [ $SIMRC -eq 0 ] || fail "simulated watch"
 else
-  skip "no emulator attached (see README, 'Test emulator')" optional
+  skip "no emulator attached (start one with ./test-emulator.sh start)" optional
 fi
 
 step "Simulated watch with the open-source WSM bridge (WSM_JNI=open, emulator)"
@@ -164,7 +164,7 @@ elif have_emulator; then
   echo "$SIMOUT" | tail -3
   [ $SIMRC -eq 0 ] || fail "simulated watch (open WSM bridge)"
 else
-  skip "no emulator attached (see README, 'Test emulator')" optional
+  skip "no emulator attached (start one with ./test-emulator.sh start)" optional
 fi
 
 step "Full app build check (compiles the whole stack into an APK)"

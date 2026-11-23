@@ -66,8 +66,15 @@ if [ -x "$EMU" ]; then
   if echo " $avds " | grep -q ' watch3test '; then ok "test emulator" "AVD watch3test"
   else warn "test emulator" "no AVD 'watch3test' (have: ${avds:-none}); see README, 'Test emulator'"; fi
   if [ -x "$ADB" ] && "$ADB" devices 2>/dev/null | grep -q "emulator-.*device"; then ok "emulator running" "device tests will run"
-  else warn "emulator running" "start it: $EMU -avd watch3test"; fi
+  else warn "emulator running" "start it: ./test-emulator.sh start"; fi
 else warn "emulator" "sdkmanager emulator; see README, 'Test emulator'"; fi
+# The emulator refuses to start when its disk is nearly full (it needs a few GB).
+avd_home="${ANDROID_AVD_HOME:-$HOME/.android/avd}"; [ -d "$avd_home" ] || avd_home="$HOME"
+free_gb=$(df -Pk "$avd_home" 2>/dev/null | awk 'NR==2 {printf "%d", $4 / 1048576}')
+if [ -n "$free_gb" ]; then
+  if [ "$free_gb" -ge 5 ]; then ok "disk space" "${free_gb} GB free for the emulator"
+  else warn "disk space" "only ${free_gb} GB free where the AVD lives; the emulator may refuse to start"; fi
+fi
 if [ -x "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang" ]; then ok "NDK" "$NDK (WSM_JNI=open)"
 else warn "NDK" "only for the open-source WSM bridge: sdkmanager \"ndk;<version>\""; fi
 

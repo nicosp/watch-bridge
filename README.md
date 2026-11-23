@@ -75,7 +75,7 @@ Per-feature protocol notes live next to the code in `services/*/*.md`;
 | `wsm-test/` | Integration test of Samsung's WSM handshake and AppCipher |
 | `capture/` | Tools for recording a real session, switching between Samsung's apps and Watch Bridge, and `decode-frames.sh` for reading Watch Bridge's frame recordings |
 | `re/` | Reverse-engineering helpers (`decompile.sh`, `wsm_audit.py` privacy audit, libwsm2 disassembly scripts (`pip install -r re/requirements.txt`), `compare-plugin-wsm.sh` and `compare-plugin-services.sh` for other watch plugins, `wsm-cli/` for studying the WSM handshake and AppCipher) |
-| `doctor.sh`, `run-all-tests.sh` | Prerequisite check and the full test suite |
+| `doctor.sh`, `run-all-tests.sh`, `test-emulator.sh` | Prerequisite check, the full test suite, and the test emulator |
 | `env.sh` | Shared paths for all scripts (SDK, Samsung APK location) |
 | `private/` | **Gitignored.** Your Samsung APKs, extracted libraries, logs, tools |
 
@@ -270,8 +270,18 @@ attached emulator and `./doctor.sh` looks for an AVD named `watch3test`:
 sdkmanager "emulator" "platform-tools" "system-images;android-37.0;google_apis_playstore;x86_64"
 avdmanager create avd -n watch3test -d pixel_8 \
   -k "system-images;android-37.0;google_apis_playstore;x86_64"
-emulator -avd watch3test &      # then ./run-all-tests.sh
 ```
+
+Then:
+
+```sh
+./test-emulator.sh start   # headless, 3 GB RAM; waits until Android has booted
+./run-all-tests.sh
+./test-emulator.sh stop
+```
+
+`test-emulator.sh` reports the emulator's own error if it fails to start (for
+example too little disk space; `./doctor.sh` shows how much is free).
 
 ## Using it with a watch
 
