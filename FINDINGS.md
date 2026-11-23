@@ -1350,3 +1350,20 @@ libwsm2.so) for names or descriptions of the native WSM error codes:
   ship them; the white-box AES is inside libwsm2.so itself.
 Possible next sources: the watch firmware's own WSM build (server side) may log
 or name codes differently.
+
+## 63. WSM libraries across Samsung packages (2026-11-23)
+
+re/compare-plugin-wsm.sh checks plugin APKs (direct libs and the Accessory
+Service APK they embed in assets/GearModuleApks/) against the audited hashes.
+- gearnplugin 2.2.09.24012551 embeds SAccessoryService 3.1.96.41110 (older than
+  the standalone 3.1.96.61123), Samsung-signed. Its libwsm2.so and
+  libwsm2_jni.so are byte-identical to the audited ones in all three ABIs.
+- All four other Tizen plugins (from APKMirror, all Samsung-signed):
+  gearoplugin 2.2.03.23121551 (Gear S2/S3/Sport), geargplugin 2.2.05.24020151
+  (Galaxy Watch), gearpplugin 2.2.07.24020151 (Watch Active), gearrplugin
+  2.2.08.24012551 (Watch Active2). Each embeds the byte-identical
+  SAccessoryService_signed.apk (3.1.96.41110, sha256 dc2f2a6edfbe87d0...) that
+  gearnplugin embeds, so the WSM libraries (all ABIs) are the audited ones and
+  the whole SAP/WSM stack is the same for every Tizen watch. Gear S plugin also
+  embeds callprovider_signed.apk (com.samsung.accessory.callprovider 2.0.41, no
+  WSM libraries).
