@@ -1,10 +1,11 @@
-# Watch Bridge — Galaxy Watch3 (Tizen) on modern Android
+# Watch Bridge — Samsung Tizen watches on modern Android
 
-Samsung has ended support for its Tizen watches. On current Android versions
-Galaxy Wearable can no longer install the Watch3 plugin, and its cloud services
-are gone. **Watch Bridge** (`io.github.nicosp.watchbridge`) is an independent
-companion app: it talks to the watch directly over Bluetooth, replacing Galaxy
-Wearable, the Watch3 plugin and Samsung Accessory Service.
+Samsung has ended support for its Tizen watches (Galaxy Watch3 and earlier). On
+current Android versions Galaxy Wearable can no longer install the watch
+plugins, and their cloud services are gone. **Watch Bridge**
+(`io.github.nicosp.watchbridge`) is an independent companion app: it talks to
+the watch directly over Bluetooth, replacing Galaxy Wearable, the watch plugin
+and Samsung Accessory Service.
 
 The protocols were reverse-engineered from Samsung's Android apps for
 interoperability. This project is not affiliated with or endorsed by Samsung.
@@ -12,8 +13,32 @@ interoperability. This project is not affiliated with or endorsed by Samsung.
 
 > **Status: experimental.** Everything is unit-tested and runs against a
 > simulated watch on the Android emulator, but it has not yet been validated
-> end-to-end against a real Watch3. Expect rough edges. Read
+> end-to-end against a real watch. Expect rough edges. Read
 > [Safety](#safety) before connecting a watch you care about.
+
+## Supported watches
+
+Watch Bridge was built from the Galaxy Watch3 plugin. Samsung's plugins for the
+other Tizen watches were compared with it (`FINDINGS.md` §63–§64):
+
+- **Every Tizen watch uses the same transport.** All five plugins embed the
+  byte-identical Samsung Accessory Service, so the Bluetooth protocol, the WSM
+  authentication and the audited WSM library are the same for all of them.
+- **The watch services Watch Bridge implements are the same too.** The newer
+  plugins declare exactly the services and channels the Watch3 plugin declares,
+  and every message Watch Bridge sends exists in them.
+
+| Watch | Year | Samsung plugin | Expected support |
+|---|---|---|---|
+| Galaxy Watch3 | 2020 | Galaxy Watch3 Plugin (`gearnplugin`) | Reference model |
+| Galaxy Watch Active2 | 2019 | Watch Active2 Plugin (`gearrplugin`) | Same as Watch3: same code, different package name |
+| Galaxy Watch Active | 2019 | Watch Active Plugin (`gearpplugin`) | Same services and messages |
+| Galaxy Watch | 2018 | Galaxy Watch Plugin (`geargplugin`) | Same services and messages |
+| Gear S2, S3, Sport | 2015–2017 | Gear S Plugin (`gearoplugin`) | Very likely: lacks only Bixby and stickers, which Watch Bridge doesn't implement; older watch firmware is untested |
+
+None of these has been confirmed on a real watch yet. LTE-only features (call
+forwarding, eSIM) are not implemented for any model. Wear OS watches (Galaxy
+Watch4 and later) use a different system and are not supported.
 
 ## Features
 
@@ -48,7 +73,7 @@ Per-feature protocol notes live next to the code in `services/*/*.md`;
 | `sim-test/` | A simulated watch that runs on the emulator and drives the real app |
 | `wsm-test/` | Integration test of Samsung's WSM handshake and AppCipher |
 | `capture/` | Tools for recording a real session, switching between Samsung's apps and Watch Bridge |
-| `re/` | Reverse-engineering helpers (`decompile.sh`, `wsm_audit.py` privacy audit, libwsm2 disassembly scripts) |
+| `re/` | Reverse-engineering helpers (`decompile.sh`, `wsm_audit.py` privacy audit, libwsm2 disassembly scripts, `compare-plugin-wsm.sh` and `compare-plugin-services.sh` for other watch plugins) |
 | `env.sh` | Shared paths for all scripts (SDK, Samsung APK location) |
 | `private/` | **Gitignored.** Your Samsung APKs, extracted libraries, logs, tools |
 
@@ -134,10 +159,13 @@ own apps (`capture/`). Pull them from a phone the same way, into `private/apk/`:
 |---|---|
 | `gearnplugin.apk` | `com.samsung.android.gearnplugin` (Galaxy Watch3 Plugin) |
 | `com.samsung.android.app.watchmanager.apk` | `com.samsung.android.app.watchmanager` (Galaxy Wearable) |
+| `plugins/*.apk` | Other watch plugins (`gearoplugin`, `geargplugin`, `gearpplugin`, `gearrplugin`), for `re/compare-plugin-*.sh` |
 
 `re/decompile.sh` decompiles all three with [jadx](https://github.com/skylot/jadx)
-into `private/re/`. The specs cite sources as `$RE/re/plugin-src/...`, which
-means `private/re/plugin-src/...`.
+into `private/re/`, one at a time with a 4 GB heap (override with `JAVA_OPTS`).
+`re/compare-plugin-wsm.sh` and `re/compare-plugin-services.sh` check other
+plugins against the Watch3 one without decompiling. The specs cite sources as
+`$RE/re/plugin-src/...`, which means `private/re/plugin-src/...`.
 
 ## Building
 
