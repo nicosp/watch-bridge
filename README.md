@@ -251,7 +251,10 @@ There is no Gradle build. The scripts call `javac`, `d8`, `aapt2` and
 - **WSM crypto test and simulated watch**: these run only when the test
   emulator is attached (below). The simulated watch exercises pairing,
   notifications, calls, file transfer and first-time setup against the real
-  app.
+  app, once per watch generation (Watch3, Active2, Galaxy Watch, Gear S3,
+  Gear S2; `sim-test/.../WatchProfile.java`), so older protocol paths such as
+  WSM v1 and the older health sync run too. Values not known from captures
+  are marked as assumptions there. `SIM_PROFILES="gears2"` runs a subset.
 - **Codec tests on Android's runtime**: with the emulator attached, the same
   test classes also run under Android's own runtime (`app_process`), whose
   `org.json`, regex and networking differ slightly from the desktop JVM's.

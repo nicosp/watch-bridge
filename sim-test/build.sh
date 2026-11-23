@@ -42,21 +42,22 @@ KS="$ROOT/app/debug.keystore"
 
 "$ADB" uninstall "$PKG" >/dev/null 2>&1
 "$ADB" install -r app.apk >/dev/null || { echo "INSTALL FAILED"; exit 1; }
-run_mode(){ MODE="$1"
+run_mode(){ MODE="$1"; PROF="${2:-watch3}"; TAG="$MODE-$PROF"
 "$ADB" shell am force-stop "$PKG" >/dev/null 2>&1; sleep 0.5
 "$ADB" logcat -c
-"$ADB" shell am start -n "$PKG/.PhoneActivity" -e mode "$MODE" >/dev/null
+"$ADB" shell am start -n "$PKG/.PhoneActivity" -e mode "$MODE" -e profile "$PROF" >/dev/null
 for _ in $(seq 1 60); do "$ADB" logcat -d -s WBSIM:* | grep -q "SIM_DONE\|SIM FAIL\|PHONE FAIL" && break; sleep 0.5; done
 sleep 1
-LOG="$("$ADB" logcat -d -s WBSIM:* SAP:*)"; mkdir -p "$HERE/out"; echo "$LOG" > "$HERE/out/sim-$MODE.log"
-echo "=== sim watch mode: $MODE"
+LOG="$("$ADB" logcat -d -s WBSIM:* SAP:*)"; mkdir -p "$HERE/out"; echo "$LOG" > "$HERE/out/sim-$TAG.log"
+echo "=== sim watch: $MODE, profile $PROF"
 echo "$LOG" | sed -E 's/^[0-9-]+ [0-9:.]+ +[0-9]+ +[0-9]+ //' | grep -vE "^-----" | sed 's/^/    /'
 echo "----"
-need(){ echo "$LOG" | grep -q "$1" && echo "  PASS [$MODE] $2" || { echo "  FAIL [$MODE] $2"; fails=1; }; }
-need "PEER_OK"         "peer description handshake ($MODE), Samsung layout both ways, version 1025"
+need(){ echo "$LOG" | grep -q "$1" && echo "  PASS [$TAG] $2" || { echo "  FAIL [$TAG] $2"; fails=1; }; }
+need "PEER_OK"         "peer description handshake ($MODE), Samsung layout both ways, negotiated version"
 need "needsAuth=true"  "phone negotiated version and chose WSM auth"
 wc=$(echo "$LOG" | grep -oE "WATCH_CONFIRM=[A-Za-z0-9]+" | cut -d= -f2); pc=$(echo "$LOG" | grep -oE "PHONE_CONFIRM=[A-Za-z0-9]+" | cut -d= -f2)
-[ -n "$wc" ] && [ "$wc" = "$pc" ] && echo "  PASS [$MODE] raw-framed WSM auth v2, confirm codes equal ($wc)" || { echo "  FAIL [$MODE] auth confirm (watch=$wc phone=$pc)"; fails=1; }
+wv=$(echo "$LOG" | grep -oE "SIM WSM v[12]" | grep -oE "[12]$")
+[ -n "$wc" ] && [ "$wc" = "$pc" ] && echo "  PASS [$TAG] raw-framed WSM auth v$wv, confirm codes equal ($wc)" || { echo "  FAIL [$TAG] auth confirm (watch=$wc phone=$pc)"; fails=1; }
 need "CAP_OK"          "capability discovery: watch learned phone's NotificationService agent"
 need "watch providers: .*watch_pedometer" "capability discovery: phone learned watch's providers"
 need "SVC_CONNECTED /system/NotificationService" "watch-opened service connection accepted by phone"
@@ -75,7 +76,7 @@ need "SAFT_P2W_OK"     "SAFT phone->watch: watch received identical bytes, phone
 need "SAFT_TX_DONE_OK" "SAFT phone->watch: sender reported success"
 need "SAFT_TERM_RSP status=0" "watch terminated its SAFT connection: phone answered"
 need "SVC_DISCONNECTED /system/filetransfer role=consumer" "terminate closed only the watch's connection (our receiver side)"
-nope(){ echo "$LOG" | grep -q "$1" && { echo "  FAIL [$MODE] $2"; fails=1; } || echo "  PASS [$MODE] $2"; }
+nope(){ echo "$LOG" | grep -q "$1" && { echo "  FAIL [$TAG] $2"; fails=1; } || echo "  PASS [$TAG] $2"; }
 nope "SVC_DISCONNECTED /system/filetransfer role=provider" "terminate did NOT close the phone's own SAFT connection"
 need "TAP_OK"          "raw frame tap sees both directions from the first handshake frame"
 need "SAFT_JPG_UNCOMPRESSED_OK" "SAFT phone->watch: .jpg data sent uncompressed (Samsung sendUncompressed)"
@@ -83,7 +84,7 @@ need "FMP_OK"          "WatchRouter reply fmp-startalert-rsp sent back plain (as
 need "SIM dropping frame seq=2" "simulated lost frame"
 need "SIM NAK sent" "watch NAKed the missing frame"
 need "watch NAK on session" "phone resent the NAKed frame (SASmartRetransmitter)"
-[ "$(echo "$LOG" | grep -c "DATA_W2P_OK")" = 1 ] && echo "  PASS [$MODE] duplicate frame delivered exactly once" || { echo "  FAIL [$MODE] duplicate delivered $(echo "$LOG" | grep -c DATA_W2P_OK) times"; fails=1; }
+[ "$(echo "$LOG" | grep -c "DATA_W2P_OK")" = 1 ] && echo "  PASS [$TAG] duplicate frame delivered exactly once" || { echo "  FAIL [$TAG] duplicate delivered $(echo "$LOG" | grep -c DATA_W2P_OK) times"; fails=1; }
 need "PHONE_OPENED_ALARM acceptor" "phone opened /system/alarm itself, addressed to the watch consumer from discovery"
 need "ALARM_PUSH_OK"   "push on the phone-opened alarm session received (plain, as Samsung)"
 need "HEALTH_CAP_OK"   "health: watch capability -> our Samsung Health RESPONSE_CAPABILITY over ch999"
@@ -94,21 +95,32 @@ need "PHONE WSM remote identity=0f1e2d3c" "WSM remote identity = the watch peer 
 need "HM_CONNECTED_OK" "host manager: full connect sequence, 00 00 framing, Samsung plain/secure choice per message"
 need "PEDO_CONN_OK"    "phone initiated its consumer service (watch_pedometer) to the watch's provider"
 # The frame recording of this run, decoded offline by capture/decode-frames.sh.
-"$ADB" exec-out cat "/sdcard/Android/data/$PKG/files/frames.txt" > "$HERE/out/frames-$MODE.txt" 2>/dev/null
-DEC="$("$ROOT/capture/decode-frames.sh" "$HERE/out/frames-$MODE.txt" 2>&1)"; echo "$DEC" > "$HERE/out/frames-$MODE.decoded.txt"
-echo "$DEC" | grep -q "^Peer handshake (" && echo "$DEC" | grep -q "WSM authentication (protocol v2)" \
+"$ADB" exec-out cat "/sdcard/Android/data/$PKG/files/frames.txt" > "$HERE/out/frames-$TAG.txt" 2>/dev/null
+DEC="$("$ROOT/capture/decode-frames.sh" "$HERE/out/frames-$TAG.txt" 2>&1)"; echo "$DEC" > "$HERE/out/frames-$TAG.decoded.txt"
+echo "$DEC" | grep -q "^Peer handshake (" && echo "$DEC" | grep -q "WSM authentication (protocol v" \
   && echo "$DEC" | grep -q "data on unknown sessions 0, decode errors 0" && echo "$DEC" | grep -q "/system/alarm" \
-  && echo "  PASS [$MODE] frame recording decodes offline (capture/decode-frames.sh)" \
-  || { echo "  FAIL [$MODE] frame recording decode (see sim-test/out/frames-$MODE.decoded.txt)"; fails=1; }
-if echo "$LOG" | grep -q "FAIL"; then echo "  [$MODE] (a stage logged FAIL)"; fails=1; fi
+  && echo "  PASS [$TAG] frame recording decodes offline (capture/decode-frames.sh)" \
+  || { echo "  FAIL [$TAG] frame recording decode (see sim-test/out/frames-$TAG.decoded.txt)"; fails=1; }
+if echo "$LOG" | grep -q "FAIL"; then echo "  [$TAG] (a stage logged FAIL)"; fails=1; fi
 }
 fails=0
-run_mode classic
-[ "$MODE" = classic ] && echo "$LOG" | grep -q "watch confirmed peer description (9)" && echo "  PASS [classic] success confirmation (9) consumed before auth" || { echo "  FAIL [classic] 9 not consumed"; fails=1; }
-run_mode tlv33
-run_mode oobe
-need "OOBE_STATE OOBE_WAIT_USER" "new watch: data exchange done, phone waits for the user's confirmation"
-need "OOBE_FINISH_OK"  "new watch: user agreement (no diagnostics/HERE) + eula_finished once, plain, after the secure initial settings"
-need "OOBE_STATE OOBE_DONE" "new watch: the watch's reply ends setup on the phone"
-nope "OOBE_FAIL forbidden" "new watch: no reset / lock / restore / eula-screen message ever sent"
+# One simulated watch per generation (sim-test/.../WatchProfile.java); the open-source JNI
+# bridge run covers the reference watch and the WSM v1 one.
+PROFILES="${SIM_PROFILES:-watch3 active2 galaxywatch gears3 gears2}"
+[ "${WSM_JNI:-samsung}" = open ] && PROFILES="${SIM_PROFILES:-watch3 gears2}"
+for p in $PROFILES; do
+  run_mode classic "$p"
+  if [ "$p" = watch3 ]; then
+    echo "$LOG" | grep -q "watch confirmed peer description (9)" && echo "  PASS [$TAG] success confirmation (9) consumed before auth" || { echo "  FAIL [$TAG] 9 not consumed"; fails=1; }
+  fi
+done
+run_mode tlv33 watch3
+for p in watch3 gears2; do
+  case " $PROFILES " in *" $p "*) ;; *) continue ;; esac
+  run_mode oobe "$p"
+  need "OOBE_STATE OOBE_WAIT_USER" "new watch: data exchange done, phone waits for the user's confirmation"
+  need "OOBE_FINISH_OK"  "new watch: user agreement (form per Tizen version, no diagnostics/HERE) + eula_finished once, plain, after the secure initial settings"
+  need "OOBE_STATE OOBE_DONE" "new watch: the watch's reply ends setup on the phone"
+  nope "OOBE_FAIL forbidden" "new watch: no reset / lock / restore / eula-screen message ever sent"
+done
 [ $fails -eq 0 ] && { echo "SIM INTEGRATION: PASS"; exit 0; } || { echo "SIM INTEGRATION: FAIL"; exit 1; }

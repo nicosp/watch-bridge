@@ -49,9 +49,13 @@ public class SimWatch implements Runnable {
     private final SapReliability.Receiver notifRx = new SapReliability.Receiver();
     private final Map<Integer, Sess> sessions = new HashMap<>();
 
-    private final String mode;   // "classic" (type 5) or "tlv33" (19 probe -> 20 offer)
-    public SimWatch(InputStream in, OutputStream out) { this(in, out, "classic"); }
-    public SimWatch(InputStream in, OutputStream out, String mode) { this.in = in; this.out = out; this.mode = mode == null ? "classic" : mode; }
+    private final String mode;   // "classic" (type 5) or "tlv33" (19 probe -> 20 offer), or "oobe"
+    private final WatchProfile pr;   // which watch generation this simulates
+    private boolean healthReqSeen;
+    public SimWatch(InputStream in, OutputStream out) { this(in, out, "classic", null); }
+    public SimWatch(InputStream in, OutputStream out, String mode, String profile) {
+        this.in = in; this.out = out; this.mode = mode == null ? "classic" : mode; this.pr = WatchProfile.of(profile);
+    }
 
     private byte[] readRaw() throws Exception { return SapFrame.read(in, 2, false); }
     private void writeRaw(byte[] b) throws Exception { SapFrame.write(out, b, 2, false); }
@@ -67,18 +71,18 @@ public class SimWatch implements Runnable {
 
     private void script() throws Exception {
         // ---- 1. peer description
-        Log.i(T, "sim watch mode=" + mode);
+        Log.i(T, "sim watch mode=" + mode + " profile=" + pr.id + " (" + pr.label + " " + pr.model + ", SAP " + pr.sapVersion + ", Tizen " + pr.tizen + ")");
         if (mode.equals("tlv33")) {
-            TlvPd probe = new TlvPd(); probe.type = 19; probe.version = VERSION; probe.uniqueId = PEER_ID;
+            TlvPd probe = new TlvPd(); probe.type = 19; probe.version = pr.sapVersion; probe.uniqueId = PEER_ID;
             writeRaw(probe.toBytes());
             TlvPd st = TlvPd.parse(readRaw());
-            TlvPd offer = new TlvPd(); offer.type = 20; offer.version = VERSION; offer.sw = 1; offer.uniqueId = probe.uniqueId;
+            TlvPd offer = new TlvPd(); offer.type = 20; offer.version = pr.sapVersion; offer.sw = 1; offer.uniqueId = probe.uniqueId;
             offer.clMode = CLMODE; offer.tlMode = 2; offer.authMode = 3; offer.apdu = 65536; offer.ssdu = SSDU; offer.sessions = 5;
-            offer.timeout = 30; offer.tlWindow = 8; offer.product = "SM-R840"; offer.manufacturer = "Samsung"; offer.name = "SimWatch";
+            offer.timeout = 30; offer.tlWindow = 8; offer.product = pr.model; offer.manufacturer = "Samsung"; offer.name = "SimWatch";
             offer.profile = "SWatch"; offer.compression = 1; offer.tlvs = Arrays.asList(1, 2, 3, 4, 5, 6, 7, 8, 9, 11);
             writeRaw(offer.toBytes());
             TlvPd ans = TlvPd.parse(readRaw());
-            negVersion = Math.min(VERSION, ans.version);
+            negVersion = Math.min(pr.sapVersion, ans.version);
             boolean peerOk = st.type == 22 && st.status == 3 && ans.type == 21 && ans.uniqueId != null && ans.version == 1025
                     && ans.clMode == CLMODE && ans.authMode == 3 && ans.compression != 0;   // absent = our offer (1) accepted
             Log.i(T, (peerOk ? "PEER_OK" : "PEER_FAIL") + " tlv33 status=" + st.status + " answer type=" + ans.type
@@ -86,28 +90,36 @@ public class SimWatch implements Runnable {
         } else {
         // type 5, Samsung classic layout (h0.b.F) incl. trailer, then 9 = success confirm
         PeerDescription pd = new PeerDescription();
-        pd.type = 5; pd.protocolVersion = VERSION; pd.softwareVersion = 7; pd.configCode = 0;
+        pd.type = 5; pd.protocolVersion = pr.sapVersion; pd.softwareVersion = 7; pd.configCode = 0;
         pd.apdu = 65536; pd.ssdu = SSDU; pd.sessions = 5; pd.timeout = 30; pd.tlMode = 2; pd.tlWindow = 8; pd.clMode = CLMODE;
-        pd.product = "SM-R840"; pd.manufacturer = "Samsung"; pd.name = "SimWatch"; pd.profile = "SWatch";
+        pd.product = pr.model; pd.manufacturer = "Samsung"; pd.name = "SimWatch"; pd.profile = "SWatch";
         pd.uniqueId = PEER_ID; pd.devCategory = 3; pd.compression = 1; pd.serviceCount = 12;
         writeRaw(pd.toBytes());
         PeerDescription rep = PeerDescription.parse(readRaw());
-        negVersion = Math.min(VERSION, rep.protocolVersion);
+        negVersion = Math.min(pr.sapVersion, rep.protocolVersion);
+        // The phone's reply carries its own version (1025); both sides then use the lower one. Compression
+        // exists in the peer description only from version 771, so older watches negotiate it off.
         boolean peerOk = rep.type == 6 && rep.status == 0 && rep.protocolVersion == 1025 && rep.configCode == 2
-                && rep.clMode == CLMODE && rep.compression == 1 && rep.uniqueId != null && rep.ssdu == SSDU;
+                && rep.clMode == CLMODE && rep.compression == (pr.sapVersion >= 771 ? 1 : 0) && rep.uniqueId != null && rep.ssdu == SSDU;
         if (rep.protocolVersion >= 769) writeRaw(new byte[]{ 9 });          // success confirmation
         Log.i(T, (peerOk ? "PEER_OK" : "PEER_FAIL") + " reply type=" + rep.type + " version=" + rep.protocolVersion
                 + " compression=" + rep.compression + " id=" + rep.uniqueId + " product=" + rep.product);
         }
 
-        // ---- 2. WSM auth v2, watch = server (real libwsm2)
-        byte[] init = readRaw();
-        if ((init[0] & 0xFF) != 0x20) throw new IllegalStateException("expected INIT, got " + (init[0] & 0xFF));
+        // ---- 2. WSM auth, watch = server (real libwsm2). v2: the phone's INIT (commitment) comes first;
+        // v1 (SAP version below 773): no commitment, the watch starts with its REQUEST.
+        boolean v1 = negVersion < SapProtocol.AUTH_V2_MIN_VERSION;
         // Samsung identity convention: the server's identity first. The watch is the server in the
         // normal flow and its identity is its peer id (version >= 770): Server(watchId, phoneId).
-        wsm = new WsmBlobCrypto(PHONE, PEER_ID, negVersion < SapProtocol.AUTH_V2_MIN_VERSION ? 1 : 2);
+        wsm = new WsmBlobCrypto(PHONE, PEER_ID, v1 ? 1 : 2);
         wsm.switchToServer();
-        writeRaw(SapMessages.securityFrame(0x10, 0, wsm.serverClientChallenge(SapMessages.securityPayload(init))));
+        if (v1) writeRaw(SapMessages.securityFrame(0x10, 0, wsm.serverClientChallenge(new byte[0])));
+        else {
+            byte[] init = readRaw();
+            if ((init[0] & 0xFF) != 0x20) throw new IllegalStateException("expected INIT, got " + (init[0] & 0xFF));
+            writeRaw(SapMessages.securityFrame(0x10, 0, wsm.serverClientChallenge(SapMessages.securityPayload(init))));
+        }
+        Log.i(T, "SIM WSM v" + (v1 ? 1 : 2));
         byte[] resp = readRaw();
         if ((resp[0] & 0xFF) != 0x11) throw new IllegalStateException("expected RESPONSE, got " + (resp[0] & 0xFF));
         writeRaw(SapMessages.securityFrame(0x12, 0, wsm.serverClientResponse(SapMessages.securityPayload(resp))));
@@ -122,6 +134,7 @@ public class SimWatch implements Runnable {
         framed(0, SapProtocol.DEFAULT_SESSION, cq.toBytes());
 
         long deadline = System.currentTimeMillis() + 25000;
+        if (pr.olderHealth()) healthReq = true;                                  // nothing to wait for: the phone must stay silent
         boolean ackSeen = false, bigAcked = false; w2pSent = false; bigSeen = false; w2pLastSeq = 0;
         while (System.currentTimeMillis() < deadline) {
             byte[] p = SapFrame.read(in, lenSize, crc);
@@ -168,11 +181,17 @@ public class SimWatch implements Runnable {
                 Log.i(T, "HM <- " + id + (enc ? " [secure]" : " [plain]"));
                 boolean oobe = mode.equals("oobe");                      // a factory-fresh watch, Reactivation Lock off
                 if (FORBIDDEN_SEEN.contains(id)) Log.e(T, "OOBE_FAIL forbidden message received: " + id);
-                if ("mgr_watch_info_req".equals(id) && !enc) hm("{\"msgId\":\"mgr_watch_info_res\",\"deviceid\":\"" + WATCH + "\",\"model_name\":\"SM-R840\",\"android_version\":\"5.5.0.2\",\"is_initialed_watch\":" + oobe + ",\"sync_required\":" + (oobe ? 1 : 0) + ",\"isReactivationlocked\":false}", s);
+                if ("mgr_watch_info_req".equals(id) && !enc) hm("{\"msgId\":\"mgr_watch_info_res\",\"deviceid\":\"" + WATCH + "\",\"model_name\":\"" + pr.model + "\",\"android_version\":\"" + pr.tizen + "\",\"is_initialed_watch\":" + oobe + ",\"sync_required\":" + (oobe ? 1 : 0) + ",\"isReactivationlocked\":false}", s);
                 else if (oobe && "mgr_apps_info_req".equals(id)) hm("{\"msgId\":\"mgr_apps_info_res\",\"deviceid\":\"" + WATCH + "\"}", s);
                 else if (oobe && "mgr_apps_icon_req".equals(id)) hm("{\"msgId\":\"mgr_apps_icon_res\",\"deviceid\":\"" + WATCH + "\"}", s);
                 else if (oobe && "mgr_sync_init_setting_req".equals(id)) { oobeInit = enc; hm("{\"msgId\":\"mgr_sync_init_setting_res\",\"deviceid\":\"" + WATCH + "\"}", s); }
-                else if (oobe && "mgr_app_user_agreement_req".equals(id)) { oobeAgree = !enc && j.contains("\"ErrorLog\":false") && j.contains("\"HERE\":false"); Log.i(T, "OOBE user agreement " + j); }
+                else if (oobe && "mgr_app_user_agreement_req".equals(id)) {
+                    // Tizen 3.0 and later: nested data with HERE; below 3.0 the legacy flat form (SettingsJSONReceiver)
+                    oobeAgree = !enc && (pr.tizenBelow3()
+                        ? j.contains("\"S-Voice\":true") && j.contains("\"FMD&FMG\":false") && j.contains("\"ErrorLog\":false") && !j.contains("HERE")
+                        : j.contains("\"ErrorLog\":false") && j.contains("\"HERE\":false"));
+                    Log.i(T, "OOBE user agreement (" + (pr.tizenBelow3() ? "legacy" : "nested") + " expected) " + j);
+                }
                 else if (oobe && "mgr_setupwizard_eula_finished_req".equals(id)) {
                     oobeEula++;
                     boolean ok = !enc && oobeAgree && oobeInit && oobeEula == 1 && j.contains("\"isOld\":1") && j.contains("\"btMac\"");
@@ -181,7 +200,9 @@ public class SimWatch implements Runnable {
                     hmOk = ok && hmHostStatusSecure; if (hmOk) Log.i(T, "HM_CONNECTED_OK (first-time setup)");
                 }
                 else if ("mgr_wearable_status_req".equals(id)) {
-                    hm("{\"msgId\":\"mgr_wearable_status_res\",\"deviceid\":\"" + WATCH + "\",\"type\":\"connect\",\"data\":\"<DeviceStatus><device><deviceFeature><support.widgets>false</support.widgets></deviceFeature></device></DeviceStatus>\"}", s);
+                    hm("{\"msgId\":\"mgr_wearable_status_res\",\"deviceid\":\"" + WATCH + "\",\"type\":\"connect\",\"data\":\"<DeviceStatus><device><devicePlatformVersion>" + pr.platform + "</devicePlatformVersion><deviceFeature><support.widgets>false</support.widgets></deviceFeature>"
+                        + (pr.messagingProtocolVer == null ? "" : "<apps><app><name>Messages</name><features><feature1 id=\\\"Messaging/ProtocolVer\\\">" + pr.messagingProtocolVer + "</feature1></features></app></apps>")
+                        + "</device></DeviceStatus>\"}", s);
                     hm("{\"msgId\":\"mgr_host_status_req\",\"deviceid\":\"" + WATCH + "\",\"type\":\"connect\"}", s);
                 } else if ("mgr_host_status_res".equals(id)) {
                     hmHostStatusSecure = enc && j.contains("DeviceStatus");
@@ -207,12 +228,20 @@ public class SimWatch implements Runnable {
                 if ((fl & SapProtocol.MSGFLAG_ENCRYPTED) != 0) d = s.cipher.decrypt(d);
                 if ((fl & SapProtocol.MSGFLAG_COMPRESSED) != 0) d = SapCompression.inflate(d);
                 String txt = new String(d, StandardCharsets.UTF_8);
+                io.github.nicosp.watchbridge.services.ShealthSync.Envelope ev = txt.contains("\"sequence_num\"") ? io.github.nicosp.watchbridge.services.ShealthSync.parseEnvelope(txt) : null;
                 if (txt.contains("com.samsung.shealth.RESPONSE_CAPABILITY") && txt.contains("\"sender\":\"shealth\"")) { healthCap = true; Log.i(T, "HEALTH_CAP_OK"); }
-                else if (txt.contains("\"message\":\"RESPONSE\"") && txt.contains("\"sequence_num\":5")) {
-                    String b = io.github.nicosp.watchbridge.services.ShealthSync.decodeBody(io.github.nicosp.watchbridge.services.ShealthSync.parseEnvelope(txt).body);
-                    healthRsp = b.contains("\"result\":\"SUCCESS\""); Log.i(T, (healthRsp ? "HEALTH_SYNC_RSP_OK " : "HEALTH_SYNC_RSP_FAIL ") + b);
-                } else if (txt.contains("\"message\":\"REQUEST\"") && io.github.nicosp.watchbridge.services.ShealthSync.decodeBody(
-                        io.github.nicosp.watchbridge.services.ShealthSync.parseEnvelope(txt).body).contains("REQUEST_DATA")) { healthReq = true; Log.i(T, "HEALTH_REQUEST_DATA_OK"); }
+                else if (ev != null && ev.message.endsWith("RESPONSE") && ev.seq == 5) {
+                    String b = io.github.nicosp.watchbridge.services.ShealthSync.decodeBody(ev.body);
+                    // reply form per watch: below 4.51 {"SYNC_RESPONSE":"SUCCESS_REQUEST"}; 4.01 named REMOTE_RESPONSE
+                    boolean nameOk = Math.abs(pr.healthMessage() - 4.01) < 1e-4 ? "com.samsung.android.shealth.REMOTE_RESPONSE".equals(ev.message) : "RESPONSE".equals(ev.message);
+                    boolean bodyOk = pr.olderHealth() ? b.replace(" ", "").equals("{\"SYNC_RESPONSE\":\"SUCCESS_REQUEST\"}") : b.contains("\"result\":\"SUCCESS\"");
+                    healthRsp = nameOk && bodyOk; Log.i(T, (healthRsp ? "HEALTH_SYNC_RSP_OK " : "HEALTH_SYNC_RSP_FAIL ") + ev.message + " " + b);
+                } else if (ev != null && ev.message.endsWith("REQUEST") && io.github.nicosp.watchbridge.services.ShealthSync.decodeBody(ev.body).contains("REQUEST_DATA")) {
+                    healthReqSeen = true;
+                    // below 4.51 Samsung Health sends no REQUEST_DATA (PROTOCOL_NOT_SUPPORT)
+                    if (pr.olderHealth()) Log.e(T, "HEALTH_REQUEST_DATA_FAIL the phone asked an older watch for data");
+                    else { healthReq = true; Log.i(T, "HEALTH_REQUEST_DATA_OK"); }
+                }
                 continue;
             }
             if (s.profile.equals("/system/alarm")) {
@@ -233,6 +262,7 @@ public class SimWatch implements Runnable {
                 continue;
             }
         }
+        if (pr.olderHealth() && !healthReqSeen) Log.i(T, "HEALTH_REQUEST_DATA_OK none sent to an older watch (as Samsung Health)");
         Log.i(T, "SIM_DONE ack=" + ackSeen);
     }
 
@@ -268,7 +298,7 @@ public class SimWatch implements Runnable {
                 int zc = 0;
                 for (int i = 0; i < ps.size(); i++) {
                     int h = SapFragments.bits(i, ps.size()) | SapProtocol.MSGFLAG_ENCRYPTED; byte[] d = ps.get(i);
-                    if (SapCompression.shouldCompress(true, d.length)) { byte[] z = SapCompression.deflate(d); if (z != null) { d = z; h |= SapProtocol.MSGFLAG_COMPRESSED; zc++; } }
+                    if (SapCompression.shouldCompress(pr.sapVersion >= 771, d.length)) { byte[] z = SapCompression.deflate(d); if (z != null) { d = z; h |= SapProtocol.MSGFLAG_COMPRESSED; zc++; } }
                     w2pLastSeq = s.outSeq;
                     framed(0, NOTIF_SID, SapMessages.wrapData(seqOn, s.outSeq++, SapMessages.withFlags(h, s.cipher.encrypt(d))));
                 }
@@ -318,6 +348,13 @@ public class SimWatch implements Runnable {
         for (int i = 0; i < ps.size(); i++) framed(0, sid, SapMessages.wrapData(seqOn, s.outSeq++, SapMessages.withFlags(SapFragments.bits(i, ps.size()), ps.get(i))));
     }
 
+    static String gzipBase64(String s) {
+        try {
+            java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+            try (java.util.zip.GZIPOutputStream g = new java.util.zip.GZIPOutputStream(o)) { g.write(s.getBytes(StandardCharsets.UTF_8)); }
+            return java.util.Base64.getEncoder().encodeToString(o.toByteArray());
+        } catch (java.io.IOException e) { throw new RuntimeException(e); }
+    }
     /** Host-manager reply from the watch: 00 00 header + JSON, plain send. */
     private void hm(String json, Sess s) throws Exception {
         byte[] b = json.getBytes(StandardCharsets.UTF_8), f = new byte[b.length + 2]; System.arraycopy(b, 0, f, 2, b.length);
@@ -340,13 +377,22 @@ public class SimWatch implements Runnable {
             framed(0, SapProtocol.DEFAULT_SESSION, r.toBytes());
             if ("/system/watch_pedometer".equals(q.profile)) {
                 Sess ps = sessions.get(q.channels.get(0).sessionId); pedoSid = q.channels.get(0).sessionId;
+                // Capability as this watch generation reports it: no wearable_message on older watches, whose
+                // health protocol and compression then come from protocol_version / protocol_feature.
                 String cap = "{\"capability_type\":\"com.samsung.wearable.app.shealth.REQUEST_CAPABILITY\",\"sender\":\"wearable\",\"receiver\":\"shealth\","
-                    + "\"protocol_version\":4.51,\"device_type\":10050,\"device_id\":\"sim\",\"wearable_message\":{\"message_version\":5.03,\"message_support\":true,\"message_compression\":false},"
+                    + "\"protocol_version\":" + pr.healthProtocol + ",\"device_type\":" + pr.healthDeviceType + ",\"device_id\":\"sim\","
+                    + (pr.healthMessageVersion != null ? "\"wearable_message\":{\"message_version\":" + pr.healthMessageVersion + ",\"message_support\":true,\"message_compression\":false},"
+                                                       : "\"protocol_feature\":{\"wearable_messaging\":\"true\",\"compression\":\"true\",\"long_term_sync\":\"true\"},")
                     + "\"sync_address\":{\"common_sync\":\"com.samsung.wearable.shealth.syncmanager\"}}";
-                String body = "{\"SYNC_REQUEST\":[{\"device_info\":[{\"device\":\"SM-R840\",\"is_last_chunk\":true,\"last_sync_time\":1}]},{\"message_info\":[{\"action\":\"SYNC_DATA\"}]},"
+                // Below protocol 4.51 a request carries no message_info action (Samsung Health reads it as SYNC_DATA).
+                String body = "{\"SYNC_REQUEST\":[{\"device_info\":[{\"device\":\"" + pr.model + "\",\"is_last_chunk\":true,\"last_sync_time\":1}]},"
+                    + (pr.olderHealth() ? "" : "{\"message_info\":[{\"action\":\"SYNC_DATA\"}]},")
                     + "{\"com.samsung.shealth.tracker.pedometer_step_count\":[{\"datauuid\":\"sim-s1\",\"start_time\":1795000000000,\"end_time\":1795000059999,\"time_offset\":0,\"count\":123}]}]}";
-                String env = "{\"message\":\"REQUEST\",\"sender\":\"com.samsung.wearable.shealth.syncmanager\",\"receiver\":\"com.samsung.android.app.shealth.wearable.syncmanager\","
-                    + "\"version\":5.03,\"device\":\"10050\",\"sequence_num\":5,\"type\":\"DATA\",\"body\":" + io.github.nicosp.watchbridge.services.AlarmCodec.quote(body) + "}";
+                double mv = pr.healthMessage();
+                String sentBody = mv < 5.01 ? gzipBase64(body) : body;                 // below 5.01 bodies are compressed
+                String msgName = Math.abs(mv - 4.01) < 1e-4 ? "com.samsung.tizengear.shealth.REMOTE_REQUEST" : "REQUEST";
+                String env = "{\"message\":\"" + msgName + "\",\"sender\":\"com.samsung.wearable.shealth.syncmanager\",\"receiver\":\"com.samsung.android.app.shealth.wearable.syncmanager\","
+                    + "\"version\":" + mv + ",\"device\":\"" + pr.healthDeviceType + "\",\"sequence_num\":5,\"type\":\"DATA\",\"body\":" + io.github.nicosp.watchbridge.services.AlarmCodec.quote(sentBody) + "}";
                 for (String m2 : new String[]{ cap, env })
                     framed(0, pedoSid, SapMessages.wrapData(false, 0, SapMessages.withFlags(SapProtocol.MSGFLAG_ENCRYPTED, ps.cipher.encrypt(m2.getBytes(StandardCharsets.UTF_8)))));
                 Log.i(T, "sent health capability + SYNC_DATA (seq 5)");
