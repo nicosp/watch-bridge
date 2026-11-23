@@ -116,13 +116,20 @@ public final class ShealthSync {
         try {
             JSONObject o = new JSONObject(json); Envelope e = new Envelope();
             e.message = o.optString("message"); e.sender = o.optString("sender", null); e.receiver = o.optString("receiver", null);
-            e.device = o.has("device") ? String.valueOf(o.opt("device")) : null; e.type = o.optString("type", null);
-            e.version = o.optDouble("version", 0); e.seq = o.optInt("sequence_num"); e.body = o.optString("body", "");
+            e.device = o.isNull("device") ? null : String.valueOf(o.opt("device")); e.type = o.optString("type", null);
+            // sequence_num is an int > 0 (HEALTH-WIRE.md 1.3); anything else is 0, not a wrapped value
+            long sq = o.optLong("sequence_num"); e.seq = sq > 0 && sq <= Integer.MAX_VALUE ? (int) sq : 0;
+            e.version = o.optDouble("version", 0); e.body = o.optString("body", "");
             return e;
         } catch (Exception ex) { return null; }
     }
-    /** The fields the plugin serializes toward the watch (WearableMessageManager:233-242). */
+    public static final String REMOTE_REQUEST = "com.samsung.android.shealth.REMOTE_REQUEST",
+        REMOTE_RESPONSE = "com.samsung.android.shealth.REMOTE_RESPONSE";
+    /** The fields the plugin serializes toward the watch (WearableMessageManager:233-242). For message
+     *  version 4.01 (older watches) the plugin renames REQUEST to REMOTE_REQUEST and anything else to
+     *  REMOTE_RESPONSE (HEALTH-WIRE.md 1.3, WearableMessageManager:120-126). */
     static String envelope(String message, String sender, String receiver, double version, String device, int seq, String type, String body) {
+        if (version < 5) message = "REQUEST".equals(message) ? REMOTE_REQUEST : REMOTE_RESPONSE;
         try {
             return new JSONObject().put("message", message).put("sender", sender).put("receiver", receiver).put("version", version)
                 .put("device", device).put("sequence_num", seq).put("type", type).put("body", body).toString();

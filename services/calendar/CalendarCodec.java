@@ -72,9 +72,11 @@ public final class CalendarCodec {
     public static long parseTime(String s, TimeZone local) {
         if (s == null) return -1; String t = s.trim();
         try {
-            if (t.matches("\\d{8}")) { SimpleDateFormat f = new SimpleDateFormat("yyyyMMdd", Locale.US); f.setTimeZone(TimeZone.getTimeZone("UTC")); return f.parse(t).getTime(); }
+            // Exact shapes only, and no rolling over (month 13, hour 25), like Time.parse.
+            if (t.matches("\\d{8}")) { SimpleDateFormat f = new SimpleDateFormat("yyyyMMdd", Locale.US); f.setLenient(false); f.setTimeZone(TimeZone.getTimeZone("UTC")); return f.parse(t).getTime(); }
+            if (!t.matches("\\d{8}T\\d{6}Z?")) return -1;
             boolean utc = t.endsWith("Z"); String b = utc ? t.substring(0, t.length() - 1) : t;
-            SimpleDateFormat f = new SimpleDateFormat("yyyyMMdd'T'HHmmss", Locale.US); f.setTimeZone(utc ? TimeZone.getTimeZone("UTC") : local);
+            SimpleDateFormat f = new SimpleDateFormat("yyyyMMdd'T'HHmmss", Locale.US); f.setLenient(false); f.setTimeZone(utc ? TimeZone.getTimeZone("UTC") : local);
             return f.parse(b).getTime();
         } catch (Exception e) { return -1; }
     }

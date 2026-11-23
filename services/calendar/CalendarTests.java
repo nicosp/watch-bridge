@@ -271,6 +271,12 @@ public class CalendarTests {
               "{\"count\":1,\"list\":[{\"UID\":\"abc\",\"SUMMARY\":\"x\",\"DTSTART\":\"20261122T100000Z\",\"DTEND\":\"20261122T110000Z\"}]}", tz) == null);
           java.util.List<CalendarCodec.Edit> ed = CalendarCodec.parseGearChange("{\"count\":1,\"list\":[{\"UID\":\"42\",\"SUMMARY\":\"x\"}]}", tz);
           ok("numeric-string UID still accepted", ed != null && ed.size() == 1 && ed.get(0).uid == 42); }
+        // Strict like android.text.format.Time.parse: no trailing junk, no rolled-over fields.
+        { java.util.TimeZone utc = java.util.TimeZone.getTimeZone("UTC");
+          ok("parseTime: trailing junk rejected", CalendarCodec.parseTime("20261122T100000junk", utc) == -1 && CalendarCodec.parseTime("20261122T100000Zx", utc) == -1);
+          ok("parseTime: month 13 / day 40 / hour 25 rejected", CalendarCodec.parseTime("20261340T100000Z", utc) == -1
+              && CalendarCodec.parseTime("20261140T100000Z", utc) == -1 && CalendarCodec.parseTime("20261122T250000Z", utc) == -1 && CalendarCodec.parseTime("20261340", utc) == -1);
+          ok("parseTime: valid forms still parse", CalendarCodec.parseTime("20261122T100000Z", utc) == 1795341600000L && CalendarCodec.parseTime("20261122", utc) == 1795305600000L); }
 System.out.println(); System.out.println("RESULT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
     }

@@ -353,6 +353,28 @@ public class ShealthSyncTests {
             ok("out of range dropped (count 12001, 5e9; distance 18001; heart rate 301; floor 10001)",
                ids.size() == 2);
         }
+        // Message version 4.01 (older Tizen watches): the plugin renames REQUEST to
+        // com.samsung.android.shealth.REMOTE_REQUEST and anything else to ..._REMOTE_RESPONSE (HEALTH-WIRE.md 1.3).
+        {
+            ShealthSync old = new ShealthSync(); old.onCapability("{\"device_type\":\"10050\",\"device_id\":\"x\",\"wearable_message\":{\"message_version\":4.01}}");
+            JSONObject rq = new JSONObject(old.request("{}"));
+            ok("v4.01: phone request named REMOTE_REQUEST", "com.samsung.android.shealth.REMOTE_REQUEST".equals(rq.optString("message")) && rq.optDouble("version") == 4.01);
+            ShealthSync.Envelope in = ShealthSync.parseEnvelope("{\"message\":\"com.samsung.tizengear.shealth.REMOTE_REQUEST\",\"sender\":\"w\",\"receiver\":\"p\",\"version\":4.01,\"device\":\"10050\",\"sequence_num\":3,\"type\":\"DATA\",\"body\":\"{}\"}");
+            JSONObject rsp = new JSONObject(old.response(in, "{}"));
+            ok("v4.01: reply named REMOTE_RESPONSE, seq echoed", "com.samsung.android.shealth.REMOTE_RESPONSE".equals(rsp.optString("message")) && rsp.optInt("sequence_num") == 3);
+            ShealthSync cur = new ShealthSync();
+            ok("v5.x keeps REQUEST / RESPONSE", "REQUEST".equals(new JSONObject(cur.request("{}")).optString("message"))
+                && "RESPONSE".equals(new JSONObject(cur.response(ShealthSync.parseEnvelope("{\"message\":\"REQUEST\",\"version\":5.03,\"sequence_num\":1}"), "{}")).optString("message")));
+        }
+        // Envelope edge cases: "device":null falls back to our device type; sequence_num must be an int > 0.
+        {
+            ShealthSync es = new ShealthSync();
+            ShealthSync.Envelope nd = ShealthSync.parseEnvelope("{\"message\":\"REQUEST\",\"version\":5.03,\"device\":null,\"sequence_num\":2}");
+            ok("device null -> reply uses our device type, not \"null\"", nd.device == null && "10050".equals(new JSONObject(es.response(nd, "{}")).optString("device")));
+            ok("sequence_num beyond int range -> 0, not wrapped", ShealthSync.parseEnvelope("{\"sequence_num\":3000000000}").seq == 0);
+            ok("negative sequence_num -> 0", ShealthSync.parseEnvelope("{\"sequence_num\":-5}").seq == 0);
+            ok("valid sequence_num kept", ShealthSync.parseEnvelope("{\"sequence_num\":2147483647}").seq == Integer.MAX_VALUE);
+        }
         System.out.println(); System.out.println("RESULT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
     }
