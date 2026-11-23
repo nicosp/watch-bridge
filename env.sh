@@ -72,6 +72,30 @@ verify_wsm_libs() {
 WSM_JNI="${WSM_JNI:-samsung}"
 NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-$(ls -d "$SDK"/ndk/* 2>/dev/null | sort -V | tail -1)}}"
 
+# wsm_open_bridge <dest dir> [<dir with Samsung's libwsm2.so>]
+# Builds our libwsm2_jni.so (app/wsm-jni/wsm_jni.c) into <dest dir>. Without Samsung's library it
+# links against a stub libwsm2.so (same soname, empty functions named after the WSM_* symbols the
+# bridge uses; never shipped), so the APK needs no Samsung code: the user adds libwsm2.so later and
+# it satisfies the bridge's dependency at runtime.
+wsm_open_bridge() {
+  local dest="$1" link="${2:-}" tb="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin" stub=""
+  local cc="$tb/aarch64-linux-android26-clang"
+  [ -x "$cc" ] || { echo "the open-source WSM bridge needs the Android NDK (sdkmanager \"ndk;<version>\", or set ANDROID_NDK_HOME)" >&2; return 1; }
+  mkdir -p "$dest"
+  if [ -z "$link" ]; then
+    stub="$(mktemp -d)"; link="$stub"
+    "$cc" -c -O2 -o "$stub/bridge.o" "$ROOT/app/wsm-jni/wsm_jni.c" || return 1
+    "$tb/llvm-nm" -u "$stub/bridge.o" | awk '$2 ~ /^(is_)?WSM_/ { print "void " $2 "(void) {}" }' > "$stub/stub.c"
+    [ -s "$stub/stub.c" ] || { echo "no WSM_* symbols found in wsm_jni.c" >&2; return 1; }
+    "$cc" -shared -fPIC -Wl,-soname,libwsm2.so -o "$stub/libwsm2.so" "$stub/stub.c" || return 1
+  fi
+  "$cc" -shared -fPIC -O2 -Wall -Werror -fstack-protector-strong -D_FORTIFY_SOURCE=2 \
+    -Wl,-soname,libwsm2_jni.so -Wl,-z,max-page-size=16384 -Wl,--no-undefined \
+    -o "$dest/libwsm2_jni.so" "$ROOT/app/wsm-jni/wsm_jni.c" -L"$link" -lwsm2 -llog || return 1
+  [ -n "$stub" ] && rm -rf "$stub"
+  echo "libwsm2_jni.so: built from app/wsm-jni/wsm_jni.c (open source)$([ "$link" = "$dest" ] || echo ", linked against a stub: Samsung's libwsm2.so is added at runtime")"
+}
+
 # wsm_libs <dest dir>: put libwsm2.so and libwsm2_jni.so (per WSM_JNI) into <dest dir>.
 wsm_libs() {
   local dest="$1" tmp; tmp="$(mktemp -d)"
@@ -83,15 +107,10 @@ wsm_libs() {
       verify_wsm_libs "$tmp/lib/arm64-v8a" libwsm2.so libwsm2_jni.so || return 1
       cp "$tmp/lib/arm64-v8a/libwsm2.so" "$tmp/lib/arm64-v8a/libwsm2_jni.so" "$dest/" ;;
     open)
-      local cc="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
-      [ -x "$cc" ] || { echo "WSM_JNI=open needs the Android NDK (sdkmanager \"ndk;<version>\", or set ANDROID_NDK_HOME)" >&2; return 1; }
       unzip -qo "$SAMSUNG_ACCESSORY_APK" 'lib/arm64-v8a/libwsm2.so' -d "$tmp" || return 1
       verify_wsm_libs "$tmp/lib/arm64-v8a" libwsm2.so || return 1
       cp "$tmp/lib/arm64-v8a/libwsm2.so" "$dest/"
-      "$cc" -shared -fPIC -O2 -Wall -Werror -fstack-protector-strong -D_FORTIFY_SOURCE=2 \
-        -Wl,-soname,libwsm2_jni.so -Wl,-z,max-page-size=16384 -Wl,--no-undefined \
-        -o "$dest/libwsm2_jni.so" "$ROOT/app/wsm-jni/wsm_jni.c" -L"$dest" -lwsm2 -llog || return 1
-      echo "libwsm2_jni.so: built from app/wsm-jni/wsm_jni.c (open source)" ;;
+      wsm_open_bridge "$dest" "$dest" || return 1 ;;
     *) echo "WSM_JNI must be 'samsung' or 'open' (got '$WSM_JNI')" >&2; return 1 ;;
   esac
   rm -rf "$tmp"

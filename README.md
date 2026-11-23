@@ -87,6 +87,12 @@ default package and sit in `sap/test/`, `app/test/` and the service folders.
 
 ## Samsung libraries (required, not included)
 
+The APKs on the [Releases](https://github.com/nicosp/watch-bridge/releases) page
+contain no Samsung code: our open-source bridge (`app/wsm-jni/wsm_jni.c`) is
+built in, and you add one file, `libwsm2.so`, in the app.
+[GET-SAMSUNG-LIBRARY.md](GET-SAMSUNG-LIBRARY.md) explains how to get it (the
+app links there).
+
 There are two ways to give Watch Bridge Samsung's library:
 
 - **Add it in the app** (any build): open **Samsung's security library** (the
@@ -233,6 +239,13 @@ adb install -r app/build/app.apk
 |---|---|---|
 | `bundle` (default when the Samsung APK is present) | Samsung's two libraries included | No, for your own use |
 | `none` (default otherwise) | no Samsung code; users add the library in the app | Yes |
+| `none` with `WSM_JNI=open` (needs the NDK) | our bridge built in; users add only `libwsm2.so` | Yes: this is the release build |
+
+Releases are built by `.github/workflows/release.yml` when a GitHub release is
+published: it runs the tests, builds `WSM_LIBS=none WSM_JNI=open` with the
+version from the tag (`v1.2.3`), checks that the APK contains our bridge and no
+Samsung library, and attaches the APK and its SHA-256 to the release. The
+signing key comes from repository secrets, listed at the top of the workflow.
 
 `WSM_LIBS=none` also puts a placeholder file (never loaded) in
 `lib/arm64-v8a/` so that Android runs the app as arm64 on x86_64 devices

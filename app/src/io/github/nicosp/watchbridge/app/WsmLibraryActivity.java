@@ -27,16 +27,17 @@ public class WsmLibraryActivity extends Activity {
         int pad = Ui.dp(this, 16); root.setPadding(pad, pad / 2, pad, pad);
         scroll.addView(root);
 
-        boolean bundled = WsmLibrary.bundled(this), added = WsmLibrary.added(this);
+        boolean bundled = WsmLibrary.bundled(this), added = WsmLibrary.added(this), engineOnly = WsmLibrary.engineOnly(this);
         LinearLayout card = Ui.card(this, root, bundled || added ? Ui.OK : Ui.WARN);
         TextView t = Ui.text(this, card, bundled ? "Included in this build" : added ? "Added" : "Not added yet");
         t.setTextSize(19); t.setTypeface(null, android.graphics.Typeface.BOLD);
         Ui.text(this, card, "Galaxy watches check the phone with Samsung's security protocol before they connect. "
             + "Watch Bridge uses Samsung's own library for this step and nothing else. It can't be included in Watch Bridge, "
-            + "so it is taken from Samsung Accessory Service, a free Samsung app.");
+            + "so you add it once" + (engineOnly ? ": one file, libwsm2.so, " : " ") + "from Samsung Accessory Service, a free Samsung app.");
         Ui.note(this, card, "Only the build Watch Bridge has checked is accepted: it has no network, file or Android access (see SAMSUNG-BLOB.md).");
 
         if (!bundled) {
+            Ui.button(this, root, "How to get it", v -> openHelp());
             Ui.header(this, root, added ? "Replace it" : "Add it");
             if (WsmLibrary.installedSamsungApp(this) != null) {
                 Ui.button(this, root, "Use Samsung Accessory Service on this phone", v -> run(() -> WsmLibrary.addFromInstalled(this)));
@@ -48,10 +49,10 @@ public class WsmLibraryActivity extends Activity {
                     catch (Exception e) { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=" + WsmLibrary.SAMSUNG_PACKAGE))); }
                 });
             }
-            Ui.button(this, root, "Choose an APK file…", v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-                .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{ "application/vnd.android.package-archive", "application/zip", "application/octet-stream" }), REQ_PICK));
-            Ui.note(this, root, "An APK of Samsung Accessory Service, or an APK bundle (.apks, .xapk, .apkm).");
+            Ui.button(this, root, engineOnly ? "Choose libwsm2.so or an APK file…" : "Choose an APK file…", v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_PICK));
+            Ui.note(this, root, (engineOnly ? "libwsm2.so (from lib/arm64-v8a in Samsung Accessory Service), or an APK of Samsung Accessory Service"
+                : "An APK of Samsung Accessory Service") + ", or an APK bundle (.apks, .xapk, .apkm).");
             if (added) Ui.button(this, root, "Remove it", v -> {
                 WsmLibrary.remove(this); Ui.toast(this, "Removed. Restart the phone or force-stop Watch Bridge for it to take effect."); render();
             });
@@ -76,9 +77,15 @@ public class WsmLibraryActivity extends Activity {
                     Ui.toast(this, "Samsung's security library added");
                     if (WatchService.isRunning()) startForegroundService(new Intent(this, WatchService.class));   // reconnect now
                     render();
-                } else new android.app.AlertDialog.Builder(this).setTitle("Not added").setMessage(msg).setPositiveButton("OK", null).show();
+                } else new android.app.AlertDialog.Builder(this).setTitle("Not added").setMessage(msg).setPositiveButton("OK", null)
+                    .setNeutralButton("How to get it", (d, w) -> openHelp()).show();
             });
         }, "wsm-add").start();
+    }
+
+    private void openHelp() {
+        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(WsmLibrary.HELP_URL))); }
+        catch (Exception e) { Ui.toast(this, WsmLibrary.HELP_URL); }
     }
 
     @Override protected void onResume() { super.onResume(); if (root != null) render(); }   // back from Google Play

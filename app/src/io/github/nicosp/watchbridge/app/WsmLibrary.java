@@ -22,14 +22,17 @@ import java.util.zip.ZipInputStream;
 /**
  * Samsung's WSM library (libwsm2.so + libwsm2_jni.so), which most watches need before they talk to
  * the phone. A build can bundle it (app/build-app.sh with Samsung's APK), or it is built without it
- * and the user adds it here from Samsung Accessory Service: the app installed on this phone, or an
- * APK / APK bundle file. Only the privacy-audited builds are accepted (AUDITED, the same hashes as
+ * and the user adds it here from Samsung Accessory Service: the app installed on this phone, an APK /
+ * APK bundle file, or libwsm2.so itself. Release builds carry our own bridge (app/wsm-jni), so there
+ * only libwsm2.so is needed (engineOnly). Only the privacy-audited builds are accepted (AUDITED, the same hashes as
  * WSM_AUDITED in env.sh; see SAMSUNG-BLOB.md). Nothing else is taken from Samsung's APK.
  */
 final class WsmLibrary {
     private WsmLibrary() {}
 
     static final String SAMSUNG_PACKAGE = "com.samsung.accessory";
+    /** How to get the library, for people (linked from the app). */
+    static final String HELP_URL = "https://github.com/nicosp/watch-bridge/blob/main/GET-SAMSUNG-LIBRARY.md";
     static final String ENGINE = "libwsm2.so", BRIDGE = "libwsm2_jni.so";
     /** sha256 -> file name. Keep in sync with WSM_AUDITED in env.sh (run-all-tests.sh checks). */
     static final Map<String, String> AUDITED;
@@ -46,13 +49,18 @@ final class WsmLibrary {
     /** Tell the loader (com.sec.android.WSM.Loader) where an added copy lives. Call before any WSM use. */
     static void prepare(Context c) { System.setProperty("watchbridge.wsm.dir", dir(c).getAbsolutePath()); }
 
-    /** Built into this APK. */
-    static boolean bundled(Context c) {
-        try (ZipFile z = new ZipFile(c.getApplicationInfo().sourceDir)) { return z.getEntry(ABI_DIR + BRIDGE) != null; }
+    private static boolean inApk(Context c, String name) {
+        try (ZipFile z = new ZipFile(c.getApplicationInfo().sourceDir)) { return z.getEntry(ABI_DIR + name) != null; }
         catch (IOException e) { return false; }
     }
+    /** Built into this APK. */
+    static boolean bundled(Context c) { return inApk(c, ENGINE); }
+    /** Our bridge is built in (release builds): only libwsm2.so is needed. */
+    static boolean engineOnly(Context c) { return !inApk(c, ENGINE) && inApk(c, BRIDGE); }
     /** Added by the user. */
-    static boolean added(Context c) { return new File(dir(c), ENGINE).isFile() && new File(dir(c), BRIDGE).isFile(); }
+    static boolean added(Context c) {
+        return new File(dir(c), ENGINE).isFile() && (engineOnly(c) || new File(dir(c), BRIDGE).isFile());
+    }
     static boolean available(Context c) { return bundled(c) || added(c); }
 
     /** Samsung Accessory Service installed on this phone, or null. */
@@ -70,13 +78,13 @@ final class WsmLibrary {
         try {
             for (String apk : apks) try (InputStream in = new FileInputStream(apk)) { scan(in, found, 0); }
         } catch (IOException e) { return "Could not read Samsung Accessory Service: " + e.getMessage(); }
-        return install(found, dir(c), AUDITED);
+        return install(found, dir(c), AUDITED, engineOnly(c));
     }
-    /** From an APK, or an APK bundle (.apks / .xapk / .apkm: a zip of APKs) the user picked. */
+    /** From a file the user picked: libwsm2.so itself, an APK, or an APK bundle (.apks / .xapk / .apkm). */
     static String addFromStream(Context c, InputStream in) {
         Map<String, byte[]> found = new HashMap<>();
-        try { scan(in, found, 0); } catch (IOException e) { return "Could not read the file: " + e.getMessage(); }
-        return install(found, dir(c), AUDITED);
+        try { read(in, found, AUDITED); } catch (IOException e) { return "Could not read the file: " + e.getMessage(); }
+        return install(found, dir(c), AUDITED, engineOnly(c));
     }
     static void remove(Context c) {
         File[] fs = dir(c).listFiles();
@@ -85,6 +93,16 @@ final class WsmLibrary {
 
     // --- pure Java below (tested on the desktop: app/test/WsmLibraryTests.java) ---
 
+    /** A picked file: a bare library (ELF; the hash check decides which one it is) or a zip. */
+    static void read(InputStream in, Map<String, byte[]> found, Map<String, String> audited) throws IOException {
+        java.io.BufferedInputStream b = new java.io.BufferedInputStream(in);
+        b.mark(4); byte[] magic = new byte[4]; int n = b.read(magic); b.reset();
+        if (n == 4 && magic[0] == 0x7f && magic[1] == 'E' && magic[2] == 'L' && magic[3] == 'F') {
+            byte[] so = readAll(b, 32 << 20);
+            String name = audited.get(sha256(so));
+            found.put(name != null ? name : ENGINE, so);                    // unknown: checked (and refused) as the engine
+        } else scan(b, found, 0);
+    }
     /** Collects lib/arm64-v8a/libwsm2*.so from a zip, looking inside nested APKs (bundles, depth 2). */
     static void scan(InputStream in, Map<String, byte[]> found, int depth) throws IOException {
         ZipInputStream z = new ZipInputStream(in);
@@ -95,22 +113,25 @@ final class WsmLibrary {
             if (found.size() == 2) return;
         }
     }
-    /** Checks both files against the audited hashes, then writes them read-only. Null on success. */
-    static String install(Map<String, byte[]> found, File dir, Map<String, String> audited) {
-        if (!found.containsKey(ENGINE) || !found.containsKey(BRIDGE))
-            return "This file doesn't contain Samsung's WSM library for arm64 phones (" + ABI_DIR + ENGINE + " and " + BRIDGE
-                + "). Use Samsung Accessory Service (com.samsung.accessory).";
+    /** Checks the needed files against the audited hashes, then writes them read-only. Null on success.
+     *  engineOnly: only libwsm2.so is needed and kept (our bridge is built in). */
+    static String install(Map<String, byte[]> found, File dir, Map<String, String> audited, boolean engineOnly) {
+        String[] need = engineOnly ? new String[]{ ENGINE } : new String[]{ ENGINE, BRIDGE };
+        for (String f : need) if (!found.containsKey(f))
+            return "This file doesn't contain " + (engineOnly ? ENGINE : ENGINE + " and " + BRIDGE) + " for arm64 phones"
+                + (found.isEmpty() ? "" : " (it has " + String.join(", ", found.keySet()) + ")")
+                + ". It is in Samsung Accessory Service (com.samsung.accessory), under " + ABI_DIR + ".";
         StringBuilder bad = new StringBuilder();
-        for (String f : new String[]{ ENGINE, BRIDGE }) {
+        for (String f : need) {
             String h = sha256(found.get(f));
             if (!f.equals(audited.get(h))) bad.append("\n").append(f).append(": ").append(h);
         }
         if (bad.length() > 0)
             return "This is a different build of Samsung's library from the one Watch Bridge has checked (see SAMSUNG-BLOB.md), so it was not added:"
-                + bad + "\nTry the Samsung Accessory Service version named in the README.";
+                + bad + "\nTry the Samsung Accessory Service version named in the guide (How to get it).";
         dir.mkdirs();
         try {
-            for (String f : new String[]{ ENGINE, BRIDGE }) {
+            for (String f : need) {
                 File tmp = new File(dir, f + ".tmp"), dst = new File(dir, f);
                 try (OutputStream o = new FileOutputStream(tmp)) { o.write(found.get(f)); }
                 dst.delete();
