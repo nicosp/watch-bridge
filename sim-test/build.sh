@@ -44,6 +44,7 @@ KS="$ROOT/app/debug.keystore"
 
 "$ADB" uninstall "$PKG" >/dev/null 2>&1
 "$ADB" install -r app.apk >/dev/null || { echo "INSTALL FAILED"; exit 1; }
+[ "${SIM_BUILD_ONLY:-0}" = 1 ] && { echo "built and installed $PKG"; exit 0; }   # for sim-test/bench.sh
 run_mode(){ MODE="$1"; PROF="${2:-watch3}"; TAG="$MODE-$PROF"
 "$ADB" shell am force-stop "$PKG" >/dev/null 2>&1; sleep 0.5
 "$ADB" logcat -c

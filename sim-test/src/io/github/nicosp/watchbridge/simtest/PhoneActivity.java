@@ -21,6 +21,7 @@ public class PhoneActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         String mode = getIntent().getStringExtra("mode");
+        if ("bench".equals(mode)) { new Thread(() -> Bench.run(this), "bench").start(); return; }   // sim-test/bench.sh
         HM = new io.github.nicosp.watchbridge.services.HostManagerSession(SimWatch.WATCH, HOST, "oobe".equals(mode), false);   // oobe: the user chose "set up a new watch"
         startService(new Intent(this, SimWatchService.class).putExtra("mode", mode).putExtra("profile", getIntent().getStringExtra("profile")));
         new Thread(this::run, "phone").start();

@@ -301,6 +301,13 @@ There is no Gradle build. The scripts call `javac`, `d8`, `aapt2` and
   protocol paths such as WSM v1 and the older health sync run too. Each value
   says whether it comes from Samsung's code, public model data, or is an
   assumption (no captures yet). `SIM_PROFILES="gears2"` runs a subset.
+- **Isolated WSM process cost** (not part of the suite): `sim-test/bench.sh`
+  compares running Samsung's library in the isolated process with loading it
+  in the app's own process: start-up, handshake, per-message encrypt/decrypt
+  and memory. On the x86_64 emulator (ARM translation) the isolated process
+  added about 150 ms per connection, 15 ms per handshake and 35–55 µs per
+  message, and used about 25 MB PSS while a watch is connected (none when
+  idle); loading the library in-process cost about 7 MB for the app's lifetime.
 - **Codec tests on Android's runtime**: with the emulator attached, the same
   test classes also run under Android's own runtime (`app_process`), whose
   `org.json`, regex and networking differ slightly from the desktop JVM's.
