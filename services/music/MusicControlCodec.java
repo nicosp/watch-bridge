@@ -43,7 +43,7 @@ public final class MusicControlCodec {
         StringBuilder b = new StringBuilder(head(MEDIA_IND, "success", n.appId))
             .append(",\"index\":\"-1\",\"audioId\":\"-1\",\"title\":").append(q(n.title)).append(",\"artist\":").append(q(n.artist))
             .append(",\"album\":").append(q(n.album)).append(",\"duration\":").append(n.durationMs);
-        if (n.artJpegBase64 != null) b.append(",\"image\":").append(q(n.artJpegBase64));
+        b.append(",\"image\":").append(q(n.artJpegBase64 == null ? "" : n.artJpegBase64));   // "" without art (MUSIC-CONTROL.md)
         return u(b.append('}').toString());
     }
     public static byte[] state(NowPlaying n) {

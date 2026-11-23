@@ -40,10 +40,10 @@ public final class AlarmCodec {
     public static byte[] actionResponse(int id) { return u("{\"msgId\":\"" + ACTION_RSP + "\",\"id\":" + id + "}"); }
     public static byte[] muteRequest() { return u("{\"msgId\":\"" + MUTE_REQ + "\"}"); }
 
-    /** Samsung dispatches by substring on the raw text; so do we. */
+    /** Samsung dispatches by substring on the raw text, in this order (ALARM.md, Impl:625-631); so do we. */
     public static String kind(byte[] p) {
         String s = new String(p, StandardCharsets.UTF_8);
-        for (String k : new String[]{ NOTI_REQ, ACTION_REQ, WATCH_MUTE_REQ }) if (s.contains(k)) return k;
+        for (String k : new String[]{ ACTION_REQ, NOTI_REQ, WATCH_MUTE_REQ }) if (s.contains(k)) return k;
         return null;
     }
 

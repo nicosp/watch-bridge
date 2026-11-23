@@ -49,7 +49,8 @@ public final class GalleryCodec {
     public static byte[] sendStopInd(int tid, boolean complete) { return u("{\"msgId\":\"" + SEND_STOP_IND + "\"" + tid(tid) + ",\"reason\":\"" + (complete ? "complete" : "cancel") + "\"}"); }
     public static byte[] manualEndInd(int tid, int count) { return u("{\"msgId\":\"" + MANUAL_END_IND + "\"" + tid(tid) + ",\"count\":" + count + "}"); }
 
-    /** AutoSyncListMsg.fromJSON: result mandatory; list unless result == "disable". */
+    /** AutoSyncListMsg.fromJSON: list unless result == "disable". Samsung requires "result"
+     *  (getString, GALLERY.md); we also accept a list without it, which costs nothing. */
     public static List<Item> parseList(String json) {
         List<Item> out = new ArrayList<>();
         try {

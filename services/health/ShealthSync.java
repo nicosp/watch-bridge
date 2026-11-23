@@ -236,8 +236,9 @@ public final class ShealthSync {
                 long st = r.optLong("start_time"), en = r.optLong("end_time", st); int off = r.optInt("time_offset");
                 switch (t.getKey()) {
                     case T_STEPS: {
-                        int c = r.optInt("count"); if (c > 0) out.add(rec(Kind.STEPS, id, st, en, off, c));
-                        double d = r.optDouble("distance", 0); if (d > 0) out.add(rec(Kind.DISTANCE, id + "#d", st, en, off, d));
+                        // Samsung Health's manifest ranges (SHEALTH-SIDE.md): it rejects rows outside them.
+                        long c = r.optLong("count"); if (c > 0 && c <= 12000) out.add(rec(Kind.STEPS, id, st, en, off, c));
+                        double d = r.optDouble("distance", 0); if (d > 0 && d <= 18000) out.add(rec(Kind.DISTANCE, id + "#d", st, en, off, d));
                         double k = r.optDouble("calorie", 0); if (k > 0) out.add(rec(Kind.ACTIVE_CALORIES, id + "#c", st, en, off, k));
                         break;
                     }
@@ -246,13 +247,20 @@ public final class ShealthSync {
                         JSONArray bins = blobArray(r.opt("binning_data"));
                         if (bins != null) for (int i = 0; i < bins.length(); i++) {
                             JSONObject b = bins.optJSONObject(i); if (b == null) continue;
-                            double bpm = b.optDouble("heart_rate", 0); if (bpm > 0) h.samples.add(new long[]{ b.optLong("start_time", st), Math.round(bpm) });
+                            double bpm = b.optDouble("heart_rate", 0); if (bpm > 0 && bpm <= 300) h.samples.add(new long[]{ b.optLong("start_time", st), Math.round(bpm) });
                         }
-                        if (h.samples.isEmpty() && h.value > 0) h.samples.add(new long[]{ st, Math.round(h.value) });
+                        if (h.samples.isEmpty() && h.value > 0 && h.value <= 300) h.samples.add(new long[]{ st, Math.round(h.value) });
                         if (!h.samples.isEmpty()) out.add(h);
                         break;
                     }
-                    case T_SLEEP: { Rec z = rec(Kind.SLEEP, id, st, en, off, r.optDouble("sleep_score", 0)); sleeps.put(id, z); out.add(z); break; }
+                    case T_SLEEP: {
+                        // Stage rows may come first (no order in the body): fill in the record they started.
+                        Rec z = sleeps.get(id);
+                        if (z == null) { z = rec(Kind.SLEEP, id, st, en, off, 0); sleeps.put(id, z); out.add(z); }
+                        z.value = r.optDouble("sleep_score", 0); z.offsetMs = off;
+                        z.start = Math.min(z.start, st); z.end = Math.max(z.end, Math.max(en, st));
+                        break;
+                    }
                     case T_STAGE: {
                         String sid = r.optString("sleep_id", null); int stage = r.optInt("stage");
                         Rec z = sid == null ? null : sleeps.get(sid);
@@ -265,7 +273,7 @@ public final class ShealthSync {
                         double d = r.optDouble("distance", 0); if (d > 0) out.add(rec(Kind.DISTANCE, id + "#d", st, en, off, d));
                         break;
                     }
-                    case T_FLOORS: { double f = r.optDouble("floor", 0); if (f > 0) out.add(rec(Kind.FLOORS, id, st, en, off, f)); break; }
+                    case T_FLOORS: { double f = r.optDouble("floor", 0); if (f > 0 && f <= 10000) out.add(rec(Kind.FLOORS, id, st, en, off, f)); break; }
                     case T_STRESS: out.add(rec(Kind.STRESS, id, st, en, off, r.optDouble("score", 0))); break;
                     default: break;                                    // other tables: kept raw by the app
                 }

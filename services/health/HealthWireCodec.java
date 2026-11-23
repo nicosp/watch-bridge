@@ -44,7 +44,8 @@ public final class HealthWireCodec {
             try {
                 inf.setInput(p, headerLen, p.length - headerLen);
                 while (!inf.finished()) {
-                    int n = inf.inflate(buf); if (n == 0 && (inf.needsInput() || inf.needsDictionary())) break;
+                    int n = inf.inflate(buf);
+                    if (n == 0 && (inf.needsInput() || inf.needsDictionary())) throw new java.io.IOException("COMP zlib: truncated stream");
                     out.write(buf, 0, n); if (out.size() > 16 << 20) throw new java.io.IOException("COMP payload too large");
                 }
             } catch (java.util.zip.DataFormatException e) { throw new java.io.IOException("COMP zlib: " + e.getMessage()); }
@@ -127,7 +128,8 @@ public final class HealthWireCodec {
             JSONObject u = s.optJSONObject("units"); if (u != null) r.distanceUnit = u.optString("distance_unit", null);
             JSONArray ex = s.optJSONArray("exercise_results");
             if (ex != null) for (int i = 0; i < ex.length(); i++) {
-                JSONObject e = ex.getJSONObject(i); Exercise x = new Exercise();
+                JSONObject e = ex.optJSONObject(i); if (e == null) continue;   // one bad entry mustn't lose the summary
+                Exercise x = new Exercise();
                 x.id = e.optString("id", null); x.startMs = e.optLong("start_time"); x.endMs = e.optLong("end_time"); x.offsetMs = e.optInt("time_offset");
                 x.type = e.optInt("exercise_type"); x.calories = e.optDouble("calorie", 0); x.distance = e.optDouble("distance", 0);
                 x.count = e.optInt("count"); x.durationMs = e.optLong("duration"); r.exercises.add(x);

@@ -162,7 +162,9 @@ public class WatchService extends Service {
                 // off the reader thread; one at a time, in order
                 router.execute(() -> {
                     try { routerFor(c).route(svc.profile, payload); }
-                    catch (Exception e) { Log.w(TAG, "routing " + svc.profile + ": " + e); }
+                    // StackOverflowError: Android's org.json parses recursively, so a deeply nested
+                    // message from the watch would otherwise kill this executor (and all routing).
+                    catch (Exception | StackOverflowError e) { Log.w(TAG, "routing " + svc.profile + ": " + e); }
                 });
             }
             @Override public void onDisconnected(Exception cause) { WatchService.this.onDisconnected(watchAddr); }

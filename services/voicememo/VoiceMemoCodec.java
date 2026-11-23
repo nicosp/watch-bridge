@@ -39,7 +39,8 @@ public final class VoiceMemoCodec {
     public static long rest(long free, long size) { return free - (size + SAFETY); }
 
     public static final class SizeReq { public String path, stt; public long size; }
-    /** TransferFileSizeReqMsg.fromJSON: path, getInt(size), then stt_data (missing = fine). */
+    /** TransferFileSizeReqMsg.fromJSON: path, size, then stt_data (missing = fine). Samsung reads
+     *  the size with getInt; we use getLong so files over 2 GB don't fail to parse. */
     public static SizeReq parseSize(String json) {
         SizeReq r = new SizeReq();
         try { org.json.JSONObject o = new org.json.JSONObject(json); r.path = o.getString("transfer_filepath"); r.size = o.getLong("transfer_filesize"); r.stt = o.has("stt_data") ? o.optString("stt_data") : null; }
