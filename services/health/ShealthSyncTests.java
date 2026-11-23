@@ -77,7 +77,8 @@ public class ShealthSyncTests {
         ShealthSync na = new ShealthSync(); na.onCapability("{\"device_id\":\"z\",\"sync_address\":{}}");
         ok("absent sync_address.common_sync -> default 'wearable' kept", na.watchSyncAddress.equals("wearable") && na.capabilityReceived);
         ShealthSync bs = new ShealthSync(); bs.onCapability("{\"device_id\":\"z\",\"wearable_message\":\"{not json\",\"protocol_feature\":42}");
-        ok("malformed sub-objects ignored, defaults kept", bs.capabilityReceived && bs.messageVersion == 5.03 && !bs.watchCompression && bs.wmBodyKey);
+        // A malformed wearable_message counts as absent: the message version then comes from protocol_version (default 4.51).
+        ok("malformed sub-objects ignored, defaults kept", bs.capabilityReceived && bs.messageVersion == 4.51 && !bs.watchCompression && bs.wmBodyKey);
         ShealthSync bad = new ShealthSync(); bad.onCapability("not json"); bad.onCapability(""); bad.onCapability("[1,2]"); bad.onCapability(null);
         ok("non-JSON / empty / array / null capability -> ignored, no throw", !bad.capabilityReceived && bad.protocolVersion == 4.51);
         ShealthSync st = new ShealthSync(); st.onCapability("{\"protocol_version\":\"abc\",\"wearable_message\":{\"message_version\":\"5.02\"}}");
@@ -374,6 +375,29 @@ public class ShealthSyncTests {
             ok("sequence_num beyond int range -> 0, not wrapped", ShealthSync.parseEnvelope("{\"sequence_num\":3000000000}").seq == 0);
             ok("negative sequence_num -> 0", ShealthSync.parseEnvelope("{\"sequence_num\":-5}").seq == 0);
             ok("valid sequence_num kept", ShealthSync.parseEnvelope("{\"sequence_num\":2147483647}").seq == Integer.MAX_VALUE);
+        }
+        // Older watches (SHEALTH-SIDE / Samsung Health WearableDeviceCapability and sync/m.java).
+        {
+            ShealthSync o = new ShealthSync();
+            o.onCapability("{\"device_type\":\"10035\",\"device_id\":\"x\",\"protocol_version\":4.21,\"protocol_feature\":{\"compression\":\"true\",\"long_term_sync\":\"true\"}}");
+            ok("no wearable_message: message version = protocol_version, compression from protocol_feature",
+               o.messageVersion == 4.21 && o.watchCompression && o.longTermSync && !o.phoneRequestsSupported());
+            JSONObject rq = new JSONObject(o.request("{}"));
+            ok("4.21 is not renamed (only exactly 4.01 is)", "REQUEST".equals(rq.optString("message")));
+            ShealthSync.Envelope in = ShealthSync.parseEnvelope("{\"message\":\"REQUEST\",\"sender\":\"w\",\"receiver\":\"p\",\"version\":4.21,\"sequence_num\":4,\"body\":"
+                + JSONObject.quote("[{\"" + STEPS + "\":[{\"datauuid\":\"a\",\"start_time\":1,\"end_time\":2,\"count\":10}]}]") + "}");
+            ShealthSync.Handled ho = o.onWatchRequest(in, "Pixel", 1000);
+            String ob = ShealthSync.decodeBody(new JSONObject(ho.responseEnvelope).getString("body"));
+            ok("below 4.51: reply body is {\"SYNC_RESPONSE\":\"SUCCESS_REQUEST\"}, compressed, no follow-up",
+               same(ob, "{\"SYNC_RESPONSE\":\"SUCCESS_REQUEST\"}") && !new JSONObject(ho.responseEnvelope).getString("body").startsWith("{")
+               && ho.followUpRequest == null && ho.sync != null && !ho.refused);
+            ShealthSync nolt = new ShealthSync(); nolt.onCapability("{\"device_type\":\"10035\",\"protocol_version\":4.21}");
+            ok("below 4.51 without long_term_sync: refused, no reply", nolt.onWatchRequest(in, "Pixel", 1000).refused
+               && nolt.onWatchRequest(in, "Pixel", 1000).responseEnvelope == null);
+            ShealthSync s2 = new ShealthSync(); s2.onCapability("{\"device_type\":10032,\"device_id\":\"x\",\"wearable_message\":{\"message_version\":5.01},\"sync_address\":{\"common_sync\":\"other\"}}");
+            ok("Gear S2 (10032): fixed receiver, sync_address ignored", "com.samsung.tizengear.app.shealth.wearable.syncmanager".equals(new JSONObject(s2.request("{}")).optString("receiver")));
+            ShealthSync w3 = new ShealthSync(); w3.onCapability("{\"device_type\":\"10050\",\"protocol_version\":4.51,\"wearable_message\":{\"message_version\":5.03}}");
+            ok("4.51 watch: phone requests still sent", w3.phoneRequestsSupported());
         }
         System.out.println(); System.out.println("RESULT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);

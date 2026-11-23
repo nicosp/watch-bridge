@@ -291,7 +291,7 @@ public final class WatchRouter {
                 if (sh == null) { actions.healthMessage(k, json); break; }   // Samsung Health role off: keep it
                 sh.onCapability(json);                                      // we are Samsung Health: answer, then ask for data
                 replier.reply(P_PEDOMETER, utf8b(ShealthSync.capabilityResponse(actions.healthVersionCode(), actions.sdkInt(), actions.countryIso())));
-                replier.reply(P_PEDOMETER, utf8b(sh.request(sh.requestDataBody(actions.phoneModel()))));
+                if (sh.phoneRequestsSupported()) replier.reply(P_PEDOMETER, utf8b(sh.request(sh.requestDataBody(actions.phoneModel()))));
                 break;
             }
             case ENVELOPE: {
@@ -301,6 +301,7 @@ public final class WatchRouter {
                 if ("REQUEST".equals(e.message) || "REQUEST_ONLY".equals(e.message)
                         || e.message.endsWith("REMOTE_REQUEST")) {
                     ShealthSync.Handled h = sh.onWatchRequest(e, actions.phoneModel(), System.currentTimeMillis());
+                    if (h.refused) { actions.unhandled(P_PEDOMETER, "health sync: watch protocol " + sh.watchProtocolVersion + " without long_term_sync (Samsung Health doesn't sync it either)", p); break; }
                     if (h.sync != null && !h.sync.tables.isEmpty()) actions.healthRecords(ShealthSync.records(h.sync), h.sync);
                     replier.reply(P_PEDOMETER, utf8b(h.responseEnvelope));  // every REQUEST answered, same sequence_num
                     if (h.followUpRequest != null) replier.reply(P_PEDOMETER, utf8b(h.followUpRequest));

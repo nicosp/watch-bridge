@@ -23,7 +23,9 @@ public final class ShealthSync {
 
     // ---- negotiated per watch (from its capability)
     public double protocolVersion = 4.51, messageVersion = 5.03;
-    public boolean watchCompression, wmBodyKey = true, capabilityReceived;
+    /** The watch's protocol_version as sent (Samsung Health's "n"); below 4.51 the common sync is the older form. */
+    public double watchProtocolVersion = 4.51;
+    public boolean watchCompression, wmBodyKey = true, capabilityReceived, longTermSync;
     public String watchSyncAddress = "wearable", deviceType = "10050", deviceId;
     public long watchLastSyncTime = -1, phoneLastSyncTime;
     private int seq = 0;
@@ -33,13 +35,20 @@ public final class ShealthSync {
     public void onCapability(String json) {
         try {
             JSONObject c = new JSONObject(json);
-            protocolVersion = Math.min(4.51, c.optDouble("protocol_version", 4.51));
+            watchProtocolVersion = c.optDouble("protocol_version", 4.51);
+            protocolVersion = Math.min(4.51, watchProtocolVersion);
             if (c.has("device_type")) deviceType = String.valueOf(c.opt("device_type"));
             deviceId = c.optString("device_id", deviceId);
-            JSONObject wm = obj(c, "wearable_message");
+            JSONObject wm = obj(c, "wearable_message"), pf = obj(c, "protocol_feature");
             if (wm != null) { messageVersion = Math.min(5.03, wm.optDouble("message_version", 5.03)); watchCompression = wm.optBoolean("message_compression", false); }
-            JSONObject pf = obj(c, "protocol_feature");
+            else {
+                // No wearable_message (older watches): Samsung Health uses protocol_version as the message
+                // version and protocol_feature.compression (WearableDeviceCapability.K / compression).
+                messageVersion = Math.min(5.03, watchProtocolVersion);
+                watchCompression = pf != null && "true".equalsIgnoreCase(String.valueOf(pf.opt("compression")));
+            }
             if (pf != null) wmBodyKey = !"false".equals(String.valueOf(pf.opt("wm_body_key")));
+            longTermSync = pf != null && "true".equalsIgnoreCase(String.valueOf(pf.opt("long_term_sync")));
             JSONObject sa = obj(c, "sync_address");
             if (sa != null && sa.has("common_sync")) watchSyncAddress = sa.optString("common_sync", watchSyncAddress);
             capabilityReceived = true;
@@ -126,10 +135,10 @@ public final class ShealthSync {
     public static final String REMOTE_REQUEST = "com.samsung.android.shealth.REMOTE_REQUEST",
         REMOTE_RESPONSE = "com.samsung.android.shealth.REMOTE_RESPONSE";
     /** The fields the plugin serializes toward the watch (WearableMessageManager:233-242). For message
-     *  version 4.01 (older watches) the plugin renames REQUEST to REMOTE_REQUEST and anything else to
-     *  REMOTE_RESPONSE (HEALTH-WIRE.md 1.3, WearableMessageManager:120-126). */
+     *  version exactly 4.01 (older watches) the plugin renames REQUEST to REMOTE_REQUEST and anything
+     *  else to REMOTE_RESPONSE (HEALTH-WIRE.md 1.3, WearableMessageManager:120-126). */
     static String envelope(String message, String sender, String receiver, double version, String device, int seq, String type, String body) {
-        if (version < 5) message = "REQUEST".equals(message) ? REMOTE_REQUEST : REMOTE_RESPONSE;
+        if (Math.abs(version - 4.01) < 1e-4) message = "REQUEST".equals(message) ? REMOTE_REQUEST : REMOTE_RESPONSE;
         try {
             return new JSONObject().put("message", message).put("sender", sender).put("receiver", receiver).put("version", version)
                 .put("device", device).put("sequence_num", seq).put("type", type).put("body", body).toString();
@@ -141,10 +150,16 @@ public final class ShealthSync {
                 req.version > 0 ? req.version : messageVersion, req.device != null ? req.device : deviceType, req.seq, req.type != null ? req.type : "DATA",
                 encodeBody(bodyJson));
     }
+    public static final String GEAR_S2_SYNC_MANAGER = "com.samsung.tizengear.app.shealth.wearable.syncmanager";
+    /** Below protocol 4.51 Samsung Health sends the watch no REQUEST_DATA (PROTOCOL_NOT_SUPPORT) and
+     *  no requests at all below 4.01; it only answers the watch's SYNC_DATA (sync/m.java). */
+    public boolean phoneRequestsSupported() { return watchProtocolVersion >= 4.51; }
     /** Phone REQUEST (e.g. REQUEST_DATA to start a sync). */
     public synchronized String request(String bodyJson) {
         seq = seq >= Integer.MAX_VALUE - 1 ? 1 : seq + 1;
-        return envelope("REQUEST", SYNC_MANAGER, watchSyncAddress, messageVersion, deviceType, seq, "DATA", encodeBody(bodyJson));
+        // Samsung Health hard-codes the Gear S2's (device type 10032) receiver and ignores sync_address (sync/m.java j()).
+        String to = "10032".equals(deviceType) ? GEAR_S2_SYNC_MANAGER : watchSyncAddress;
+        return envelope("REQUEST", SYNC_MANAGER, to, messageVersion, deviceType, seq, "DATA", encodeBody(bodyJson));
     }
 
     // ================================================================ sync bodies
@@ -210,19 +225,31 @@ public final class ShealthSync {
     }
 
     /** Result of handling one watch REQUEST. */
-    public static final class Handled { public String responseEnvelope, followUpRequest; public Sync sync; public boolean syncComplete; }
+    /** refused: the watch can't sync this way (older protocol without long_term_sync): no reply, nothing stored. */
+    public static final class Handled { public String responseEnvelope, followUpRequest; public Sync sync; public boolean syncComplete, refused; }
     /** Answer a watch DATA REQUEST (SYNC_DATA / REQUEST_DATA / CHECK_STATUS / LOG_DATA) — always SUCCESS, as Samsung Health. */
     public Handled onWatchRequest(Envelope req, String phoneModel, long now) {
         Handled h = new Handled();
+        boolean older = watchProtocolVersion < 4.51;
+        // Below 4.51 Samsung Health syncs only if the watch has protocol_feature.long_term_sync; otherwise it
+        // stops before storing anything ("CommonSync is not support", sync/m.java n()), with no reply.
+        if (older && !longTermSync) { h.refused = true; return h; }
         Sync s = parseSyncBody(decodeBody(req.body));
         h.sync = s;
-        String action = s != null && s.action != null ? s.action : "SYNC_DATA";
-        String result = s == null ? "PARSING_ERROR" : "SUCCESS";
+        // Below 4.51 every request is SYNC_DATA (no message_info action) and the reply is just the result
+        // string: {"SYNC_RESPONSE":"SUCCESS_REQUEST"} (sync/m.java m(), i(), l()).
+        String action = older ? "SYNC_DATA" : s != null && s.action != null ? s.action : "SYNC_DATA";
         if (s != null && s.lastSyncTime >= 0) watchLastSyncTime = s.lastSyncTime;
-        h.responseEnvelope = response(req, responseBody(action, result, phoneModel));
+        h.responseEnvelope = response(req, older ? olderResponseBody(s == null ? "PARSING_ERROR" : "SUCCESS_REQUEST")
+                                                 : responseBody(action, s == null ? "PARSING_ERROR" : "SUCCESS", phoneModel));
         if (s != null && "SYNC_DATA".equals(action) && s.lastChunk) h.syncComplete = true;
-        if (s != null && "REQUEST_DATA".equals(action)) h.followUpRequest = request(emptySyncDataBody(phoneModel, now));   // Samsung follows with its SYNC_DATA
+        if (!older && s != null && "REQUEST_DATA".equals(action)) h.followUpRequest = request(emptySyncDataBody(phoneModel, now));   // Samsung follows with its SYNC_DATA
         return h;
+    }
+    /** Protocol below 4.51: {"SYNC_RESPONSE":"<result>"}, or the bare string when wm_body_key is false. */
+    String olderResponseBody(String result) {
+        try { return wmBodyKey ? new JSONObject().put("SYNC_RESPONSE", result).toString() : result; }
+        catch (Exception e) { throw new RuntimeException(e); }
     }
 
     // ================================================================ rows -> records
