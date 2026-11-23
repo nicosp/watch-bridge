@@ -26,7 +26,8 @@ javac -d "$B/classes" -classpath "$JAR" -source 17 -target 17 @"$LIST"
 wsm_libs "$B/lib/arm64-v8a"      # Samsung engine + bridge (WSM_JNI=samsung|open, see env.sh)
 
 # 3. dex + package + sign
-"$BT/d8" --min-api 26 --output "$B" $(find "$B/classes" -name '*.class') --lib "$JAR"
+mapfile -t CLASSES < <(find "$B/classes" -name '*.class')
+"$BT/d8" --min-api 26 --output "$B" "${CLASSES[@]}" --lib "$JAR"
 "$BT/aapt2" link -I "$JAR" --manifest "$HERE/AndroidManifest.xml" \
   --min-sdk-version 26 --target-sdk-version 34 -o "$B/base.apk"
 cd "$B"; cp base.apk app-unsigned.apk

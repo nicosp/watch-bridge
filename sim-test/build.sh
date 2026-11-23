@@ -32,9 +32,10 @@ find "$HERE/src" -name '*.java' >> "$LIST"
 javac -d "$B/classes" -classpath "$JAR" -source 17 -target 17 @"$LIST" 2>&1 | grep -vE "warning|^Note|^1 warning|system modules|--release" || true
 [ -n "$(find "$B/classes" -name 'SimWatch.class')" ] || { echo "COMPILE FAILED"; exit 1; }
 wsm_libs "$B/lib/arm64-v8a" > /dev/null || { echo "WSM LIBS FAILED"; exit 1; }   # WSM_JNI=samsung|open
-"$BT/d8" --min-api 26 --output "$B" $(find "$B/classes" -name '*.class') --lib "$JAR"
+mapfile -t CLASSES < <(find "$B/classes" -name '*.class')
+"$BT/d8" --min-api 26 --output "$B" "${CLASSES[@]}" --lib "$JAR"
 "$BT/aapt2" link -I "$JAR" --manifest "$B/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 34 -o "$B/base.apk"
-cd "$B"; cp base.apk u.apk; zip -q u.apk classes.dex lib/arm64-v8a/libwsm2.so lib/arm64-v8a/libwsm2_jni.so
+cd "$B" || exit 1; cp base.apk u.apk; zip -q u.apk classes.dex lib/arm64-v8a/libwsm2.so lib/arm64-v8a/libwsm2_jni.so
 KS="$ROOT/app/debug.keystore"
 "$BT/zipalign" -f 4 u.apk app.apk
 "$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android app.apk 2>/dev/null
@@ -45,7 +46,7 @@ run_mode(){ MODE="$1"
 "$ADB" shell am force-stop "$PKG" >/dev/null 2>&1; sleep 0.5
 "$ADB" logcat -c
 "$ADB" shell am start -n "$PKG/.PhoneActivity" -e mode "$MODE" >/dev/null
-for i in $(seq 1 60); do "$ADB" logcat -d -s WBSIM:* | grep -q "SIM_DONE\|SIM FAIL\|PHONE FAIL" && break; sleep 0.5; done
+for _ in $(seq 1 60); do "$ADB" logcat -d -s WBSIM:* | grep -q "SIM_DONE\|SIM FAIL\|PHONE FAIL" && break; sleep 0.5; done
 sleep 1
 LOG="$("$ADB" logcat -d -s WBSIM:* SAP:*)"; mkdir -p "$HERE/out"; echo "$LOG" > "$HERE/out/sim-$MODE.log"
 echo "=== sim watch mode: $MODE"

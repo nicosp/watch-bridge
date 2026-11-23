@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034  # sourced: its variables are used by the scripts that source it
 # Shared settings for the build, test and capture scripts. Source it; don't run it.
 # Every value can be overridden from the environment.
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

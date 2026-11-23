@@ -52,6 +52,15 @@ done < <(find "$HERE/app" "$HERE/sap" "$HERE/services" "$HERE/capture" -name '*T
 if [ ${#unrun[@]} -eq 0 ]; then echo "RESULT: every *Tests.java is run"
 else printf 'not run by any step: %s\n' "${unrun[@]}"; fail "add a step for each file above"; fi
 
+step "Shell scripts pass shellcheck (warnings and errors)"
+if command -v shellcheck >/dev/null; then
+  mapfile -t SCRIPTS < <(cd "$HERE" && git ls-files '*.sh' 2>/dev/null || find . -name '*.sh' -not -path './private/*' -not -path './.venv/*')
+  if out="$(cd "$HERE" && shellcheck -S warning "${SCRIPTS[@]}" 2>&1)"; then echo "RESULT: ${#SCRIPTS[@]} scripts clean"
+  else echo "$out" | head -40; fail "shellcheck"; fi
+else
+  skip "shellcheck not installed (apt install shellcheck)" optional
+fi
+
 step "SAP transport unit tests"
 bash "$HERE/sap/run-tests.sh" || fail "SAP transport tests"
 

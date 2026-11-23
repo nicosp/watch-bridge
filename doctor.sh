@@ -12,7 +12,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 FIX=0; [ "${1:-}" = --fix ] && FIX=1
 missing=0
 
-if [ -t 1 ]; then G=$'\033[32m' Y=$'\033[33m' R=$'\033[31m' N=$'\033[0m'; else G= Y= R= N=; fi
+if [ -t 1 ]; then G=$'\033[32m' Y=$'\033[33m' R=$'\033[31m' N=$'\033[0m'; else G='' Y='' R='' N=''; fi
 ok()   { printf '  %s%-8s%s %-24s %s\n' "$G" ok "$N" "$1" "$2"; }
 warn() { printf '  %s%-8s%s %-24s %s\n' "$Y" missing "$N" "$1" "$2"; }
 bad()  { printf '  %s%-8s%s %-24s %s\n' "$R" MISSING "$N" "$1" "$2"; missing=1; }
@@ -80,6 +80,7 @@ else warn "NDK" "only for the open-source WSM bridge: sdkmanager \"ndk;<version>
 
 echo
 echo "Research tools (optional)"
+if command -v shellcheck >/dev/null; then ok "shellcheck" "$(command -v shellcheck)"; else warn "shellcheck" "checks the shell scripts in run-all-tests.sh: apt install shellcheck"; fi
 if command -v jadx >/dev/null; then ok "jadx" "$(command -v jadx)"; else warn "jadx" "for re/decompile.sh: https://github.com/skylot/jadx"; fi
 if [ -x "$HERE/.venv/bin/python" ] && "$HERE/.venv/bin/python" -c 'import capstone, elftools' 2>/dev/null; then ok "Python RE deps" ".venv (capstone, pyelftools)"
 else warn "Python RE deps" "python3 -m venv .venv && .venv/bin/pip install -r re/requirements.txt"; fi
