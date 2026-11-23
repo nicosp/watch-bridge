@@ -70,7 +70,7 @@ public class HostManagerTests {
         n = x.sent.size();
         w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_wearable_ready_for_restore_res\"}"));
         ok("ready_for_restore_res -> CONNECTED", x.hm.state == HostManagerSession.State.CONNECTED);
-        ok("then time zone, date/time, 12/24", x.idx("mgr_sync_time_zone_req") >= n && x.sent.get(x.idx("mgr_sync_time_zone_req")).contains("\"data\":\"Europe/Athens\"")
+        ok("then time zone, date/time, 12/24", x.idx("mgr_sync_time_zone_req") >= n && x.sent.get(x.idx("mgr_sync_time_zone_req")).replace("\\/", "/").contains("\"data\":\"Europe/Athens\"")   // Android's org.json escapes "/" (as Samsung's app does)
             && x.idx("mgr_only_sync_date_time_req") > 0 && x.sent.get(x.idx("mgr_sync_time_1224_time")).contains("\"data\":\"24\""));
         ok("then initial-done: apps, widgets (feature on), clocks order", x.idx("mgr_apps_order_req") > 0 && x.idx("mgr_widgets_order_req") > 0 && x.idx("mgr_clocks_order_req") > 0);
         int si = x.idx("mgr_sync_init_setting_req");

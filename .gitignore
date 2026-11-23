@@ -11,6 +11,7 @@
 build/
 out/
 out2/
+out-*/
 capture/out/
 __pycache__/
 *.class

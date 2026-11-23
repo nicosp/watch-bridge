@@ -252,6 +252,9 @@ There is no Gradle build. The scripts call `javac`, `d8`, `aapt2` and
   emulator is attached (below). The simulated watch exercises pairing,
   notifications, calls, file transfer and first-time setup against the real
   app.
+- **Codec tests on Android's runtime**: with the emulator attached, the same
+  test classes also run under Android's own runtime (`app_process`), whose
+  `org.json`, regex and networking differ slightly from the desktop JVM's.
 - **Full app build**: skipped when the Samsung APK is missing.
 
 A compile error fails the run and is printed. A step is skipped only when a

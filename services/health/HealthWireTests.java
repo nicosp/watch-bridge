@@ -8,6 +8,26 @@ import java.util.Set;
 import java.util.TreeSet;
 
 public class HealthWireTests {
+    // Works with both desktop org.json and Android's built-in copy (no keySet() or similar() there).
+    static java.util.Set<String> keysOf(JSONObject o) { java.util.Set<String> s = new java.util.TreeSet<>(); for (java.util.Iterator<String> i = o.keys(); i.hasNext(); ) s.add(i.next()); return s; }
+    static boolean eq(Object a, Object b) {
+        try {
+            if (a instanceof JSONObject && b instanceof JSONObject) {
+                JSONObject x = (JSONObject) a, y = (JSONObject) b;
+                if (!keysOf(x).equals(keysOf(y))) return false;
+                for (String k : keysOf(x)) if (!eq(x.get(k), y.get(k))) return false;
+                return true;
+            }
+            if (a instanceof org.json.JSONArray && b instanceof org.json.JSONArray) {
+                org.json.JSONArray x = (org.json.JSONArray) a, y = (org.json.JSONArray) b;
+                if (x.length() != y.length()) return false;
+                for (int i = 0; i < x.length(); i++) if (!eq(x.get(i), y.get(i))) return false;
+                return true;
+            }
+            if (a instanceof Number && b instanceof Number) return ((Number) a).doubleValue() == ((Number) b).doubleValue();
+            return a == null ? b == null : a.equals(b);
+        } catch (Exception e) { return false; }
+    }
     static int pass = 0, fail = 0;
     static void ok(String n, boolean c) { if (c) { pass++; System.out.println("  PASS " + n); } else { fail++; System.out.println("  FAIL " + n); } }
     static byte[] u(String s) { return s.getBytes(StandardCharsets.UTF_8); }
@@ -15,7 +35,7 @@ public class HealthWireTests {
     static boolean throwsIo(byte[] p) { try { HealthWireCodec.decompress(p); return false; } catch (java.io.IOException e) { return true; } catch (Exception e) { return false; } }
     static byte[] cat(byte[] a, byte[] b) { byte[] r = Arrays.copyOf(a, a.length + b.length); System.arraycopy(b, 0, r, a.length, b.length); return r; }
     static byte[] gz(byte[] d) throws Exception { ByteArrayOutputStream o = new ByteArrayOutputStream(); try (java.util.zip.GZIPOutputStream g = new java.util.zip.GZIPOutputStream(o)) { g.write(d); } return o.toByteArray(); }
-    static Set<String> keys(JSONObject o) { return new TreeSet<>(o.keySet()); }
+    static Set<String> keys(JSONObject o) { return new TreeSet<>(keysOf(o)); }
 
     public static void main(String[] a) throws Exception {
         System.out.println("Health wire (plugin shealthproviders, HEALTH-WIRE.md):");
@@ -102,7 +122,7 @@ public class HealthWireTests {
             && c.getInt("health_version") == 6241031 && c.getString("os").equals("android") && c.getString("receiver").equals("wearable")
             && c.getString("sender").equals("wearable_manager") && c.getString("status").equals("installed"));
         ok("message_feature is a JSON *string* with the three flags", c.get("message_feature") instanceof String
-            && new JSONObject(c.getString("message_feature")).similar(new JSONObject("{\"notification\":true,\"storeLink\":true,\"tileViewer\":true}")));
+            && eq(new JSONObject(c.getString("message_feature")), new JSONObject("{\"notification\":true,\"storeLink\":true,\"tileViewer\":true}")));
         JSONObject cu = new JSONObject(HealthWireCodec.capabilityResponse(false, 6241031));
         ok("uninstalled -> status uninstalled, health_version -1", cu.getString("status").equals("uninstalled") && cu.getInt("health_version") == -1);
         ok("own response is not itself a manager request (no loop)", !HealthWireCodec.isManagerCapabilityRequest(cap) && HealthWireCodec.classify(cap) == Kind.CAPABILITY);

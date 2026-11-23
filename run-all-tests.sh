@@ -176,6 +176,34 @@ else
   skip "Android NDK not installed (optional; see README)" optional
 fi
 
+step "Codec tests on Android's runtime (emulator)"
+# The same test classes, run with app_process so org.json, regex and networking are
+# Android's own (they differ from the desktop JVM in small ways).
+if have_emulator; then
+  AO="$S/out-android"; rm -rf "${AO:?}"; mkdir -p "$AO/codecs"
+  mapfile -t ALL_CODECS < <(find "$S" -name '*.java' ! -name '*Tests.java' | sort)
+  if jc "$AO/codecs" "$JAR" "${ALL_CODECS[@]}"; then
+    "$ADB" push -q "$S/weather/sample-openmeteo.json" /data/local/tmp/wb-sample-openmeteo.json </dev/null
+    total=0
+    while IFS= read -r t; do
+      tc="$(basename "$t" .java)"   # not n: that is the step counter
+      jc "$AO/$tc" "$JAR:$AO/codecs" "$t" || { rc=1; continue; }
+      mapfile -t CLS < <(find "$AO/codecs" "$AO/$tc" -name '*.class')
+      "$BT/d8" --min-api 26 --output "$AO/$tc.zip" "${CLS[@]}" --lib "$JAR" 2>/dev/null || { fail "$tc: d8"; continue; }
+      "$ADB" push -q "$AO/$tc.zip" "/data/local/tmp/wbtest-$tc.zip" </dev/null
+      arg=""; [ "$tc" = WeatherTests ] && arg=/data/local/tmp/wb-sample-openmeteo.json
+      out="$("$ADB" shell "CLASSPATH=/data/local/tmp/wbtest-$tc.zip timeout 300 app_process /system/bin $tc $arg" </dev/null 2>&1)"
+      res="$(echo "$out" | grep -E '^RESULT' | tail -1)"
+      if echo "$res" | grep -qE 'passed, 0 failed'; then total=$((total + 1))
+      else echo "$out" | grep -E '^\s+FAIL|Exception' | head -10; fail "$tc on Android: ${res:-no result (crashed?)}"; fi
+    done < <(find "$S" -name '*Tests.java' | sort)
+    "$ADB" shell 'rm -f /data/local/tmp/wbtest-*.zip /data/local/tmp/wb-sample-openmeteo.json' >/dev/null 2>&1
+    echo "RESULT: $total test classes pass on Android's runtime"
+  else rc=1; fi
+else
+  skip "no emulator attached (start one with ./test-emulator.sh start)" optional
+fi
+
 step "WSM crypto integration test (emulator)"
 if have_emulator; then
   bash "$HERE/wsm-test/build.sh" | tail -3; [ "${PIPESTATUS[0]}" -eq 0 ] || fail "WSM crypto test"

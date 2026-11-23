@@ -12,10 +12,30 @@ import java.util.List;
 import java.util.TreeSet;
 
 public class ShealthSyncTests {
+    // Works with both desktop org.json and Android's built-in copy (no keySet() or similar() there).
+    static java.util.Set<String> keysOf(JSONObject o) { java.util.Set<String> s = new java.util.TreeSet<>(); for (java.util.Iterator<String> i = o.keys(); i.hasNext(); ) s.add(i.next()); return s; }
+    static boolean eq(Object a, Object b) {
+        try {
+            if (a instanceof JSONObject && b instanceof JSONObject) {
+                JSONObject x = (JSONObject) a, y = (JSONObject) b;
+                if (!keysOf(x).equals(keysOf(y))) return false;
+                for (String k : keysOf(x)) if (!eq(x.get(k), y.get(k))) return false;
+                return true;
+            }
+            if (a instanceof JSONArray && b instanceof JSONArray) {
+                JSONArray x = (JSONArray) a, y = (JSONArray) b;
+                if (x.length() != y.length()) return false;
+                for (int i = 0; i < x.length(); i++) if (!eq(x.get(i), y.get(i))) return false;
+                return true;
+            }
+            if (a instanceof Number && b instanceof Number) return ((Number) a).doubleValue() == ((Number) b).doubleValue();
+            return a == null ? b == null : a.equals(b);
+        } catch (Exception e) { return false; }
+    }
     static int pass = 0, fail = 0;
     static void ok(String n, boolean c) { if (c) { pass++; System.out.println("  PASS " + n); } else { fail++; System.out.println("  FAIL " + n); } }
     static String b64gz(String s) throws Exception { ByteArrayOutputStream o = new ByteArrayOutputStream(); try (java.util.zip.GZIPOutputStream g = new java.util.zip.GZIPOutputStream(o)) { g.write(s.getBytes(StandardCharsets.UTF_8)); } return Base64.getEncoder().encodeToString(o.toByteArray()); }
-    static boolean same(String a, String b) { try { return a.trim().startsWith("[") ? new JSONArray(a).similar(new JSONArray(b)) : new JSONObject(a).similar(new JSONObject(b)); } catch (Exception e) { return false; } }
+    static boolean same(String a, String b) { try { return a.trim().startsWith("[") ? eq(new JSONArray(a), new JSONArray(b)) : eq(new JSONObject(a), new JSONObject(b)); } catch (Exception e) { return false; } }
     static List<Rec> of(List<Rec> l, Kind k) { List<Rec> r = new ArrayList<>(); for (Rec x : l) if (x.kind == k) r.add(x); return r; }
     static List<Rec> recs(String body) { return ShealthSync.records(ShealthSync.parseSyncBody(body)); }
     static String req(String bodyField) { return "{\"message\":\"REQUEST\",\"sender\":\"com.samsung.wearable.shealth.syncmanager\",\"receiver\":\"" + ShealthSync.SYNC_MANAGER
@@ -68,13 +88,13 @@ public class ShealthSyncTests {
             && r.getString("message_type").equals("com.samsung.android.app.shealth.RESPONSE_CAPABILITY") && r.getString("capability_type").equals("com.samsung.shealth.RESPONSE_CAPABILITY")
             && r.getString("sender").equals("shealth") && r.getString("receiver").equals("wearable"));
         ok("binning pedometer 4 (:360)", r.getJSONObject("binning").getInt("pedometer") == 4);
-        ok("protocol_feature (:366,:368)", r.getJSONObject("protocol_feature").similar(new JSONObject("{\"wearable_messaging\":true,\"compression\":true,\"sync_duration\":30,\"wm_chunk_size\":10000,\"blob_compression\":true}")));
+        ok("protocol_feature (:366,:368)", eq(r.getJSONObject("protocol_feature"), new JSONObject("{\"wearable_messaging\":true,\"compression\":true,\"sync_duration\":30,\"wm_chunk_size\":10000,\"blob_compression\":true}")));
         ok("compression gzip, common_sync = sync manager (:374)", r.getJSONObject("compression").getString("format").equals("gzip")
             && r.getJSONObject("sync_address").getString("common_sync").equals("com.samsung.android.app.shealth.wearable.syncmanager"));
-        ok("wearable_message (:383,:387)", r.getJSONObject("wearable_message").similar(new JSONObject("{\"message_version\":5.03,\"message_support\":true,\"message_compression\":true,\"message_compression_format\":\"gzip\",\"message_size\":10000}")));
+        ok("wearable_message (:383,:387)", eq(r.getJSONObject("wearable_message"), new JSONObject("{\"message_version\":5.03,\"message_support\":true,\"message_compression\":true,\"message_compression_format\":\"gzip\",\"message_size\":10000}")));
         JSONObject tf = r.getJSONObject("tracker_feature");
-        ok("tracker_feature goals (a.java:75-108)", tf.getJSONObject("goal_support").similar(new JSONObject("{\"pedometer\":1,\"floor\":1,\"water\":0}"))
-            && tf.getJSONObject("goal_backsync").similar(new JSONObject("{\"pedometer\":{\"back_sync_support\":true,\"default_target\":6000},\"floor\":{\"back_sync_support\":true,\"default_target\":10},\"water\":{\"back_sync_support\":true,\"default_target\":8}}")));
+        ok("tracker_feature goals (a.java:75-108)", eq(tf.getJSONObject("goal_support"), new JSONObject("{\"pedometer\":1,\"floor\":1,\"water\":0}"))
+            && eq(tf.getJSONObject("goal_backsync"), new JSONObject("{\"pedometer\":{\"back_sync_support\":true,\"default_target\":6000},\"floor\":{\"back_sync_support\":true,\"default_target\":10},\"water\":{\"back_sync_support\":true,\"default_target\":8}}")));
         ok("tracker_feature pedometer_sync / sleep_message / caloric / daily_activity", tf.getJSONObject("pedometer_sync").getBoolean("support_wearable_all_step")
             && tf.getJSONObject("sleep_message").getInt("sleep_message_version") == 1001 && tf.getJSONObject("wm_caloric_balance").getString("formula").equals("dcn")
             && !tf.getJSONObject("daily_activity").getBoolean("support"));
@@ -112,7 +132,7 @@ public class ShealthSyncTests {
         ok("REQUEST envelope fields (6.2; m.java:562,503)", e1.getString("message").equals("REQUEST") && e1.getString("sender").equals(ShealthSync.SYNC_MANAGER)
             && e1.getString("receiver").equals("com.samsung.wearable.shealth.syncmanager") && e1.getDouble("version") == 5.03 && e1.get("device").equals("10050")
             && e1.getString("type").equals("DATA"));
-        ok("only the 8 serialized fields (WearableMessageManager:233-242)", new TreeSet<>(e1.keySet()).equals(new TreeSet<>(Arrays.asList("message", "sender", "receiver", "version", "device", "sequence_num", "type", "body"))));
+        ok("only the 8 serialized fields (WearableMessageManager:233-242)", new TreeSet<>(keysOf(e1)).equals(new TreeSet<>(Arrays.asList("message", "sender", "receiver", "version", "device", "sequence_num", "type", "body"))));
         ok("sequence counter starts at 1 (e.java:321)", e1.getInt("sequence_num") == 1);
         ok("REQUEST_DATA body = SHEALTH-SIDE 6.2", same(e1.getString("body"), "{\"SYNC_REQUEST\":[{\"device_info\":[{\"device\":\"SM-G990B\",\"device_type\":0,\"version\":4.51,\"last_sync_time\":0}]},"
             + "{\"message_info\":[{\"action\":\"REQUEST_DATA\"}]}]}"));

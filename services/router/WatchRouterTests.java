@@ -236,7 +236,7 @@ public class WatchRouterTests {
             && ui.contains("\"count\":1,\"deleted_count\":1,\"sequence\":1") && ui.indexOf("\"vcs\"") < ui.indexOf("\"deleted_vcs\"") && ui.contains("Dentist (moved)"));
         ok("no change -> no update-ind", r.calSync.diff(WatchRouter.vcsFor(r, r.calSync, r.calSync.start, r.calSync.end)) == null);
         w.route(WatchRouter.P_CALENDAR, u("{\"msgId\":\"calendar-firstdayofweek-req\"}"));
-        ok("first day of week as string", r.replies.get(r.replies.size() - 1).matches(".*\"data\":\"[1-7]\"}"));
+        ok("first day of week as string", r.replies.get(r.replies.size() - 1).matches(".*\"data\":\"[1-7]\"\\}"));
         w.route(WatchRouter.P_CALENDAR, u("{\"msgId\":\"calendar-home-timezone-req\"}"));
         ok("home tz disabled", r.replies.get(r.replies.size() - 1).endsWith("\"preferences_home_tz_enabled\":false}"));
         w.route(WatchRouter.P_CALENDAR, u("{\"msgId\":\"calendar-gearchange-req\",\"count\":3,\"list\":["

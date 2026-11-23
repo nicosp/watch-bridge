@@ -14,7 +14,8 @@ public class WebProxyTests {
 
     public static void main(String[] a) throws Exception {
         // a local "internet" server: answers HTTP and echoes raw bytes after a CONNECT
-        ServerSocket ss = new ServerSocket(0, 50, InetAddress.getLoopbackAddress()); int port = ss.getLocalPort();
+        // 127.0.0.1, not getLoopbackAddress(): on Android that is ::1, and the proxy connects to 127.0.0.1.
+        ServerSocket ss = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")); int port = ss.getLocalPort();
         List<String> seen = Collections.synchronizedList(new ArrayList<>());
         Thread srv = new Thread(() -> { while (true) try {
             Socket s = ss.accept(); new Thread(() -> { try {
