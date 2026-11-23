@@ -48,7 +48,7 @@ unrun=()
 while IFS= read -r t; do
   c="$(basename "$t" .java)"
   grep -qE "java .*[[:space:]]$c([[:space:]]|\$)" "$0" "$HERE/sap/run-tests.sh" || unrun+=("${t#"$HERE"/}")
-done < <(find "$HERE/app" "$HERE/sap" "$HERE/services" -name '*Tests.java' -not -path '*/out*' | sort)
+done < <(find "$HERE/app" "$HERE/sap" "$HERE/services" "$HERE/capture" -name '*Tests.java' -not -path '*/out*' | sort)
 if [ ${#unrun[@]} -eq 0 ]; then echo "RESULT: every *Tests.java is run"
 else printf 'not run by any step: %s\n' "${unrun[@]}"; fail "add a step for each file above"; fi
 
@@ -120,6 +120,13 @@ step "Web proxy unit tests (local server)"
 O="$S/webproxy/out"
 jc "$O" "" "$S/webproxy/WebProxy.java" "$S/webproxy/WebProxyTests.java" \
   && { timeout 120 java -cp "$O" WebProxyTests || fail "web proxy tests"; } || rc=1
+
+step "Frame recording decoder tests (capture/decode-frames.sh)"
+TR="$HERE/sap/src/io/github/nicosp/watchbridge/transport"; FD="$HERE/capture/frames"
+jc "$FD/out" "" "$TR/Crc16.java" "$TR/SapProtocol.java" "$TR/SapFrame.java" "$TR/SapMessages.java" "$TR/SapService.java" \
+     "$TR/PeerHandshake.java" "$TR/SapCompression.java" "$TR/SapFragments.java" "$TR/SapReliability.java" \
+     "$FD/FrameDecoder.java" "$FD/FrameDecoderTests.java" \
+  && { java -cp "$FD/out" FrameDecoderTests | grep -E "FAIL|RESULT"; [ "${PIPESTATUS[0]}" -eq 0 ] || fail "frame decoder tests"; } || rc=1
 
 step "wsmcli compiles (re/wsm-cli, syntax check without Samsung's library)"
 NDKCC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
