@@ -22,6 +22,7 @@ public class DeveloperActivity extends Activity {
     private final Runnable tick = new Runnable() { @Override public void run() { status.setText(WatchService.statusText()); ui.postDelayed(this, 2000); } };
 
     @Override protected void onCreate(Bundle b) {
+        Ui.applyTheme(this);
         super.onCreate(b);
         setTitle("Developer options");
         if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);

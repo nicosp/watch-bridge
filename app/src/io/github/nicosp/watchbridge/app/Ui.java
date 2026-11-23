@@ -15,6 +15,13 @@ import android.widget.Toast;
 final class Ui {
     private Ui() {}
 
+    /** Follow the system's dark / light setting (call before super.onCreate). Chosen in code because the
+     *  app has no resources to hold a DayNight theme; a theme change recreates the activity. */
+    static void applyTheme(Activity a) {
+        int night = a.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+        a.setTheme(night == android.content.res.Configuration.UI_MODE_NIGHT_YES
+            ? android.R.style.Theme_DeviceDefault : android.R.style.Theme_DeviceDefault_Light_DarkActionBar);
+    }
     static int dp(Activity a, int v) { return (int) (v * a.getResources().getDisplayMetrics().density); }
 
     /** The theme's primary text colour (a plain TextView defaults to the secondary one). */

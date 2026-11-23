@@ -25,6 +25,7 @@ public class MainActivity extends Activity {
     private final Runnable tick = new Runnable() { @Override public void run() { renderStatus(); ui.postDelayed(this, 2000); } };
 
     @Override protected void onCreate(Bundle b) {
+        Ui.applyTheme(this);
         super.onCreate(b);
         if (watchAssociation() != null) requestRuntimePermissions(true);   // what the watch role didn't grant (health), once
         ScrollView scroll = new ScrollView(this);
