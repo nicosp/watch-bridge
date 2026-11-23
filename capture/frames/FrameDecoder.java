@@ -10,10 +10,19 @@
 // messages (flag 0x04) are reported but can't be decrypted: the keys never left
 // the WSM library on the phone.
 //
-//   capture/decode-frames.sh frames-20261123-101500.txt [-x] [-p PROFILE] [-v]
+// Each message from the watch is also passed to Watch Bridge's own WatchRouter,
+// with a recording stand-in for the Android side, so the log shows what the app
+// does with it (which handler, what reply) or that nothing handles it. Host-manager
+// messages on the never-send list (HostManagerSession) are flagged either way.
+//
+//   capture/decode-frames.sh frames-20261123-101500.txt [-x] [-p PROFILE] [-v] [-n]
 //
 // The recording is untrusted input: it is only parsed, never executed.
 
+import io.github.nicosp.watchbridge.services.HmFraming;
+import io.github.nicosp.watchbridge.services.HmJsonCodec;
+import io.github.nicosp.watchbridge.services.HostManagerSession;
+import io.github.nicosp.watchbridge.services.WatchRouter;
 import io.github.nicosp.watchbridge.transport.*;
 import io.github.nicosp.watchbridge.transport.SapMessages.*;
 
@@ -64,7 +73,7 @@ public final class FrameDecoder {
     }
 
     // ---- options and output -----------------------------------------------------
-    boolean fullHex, verbose; String profileFilter;
+    boolean fullHex, verbose, routerOn = true; String profileFilter;
     final PrintStream o;
     long t0;
     FrameDecoder(PrintStream o) { this.o = o; }
@@ -74,7 +83,7 @@ public final class FrameDecoder {
 
     // ---- summary counters ---------------------------------------------------------
     final Map<String, int[]> perProfile = new TreeMap<>();   // [watch->phone, phone->watch, encrypted]
-    int acks, naks, dupes, unknownSession, errors;
+    int acks, naks, dupes, unknownSession, errors, unhandled, forbidden;
 
     // ---- decoding ---------------------------------------------------------------
     static final class Sess {
@@ -290,7 +299,78 @@ public final class FrameDecoder {
         if (a.lastError != null) { errors++; o.println(at(f) + " " + dir(f) + " " + label(s) + " reassembly: " + a.lastError); }
         if (whole == null) return;
         c[f.out ? 1 : 0]++;
-        if (show(s.profile)) o.println(at(f) + " " + dir(f) + " " + label(s) + " " + whole.length + " B" + render(whole));
+        if (!show(s.profile)) return;
+        o.println(at(f) + " " + dir(f) + " " + label(s) + " " + whole.length + " B" + render(whole));
+        if (s.profile.equals("/system/hostmanager")) {
+            String id = HmJsonCodec.peekMsgId(whole);
+            try { HostManagerSession.guard(id); }
+            catch (SecurityException e) {
+                forbidden++;
+                o.println("              !! " + id + " is on Watch Bridge's never-send list (reset, lock, wipe, account...)"
+                        + (f.out ? ": the PHONE sent it" : ""));
+            }
+        }
+        if (!f.out && routerOn && !s.profile.equals("/system/filetransfer")) routed(s.profile, whole);
+    }
+
+    // ---- what Watch Bridge does with a message from the watch ---------------------------
+    WatchRouter router;
+    final List<String> calls = new ArrayList<>();
+    final HmFraming.Reader hmReader = new HmFraming.Reader();
+
+    void routed(String profile, byte[] payload) {
+        if (router == null) router = newRouter();
+        calls.clear();
+        String error = null;
+        try { router.route(profile, payload); }
+        catch (Throwable t) { error = t.getClass().getSimpleName() + (t.getMessage() != null ? ": " + t.getMessage() : ""); }
+        boolean none = calls.isEmpty() || calls.stream().allMatch(x -> x.startsWith("unhandled("));
+        if (calls.stream().anyMatch(x -> x.startsWith("unhandled("))) unhandled++;
+        StringBuilder b = new StringBuilder("              -> Watch Bridge: ");
+        b.append(none && error == null && calls.isEmpty() ? "nothing (no action, no reply)" : String.join("; ", calls));
+        if (error != null) b.append(calls.isEmpty() ? "" : "; ").append("stopped with ").append(error)
+                            .append(" (the decoder has no phone data to give it)");
+        o.println(b);
+    }
+
+    /** A WatchRouter whose Android side records calls instead of acting. Methods that only
+     *  read phone state (no arguments, a return value) aren't listed. */
+    WatchRouter newRouter() {
+        WatchRouter.Actions actions = (WatchRouter.Actions) java.lang.reflect.Proxy.newProxyInstance(
+            FrameDecoder.class.getClassLoader(), new Class<?>[]{ WatchRouter.Actions.class }, (proxy, m, args) -> {
+                if (m.getDeclaringClass() == Object.class) {
+                    switch (m.getName()) { case "hashCode": return 0; case "equals": return proxy == args[0]; default: return "decoder-actions"; }
+                }
+                if (m.getName().equals("hostManagerReader")) return hmReader;
+                Class<?> r = m.getReturnType();
+                if (r == void.class || (args != null && args.length > 0)) calls.add(m.getName() + "(" + brief(args) + ")");
+                if (r == boolean.class) return false;
+                if (r == int.class) return 0;
+                if (r == long.class) return 0L;
+                if (List.class.isAssignableFrom(r)) return new ArrayList<>();
+                return null;
+            });
+        WatchRouter.Replier replier = new WatchRouter.Replier() {
+            @Override public void reply(String profile, byte[] payload) { reply(profile, payload, true); }
+            @Override public void reply(String profile, byte[] payload, boolean secure) {
+                String id = HmJsonCodec.peekMsgId(payload);
+                calls.add("replies on " + profile + (secure ? " (encrypted)" : "") + ", " + payload.length + " B"
+                        + (id != null ? " " + id : ""));
+            }
+        };
+        return new WatchRouter(actions, replier);
+    }
+
+    static String brief(Object[] args) {
+        if (args == null) return "";
+        StringBuilder s = new StringBuilder();
+        for (Object a : args) {
+            if (s.length() > 0) s.append(", ");
+            String v = a == null ? "null" : a instanceof byte[] ? ((byte[]) a).length + " B"
+                     : a instanceof String ? "\"" + a + "\"" : String.valueOf(a);
+            s.append(v.length() > 60 ? v.substring(0, 60) + "..." : v);
+        }
+        return s.toString();
     }
 
     void capability(Frame f, byte[] m) {
@@ -356,6 +436,7 @@ public final class FrameDecoder {
             o.printf("  %-58s %6d %6d %9d%n", e.getKey(), e.getValue()[0], e.getValue()[1], e.getValue()[2]);
         o.println("  acks " + acks + ", NAKs " + naks + ", duplicates/held " + dupes + ", data on unknown sessions "
                 + unknownSession + ", decode errors " + errors);
+        o.println("  watch messages Watch Bridge doesn't handle: " + unhandled + ", never-send host-manager messages: " + forbidden);
     }
 
     // ---- main -----------------------------------------------------------------------
@@ -366,13 +447,14 @@ public final class FrameDecoder {
             switch (a[i]) {
                 case "-x": d.fullHex = true; break;
                 case "-v": d.verbose = true; break;
+                case "-n": d.routerOn = false; break;
                 case "-p": if (i + 1 < a.length) d.profileFilter = a[++i]; break;
                 case "-h": case "--help": file = null; i = a.length; break;
                 default: file = a[i];
             }
         }
         if (file == null) {
-            System.err.println("usage: decode-frames.sh FRAMES.txt [-x full payloads] [-p PROFILE substring] [-v acks, duplicates]");
+            System.err.println("usage: decode-frames.sh FRAMES.txt [-x full payloads] [-p PROFILE substring] [-v acks, duplicates] [-n don't show what Watch Bridge does]");
             System.exit(2);
         }
         List<String> warnings = new ArrayList<>();

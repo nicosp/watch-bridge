@@ -60,9 +60,12 @@ and agree a private way to send them. Never post them publicly.
 No keys or session secrets are ever included.
 
 To see what a frame recording contains, decoded message by message, run
-`capture/decode-frames.sh watch-data/frames-<time>.txt` (needs only a JDK). It
-helps you check what you'd be sharing, and it's how maintainers read the
-recordings attached to reports. Encrypted messages show as `[encrypted]`.
+`capture/decode-frames.sh watch-data/frames-<time>.txt` (needs a JDK and
+`./doctor.sh --fix`). It helps you check what you'd be sharing, and it's how
+maintainers read the recordings attached to reports. Under each message from
+the watch it shows what Watch Bridge did with it (or that nothing handles it
+yet, which is exactly what we want to hear about). Encrypted messages show as
+`[encrypted]`.
 
 ## 2. Information from the watch itself (optional, advanced)
 

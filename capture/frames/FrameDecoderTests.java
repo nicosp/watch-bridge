@@ -86,6 +86,20 @@ public class FrameDecoderTests {
         frame(false, data(SapProtocol.DEFAULT_SESSION, SapMessages.termRequest(502, 402, "/system/filetransfer")));
         frame(true, data(SapProtocol.DEFAULT_SESSION, SapMessages.termResponse(502, 402, "/system/filetransfer", 0)));
         frame(false, data(20, SapMessages.wrapData(true, 1, SapMessages.withFlags(0, utf8("{\"msgId\":\"still-open\"}")))));
+        // What Watch Bridge does with watch messages: a call command it handles, a
+        // service it doesn't know, and a never-send message coming from the phone.
+        ConnRequest call = new ConnRequest(); call.acceptorId = 600; call.initiatorId = 700; call.profile = "/system/callhandler";
+        call.channels.add(new ChannelReq(30, 104, SapProtocol.QOS_UNRESTRICTED_INORDER, 0, 0, 2));
+        frame(false, data(SapProtocol.DEFAULT_SESSION, call.toBytes()));
+        frame(false, data(30, SapMessages.withFlags(0, utf8("{\"identifier\":\"identifier_call_control_command\",\"call_control_command\":\"answer_call\"}"))));
+        ConnRequest odd = new ConnRequest(); odd.acceptorId = 601; odd.initiatorId = 701; odd.profile = "/system/unknownservice";
+        odd.channels.add(new ChannelReq(31, 105, SapProtocol.QOS_UNRESTRICTED_INORDER, 0, 0, 2));
+        frame(false, data(SapProtocol.DEFAULT_SESSION, odd.toBytes()));
+        frame(false, data(31, SapMessages.withFlags(0, utf8("{\"msgId\":\"mystery\"}"))));
+        ConnRequest hm = new ConnRequest(); hm.acceptorId = 602; hm.initiatorId = 702; hm.profile = "/system/hostmanager";
+        hm.channels.add(new ChannelReq(32, 103, SapProtocol.QOS_UNRESTRICTED_INORDER, 0, 0, 2));
+        frame(false, data(SapProtocol.DEFAULT_SESSION, hm.toBytes()));
+        frame(true, data(32, SapMessages.withFlags(0, cat(new byte[]{ 0, 0 }, utf8("{\"msgId\":\"mgr_factory_reset_device_req\"}")))));
         frame(false, data(9, new byte[]{ 0, 1, 2 }));                                               // unknown session
         rec.add(3, "# a comment");
         rec.add("garbage line");
@@ -115,6 +129,10 @@ public class FrameDecoderTests {
         check("closing one connection keeps the other on the same profile",
               out.contains("closes /system/filetransfer [402 <-> 502, 1 session]") && out.contains("{\"msgId\":\"still-open\"}"));
         check("acks counted", out.contains("acks 1, NAKs 0"));
+        check("router: handled watch command shown", out.contains("-> Watch Bridge: answerCall(false)"));
+        check("router: unknown service reported as unhandled", out.contains("-> Watch Bridge: unhandled(\"/system/unknownservice\", \"no handler for this service\""));
+        check("never-send message from the phone flagged", out.contains("!! mgr_factory_reset_device_req is on Watch Bridge's never-send list") && out.contains("the PHONE sent it"));
+        check("summary counts unhandled and never-send", out.contains("doesn't handle: 2, never-send host-manager messages: 1"));
         check("summary per service", out.matches("(?s).*/system/weather\\s+2\\s+2\\s+1.*"));
 
         // A recording that isn't from a Tizen watch fails gracefully.
