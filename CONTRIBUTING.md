@@ -23,12 +23,12 @@ with a new phone through "Connect to new phone", may never work again.
 
 1. Build and install the app (see [README.md](README.md)) and follow
    [capture/FIRST-SESSION.md](capture/FIRST-SESSION.md).
-2. In the app's **Compatibility** section, switch on **Record raw Bluetooth
-   frames** before connecting. If you'd rather not record message contents,
+2. In the app's menu, open **Developer options** and switch on **Record raw
+   Bluetooth frames** before connecting. If you'd rather not record message contents,
    leave it off; the logs are still useful.
 3. Connect, try the feature you are reporting on, and note what the watch
    showed.
-4. Tap **Export diagnostics** and save the zip.
+4. In the app's menu, tap **Export diagnostics** and save the zip.
 5. Make a share-safe copy of it:
 
    ```sh

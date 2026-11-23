@@ -16,9 +16,9 @@ final class Features {
         ALL.put("/system/NotificationService", "Notifications");
         ALL.put("/system/callhandler", "Calls");
         ALL.put("/system/fmp", "Find my phone");
-        ALL.put("/system/alarm", "Alarm mirror");
+        ALL.put("/system/alarm", "Alarms");
         ALL.put("/system/music", "Music control");
-        ALL.put("/system/weather2", "Weather (Open-Meteo)");
+        ALL.put("/system/weather2", "Weather");
         ALL.put("/system/calendar", "Calendar");
         ALL.put("/system/watch_pedometer", "Health sync");
         ALL.put("/system/b2contacts", "Contacts on the watch");
@@ -27,8 +27,8 @@ final class Features {
         ALL.put("/app/gallery/transfer", "Send photos to the watch");
         ALL.put("/system/musictransfer", "Send music to the watch");
         ALL.put("/app/minimessage", "Reply to SMS from the watch");
-        ALL.put("/system/webproxy", "Internet for watch apps (via the phone; local network blocked)");
-        ALL.put("/system/lbs-server", "Share phone location with the watch (off by default)");
+        ALL.put("/system/webproxy", "Internet for watch apps (through the phone)");
+        ALL.put("/system/lbs-server", "Share the phone's location with the watch");
     }
     static final String HEALTH_FULL = "health_full_sync";
     private Features() {}

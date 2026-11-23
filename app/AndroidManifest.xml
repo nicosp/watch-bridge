@@ -46,6 +46,7 @@
                  android:extractNativeLibs="true"
                  android:hasCode="true">
 
+        <activity android:name=".app.DeveloperActivity" android:exported="false" android:label="Developer options"/>
         <activity android:name=".app.MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

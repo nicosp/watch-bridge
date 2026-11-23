@@ -473,6 +473,7 @@ public class WatchService extends Service {
     static android.content.Context appContext()        { return sInstance != null ? sInstance.getApplicationContext() : null; }
 
     /** Human-readable connection state for the status screen and diagnostics. */
+    static boolean isRunning() { return sInstance != null; }
     static String statusText() {
         WatchService w = sInstance;
         if (w == null) return "Service not running";

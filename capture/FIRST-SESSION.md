@@ -29,9 +29,9 @@ Both accept `--dry-run` to show what they would do. The Bluetooth pairing itself
 
 ## 2. Set up Watch Bridge
 On the phone, in Watch Bridge:
-- [ ] in **Compatibility**, switch on **Record raw Bluetooth frames** (needed if anything fails at
+- [ ] in the menu, **Developer options**: switch on **Record raw Bluetooth frames** (needed if anything fails at
       a low level; it includes message contents, so never post the full export publicly; see CONTRIBUTING.md);
-- [ ] tap **Set up your Galaxy watch** -> allow "nearby devices" -> the system dialog shows your
+- [ ] tap **Set up your watch** -> allow "nearby devices" -> the system dialog shows your
       paired watch -> select it and allow. This one dialog makes Watch Bridge the phone's watch
       app: it reconnects by itself and gets calls, call log, contacts, SMS, calendar and
       notification access (no separate prompts or Settings screens);
@@ -43,25 +43,26 @@ On the phone, in Watch Bridge:
       on the main screen; they apply without rebuilding).
 
 ## 3. Connect
-- [ ] Tap **Connect <your watch>**. Watch Bridge waits for the watch / connects to it.
-- [ ] Tap **Refresh status** every few seconds. You want to see:
+- [ ] After setup Watch Bridge connects by itself (Developer options -> Paired watches ->
+      **Connect** starts it right away). The main screen's status updates on its own; you want
+      **Connected to <your watch>**. Developer options -> Connection details shows more:
       `Watch: connected`, a link flavour (`classic` or `3.3`), then
       `Setup handshake: CONNECTED (SM-R8xx ...)`.
-- [ ] If it says `STOPPED: the watch reports it has been reset`, the watch was already
+- [ ] If the status says **Stopped** because the watch reports it has been reset, the watch was already
       reset — stop and report it (CONTRIBUTING.md); Watch Bridge sends nothing more in that state.
 - [ ] Send yourself a notification (e.g. a test message) and check the watch shows it.
 
 ## 3b. If a maintainer asks you to change a compatibility option
-The **Compatibility** buttons each cycle through the plausible choices (Samsung's is first).
+The **Compatibility options** buttons in Developer options each cycle through the plausible choices (Samsung's is first).
 Change only the one named in the issue, then reconnect (Connect button, or toggle the watch's Bluetooth).
 
 ## 4. Whatever happens: export diagnostics
-- [ ] Main screen -> **Export diagnostics** -> save the zip, make a share-safe copy with
+- [ ] Menu -> **Export diagnostics** -> save the zip, make a share-safe copy with
       `python3 capture/redact-diagnostics.py <zip>` and attach that to a Watch report issue
       (see CONTRIBUTING.md).
       It contains our own logs plus every raw message we kept (no keys or secrets).
-- [ ] If the setup dialog did not list the watch: use "Grant permissions one by one" and
-      the "Connect <watch>" button instead, and report it (export diagnostics).
+- [ ] If the setup dialog did not list the watch: in Developer options use "Ask for each
+      permission" and the watch's **Connect** button instead, and report it (export diagnostics).
 
 ## What the zip tells us (it answers the open questions)
 | Question | Where it shows up |

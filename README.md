@@ -294,7 +294,7 @@ example too little disk space; `./doctor.sh` shows how much is free).
 
 `capture/FIRST-SESSION.md` walks through the first connection. In short:
 
-1. Build and install, then in the app choose **Set up your Galaxy watch**.
+1. Build and install, then in the app tap **Set up your watch**.
    Android's companion-device dialog grants the needed permissions.
 2. If Samsung's apps are still installed, `capture/switch-to-watchbridge.sh`
    stops them so they don't compete for the watch, and
