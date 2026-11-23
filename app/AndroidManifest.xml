@@ -47,6 +47,10 @@
                  android:hasCode="true">
 
         <activity android:name=".app.DeveloperActivity" android:exported="false" android:label="Developer options"/>
+        <activity android:name=".app.ReportActivity" android:exported="false" android:label="Send a report"/>
+        <!-- The shareable report, read-only, to the app picked in the share sheet (URI grant only). -->
+        <provider android:name=".app.ReportProvider" android:authorities="io.github.nicosp.watchbridge.reports"
+            android:exported="false" android:grantUriPermissions="true"/>
         <activity android:name=".app.MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

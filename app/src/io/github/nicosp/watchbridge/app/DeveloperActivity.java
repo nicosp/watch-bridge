@@ -77,7 +77,8 @@ public class DeveloperActivity extends Activity {
             });
 
         Ui.header(this, root, "Diagnostics");
-        Ui.button(this, root, "Export diagnostics (logs, raw watch messages)", v -> Ui.startExport(this, REQ_EXPORT));
+        Ui.button(this, root, "Export full diagnostics (logs, raw watch messages)", v -> Ui.startExport(this, REQ_EXPORT));
+        Ui.note(this, root, "Not redacted: share it only privately, if a maintainer asks. For a public issue use Send a report in the main menu.");
 
         setContentView(scroll);
     }

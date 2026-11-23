@@ -2,6 +2,7 @@
 // Tests for FrameDecoder: a synthetic recording built with the transport's own
 // message builders, decoded back.
 
+import io.github.nicosp.watchbridge.services.FrameDecoder;
 import io.github.nicosp.watchbridge.transport.*;
 import io.github.nicosp.watchbridge.transport.SapMessages.*;
 
@@ -134,6 +135,19 @@ public class FrameDecoderTests {
         check("never-send message from the phone flagged", out.contains("!! mgr_factory_reset_device_req is on Watch Bridge's never-send list") && out.contains("the PHONE sent it"));
         check("summary counts unhandled and never-send", out.contains("doesn't handle: 2, never-send host-manager messages: 1"));
         check("summary per service", out.matches("(?s).*/system/weather\\s+2\\s+2\\s+1.*"));
+
+        // Privacy mode (reports shared from the app): structure stays, contents go.
+        ByteArrayOutputStream rb = new ByteArrayOutputStream();
+        FrameDecoder rd = new FrameDecoder(new PrintStream(rb, true, "UTF-8")); rd.redact = true;
+        rd.decode(FrameDecoder.parse(rec, new ArrayList<>()));
+        String ro = rb.toString("UTF-8");
+        check("privacy: watch name withheld, model kept", !ro.contains("Galaxy Watch3 (ABCD)") && ro.contains("<name withheld> SM-R840"));
+        check("privacy: msgId kept, values masked", ro.contains("\"msgId\":\"weather_req\"") && ro.contains("\"unit\":\"<text 1>\"") && !ro.contains("\"unit\":\"C\""));
+        check("privacy: services, sessions and auth steps kept", ro.contains("watch opens /system/weather: channel 103") && ro.contains("INIT (commitment) 67 B")
+            && ro.contains("consumer /system/weather"));
+        check("privacy: handler names without arguments", ro.contains("-> Watch Bridge: answerCall(…)") && !ro.contains("answerCall(false)"));
+        check("privacy: no hex dumps of unknown data", ro.contains("data on unknown session 9 (opened before the recording?): <3 B>") && !ro.contains(": 000102"));
+        check("privacy: never-send flag still shown", ro.contains("!! mgr_factory_reset_device_req is on Watch Bridge's never-send list"));
 
         // A recording that isn't from a Tizen watch fails gracefully.
         ByteArrayOutputStream b2 = new ByteArrayOutputStream();

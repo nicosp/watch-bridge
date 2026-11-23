@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.nicosp.watchbridge.services;
 //
 // Decode a Watch Bridge frame recording (watch-data/frames-*.txt, from "Raw frame
 // capture" + Export diagnostics) into readable messages, offline, with no watch.
@@ -17,12 +18,10 @@
 //
 //   capture/decode-frames.sh frames-20261123-101500.txt [-x] [-p PROFILE] [-v] [-n]
 //
+// The app uses it too (privacy mode, see redact) to put a recording into a shareable report.
+//
 // The recording is untrusted input: it is only parsed, never executed.
 
-import io.github.nicosp.watchbridge.services.HmFraming;
-import io.github.nicosp.watchbridge.services.HmJsonCodec;
-import io.github.nicosp.watchbridge.services.HostManagerSession;
-import io.github.nicosp.watchbridge.services.WatchRouter;
 import io.github.nicosp.watchbridge.transport.*;
 import io.github.nicosp.watchbridge.transport.SapMessages.*;
 
@@ -34,13 +33,13 @@ import java.util.*;
 public final class FrameDecoder {
 
     // ---- recording ------------------------------------------------------------
-    static final class Frame {
-        final long ms; final boolean out; final byte[] b; final int line;
-        Frame(long ms, boolean out, byte[] b, int line) { this.ms = ms; this.out = out; this.b = b; this.line = line; }
+    public static final class Frame {
+        public final long ms; public final boolean out; public final byte[] b; public final int line;
+        public Frame(long ms, boolean out, byte[] b, int line) { this.ms = ms; this.out = out; this.b = b; this.line = line; }
     }
 
     /** Lines "<ms> <in|out> <len> <hex>"; '#' lines are comments. */
-    static List<Frame> parse(List<String> lines, List<String> warnings) {
+    public static List<Frame> parse(List<String> lines, List<String> warnings) {
         List<Frame> fs = new ArrayList<>();
         int n = 0;
         for (String raw : lines) {
@@ -73,10 +72,13 @@ public final class FrameDecoder {
     }
 
     // ---- options and output -----------------------------------------------------
-    boolean fullHex, verbose, routerOn = true; String profileFilter;
+    public boolean fullHex, verbose, routerOn = true; public String profileFilter;
+    /** Privacy mode for reports shared from the app: message contents reduced to their structure
+     *  (Redactor.maskJson), binary payloads to their length, no names, ids or call arguments. */
+    public boolean redact;
     final PrintStream o;
     long t0;
-    FrameDecoder(PrintStream o) { this.o = o; }
+    public FrameDecoder(PrintStream o) { this.o = o; }
 
     String at(Frame f) { return String.format(Locale.ROOT, "%+9.3fs", (f.ms - t0) / 1000.0); }
     static String dir(Frame f) { return f.out ? "P->W" : "W->P"; }
@@ -114,10 +116,10 @@ public final class FrameDecoder {
         } catch (IOException e) {
             o.println("\nPeer handshake could not be replayed: " + e.getMessage());
             o.println("Remaining frames, undecoded:");
-            for (int i = 0; i < fs.size(); i++) if (!used[i]) o.println("  " + at(fs.get(i)) + " " + dir(fs.get(i)) + " " + hexOf(fs.get(i).b, 64));
+            for (int i = 0; i < fs.size(); i++) if (!used[i]) o.println("  " + at(fs.get(i)) + " " + dir(fs.get(i)) + " " + dump(fs.get(i).b, 64));
             return 1;
         }
-        o.println("\nPeer handshake (" + peer.flavour + "): watch \"" + peer.name + "\" " + peer.product
+        o.println("\nPeer handshake (" + peer.flavour + "): watch " + (redact ? "<name withheld>" : "\"" + peer.name + "\"") + " " + peer.product
                 + ", SAP version " + peer.peerVersion + " -> negotiated " + peer.version
                 + ", tlMode " + peer.tlMode + ", clMode " + peer.clMode + ", compression " + (peer.compression == 1 ? "on" : "off")
                 + ", authentication " + (peer.needsAuth() ? "required" : "skipped"));
@@ -185,7 +187,7 @@ public final class FrameDecoder {
     }
 
     void framed(Frame f) {
-        if (f.b.length < SapProtocol.HEADER_LENGTH) { o.println(at(f) + " " + dir(f) + " runt frame " + hexOf(f.b, 16)); errors++; return; }
+        if (f.b.length < SapProtocol.HEADER_LENGTH) { o.println(at(f) + " " + dir(f) + " runt frame " + dump(f.b, 16)); errors++; return; }
         int type = SapFrame.headerFrameType(f.b), sid = SapFrame.headerSessionId(f.b);
         byte[] body = Arrays.copyOfRange(f.b, SapProtocol.HEADER_LENGTH, f.b.length);
         try {
@@ -194,7 +196,7 @@ public final class FrameDecoder {
             else data(f, sid, body);
         } catch (RuntimeException e) {
             errors++;
-            o.println(at(f) + " " + dir(f) + " session " + sid + ": could not decode (" + e + "): " + hexOf(body, 48));
+            o.println(at(f) + " " + dir(f) + " session " + sid + ": could not decode (" + e + "): " + dump(body, 48));
         }
     }
 
@@ -255,7 +257,7 @@ public final class FrameDecoder {
                 break;
             }
             default:
-                o.println(at(f) + " " + dir(f) + " unknown connection message " + (m[0] & 0xFF) + ": " + hexOf(m, 48));
+                o.println(at(f) + " " + dir(f) + " unknown connection message " + (m[0] & 0xFF) + ": " + dump(m, 48));
         }
     }
 
@@ -263,7 +265,7 @@ public final class FrameDecoder {
         Sess s = sessions.get(sid);
         if (s == null) {
             unknownSession++;
-            o.println(at(f) + " " + dir(f) + " data on unknown session " + sid + " (opened before the recording?): " + hexOf(body, 48));
+            o.println(at(f) + " " + dir(f) + " data on unknown session " + sid + " (opened before the recording?): " + dump(body, 48));
             return;
         }
         boolean seqOn = SapMessages.hasSeq(s.qos, peer.version, peer.tlMode);
@@ -343,7 +345,7 @@ public final class FrameDecoder {
                 }
                 if (m.getName().equals("hostManagerReader")) return hmReader;
                 Class<?> r = m.getReturnType();
-                if (r == void.class || (args != null && args.length > 0)) calls.add(m.getName() + "(" + brief(args) + ")");
+                if (r == void.class || (args != null && args.length > 0)) calls.add(m.getName() + "(" + (redact ? (args == null ? "" : "…") : brief(args)) + ")");
                 if (r == boolean.class) return false;
                 if (r == int.class) return 0;
                 if (r == long.class) return 0L;
@@ -386,7 +388,7 @@ public final class FrameDecoder {
                 for (CapService cs : p.services)
                     o.println("              " + (cs.role == SapProtocol.ROLE_PROVIDER ? "provider " : "consumer ") + cs.profile
                             + "  (component " + cs.componentId + ", app \"" + p.name + "\")");
-        } else o.println(at(f) + " " + dir(f) + " capability message type " + t + ": " + hexOf(m, 48));
+        } else o.println(at(f) + " " + dir(f) + " capability message type " + t + ": " + dump(m, 48));
     }
 
     // ---- presentation -------------------------------------------------------------
@@ -404,18 +406,30 @@ public final class FrameDecoder {
         }
     }
 
-    /** Text if the payload is (mostly) text after a short binary prefix, else hex. */
+    /** Text if the payload is (mostly) text after a short binary prefix, else hex. In privacy mode
+     *  JSON keeps only its structure, other text and binary only their size. */
     String render(byte[] b) {
         int start = -1;
         for (int i = 0; i < Math.min(b.length, 16); i++) if (b[i] == '{' || b[i] == '[') { start = i; break; }
         if (start < 0 && printable(b, 0)) start = 0;
-        if (start >= 0 && printable(b, start)) {
-            String text = new String(b, start, b.length - start, StandardCharsets.UTF_8);
-            if (!fullHex && text.length() > 400) text = text.substring(0, 400) + "... (" + b.length + " B, -x for all)";
-            return (start > 0 ? "  " + hexOf(Arrays.copyOf(b, start), start) + " |" : "") + "  " + text;
+        boolean text = start >= 0 && printable(b, start);
+        if (redact) {
+            String prefix = text && start > 0 ? "  " + hexOf(Arrays.copyOf(b, start), start) + " |" : "";
+            if (text) {
+                String s = new String(b, start, b.length - start, StandardCharsets.UTF_8), masked = Redactor.maskJson(s);
+                return prefix + "  " + (masked != null ? masked : "<text " + s.length() + " chars>");
+            }
+            return "  <binary " + b.length + " B, starts " + hexOf(Arrays.copyOf(b, Math.min(4, b.length)), 4) + ">";
+        }
+        if (text) {
+            String s = new String(b, start, b.length - start, StandardCharsets.UTF_8);
+            if (!fullHex && s.length() > 400) s = s.substring(0, 400) + "... (" + b.length + " B, -x for all)";
+            return (start > 0 ? "  " + hexOf(Arrays.copyOf(b, start), start) + " |" : "") + "  " + s;
         }
         return "\n              " + hexOf(b, fullHex ? Integer.MAX_VALUE : 96);
     }
+    /** A payload outside a decoded message: hex, or just its size in privacy mode. */
+    String dump(byte[] b, int max) { return redact ? "<" + b.length + " B>" : hexOf(b, max); }
     static boolean printable(byte[] b, int from) {
         if (b.length - from < 2) return false;
         int bad = 0;
@@ -448,13 +462,14 @@ public final class FrameDecoder {
                 case "-x": d.fullHex = true; break;
                 case "-v": d.verbose = true; break;
                 case "-n": d.routerOn = false; break;
+                case "-r": d.redact = true; break;
                 case "-p": if (i + 1 < a.length) d.profileFilter = a[++i]; break;
                 case "-h": case "--help": file = null; i = a.length; break;
                 default: file = a[i];
             }
         }
         if (file == null) {
-            System.err.println("usage: decode-frames.sh FRAMES.txt [-x full payloads] [-p PROFILE substring] [-v acks, duplicates] [-n don't show what Watch Bridge does]");
+            System.err.println("usage: decode-frames.sh FRAMES.txt [-x full payloads] [-p PROFILE substring] [-v acks, duplicates] [-n don't show what Watch Bridge does] [-r privacy mode, as shared from the app]");
             System.exit(2);
         }
         List<String> warnings = new ArrayList<>();

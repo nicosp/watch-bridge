@@ -1,0 +1,110 @@
+package io.github.nicosp.watchbridge.app;
+
+import android.content.Context;
+
+import io.github.nicosp.watchbridge.services.FrameDecoder;
+import io.github.nicosp.watchbridge.services.Redactor;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+/**
+ * A report that is safe to share: the status and Watch Bridge's log with personal data masked
+ * (Redactor), each frame recording decoded in privacy mode (FrameDecoder.redact: message structure
+ * only, no contents), and the watch messages Watch Bridge didn't understand reduced to their
+ * structure. Health records and the raw recordings are left out; the full, unredacted export stays
+ * in Developer options for sharing privately.
+ */
+final class Report {
+    private Report() {}
+    private static final int MAX_PART = 3 << 20;              // per decoded recording / log, in bytes
+
+    static final class Result { File zip; String preview; int recordings, unhandled; boolean recordingOn; }
+
+    static Result build(Context ctx) throws Exception {
+        Result r = new Result();
+        r.recordingOn = Compat.frameCapture(ctx);
+        File dir = new File(ctx.getCacheDir(), "reports"); dir.mkdirs();
+        File[] old = dir.listFiles(); if (old != null) for (File f : old) f.delete();   // one report at a time
+        r.zip = new File(dir, "watchbridge-report-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.ROOT).format(new java.util.Date()) + ".zip");
+        StringBuilder preview = new StringBuilder();
+        List<String[]> parts = new ArrayList<>();                          // {name, text}
+
+        parts.add(new String[]{ "status.txt", Redactor.redactText(WatchService.statusText() + "\nFeatures:\n" + Features.summary(ctx)
+            + "\nCompatibility:\n" + Compat.summary(ctx) + "\nAndroid " + android.os.Build.VERSION.RELEASE + " (SDK " + android.os.Build.VERSION.SDK_INT + "), "
+            + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL + "\nApp " + ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName + "\n") });
+
+        Process p = new ProcessBuilder("logcat", "-d", "-v", "threadtime").redirectErrorStream(true).start();   // own process only
+        String log; try (InputStream in = p.getInputStream()) { log = read(in, MAX_PART); }
+        parts.add(new String[]{ "logcat.txt", Redactor.redactText(log) });
+
+        File[] data = new File(ctx.getFilesDir(), "watch-data").listFiles();
+        StringBuilder unhandled = new StringBuilder();
+        if (data != null) {
+            java.util.Arrays.sort(data);
+            for (File f : data) {
+                if (!f.isFile()) continue;
+                String n = f.getName();
+                if (n.startsWith("frames-")) {                               // decode in privacy mode
+                    ByteArrayOutputStream out = new ByteArrayOutputStream();
+                    PrintStream ps = new PrintStream(new Capped(out, MAX_PART), true, "UTF-8");
+                    FrameDecoder d = new FrameDecoder(ps); d.redact = true;
+                    List<String> warnings = new ArrayList<>();
+                    d.decode(FrameDecoder.parse(java.nio.file.Files.readAllLines(f.toPath(), StandardCharsets.ISO_8859_1), warnings));
+                    ps.flush();
+                    parts.add(new String[]{ "recording-" + n, out.toString("UTF-8") }); r.recordings++;
+                } else if (n.startsWith("unhandled-")) {                     // what we most want to hear about: structure only
+                    byte[] b = java.nio.file.Files.readAllBytes(f.toPath());
+                    String s = new String(b, StandardCharsets.UTF_8), masked = Redactor.maskJson(s.substring(Math.max(0, s.indexOf('{') < 0 ? 0 : s.indexOf('{'))));
+                    unhandled.append(n).append(": ").append(b.length).append(" B  ").append(masked != null ? masked : "<not JSON>").append('\n');
+                    r.unhandled++;
+                }                                                             // health-* and other files: left out
+            }
+        }
+        if (unhandled.length() > 0) parts.add(new String[]{ "unhandled.txt", unhandled.toString() });
+
+        String readme = "Watch Bridge report (shareable)\n\n"
+            + "Included, with personal data removed as far as Watch Bridge can tell:\n"
+            + "  status.txt     connection state and settings\n"
+            + "  logcat.txt     Watch Bridge's log; Bluetooth addresses, e-mail addresses, phone numbers, IP addresses masked\n"
+            + (r.recordings > 0 ? "  recording-*    the watch connection, decoded: message types and field names only, no contents\n" : "")
+            + (r.unhandled > 0 ? "  unhandled.txt  watch messages Watch Bridge didn't understand: field names only\n" : "")
+            + "\nLeft out: message contents, health records, the raw recordings.\n"
+            + "This is a best-effort filter. Read the report before posting it publicly.\n";
+        parts.add(0, new String[]{ "README.txt", readme });
+
+        try (ZipOutputStream z = new ZipOutputStream(new FileOutputStream(r.zip))) {
+            for (String[] part : parts) {
+                z.putNextEntry(new ZipEntry(part[0])); z.write(part[1].getBytes(StandardCharsets.UTF_8)); z.closeEntry();
+                preview.append("===== ").append(part[0]).append(" =====\n");
+                preview.append(part[1].length() > 60000 ? part[1].substring(0, 60000) + "\n… (" + part[1].length() + " characters, see the file)\n" : part[1]).append('\n');
+            }
+        }
+        r.preview = preview.toString();
+        return r;
+    }
+
+    private static String read(InputStream in, int max) throws Exception {
+        ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[16384]; int n;
+        while ((n = in.read(b)) > 0) { if (o.size() < max) o.write(b, 0, Math.min(n, max - o.size())); }
+        return o.toString("UTF-8");
+    }
+    /** Stops writing after max bytes (a long recording still gives a useful start). */
+    private static final class Capped extends OutputStream {
+        private final OutputStream out; private final int max; private int n;
+        Capped(OutputStream out, int max) { this.out = out; this.max = max; }
+        @Override public void write(int b) throws java.io.IOException { if (n++ < max) out.write(b); }
+        @Override public void write(byte[] b, int off, int len) throws java.io.IOException {
+            int k = Math.max(0, Math.min(len, max - n)); if (k > 0) out.write(b, off, k); n += len;
+        }
+    }
+}

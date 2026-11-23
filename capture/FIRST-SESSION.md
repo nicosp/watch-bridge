@@ -57,10 +57,11 @@ The **Compatibility options** buttons in Developer options each cycle through th
 Change only the one named in the issue, then reconnect (Connect button, or toggle the watch's Bluetooth).
 
 ## 4. Whatever happens: export diagnostics
-- [ ] Menu -> **Export diagnostics** -> save the zip, make a share-safe copy with
-      `python3 capture/redact-diagnostics.py <zip>` and attach that to a Watch report issue
-      (see CONTRIBUTING.md).
-      It contains our own logs plus every raw message we kept (no keys or secrets).
+- [ ] Menu -> **Send a report…** -> read the preview -> **Share…**, and attach the zip to a
+      Watch report issue (see CONTRIBUTING.md). Personal data is removed; message contents
+      and health records are left out.
+      A maintainer may ask privately for the full export (Developer options -> Export full
+      diagnostics): our own logs plus every raw message we kept (no keys or secrets).
 - [ ] If the setup dialog did not list the watch: in Developer options use "Ask for each
       permission" and the watch's **Connect** button instead, and report it (export diagnostics).
 

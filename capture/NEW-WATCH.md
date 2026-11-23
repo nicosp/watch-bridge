@@ -23,7 +23,7 @@ up. **Never your current watch.** Spec: services/hostmanager/OOBE.md, OOBE-WEARA
   reported" -> allow, and retry.
 - Link dropped before step 5: just reconnect; setup restarts from the beginning (the watch stays in
   first-time mode until the very last message).
-- Anything else: Export diagnostics and report it (see CONTRIBUTING.md). "Cancel new-watch setup" (Developer options) returns to normal.
+- Anything else: Send a report (menu) and file it (see CONTRIBUTING.md). "Cancel new-watch setup" (Developer options) returns to normal.
 
 What Watch Bridge sends to finish: the user agreement (diagnostics off, HERE off) and the single
 "setup wizard finished" message, once, after your confirmation. It never sends a reset, a

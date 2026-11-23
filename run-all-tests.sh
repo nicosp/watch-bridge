@@ -128,10 +128,12 @@ codec_test() {  # <service folder> <test class>
 }
 if need_json; then
   CODEC_OUT="$S/out-codecs"
-  mapfile -t ALL_CODECS < <(find "$S" -name '*.java' ! -name '*Tests.java' | sort)
+  # every codec, plus the transport the diagnostics decoder (services/diagnostics) needs
+  mapfile -t ALL_CODECS < <(find "$S" -name '*.java' ! -name '*Tests.java' | sort; find "$HERE/sap/src" -name '*.java' ! -name 'SapConnection.java' ! -name 'SapListener.java' | grep -v '/secure/')
   if jc "$CODEC_OUT" "$JSON_JAR" "${ALL_CODECS[@]}"; then
 codec_test alarm AlarmTests
 codec_test calendar CalendarTests
+codec_test diagnostics RedactorTests
 codec_test findphone FmpTests
 codec_test gallery GalleryTests
 codec_test health HealthWireTests
@@ -162,7 +164,7 @@ if need_json; then
   mapfile -t ALLCODECS < <(find "$S" -name '*.java' ! -name '*Tests.java' | sort)
   jc "$FD/out" "$JSON_JAR" "$TR/Crc16.java" "$TR/SapProtocol.java" "$TR/SapFrame.java" "$TR/SapMessages.java" "$TR/SapService.java" \
        "$TR/PeerHandshake.java" "$TR/SapCompression.java" "$TR/SapFragments.java" "$TR/SapReliability.java" \
-       "${ALLCODECS[@]}" "$FD/FrameDecoder.java" "$FD/FrameDecoderTests.java" \
+       "${ALLCODECS[@]}" "$FD/FrameDecoderTests.java" \
     && { java -cp "$FD/out:$JSON_JAR" FrameDecoderTests | grep -E "FAIL|RESULT"; [ "${PIPESTATUS[0]}" -eq 0 ] || fail "frame decoder tests"; } || rc=1
 fi
 
@@ -181,7 +183,8 @@ step "Codec tests on Android's runtime (emulator)"
 # Android's own (they differ from the desktop JVM in small ways).
 if have_emulator; then
   AO="$S/out-android"; rm -rf "${AO:?}"; mkdir -p "$AO/codecs"
-  mapfile -t ALL_CODECS < <(find "$S" -name '*.java' ! -name '*Tests.java' | sort)
+  # every codec, plus the transport the diagnostics decoder (services/diagnostics) needs
+  mapfile -t ALL_CODECS < <(find "$S" -name '*.java' ! -name '*Tests.java' | sort; find "$HERE/sap/src" -name '*.java' ! -name 'SapConnection.java' ! -name 'SapListener.java' | grep -v '/secure/')
   if jc "$AO/codecs" "$JAR" "${ALL_CODECS[@]}"; then
     "$ADB" push -q "$S/weather/sample-openmeteo.json" /data/local/tmp/wb-sample-openmeteo.json </dev/null
     total=0

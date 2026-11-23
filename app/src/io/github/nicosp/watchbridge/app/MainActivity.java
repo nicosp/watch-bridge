@@ -18,8 +18,8 @@ import java.util.List;
  * factory-fresh watch, exporting diagnostics, and Developer options (DeveloperActivity).
  */
 public class MainActivity extends Activity {
-    private static final int REQ_EXPORT = 7, REQ_ASSOCIATE = 8, REQ_PHOTOS = 9, REQ_MUSIC = 10;
-    private static final int MENU_NEW_WATCH = 1, MENU_EXPORT = 2, MENU_DEVELOPER = 3;
+    private static final int REQ_ASSOCIATE = 8, REQ_PHOTOS = 9, REQ_MUSIC = 10;
+    private static final int MENU_NEW_WATCH = 1, MENU_REPORT = 2, MENU_DEVELOPER = 3;
     private LinearLayout statusCard, checklist;
     private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable tick = new Runnable() { @Override public void run() { renderStatus(); ui.postDelayed(this, 2000); } };
@@ -72,14 +72,14 @@ public class MainActivity extends Activity {
 
     @Override public boolean onCreateOptionsMenu(android.view.Menu m) {
         m.add(0, MENU_NEW_WATCH, 0, "Set up a new watch…");
-        m.add(0, MENU_EXPORT, 1, "Export diagnostics");
+        m.add(0, MENU_REPORT, 1, "Send a report…");
         m.add(0, MENU_DEVELOPER, 2, "Developer options");
         return true;
     }
     @Override public boolean onOptionsItemSelected(android.view.MenuItem item) {
         switch (item.getItemId()) {
             case MENU_NEW_WATCH: startNewWatch(); return true;
-            case MENU_EXPORT: Ui.startExport(this, REQ_EXPORT); return true;
+            case MENU_REPORT: startActivity(new Intent(this, ReportActivity.class)); return true;
             case MENU_DEVELOPER: startActivity(new Intent(this, DeveloperActivity.class)); return true;
             default: return super.onOptionsItemSelected(item);
         }
@@ -293,9 +293,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if (req == REQ_EXPORT && res == RESULT_OK) {
-            Ui.onExportResult(this, data);
-        } else if ((req == REQ_PHOTOS || req == REQ_MUSIC) && res == RESULT_OK && data != null) {
+        if ((req == REQ_PHOTOS || req == REQ_MUSIC) && res == RESULT_OK && data != null) {
             java.util.List<android.net.Uri> uris = new java.util.ArrayList<>();
             if (data.getClipData() != null) for (int i = 0; i < data.getClipData().getItemCount(); i++) uris.add(data.getClipData().getItemAt(i).getUri());
             else if (data.getData() != null) uris.add(data.getData());

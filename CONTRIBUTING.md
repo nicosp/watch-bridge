@@ -28,21 +28,22 @@ with a new phone through "Connect to new phone", may never work again.
    leave it off; the logs are still useful.
 3. Connect, try the feature you are reporting on, and note what the watch
    showed.
-4. In the app's menu, tap **Export diagnostics** and save the zip.
-5. Make a share-safe copy of it:
+4. In the app's menu, tap **Send a report…**. The app builds a report with
+   personal data removed and shows it before anything is sent:
+   - the status and Watch Bridge's log, with Bluetooth addresses, e-mail
+     addresses, phone numbers and IP addresses masked;
+   - each frame recording, decoded: services, message types and field names,
+     but no values (`"body":"<text 23>"`), no watch name and no raw bytes;
+   - the watch messages Watch Bridge didn't understand, as field names only.
 
-   ```sh
-   python3 capture/redact-diagnostics.py watchbridge-diagnostics-XXXX.zip
-   ```
+   Health records and the raw recordings are left out. **Read the preview before
+   sharing.** The filter is best effort.
+5. Tap **Share…** and save or send the zip (Drive, e-mail, …), then open an
+   issue with the **Watch report** form and attach it.
 
-   This writes `...-public.zip` with only the status and the app log, with
-   Bluetooth addresses, e-mail addresses, phone numbers and IP addresses masked.
-   It leaves out the raw frames and the saved watch messages, because those can
-   contain message text, contacts and health data.
-
-   **Read the result before posting it.** Names, for example, can't be detected
-   automatically.
-6. Open an issue with the **Watch report** form and attach the `-public.zip`.
+The full, unredacted export is still in **Developer options → Export full
+diagnostics**. For it, `python3 capture/redact-diagnostics.py <zip>` makes a
+share-safe copy on a computer (status and log only).
 
 If a maintainer needs the files that were left out, they will ask in the issue
 and agree a private way to send them. Never post them publicly.
