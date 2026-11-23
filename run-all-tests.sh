@@ -121,6 +121,16 @@ O="$S/webproxy/out"
 jc "$O" "" "$S/webproxy/WebProxy.java" "$S/webproxy/WebProxyTests.java" \
   && { timeout 120 java -cp "$O" WebProxyTests || fail "web proxy tests"; } || rc=1
 
+step "wsmcli compiles (re/wsm-cli, syntax check without Samsung's library)"
+NDKCC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+if [ -x "$NDKCC" ]; then
+  if out="$("$NDKCC" -fsyntax-only -Wall -Wextra -Werror -I "$HERE/app/wsm-jni" "$HERE/re/wsm-cli/wsmcli.c" 2>&1)"; then
+    echo "RESULT: wsmcli.c compiles"
+  else echo "$out" | head -30; fail "wsmcli.c does not compile"; fi
+else
+  skip "Android NDK not installed (optional; see README)" optional
+fi
+
 step "WSM crypto integration test (emulator)"
 if have_emulator; then
   bash "$HERE/wsm-test/build.sh" | tail -3; [ "${PIPESTATUS[0]}" -eq 0 ] || fail "WSM crypto test"

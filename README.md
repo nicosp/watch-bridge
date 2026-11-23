@@ -73,7 +73,7 @@ Per-feature protocol notes live next to the code in `services/*/*.md`;
 | `sim-test/` | A simulated watch that runs on the emulator and drives the real app |
 | `wsm-test/` | Integration test of Samsung's WSM handshake and AppCipher |
 | `capture/` | Tools for recording a real session, switching between Samsung's apps and Watch Bridge |
-| `re/` | Reverse-engineering helpers (`decompile.sh`, `wsm_audit.py` privacy audit, libwsm2 disassembly scripts (`pip install -r re/requirements.txt`), `compare-plugin-wsm.sh` and `compare-plugin-services.sh` for other watch plugins) |
+| `re/` | Reverse-engineering helpers (`decompile.sh`, `wsm_audit.py` privacy audit, libwsm2 disassembly scripts (`pip install -r re/requirements.txt`), `compare-plugin-wsm.sh` and `compare-plugin-services.sh` for other watch plugins, `wsm-cli/` for studying the WSM handshake and AppCipher) |
 | `doctor.sh`, `run-all-tests.sh` | Prerequisite check and the full test suite |
 | `env.sh` | Shared paths for all scripts (SDK, Samsung APK location) |
 | `private/` | **Gitignored.** Your Samsung APKs, extracted libraries, logs, tools |

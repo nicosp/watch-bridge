@@ -84,6 +84,9 @@ wsm_session_t WSM_Server_init(const char *server_id, const char *client_id, cons
 int WSM_destroy(wsm_session_t s);                  // 1, WSM_ERR_UNKNOWN_SESSION or WSM_ERR_NOT_READY
 
 // ---- Fresh handshake (sizes for protocol v1 / v2) -----------------------------
+// Protocol v1 has no commitment: WSM_Client_generateCommitment returns
+// WSM_ERR_NOT_READY, and the server builds its challenge from a zeroed buffer.
+// Verified with re/wsm-cli (FINDINGS.md §65).
 int WSM_Client_generateCommitment(wsm_session_t s, uint8_t *commitment_out);       // 67 bytes (v2)
 int WSM_Server_generateClientChallenge(wsm_session_t s, uint8_t *buf);             // >= 70 / 136
 int WSM_Client_checkAndGenerateServerChallenge(wsm_session_t s,
