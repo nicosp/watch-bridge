@@ -5,9 +5,10 @@ package io.github.nicosp.watchbridge.simtest;
  * Bridge talks to it (FINDINGS §63-§66). The simulated watch takes its values from here and
  * expects Samsung's phone-side behaviour for that watch.
  *
- * Known vs assumed: the project has captures only of a Watch3. Values marked (known) come from
- * Samsung's code or specs; values marked (assumed) are plausible choices that exercise the code
- * path an older watch would take, not measurements. Replace them when real captures arrive.
+ * Known vs assumed: no value here has been measured on a real watch yet (the project has no captures;
+ * FINDINGS.md). Values marked (code) come from Samsung's phone-side code or the specs derived from it;
+ * values marked (assumed) are plausible choices that exercise the code path that watch would take.
+ * Replace them with the versions a real watch logs ("watch service versions", mgr_watch_info_res).
  */
 public final class WatchProfile {
     public final String id, model, label;
@@ -28,7 +29,9 @@ public final class WatchProfile {
     }
 
     public static final WatchProfile[] ALL = {
-        // Watch3: the reference (known from the plugin and the Watch3-era specs).
+        // Watch3, the reference. Health device type 10050, protocol 4.51 and message 5.03 (code); SAP version
+        // 1544 (assumed: any value >= 1025 takes the same path), Tizen "5.5.0.2" (assumed string; it shipped
+        // with Tizen 5.5), Messaging/ProtocolVer 3 (assumed; Samsung checks for 2 or 3).
         new WatchProfile("watch3", "SM-R840", "Galaxy Watch3", 1544, "5.5.0.2", "5.5.0.2", "3", 4.51, 5.03, 10050),
         // Active2 and Galaxy Watch: same services as Watch3 (§64). Health message 5.01 and Tizen 4.0 (assumed)
         // vary the message version and platform paths.
@@ -37,7 +40,7 @@ public final class WatchProfile {
         // Gear S3 on Tizen 3.0 (assumed firmware): platform below 4.0 (Gear S contact photo rows), health below
         // protocol 4.51 without wearable_message (assumed), so the older sync form.
         new WatchProfile("gears3", "SM-R760", "Gear S3", 1025, "3.0.0.2", "3.0.0.2", "2", 4.21, null, 10038),
-        // Gear S2 on Tizen 2.3 (known launch firmware): device type 10032 (known, Samsung Health), health
+        // Gear S2 on Tizen 2.3 (its launch firmware): device type 10032 (code, Samsung Health), health
         // message version 4.01 (REMOTE_* names), SAP version 770 (assumed) so WSM v1, Messaging ProtocolVer 1
         // (assumed: no status resends), legacy user agreement below Tizen 3.0.
         new WatchProfile("gears2", "SM-R720", "Gear S2", 770, "2.3.2.1", "2.3.2.1", "1", 4.01, null, 10032),
