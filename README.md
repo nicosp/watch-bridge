@@ -98,13 +98,21 @@ There are two ways to give Watch Bridge Samsung's library:
 - **Add it in the app** (any build): open **Samsung's security library** (the
   setup checklist, or Developer options) and tap **Use Samsung Accessory Service
   on this phone**, or choose its APK or an APK bundle (`.apks`, `.xapk`,
-  `.apkm`). The app copies only `libwsm2.so` and `libwsm2_jni.so` into its own
-  storage, and accepts only the audited build (the hashes in `env.sh`). You can
-  uninstall Samsung Accessory Service afterwards.
+  `.apkm`), or `libwsm2.so` itself. The app copies only `libwsm2.so` into its
+  own storage, and accepts only the audited build (the hashes in `env.sh`). You
+  can uninstall Samsung Accessory Service afterwards.
 - **Bundle it at build time**, as below. Only for your own APK.
 
 An APK built without it (`WSM_LIBS=none`, see [Building](#building)) contains no
 Samsung code and can be shared.
+
+Either way, Samsung's library runs only in a separate **isolated process**
+(`app/.../secure/WsmService`, `android:isolatedProcess`). That process has no
+permissions and can't reach Watch Bridge's files, contacts, notifications or
+the network. It exists only while a watch is connected, so the library is
+unloaded whenever no watch is connected, and a crash there doesn't take Watch
+Bridge down. The app hands it the added `libwsm2.so` as an open file, because
+the isolated process can't open the app's files.
 
 The watch authenticates the phone with Samsung's WSM protocol, implemented in a
 closed native library. Watch Bridge loads Samsung's own copy of it at runtime:
@@ -238,19 +246,20 @@ adb install -r app/build/app.apk
 | `WSM_LIBS=` | APK contents | Share it? |
 |---|---|---|
 | `bundle` (default when the Samsung APK is present) | Samsung's two libraries included | No, for your own use |
-| `none` (default otherwise) | no Samsung code; users add the library in the app | Yes |
-| `none` with `WSM_JNI=open` (needs the NDK) | our bridge built in; users add only `libwsm2.so` | Yes: this is the release build |
+| `none` (default otherwise; needs the NDK) | no Samsung code: our bridge and loader built in, users add only `libwsm2.so` in the app | Yes: this is the release build |
 
 Releases are built by `.github/workflows/release.yml` when a GitHub release is
-published: it runs the tests, builds `WSM_LIBS=none WSM_JNI=open` with the
-version from the tag (`v1.2.3`), checks that the APK contains our bridge and no
+published: it runs the tests, builds `WSM_LIBS=none` with the version from the
+tag (`v1.2.3`), checks that the APK contains our bridge and loader and no
 Samsung library, and attaches the APK and its SHA-256 to the release. The
 signing key comes from repository secrets, listed at the top of the workflow.
 
-`WSM_LIBS=none` also puts a placeholder file (never loaded) in
-`lib/arm64-v8a/` so that Android runs the app as arm64 on x86_64 devices
-(Chromebooks, emulators), where Samsung's arm64 library can then load through
-Android's translation layer.
+`WSM_LIBS=none` builds two small open-source libraries from `app/wsm-jni/`:
+the bridge (`wsm_jni.c`, linked against a stub `libwsm2.so` that is never
+shipped) and a loader (`wsm_loader.c`) that maps the user's `libwsm2.so` from a
+file descriptor. Because they are arm64, Android also runs the app as arm64 on
+x86_64 devices (Chromebooks, emulators), where Samsung's library then loads
+through Android's translation layer.
 
 Machine-specific settings can go in `private/env.local.sh` (sourced by
 `env.sh`, gitignored). `env.sh` picks the newest installed build-tools and platform; pin them with

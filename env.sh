@@ -96,6 +96,18 @@ wsm_open_bridge() {
   echo "libwsm2_jni.so: built from app/wsm-jni/wsm_jni.c (open source)$([ "$link" = "$dest" ] || echo ", linked against a stub: Samsung's libwsm2.so is added at runtime")"
 }
 
+# wsm_loader <dest dir>: our libwsm2_loader.so (app/wsm-jni/wsm_loader.c), which loads a user-added
+# libwsm2.so from a file descriptor in the isolated WSM process. Needs the NDK.
+wsm_loader() {
+  local cc="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+  [ -x "$cc" ] || { echo "builds without Samsung's library need the Android NDK (sdkmanager \"ndk;<version>\", or set ANDROID_NDK_HOME)" >&2; return 1; }
+  mkdir -p "$1"
+  "$cc" -shared -fPIC -O2 -Wall -Werror -fstack-protector-strong -D_FORTIFY_SOURCE=2 \
+    -Wl,-soname,libwsm2_loader.so -Wl,-z,max-page-size=16384 -Wl,--no-undefined \
+    -o "$1/libwsm2_loader.so" "$ROOT/app/wsm-jni/wsm_loader.c" -ldl || return 1
+  echo "libwsm2_loader.so: built from app/wsm-jni/wsm_loader.c (open source)"
+}
+
 # wsm_libs <dest dir>: put libwsm2.so and libwsm2_jni.so (per WSM_JNI) into <dest dir>.
 wsm_libs() {
   local dest="$1" tmp; tmp="$(mktemp -d)"

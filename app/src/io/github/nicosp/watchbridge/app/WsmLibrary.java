@@ -22,9 +22,9 @@ import java.util.zip.ZipInputStream;
 /**
  * Samsung's WSM library (libwsm2.so + libwsm2_jni.so), which most watches need before they talk to
  * the phone. A build can bundle it (app/build-app.sh with Samsung's APK), or it is built without it
- * and the user adds it here from Samsung Accessory Service: the app installed on this phone, an APK /
- * APK bundle file, or libwsm2.so itself. Release builds carry our own bridge (app/wsm-jni), so there
- * only libwsm2.so is needed (engineOnly). Only the privacy-audited builds are accepted (AUDITED, the same hashes as
+ * (our own bridge, app/wsm-jni, is built in) and the user adds libwsm2.so here from Samsung Accessory
+ * Service: the app installed on this phone, an APK / APK bundle file, or libwsm2.so itself. It only
+ * ever runs in the isolated WSM process (secure/WsmService), which gets the added file as a descriptor. Only the privacy-audited builds are accepted (AUDITED, the same hashes as
  * WSM_AUDITED in env.sh; see SAMSUNG-BLOB.md). Nothing else is taken from Samsung's APK.
  */
 final class WsmLibrary {
@@ -46,8 +46,8 @@ final class WsmLibrary {
 
     static File dir(Context c) { return new File(c.getFilesDir(), "wsm"); }
 
-    /** Tell the loader (com.sec.android.WSM.Loader) where an added copy lives. Call before any WSM use. */
-    static void prepare(Context c) { System.setProperty("watchbridge.wsm.dir", dir(c).getAbsolutePath()); }
+    /** The added libwsm2.so, or null when the APK bundles the library (what WsmHost needs). */
+    static File engineFile(Context c) { return bundled(c) ? null : new File(dir(c), ENGINE); }
 
     private static boolean inApk(Context c, String name) {
         try (ZipFile z = new ZipFile(c.getApplicationInfo().sourceDir)) { return z.getEntry(ABI_DIR + name) != null; }
@@ -55,12 +55,10 @@ final class WsmLibrary {
     }
     /** Built into this APK. */
     static boolean bundled(Context c) { return inApk(c, ENGINE); }
-    /** Our bridge is built in (release builds): only libwsm2.so is needed. */
-    static boolean engineOnly(Context c) { return !inApk(c, ENGINE) && inApk(c, BRIDGE); }
+    /** Not bundled: our bridge is built in, so only libwsm2.so is needed (and kept). */
+    static boolean engineOnly(Context c) { return !inApk(c, ENGINE); }
     /** Added by the user. */
-    static boolean added(Context c) {
-        return new File(dir(c), ENGINE).isFile() && (engineOnly(c) || new File(dir(c), BRIDGE).isFile());
-    }
+    static boolean added(Context c) { return new File(dir(c), ENGINE).isFile(); }
     static boolean available(Context c) { return bundled(c) || added(c); }
 
     /** Samsung Accessory Service installed on this phone, or null. */

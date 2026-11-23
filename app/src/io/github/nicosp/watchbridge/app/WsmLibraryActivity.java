@@ -54,7 +54,7 @@ public class WsmLibraryActivity extends Activity {
             Ui.note(this, root, (engineOnly ? "libwsm2.so (from lib/arm64-v8a in Samsung Accessory Service), or an APK of Samsung Accessory Service"
                 : "An APK of Samsung Accessory Service") + ", or an APK bundle (.apks, .xapk, .apkm).");
             if (added) Ui.button(this, root, "Remove it", v -> {
-                WsmLibrary.remove(this); Ui.toast(this, "Removed. Restart the phone or force-stop Watch Bridge for it to take effect."); render();
+                WsmLibrary.remove(this); Ui.toast(this, "Removed. A connected watch keeps working until it disconnects."); render();
             });
         }
         setContentView(scroll);
@@ -67,8 +67,8 @@ public class WsmLibraryActivity extends Activity {
             String err;
             try { err = add.call(); } catch (Exception e) { err = e.toString(); }
             if (err == null) {
-                try { WsmLibrary.prepare(this); io.github.nicosp.watchbridge.app.secure.WsmBlobCrypto.selfTest(); }
-                catch (Throwable e) { err = "The library was added but doesn't load on this phone: " + e; WsmLibrary.remove(this); }
+                try { io.github.nicosp.watchbridge.app.secure.WsmHost.check(this, WsmLibrary.engineFile(this)); }   // in the isolated process
+                catch (Throwable e) { err = "The library was added but doesn't load on this phone: " + e.getMessage(); WsmLibrary.remove(this); }
             }
             String msg = err;
             runOnUiThread(() -> {

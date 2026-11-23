@@ -1,35 +1,28 @@
 package com.sec.android.WSM;
 
-import java.io.File;
-
 /**
- * Loads Samsung's WSM library: the copy bundled in the APK if there is one, else the copy the user
- * added (the directory in the "watchbridge.wsm.dir" system property, set by the app; see WsmLibrary).
- * The added libwsm2.so is loaded first, so the bridge's dependency on it (soname libwsm2.so) resolves
- * to it; the bridge is the bundled one (ours, in release builds) or Samsung's, added with it.
+ * Loads Samsung's WSM library. Either both libraries are bundled in the APK (System.loadLibrary), or
+ * the user added libwsm2.so and Watch Bridge's isolated WSM process received it as a file descriptor
+ * (engineFd): our small loader (app/wsm-jni/wsm_loader.c) maps it, then our bundled bridge,
+ * libwsm2_jni.so, loads and resolves its dependency on libwsm2.so to it.
  */
-final class Loader {
+public final class Loader {
     private Loader() {}
     private static boolean loaded;
+    private static int engineFd = -1;
+
+    /** Before the first WSM call: the added libwsm2.so, open read-only (-1: bundled). */
+    public static synchronized void useEngineFd(int fd) { engineFd = fd; }
 
     static synchronized void load() {
         if (loaded) return;
-        try {
-            System.loadLibrary("wsm2_jni");                                  // both bundled at build time
-        } catch (UnsatisfiedLinkError notBundled) {
-            String dir = System.getProperty("watchbridge.wsm.dir");
-            File engine = dir == null ? null : new File(dir, "libwsm2.so");
-            if (engine == null || !engine.isFile())
-                throw new UnsatisfiedLinkError("Samsung's WSM library is not installed (add it in Watch Bridge)");
-            System.load(engine.getAbsolutePath());                           // the added engine first...
-            try {
-                System.loadLibrary("wsm2_jni");                              // ...then our bundled bridge (release builds)
-            } catch (UnsatisfiedLinkError noBridge) {
-                File bridge = new File(dir, "libwsm2_jni.so");               // or Samsung's, added with the engine
-                if (!bridge.isFile()) throw noBridge;
-                System.load(bridge.getAbsolutePath());
-            }
+        if (engineFd >= 0) {
+            System.loadLibrary("wsm2_loader");
+            String err = loadFromFd(engineFd);
+            if (err != null) throw new UnsatisfiedLinkError("libwsm2.so: " + err);
         }
+        System.loadLibrary("wsm2_jni");
         loaded = true;
     }
+    private static native String loadFromFd(int fd);
 }

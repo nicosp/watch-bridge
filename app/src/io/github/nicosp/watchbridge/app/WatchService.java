@@ -24,7 +24,7 @@ import io.github.nicosp.watchbridge.transport.SapConnection;
 import io.github.nicosp.watchbridge.transport.SapListener;
 import io.github.nicosp.watchbridge.transport.SapService;
 import android.bluetooth.BluetoothSocket;
-import io.github.nicosp.watchbridge.app.secure.WsmBlobCrypto;
+import io.github.nicosp.watchbridge.app.secure.RemoteWsmCrypto;
 import io.github.nicosp.watchbridge.services.SaCallCodec;
 import io.github.nicosp.watchbridge.services.FmpCodec;
 import io.github.nicosp.watchbridge.services.AlarmCodec;
@@ -64,7 +64,6 @@ public class WatchService extends Service {
     @Override public void onCreate() {
         super.onCreate();
         sInstance = this;
-        WsmLibrary.prepare(this);                                      // where an added Samsung library lives
         MediaSaver.register(this);                                     // where files from the watch go
         CallLogBridge.registerSink(this);
         startForegroundNotice();
@@ -117,7 +116,8 @@ public class WatchService extends Service {
         BluetoothDevice dev = BluetoothAdapter.getDefaultAdapter().getRemoteDevice(watchAddr);
         SapConnection c = newConnection(watchAddr);
         c.connect(dev);
-        runSession(c, watchAddr);
+        try { runSession(c, watchAddr); }
+        catch (Exception e) { try { c.close(); } catch (Exception ignored) {} throw e; }
     }
 
     /** Watch-initiated connect (it opened our SAP_DATA_UUID listener). */
@@ -132,7 +132,8 @@ public class WatchService extends Service {
             try {
                 SapConnection c = newConnection(addr);
                 c.attach(s, false);
-                runSession(c, addr);
+                try { runSession(c, addr); }
+                catch (Exception e) { try { c.close(); } catch (Exception ignored) {} throw e; }
                 connectedAddr = addr;
                 Log.i(TAG, "watch connected in " + addr);
             } catch (PeerHandshake.Rejected r) {
@@ -192,10 +193,13 @@ public class WatchService extends Service {
             byte[] stored = loadSessionKey(watchAddr);
             String remoteId = Compat.wsmUseMac(this) ? watchAddr : c.wsmRemoteIdentity();   // watch peer id (v>=770), as Samsung; option: BT address
             Log.i(TAG, "WSM identities: remote=" + remoteId + " local=" + phoneAddr);
-            if (stored != null) {
-                c.reauthenticate(new WsmBlobCrypto(remoteId, phoneAddr, stored, v));
-            } else {
-                c.authenticate(new WsmBlobCrypto(remoteId, phoneAddr, v));
+            // Samsung's library runs in an isolated process for this connection (secure/WsmService);
+            // c.close() at disconnect releases it, which unloads the library.
+            RemoteWsmCrypto crypto = new RemoteWsmCrypto(this, WsmLibrary.engineFile(this), remoteId, phoneAddr, stored, v);
+            try {
+                if (stored != null) c.reauthenticate(crypto); else c.authenticate(crypto);
+            } catch (Exception e) { crypto.close(); throw e; }
+            if (stored == null) {
                 byte[] key = c.exportSessionKey();
                 if (key != null) saveSessionKey(watchAddr, key);
             }

@@ -250,28 +250,18 @@ else
   [ $SIMRC -eq 0 ] || fail "simulated watch (open WSM bridge)"
 fi
 
-step "App build without Samsung's libraries (WSM_LIBS=none: the shareable APK)"
-if [ ! -x "$BT/d8" ]; then
-  skip "Android build-tools not found (see README)" optional
-elif BUILDOUT="$(WSM_LIBS=none bash "$HERE/app/build-app.sh" 2>&1)"; then
-  if unzip -l "$HERE/app/build/app.apk" | grep -q 'libwsm2'; then fail "blob-free APK contains a Samsung library"
-  else echo "RESULT: blob-free app APK built OK, no Samsung code inside"; fi
-else
-  echo "$BUILDOUT" | tail -30; fail "app build (WSM_LIBS=none)"
-fi
-
-step "Release APK build (WSM_LIBS=none WSM_JNI=open: our bridge in, users add libwsm2.so)"
+step "Release APK build (WSM_LIBS=none: no Samsung code, users add libwsm2.so)"
 if [ ! -x "$BT/d8" ]; then
   skip "Android build-tools not found (see README)" optional
 elif [ ! -x "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang" ]; then
   skip "Android NDK not installed (optional; see README)" optional
-elif BUILDOUT="$(WSM_LIBS=none WSM_JNI=open bash "$HERE/app/build-app.sh" 2>&1)"; then
+elif BUILDOUT="$(WSM_LIBS=none bash "$HERE/app/build-app.sh" 2>&1)"; then
   L="$(unzip -l "$HERE/app/build/app.apk")"
   if echo "$L" | grep -q 'lib/arm64-v8a/libwsm2.so'; then fail "release APK contains Samsung's libwsm2.so"
-  elif ! echo "$L" | grep -q 'lib/arm64-v8a/libwsm2_jni.so'; then fail "release APK lacks our WSM bridge"
+  elif ! echo "$L" | grep -q 'lib/arm64-v8a/libwsm2_jni.so' || ! echo "$L" | grep -q 'lib/arm64-v8a/libwsm2_loader.so'; then fail "release APK lacks our WSM bridge or loader"
   elif ! "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -d "$HERE/app/build/lib/arm64-v8a/libwsm2_jni.so" | grep -q 'NEEDED.*\[libwsm2.so\]'; then
     fail "our bridge doesn't declare its dependency on libwsm2.so"
-  else echo "RESULT: release APK built OK: our bridge, no Samsung code"; fi
+  else echo "RESULT: release APK built OK: our bridge and loader, no Samsung code"; fi
 else
   echo "$BUILDOUT" | tail -30; fail "release APK build"
 fi

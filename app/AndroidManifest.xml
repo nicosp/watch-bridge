@@ -49,6 +49,8 @@
                  android:hasCode="true">
 
         <activity android:name=".app.DeveloperActivity" android:exported="false" android:label="Developer options"/>
+        <!-- Samsung's WSM library runs only here: no permissions, no access to the app's data (WsmService). -->
+        <service android:name=".app.secure.WsmService" android:isolatedProcess="true" android:process=":wsm" android:exported="false"/>
         <activity android:name=".app.WsmLibraryActivity" android:exported="false" android:label="Samsung's security library"/>
         <activity android:name=".app.ReportActivity" android:exported="false" android:label="Send a report"/>
         <!-- The shareable report, read-only, to the app picked in the share sheet (URI grant only). -->

@@ -7,7 +7,7 @@ import android.net.LocalSocketAddress;
 import android.os.Bundle;
 import android.util.Log;
 
-import io.github.nicosp.watchbridge.app.secure.WsmBlobCrypto;
+import io.github.nicosp.watchbridge.app.secure.RemoteWsmCrypto;
 import io.github.nicosp.watchbridge.transport.SapConnection;
 import io.github.nicosp.watchbridge.transport.SapService;
 import io.github.nicosp.watchbridge.services.WatchRouter;
@@ -163,7 +163,8 @@ public class PhoneActivity extends Activity {
             Log.i(T, "PHONE flavour=" + c.peerFlavour() + " peer version=" + c.peerVersion() + " negotiated=" + c.negotiatedVersion() + " authMode=" + c.peerAuthMode() + " needsAuth=" + c.needsAuth());
             if (c.needsAuth()) {
                 Log.i(T, "PHONE WSM remote identity=" + c.wsmRemoteIdentity());
-                WsmBlobCrypto crypto = new WsmBlobCrypto(c.wsmRemoteIdentity(), SimWatch.PHONE, c.authProtocolVersion());
+                // as the app: Samsung's library in the isolated process (bundled here, so no descriptor)
+                RemoteWsmCrypto crypto = new RemoteWsmCrypto(this, null, c.wsmRemoteIdentity(), SimWatch.PHONE, null, c.authProtocolVersion());
                 c.authenticate(crypto);
                 Log.i(T, "PHONE_CONFIRM=" + crypto.confirmCode());
             }

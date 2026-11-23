@@ -58,5 +58,6 @@ tap **Choose libwsm2.so or an APK file…** and pick it.
 
 ## Removing it
 
-**Remove it** on the same screen deletes the copy. It takes effect when Watch
-Bridge restarts.
+**Remove it** on the same screen deletes the copy. A watch that is connected
+keeps working until it disconnects: the library only ever runs in a separate,
+isolated process that exists while a watch is connected.

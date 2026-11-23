@@ -2,8 +2,8 @@ name: Release APK
 
 # Builds the shareable APK when a GitHub release is published, and attaches it to
 # the release. The APK contains no Samsung code: our open-source bridge
-# (app/wsm-jni/wsm_jni.c) is built in, so users add only Samsung's libwsm2.so in
-# the app (GET-SAMSUNG-LIBRARY.md).
+# (app/wsm-jni/wsm_jni.c) and loader are built in, so users add only Samsung's
+# libwsm2.so in the app (GET-SAMSUNG-LIBRARY.md). It runs in an isolated process.
 #
 # Signing: a release must be signed with the same key every time, or users can't
 # update. Set these repository secrets:
@@ -84,7 +84,6 @@ jobs:
       - name: Build (no Samsung code, our WSM bridge built in)
         env:
           WSM_LIBS: none
-          WSM_JNI: open
           VERSION_NAME: ${{ steps.version.outputs.name }}
           VERSION_CODE: ${{ steps.version.outputs.code }}
         run: |
@@ -97,6 +96,7 @@ jobs:
           apk=app/build/app.apk
           unzip -l "$apk" | tee "$RUNNER_TEMP/contents.txt" | grep 'lib/'
           grep -q 'lib/arm64-v8a/libwsm2_jni.so' "$RUNNER_TEMP/contents.txt" || { echo "::error::our WSM bridge is missing"; exit 1; }
+          grep -q 'lib/arm64-v8a/libwsm2_loader.so' "$RUNNER_TEMP/contents.txt" || { echo "::error::our WSM loader is missing"; exit 1; }
           if grep -q 'lib/arm64-v8a/libwsm2.so' "$RUNNER_TEMP/contents.txt"; then echo "::error::the APK contains Samsung's libwsm2.so"; exit 1; fi
           "$BT/apksigner" verify --print-certs "$apk" | grep -E 'Signer.*certificate (DN|SHA-256)'
           "$BT/aapt2" dump badging "$apk" | head -1

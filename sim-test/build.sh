@@ -18,6 +18,8 @@ cat > "$B/AndroidManifest.xml" <<X
         <category android:name="android.intent.category.LAUNCHER"/></intent-filter>
     </activity>
     <service android:name=".SimWatchService" android:process=":watch" android:exported="false"/>
+    <!-- the phone side uses Samsung's library through the app's isolated WSM process, as the app does -->
+    <service android:name="io.github.nicosp.watchbridge.app.secure.WsmService" android:isolatedProcess="true" android:process=":wsm" android:exported="false"/>
   </application>
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
 </manifest>
@@ -26,7 +28,7 @@ X
 LIST="$B/sources.txt"; : > "$LIST"
 find "$ROOT/app/wsm-min" -name '*.java' >> "$LIST"
 find "$ROOT/sap/src" -name '*.java' >> "$LIST"
-echo "$ROOT/app/src/io/github/nicosp/watchbridge/app/secure/WsmBlobCrypto.java" >> "$LIST"
+for f in WsmBlobCrypto WsmService WsmHost RemoteWsmCrypto; do echo "$ROOT/app/src/io/github/nicosp/watchbridge/app/secure/$f.java" >> "$LIST"; done
 for c in notification/NotificationCodec hostmanager/HmJsonCodec call/SaCallCodec findphone/FmpCodec alarm/AlarmCodec music/MusicControlCodec weather/OpenMeteo weather/WeatherCodec calendar/CalendarCodec location/LbsCodec webproxy/WebProxy messages/MessagesCodec voicememo/VoiceMemoCodec filetransfer/Saft gallery/GalleryCodec musictransfer/MusicTransferCodec contacts/ContactsCodec health/HealthWireCodec health/ShealthSync hostmanager/HmFraming hostmanager/HostManagerSession router/WatchRouter; do echo "$ROOT/services/$c.java" >> "$LIST"; done
 find "$HERE/src" -name '*.java' >> "$LIST"
 javac -d "$B/classes" -classpath "$JAR" -source 17 -target 17 @"$LIST" 2>&1 | grep -vE "warning|^Note|^1 warning|system modules|--release" || true
@@ -48,13 +50,14 @@ run_mode(){ MODE="$1"; PROF="${2:-watch3}"; TAG="$MODE-$PROF"
 "$ADB" shell am start -n "$PKG/.PhoneActivity" -e mode "$MODE" -e profile "$PROF" >/dev/null
 for _ in $(seq 1 60); do "$ADB" logcat -d -s WBSIM:* | grep -q "SIM_DONE\|SIM FAIL\|PHONE FAIL" && break; sleep 0.5; done
 sleep 1
-LOG="$("$ADB" logcat -d -s WBSIM:* SAP:*)"; mkdir -p "$HERE/out"; echo "$LOG" > "$HERE/out/sim-$TAG.log"
+LOG="$("$ADB" logcat -d -s WBSIM:* SAP:* WsmService:*)"; mkdir -p "$HERE/out"; echo "$LOG" > "$HERE/out/sim-$TAG.log"
 echo "=== sim watch: $MODE, profile $PROF"
 echo "$LOG" | sed -E 's/^[0-9-]+ [0-9:.]+ +[0-9]+ +[0-9]+ //' | grep -vE "^-----" | sed 's/^/    /'
 echo "----"
 need(){ echo "$LOG" | grep -q "$1" && echo "  PASS [$TAG] $2" || { echo "  FAIL [$TAG] $2"; fails=1; }; }
 need "PEER_OK"         "peer description handshake ($MODE), Samsung layout both ways, negotiated version"
 need "needsAuth=true"  "phone negotiated version and chose WSM auth"
+need "WSM library loaded in the isolated process" "phone runs Samsung's library in the isolated WSM process"
 wc=$(echo "$LOG" | grep -oE "WATCH_CONFIRM=[A-Za-z0-9]+" | cut -d= -f2); pc=$(echo "$LOG" | grep -oE "PHONE_CONFIRM=[A-Za-z0-9]+" | cut -d= -f2)
 wv=$(echo "$LOG" | grep -oE "SIM WSM v[12]" | grep -oE "[12]$")
 [ -n "$wc" ] && [ "$wc" = "$pc" ] && echo "  PASS [$TAG] raw-framed WSM auth v$wv, confirm codes equal ($wc)" || { echo "  FAIL [$TAG] auth confirm (watch=$wc phone=$pc)"; fails=1; }

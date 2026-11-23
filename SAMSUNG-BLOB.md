@@ -52,7 +52,8 @@ show which one your watch used (`peer:` line).
 | `libwsm2_jni.so` | Small bridge that lets Java call the engine (the `Java_com_sec_android_WSM_*` functions) |
 | Our side | `app/wsm-min/`: our own minimal Java wrapper (no Samsung code). Only `app/.../secure/WsmBlobCrypto.java` uses it |
 | Optional | `app/wsm-jni/wsm_jni.c`: our open-source replacement for `libwsm2_jni.so` (see [below](#the-open-source-bridge)) |
-| How it gets on the phone | Bundled by `app/build-app.sh` (`WSM_LIBS=bundle`), or added by the user in the app (`WsmLibrary`): copied from Samsung Accessory Service into the app's private storage, read-only, only when both files match the audited hashes. `com.sec.android.WSM.Loader` loads the bundled copy, else the added one |
+| How it gets on the phone | Bundled by `app/build-app.sh` (`WSM_LIBS=bundle`), or added by the user in the app (`WsmLibrary`): only `libwsm2.so`, copied from Samsung Accessory Service into the app's private storage, read-only, and only when it matches the audited hash. Blob-free builds carry our bridge and `app/wsm-jni/wsm_loader.c` instead of Samsung's bridge |
+| Where it runs | Only in an isolated process (`app/.../secure/WsmService`, `android:isolatedProcess`): no permissions, no access to the app's data, alive only while a watch is connected. The app passes an added library as a file descriptor and every WSM call (handshake and per-message encryption) over Binder (`WsmHost`, `RemoteWsmCrypto`) |
 
 ## What the libraries can and cannot do
 

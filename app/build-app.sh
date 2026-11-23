@@ -3,10 +3,10 @@
 # (app/wsm-min). Samsung's native libs (libwsm2.so, libwsm2_jni.so):
 #   WSM_LIBS=bundle  extract them from the Samsung Accessory Service APK ($SAMSUNG_ACCESSORY_APK,
 #                    default private/apk/; see README) into this APK. For your own use only.
-#   WSM_LIBS=none    leave them out. The APK contains no Samsung code and can be shared;
-#                    users add the library in the app (WsmLibrary) from Samsung Accessory Service.
-#                    With WSM_JNI=open (needs the NDK) our bridge, libwsm2_jni.so, is built in, so
-#                    users add only libwsm2.so. This is what the release workflow publishes.
+#   WSM_LIBS=none    leave them out (needs the Android NDK). The APK contains no Samsung code and can
+#                    be shared: our bridge (libwsm2_jni.so) and loader are built in, and users add
+#                    only libwsm2.so in the app (WsmLibrary). What the release workflow publishes.
+# Either way Samsung's library runs only in the isolated WSM process (secure/WsmService).
 # Default: bundle when the Samsung APK is there, else none.
 # Release inputs (optional): VERSION_NAME, VERSION_CODE; SIGN_KEYSTORE, SIGN_STOREPASS, SIGN_ALIAS,
 # SIGN_KEYPASS (else a local debug key, generated on the first build).
@@ -38,13 +38,9 @@ javac -d "$B/classes" -classpath "$JAR" -source 17 -target 17 @"$LIST"
 # 2. native libs straight from the Samsung APK (no wsm-test dependency)
 if [ "$WSM_LIBS" = bundle ]; then
   wsm_libs "$B/lib/arm64-v8a"      # Samsung engine + bridge (WSM_JNI=samsung|open, see env.sh)
-elif [ "$WSM_JNI" = open ]; then
-  wsm_open_bridge "$B/lib/arm64-v8a"   # ours, linked against a stub; users add only libwsm2.so
 else
-  # Samsung's library (added later) is arm64-only. An APK with no native code runs as the device's
-  # primary ABI (x86_64 on Chromebooks and emulators) and could never load it; a file under
-  # lib/arm64-v8a makes Android run the app as arm64 there (native bridge). Never loaded.
-  printf 'Watch Bridge: marks this APK as arm64 (see app/build-app.sh). Not a library.\n' > "$B/lib/arm64-v8a/libwatchbridge_abi.so"
+  wsm_open_bridge "$B/lib/arm64-v8a"   # ours, linked against a stub: users add only libwsm2.so
+  wsm_loader "$B/lib/arm64-v8a"        # loads it from a descriptor in the isolated process
 fi
 
 # 3. dex + package + sign
@@ -56,8 +52,7 @@ mapfile -t CLASSES < <(find "$B/classes" -name '*.class')
 cd "$B"; cp base.apk app-unsigned.apk
 zip -q app-unsigned.apk classes.dex
 if [ "$WSM_LIBS" = bundle ]; then zip -q app-unsigned.apk lib/arm64-v8a/libwsm2.so lib/arm64-v8a/libwsm2_jni.so
-elif [ "$WSM_JNI" = open ]; then zip -q app-unsigned.apk lib/arm64-v8a/libwsm2_jni.so
-else zip -q app-unsigned.apk lib/arm64-v8a/libwatchbridge_abi.so; fi
+else zip -q app-unsigned.apk lib/arm64-v8a/libwsm2_jni.so lib/arm64-v8a/libwsm2_loader.so; fi
 if [ -n "${SIGN_KEYSTORE:-}" ]; then
   : "${SIGN_STOREPASS:?SIGN_STOREPASS is required with SIGN_KEYSTORE}" "${SIGN_ALIAS:?SIGN_ALIAS is required with SIGN_KEYSTORE}"
   KS="$SIGN_KEYSTORE"; KS_PASS="$SIGN_STOREPASS"; KEY_ALIAS="$SIGN_ALIAS"; KEY_PASS="${SIGN_KEYPASS:-$SIGN_STOREPASS}"
@@ -71,6 +66,6 @@ fi
 # passwords through the environment, never on the command line
 KS_PASS="$KS_PASS" KEY_PASS="$KEY_PASS" "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$KEY_ALIAS" \
   --ks-pass env:KS_PASS --key-pass env:KEY_PASS app.apk
-echo "APK: $B/app.apk ($([ "$WSM_LIBS" = bundle ] && echo "Samsung's libraries bundled: for your own use, do not publish" || echo "no Samsung code: shareable$([ "$WSM_JNI" = open ] && echo ", users add only libwsm2.so")"))"
+echo "APK: $B/app.apk ($([ "$WSM_LIBS" = bundle ] && echo "Samsung's libraries bundled: for your own use, do not publish" || echo "no Samsung code: shareable, users add only libwsm2.so"))"
 echo "Blob references in app (should be ONLY WsmBlobCrypto + com.sec.android.WSM itself):"
 grep -rl "com.sec.android.WSM" "$HERE/src" | sed "s#$ROOT/##" || true
