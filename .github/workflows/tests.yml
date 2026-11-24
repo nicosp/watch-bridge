@@ -18,8 +18,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
@@ -58,7 +58,7 @@ jobs:
             echo "Signed with the public CI test key: it installs over other test builds and keeps the watch's pairing, but not over a release or your own build (uninstall that first; that deletes Watch Bridge's saved session key, so the next connection does the full WSM pairing again)."
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Keep the test APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.apk.outputs.name }}
           path: app/build/app.apk
@@ -75,8 +75,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
@@ -95,7 +95,7 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/share/powershell /usr/share/swift
           df -h / | sed 's/^/  after:  /'
       - name: Run tests on an emulator
-        uses: reactivecircus/android-emulator-runner@62dbb605bba737720e10b196cb4220d374026a6d   # v2.33.0 (third-party: pinned to a commit, since a tag can be moved)
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d   # v2.33.0 (third-party: pinned to a commit, since a tag can be moved)
         with:
           api-level: 33   # the app's minSdk
           arch: x86_64
