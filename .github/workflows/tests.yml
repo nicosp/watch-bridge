@@ -10,9 +10,11 @@ permissions:
 
 jobs:
   unit-tests:
-    # Pure-Java tests only. Samsung's APK is never available here, so the app
-    # build and the emulator tests are skipped; run ./run-all-tests.sh locally
-    # for those.
+    # The pure-Java tests, and the shareable APK (WSM_LIBS=none: no Samsung code;
+    # the runner's NDK builds our bridge), kept as a download so a change can be
+    # tried on a phone without building it. Samsung's library is never available
+    # here, so the emulator tests and the bundled build are skipped; run
+    # ./run-all-tests.sh locally for those.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -24,7 +26,27 @@ jobs:
       - name: Check prerequisites (fetches org.json)
         run: ./doctor.sh --fix
       - name: Run tests
+        env:
+          VERSION_NAME: ci-${{ github.run_number }}   # shown in the app and in reports
         run: STRICT=1 ./run-all-tests.sh
+      - name: Name the test APK
+        id: apk
+        run: |
+          test -f app/build/app.apk
+          name="watch-bridge-${{ github.event_name == 'pull_request' && format('pr{0}', github.event.number) || github.ref_name }}-ci-${{ github.run_number }}"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Test APK: \`$name\`"
+            echo "No Samsung code: add \`libwsm2.so\` in the app ([GET-SAMSUNG-LIBRARY.md](https://github.com/${{ github.repository }}/blob/main/GET-SAMSUNG-LIBRARY.md))."
+            echo "Signed with a throwaway key, so Android won't install it over another Watch Bridge build: uninstall that first. Uninstalling deletes Watch Bridge's saved session key, so the next connection does the full WSM pairing again."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.apk.outputs.name }}
+          path: app/build/app.apk
+          if-no-files-found: error
+          retention-days: 30
 
   android-runtime:
     # The codec tests again, on an emulator, so org.json, regex and networking
