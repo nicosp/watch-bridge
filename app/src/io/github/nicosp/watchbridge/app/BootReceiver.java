@@ -6,7 +6,9 @@ import android.content.Intent;
 
 /**
  * Starts WatchService on boot so a remembered watch reconnects silently without
- * the user opening the app. The service's reconnect loop handles the rest.
+ * the user opening the app. The service's reconnect loop handles the rest. Only once a watch
+ * has been set up: before that the service has nothing to do, and Android would refuse to run it
+ * as a "connected device" service without the permissions setup grants.
  */
 public class BootReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context ctx, Intent intent) {
@@ -14,6 +16,7 @@ public class BootReceiver extends BroadcastReceiver {
         if (Intent.ACTION_BOOT_COMPLETED.equals(a)
             || Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(a)
             || "android.intent.action.MY_PACKAGE_REPLACED".equals(a)) {
+            if (!WatchService.hasRememberedWatch(ctx)) return;
             ctx.startForegroundService(new Intent(ctx, WatchService.class));
         }
     }

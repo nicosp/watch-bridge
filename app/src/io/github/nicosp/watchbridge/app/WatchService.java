@@ -66,13 +66,14 @@ public class WatchService extends Service {
         sInstance = this;
         MediaSaver.register(this);                                     // where files from the watch go
         CallLogBridge.registerSink(this);
-        startForegroundNotice();
+        if (!startForegroundNotice()) { refused = true; return; }  // stopping: see startForegroundNotice
         registerAclReceiver();
         listener.start(this::onIncomingSocket);   // watch may connect in
     }
     @Override public IBinder onBind(Intent i) { return null; }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        if (refused) { stopSelf(); return START_NOT_STICKY; }
         // explicit pick from MainActivity -> remember it so future connects are silent
         String picked = intent != null ? intent.getStringExtra("watch_addr") : null;
         if (picked != null) rememberWatch(picked);
@@ -326,7 +327,9 @@ public class WatchService extends Service {
     }
     private BroadcastReceiver settingsReceiver;
 
-    private void startForegroundNotice() {
+    private boolean refused;                                           // Android refused the foreground start
+    /** Shows the ongoing notice; false (and stops the service) when Android refuses it. */
+    private boolean startForegroundNotice() {
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(FGS_CHANNEL) == null)
             nm.createNotificationChannel(new NotificationChannel(FGS_CHANNEL, "Watch connection", NotificationManager.IMPORTANCE_LOW));
@@ -338,8 +341,16 @@ public class WatchService extends Service {
         int type = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE;
         if (locationFgs && checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED)
             type |= android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION;
-        try { startForeground(1, n, type); }
-        catch (Exception e) { Log.w(TAG, "foreground type " + type + ": " + e.getMessage()); startForeground(1, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE); }
+        try { startForeground(1, n, type); return true; }
+        catch (Exception e) { Log.w(TAG, "foreground type " + type + ": " + e.getMessage()); }
+        try { startForeground(1, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE); return true; }
+        catch (Exception e) {
+            // Android refuses a "connected device" service without Bluetooth permission or a companion
+            // association (e.g. before setup, or after the user revoked them): stop instead of crashing.
+            Log.w(TAG, "can't run as a foreground service (" + e.getMessage() + "); stopping until the app is set up");
+            stopSelf();
+            return false;
+        }
     }
 
     /** Tell the user, once per reason, that this watch can't be served (instead of silent retries). */
@@ -367,8 +378,14 @@ public class WatchService extends Service {
         Set<String> s = new HashSet<>(rememberedWatches()); s.add(addr);
         getSharedPreferences(REMEMBERED_PREF, MODE_PRIVATE).edit().putStringSet("addrs", s).apply();
     }
-    private Set<String> rememberedWatches() {
-        return getSharedPreferences(REMEMBERED_PREF, MODE_PRIVATE).getStringSet("addrs", new HashSet<>());
+    private Set<String> rememberedWatches() { return rememberedWatches(this); }
+    private static Set<String> rememberedWatches(android.content.Context ctx) {
+        return ctx.getSharedPreferences(REMEMBERED_PREF, MODE_PRIVATE).getStringSet("addrs", new HashSet<>());
+    }
+    /** Whether a watch has been set up, so there is something to reconnect to (BootReceiver). */
+    static boolean hasRememberedWatch(android.content.Context ctx) {
+        try { return !rememberedWatches(ctx).isEmpty(); }
+        catch (IllegalStateException locked) { return false; }               // storage still locked after boot
     }
 
     // ---- stored session keys (fast re-auth), encrypted at rest via KeyVault ----
