@@ -152,6 +152,15 @@ firmware (SAP below 773); v2 doesn't have this weakness.
   keep using Samsung's library. Everything else in v1, including AppCipher v1, is reproduced
   and needs nothing secret.
 
+  Independent corroboration: javispedro's `sapd` (GPLv3, a 2014-era Gear SAP daemon,
+  https://git.javispedro.com/cgit/sapd.git) is a v1-era implementation whose headers match this
+  exactly — `wmspeer.h` has ECDH (`computeSharedSecret`), `sha256`, and
+  `getExpandedPskKey(index)` (a PSK table by index, i.e. our `T(nonce)`); `wmskeys.h` declares
+  white-box AES tables (`key_T0/T1/T2/Tin/Tout`, `key_DecT*`, `key_finalT*`) and `key_psk_table`;
+  `wmscrypt.h` has `decrypt_block`/`decrypt_block_cbc`. Its public tree does not ship the table
+  values (`sap/keys/*.c`) or `wmspeer.cc`/`wmscrypt.cc`, so it confirms the design but doesn't
+  provide the secret either.
+
 ## Implementation status
 
 A pure-Java v2 WSM (`JavaWsmCrypto`, in `sap/.../transport/secure/`) covers first-pairing, the
