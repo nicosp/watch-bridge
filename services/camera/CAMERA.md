@@ -41,7 +41,7 @@ available here).
   * The Samsung Camera app does not exist.
   * `DisplayManager.semConnectWifiDisplay` and the other `sem*` calls do not exist.
   * The AIDL permission is signature|privileged.
-* **Watch Bridge can still speak the ch-127 JSON protocol** and drive its own CameraX
+* **Watch Bridge can still speak the ch-127 JSON protocol** and drive its own Camera2
   session (shutter, timer, flash, zoom, lens switch, thumbnail). **The watch-side live
   preview needs a Wi-Fi Display source.** Third-party apps cannot open one through public
   API (section 6).
@@ -294,9 +294,9 @@ There is **no** `isSecDevice()` gate in this package. The gates are items 1-3.
 ### 6.1 Control plane: fully replicable (INFERRED as workable; protocol VERIFIED)
 * Register a ch-127 provider (reliable framing, plain send). Parse `{"msgId","value"}`
   and answer with the same vocabulary.
-* Replace "launch Samsung Camera plus AIDL" with **our own CameraX (or Camera2)
+* Replace "launch Samsung Camera plus AIDL" with **our own Camera2
   session** inside our own Activity:
-  * `request-take-picture` -> `ImageCapture.takePicture` -> `on-start-capture`,
+  * `request-take-picture` -> `CameraCaptureSession.capture` (Camera2) -> `on-start-capture`,
     `on-picture-taken`, `on-update-thumbnail` plus a SAFT JPEG built the Samsung way.
   * `set-flash-state` -> `ImageCapture.setFlashMode`.
   * `set-timer-state`/`request-cancel-timer` -> our own countdown, then `on_timer_start` /
@@ -367,15 +367,15 @@ There is **no** `isSecDevice()` gate in this package. The gates are items 1-3.
 1. Accept the ch-127 connection. Store the MAC from
    `notify-camera-controller-app-launched` / `request-camera-start` / `notify-mac-address`.
 2. On launch: send `on-wfd-frequency` (int) and `screen-unlocked`/`screen-locked`; start
-   our camera Activity (CameraX); on ready send `on-camera-started`, `on-set-lens-state`,
+   our camera Activity (Camera2, `CameraActivity`); on ready send `on-camera-started`, `on-set-lens-state`,
    `on-set-zoom-range`, `on-set-flash-state`, `on-set-timer-state`, `camera-af-supported`.
 3. Handle `request-take-picture`, `set-zoom-level`, `increase-`/`decrease-zoom-value`,
    `set-lens-state`, `set-flash-state`, `set-timer-state`, `request-cancel-timer`,
    `request-current-states` and `request-camera-terminate`.
 4. After capture: `on-picture-taken`, `on-update-thumbnail`, then a SAFT JPEG
    (half-size, rotated 90 degrees, q100).
-5. Answer `request-wfd-on`/`request-wfd-disconnect` as no-ops at first (or start the
-   in-app WFD source later).
+5. Answer `request-wfd-on` as a no-op (no preview mirroring); on `request-wfd-disconnect` close
+   the camera, as Samsung does (`CameraRemote`).
 6. On SAP loss: close the camera.
 
 ## 8. UNKNOWNs

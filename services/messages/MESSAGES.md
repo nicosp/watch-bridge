@@ -306,6 +306,14 @@ Being default SMS app (Android 17 `RoleManager.ROLE_SMS`) would unlock everythin
 
 ## 5. Minimum useful set
 
+**What Watch Bridge implements** (`services/messages/MessagesCodec.java`, tests `MessagesTests`;
+`WatchRouter.messages()`, `app/.../SmsBridge`): Samsung's behaviour on a non-Samsung phone
+(`isSecDevice()==false`): `peer_attached` → `support_features` and `InitialSyncTimeInd`; sending
+SMS from the watch (`send_message` → ack → `respond_message_status`), retry, and "show on
+phone". It does not send `default_sms_application_response` or push SMS to the watch
+(`AlertNotificationItemMessage`): incoming SMS reach the watch as phone notifications. The plan
+below is the fuller Samsung-phone behaviour, kept for reference.
+
 Implement (phone side):
 1. Accept connection on 674; parse incoming JSON, dispatch by action (both top-level and nested, priority as §2.1).
 2. `peer_attached` → reply `support_features` with `features:[]` (no MMS/group/delete) — or `["supportReadAndDeleteAck"]` only if we implement acks — then `InitialSyncTimeInd{time:<first-pair time>}`, then `default_sms_application_response{status:true, androidMessageDefault:false}`; then push current unread SMS (`AlertNotificationItemMessage`, `sync_reason:2`, `acquainted:true`?—UNKNOWN which value avoids re-alerting; Samsung's resync path uses `true`).

@@ -44,8 +44,9 @@ is always 0: `PacketConstructor.java:389`
 **There is no version negotiation (VERIFIED by absence).** The phone never reads a
 version or capability from the watch to choose between v2 and v4. The only branch on the
 watch's OS version is `NS/sap/util/NotiConstructor.java:262-266`: on Gear OS below 3.0, the
-Accessibility alarm gets app id 216. **Consequence:** our `NotificationCodec.newNotification()`
-(v4 JSON, types 0/5) sends a format the Samsung phone never sends. It must be replaced with the v2 TLV in §2.
+Accessibility alarm gets app id 216. **Consequence:** Watch Bridge sends new notifications as the v2
+TLV in §2 (`NotificationCodec.newNotification()`), as Samsung does; v4 JSON is used only for control
+messages.
 
 Send call (VERIFIED): `ForwardScheduler.java:344` `this.mSapSocket.send(104, bArr);`. This
 is a plain `send` (not `secureSend`) on channel 104, and one SAP message is sent per packet.
@@ -378,6 +379,10 @@ byte0     0xF0 | features   features bit1(2)=mute-pending, bit2(4)=bubble images
    `getDataByteForMessageNoti` returns null (`PacketConstructor.java:645-652`) and the create time is
    never actually sent. The real packet is
    `2C F8 00 00 00 00 00 01 00 00 00 00`. It is resent on every INIT, because the reset at `:650` is never reached.
+   The Gear S plugin (Gear S2, S3, Sport) differs: attribute 0 carries the 8-byte big-endian time its
+   notification state was created, and the packet is sent once after that state is created, never again.
+   Watch Bridge does both (`NotificationCodec.messageAfterInit()` / `messageAfterInit(long)`,
+   `isGearSModel`; `NotificationForwarder`).
 4. **Sync** (`ForwardScheduler.java:403-446`), after `gIsInitDone` and HostManager's list are ready:
    (a) block the INIT's blocked appIds on the phone;
    (b) apply the INIT clear lists and remove those from the phone panel;

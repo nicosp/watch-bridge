@@ -16,6 +16,12 @@ shows the audit, and Watch Bridge accepts only that audited build:
 
 It ships in Samsung Accessory Service **3.1.96.61123** and **3.1.96.41110** (arm64).
 
+**Experimental alternative:** for watches that use WSM v2 (SAP version 773 or later),
+Watch Bridge has its own open-source implementation. Turn on **Use the open-source
+WSM (no Samsung library)** in Developer options before pairing, and no library is
+needed. Older watches (WSM v1) always need the library. It hasn't been tried with
+a real watch yet; README, "Samsung libraries", has the details.
+
 ## Option 1: on the phone (easiest)
 
 1. Install **Samsung Accessory Service** from Google Play
@@ -61,3 +67,7 @@ tap **Choose libwsm2.so or an APK file…** and pick it.
 **Remove it** on the same screen deletes the copy. A watch that is connected
 keeps working until it disconnects: the library only ever runs in a separate,
 isolated process that exists while a watch is connected.
+
+After that, a watch that was paired with the library can't reconnect, unless the
+open-source WSM switch is on and the watch uses WSM v2: then Watch Bridge pairs
+it again once with the open-source WSM.

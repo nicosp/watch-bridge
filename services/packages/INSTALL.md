@@ -75,7 +75,7 @@ watch checks the distributor certificate chain against its trust store.
 
 | distributor certificate | result | `TizenPackage.Signature` |
 |---|---|---|
-| Galaxy Store / Samsung production: `GEAR2 PROD Public/Partner/Platform`, `Samsung Tizen Partner` | installs on any watch [S5] | `STORE` |
+| Galaxy Store / Samsung production: `GEAR2 PROD Public/Partner/Platform`, `Samsung Tizen Partner`, `TIZEN STORE …` | installs on any watch [S5] | `STORE` |
 | `Samsung Tizen DEVELOPER Public` with device ids (DUIDs) | only on the listed watches [S1][S2] | `DEVICES` |
 | Tizen Studio's default distributor; `VD DEVELOPER Public` (what Samsung's certificate service has issued since 2025) | refused: `Check certificate error [-12]`, `Non trusted certificate <-32>` [S3][S4] | `REFUSED` |
 | none | refused | `UNSIGNED` |

@@ -12,8 +12,9 @@ Source: Samsung Health Monitor 1.5.3.011 (phone), decompiled with jadx into
 `private/re/shm-src/` (not in the repository). Status: matches the decompiled code; unit tests
 (`EcgTests`); the simulated watch's ECG stage (`ECG_OK`: the phone opens the service, answers
 `information`, sends terms/profile/wrist and acknowledges a 30 s recording, all encrypted); the
-app's screens, PDF/CSV export and Health Connect writes on the Android 17 emulator. **Not yet
-tried with a real watch.**
+screen tests (`app/test/ui-smoke.sh`: consent gate, a recording, its screen, export,
+withdrawal; also in CI on Android 13); Health Connect writes checked by hand on the Android 17
+emulator. **Not yet tried with a real watch.**
 
 **Watch Bridge is not a medical device.** It does not analyse ECGs. It stores and shows what the
 watch recorded, with the watch's own classification label, and exports it. The feature is off by
@@ -30,7 +31,9 @@ default and can only be turned on after the user reads and accepts the terms (be
 | ids | phone `com.samsung.mobile.app.health.samd.ecg.common`, watch `com.samsung.wearable.app.health.samd.ecg.common` |
 
 Watch Bridge advertises the service only while ECG is turned on, so with it off the watch behaves
-as if no ECG phone app were installed.
+as if no ECG phone app were installed. The phone opens the connection right after the capability
+exchange; if the watch refuses it (a session number clash, FINDINGS §70) the phone opens it
+again (`ECG_CONN_OK` in the simulated watch checks this every run).
 
 ## Envelope (every message)
 

@@ -1,39 +1,34 @@
-# App plumbing — wiring real phone data to the watch
+# The Android app
 
-The integration layer that ties everything together into a companion app.
+`app/src/io/github/nicosp/watchbridge/app/` ties the transport (`../sap`) and the
+service codecs (`../services`) to Android. ARCHITECTURE.md has the overall map.
 
-```
-WatchService (foreground)       src/io/github/nicosp/watchbridge/app/
-  owns SapConnection (RFCOMM + WSM auth + AppCipher)   -> ../sap + ../wsm-test
-  opens a ServiceChannel per feature (encrypt/decrypt choke point)
-  PhoneNotificationListener (NotificationListenerService)
-     -> NotificationCodec.newNotification() -> notification channel
-  CallMonitor (telephony)  -> SaCallCodec -> call channel 104
-  sendMedia() -> MediaTransfer -> media channels (music 1001 / gallery 4444 / voice 2738)
-  find-phone  -> HmJsonCodec mgr_fmd_* on the host-manager bus
-```
+| Area | Classes |
+|---|---|
+| Connection | `WatchService` (foreground service: owns `SapConnection`, reconnects, picks the WSM implementation), `WatchStore`, `KeyVault`, `ServiceChannel`, `WatchPresenceService`, `BootReceiver` |
+| WSM | `secure/` (Samsung's library in the isolated process: `WsmService`, `WsmHost`, `RemoteWsmCrypto`, `WsmBlobCrypto`), `WsmLibrary` (adding the user's `libwsm2.so`); the open-source `JavaWsmCrypto` is in `../sap` |
+| From the watch | `WatchActions` (the router's Android side), `SaftHub` (file transfer) |
+| To the watch | `NotificationForwarder`, `PhoneNotificationListener`, `CallMonitor`, `CalendarBridge`, `ContactsBridge`, `CallLogBridge`, `AlarmMirror`, `WeatherSource`, `MediaPush`, `PeriodicPushes`, `LocationBridge` |
+| Features | `CameraActivity`/`CameraBridge`, `HealthBridge` + `health/`, `Ecg*` (ECG, services/ecg/ECG.md), `PackageInstall`, `WatchFacesActivity`/`FaceCache`, `SmsBridge`, `MediaBridge`/`MediaSaver`, `FindPhoneRinger` |
+| Screens and settings | `MainActivity`, `DeveloperActivity`, `WsmLibraryActivity`, `ReportActivity`, `Features` (per-feature switches), `Compat`, `Ui` |
+| Diagnostics | `FrameRecorder`, `DiagnosticsExport`, `Report`/`ReportProvider`, `CrashLog`, `DebugInject` (test hook, `adb shell` only) |
 
-Status: all features are wired and tested against the simulated watch
-(`../sim-test`); not yet validated on a real watch. See ../README.md.
+Text is in `res/values/strings.xml`; `res/xml/data_extraction_rules.xml` keeps
+health data, diagnostics and keys out of backups.
 
-## Build & run (ready now)
+## Build and test
 
-    app/build-app.sh                 # needs the Samsung APK (../README.md); assembles WSM + libs + transport + codecs + plumbing -> signed APK
-    adb install -r app/build/app.apk # installs; verified to launch on Android 17
-    # In the app: Grant notification access, then tap your paired watch to connect.
+    app/build-app.sh                  # -> app/build/app.apk (README.md, "Building")
+    adb install -r app/build/app.apk
+    app/test/ui-smoke.sh              # the app's screens on the emulator (also in run-all-tests.sh)
 
-The app BUILDS, INSTALLS and RUNS today (verified on the emulator). Components
-wired: MainActivity (pick watch) -> WatchService (SapConnection + WSM + channels)
--> PhoneNotificationListener / CallMonitor / MediaTransfer / HealthMapping.
+`app/test/` also holds `HealthMappingTests` and `WsmLibraryTests` (desktop JVM).
+The simulated watch (`../sim-test`) drives the real transport and codecs on the
+emulator.
 
-## The post-capture loop (what "ready" means)
+`CaptureConfig.java` collects the few values a capture from a real watch should
+confirm (`capture/`); until then the app logs that it uses defaults taken from
+Samsung's code.
 
-Every value that needs a real watch is in ONE file: CaptureConfig.java. So:
-1. Run the capture once: ../bt-to-emulator.sh ; ../capture/capture.sh ;
-   python3 ../capture/parse.py out   ->  out/DETAILS.md
-2. Copy the values from DETAILS.md into CaptureConfig.java (authMode handling,
-   notification channel id, profile-id strings, call command codes), set
-   CAPTURED = true.
-3. app/build-app.sh ; adb install -r build/app.apk
-That's it — no other code changes. Until then the app runs with clearly-labelled
-unconfirmed defaults ("Capture: UNCONFIRMED defaults" on screen).
+Status: wired end to end and tested against the simulated watch; not yet
+validated on a real watch.

@@ -1,16 +1,15 @@
-# Protocol capture — fill the TODO(capture) gaps from a real watch
+# Protocol capture — confirm the code against a real watch with Samsung's apps
 
-Everything above the crypto layer has `TODO(capture)` holes: exact message field
-names, the notification JSON schema, call command codes, SAFT fields, and the
-service-connection channel/profile ids — plus the one fact that decides the whole
-auth path, the watch's **authMode**. All of it comes from watching ONE real
-Galaxy Watch 3 session. This directory automates that.
+The codecs were built from Samsung's decompiled apps; the few values still marked
+`TODO(capture)` (and anything a spec calls "unconfirmed") should be confirmed
+against one real session between a watch and Samsung's own apps. This directory
+automates that capture. (To record a session with Watch Bridge itself, use its
+diagnostics instead: CONTRIBUTING.md.)
 
 ## Why a capture (and why plaintext)
 
-The Bluetooth wire is AppCipher-encrypted, so a `bridge.log` (HCI) capture shows
-only ciphertext for the services — fine for the WSM auth handshake, useless for
-message schemas. So we hook the `AppCipher` JNI *inside* Samsung's Accessory
+Some services send AppCipher-encrypted messages (most don't: FINDINGS §46), and a
+`bridge.log` (HCI) capture shows only ciphertext for those. So we hook the `AppCipher` JNI *inside* Samsung's Accessory
 Service (running in the emulator) and log the payloads **before** encryption.
 
 ## What you need
@@ -42,14 +41,16 @@ msgIds), and the observed channel/profile ids.
 
 ## Then
 
-Fold `DETAILS.md` back into the specs/codecs:
-- authMode -> SapProtocol / WatchService path choice (skip WSM if 0).
-- channel payloads -> confirm/extend NotificationCodec / SaCallCodec / SaftCodec
-  / MediaTransfer field names.
-- channel + profile ids -> SapConnection service-connection setup.
+Compare `DETAILS.md` with the specs and codecs:
+- authMode: Watch Bridge already skips WSM when the watch says 0
+  (`SapConnection.needsAuth()`); confirm which your watch uses.
+- channel payloads: confirm or correct the field names in the codecs
+  (`services/<name>/`, e.g. NotificationCodec, SaCallCodec, `filetransfer/Saft.java`,
+  `musictransfer/MusicTransferCodec.java`).
+- channel and profile ids: `SapService.defaults()` (from services/SAP-REGISTRY.md).
 
-At that point the codecs are watch-verified and the app plumbing (../app) has
-everything it needs to actually drive the watch.
+Values that differ go into the codec (or `app/.../CaptureConfig.java` for the few
+collected there), with the spec updated.
 
 ## Safety
 

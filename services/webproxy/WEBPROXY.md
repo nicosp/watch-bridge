@@ -183,7 +183,7 @@ None. There is no URL allow-list, no Samsung endpoint, no auth token and no acco
 
 ## 4. Implementing it in a third-party Android app
 
-1. Register `/system/webproxy` as provider (version 2.1, channels 501 and 502, reliable, low/low) in our SAP service table and **accept** the incoming service connection.
+1. Register `/system/webproxy` as provider (version 2.1, reliable, low/low) in our SAP service table and **accept** the incoming service connection. (Watch Bridge advertises channel 502, on which it sends; the watch opens its connection with both 501 and 502, and payloads arriving on either reach the proxy.)
 2. On each received payload:
    - If shorter than 8 bytes, ignore it.
    - Parse `main, sub, type, tid, len(BE)`.
@@ -234,6 +234,14 @@ Samsung's implementation is an **unrestricted open proxy** for anything that can
 5. **Resource limits:** maximum concurrent tids, connect and idle timeouts, a per-transaction byte cap if desired, and a user-visible on/off toggle plus a traffic counter. Note that `CHANGE_NETWORK_STATE` / cellular use costs the user money.
 6. **Privacy:** we see plaintext for `http://` requests only. Do not log payloads or full URLs by default (Samsung logs only lengths and tids). Never attempt TLS interception.
 7. **No Samsung dependencies.** Nothing in this service talks to Samsung servers or uses Samsung accounts.
+
+**What Watch Bridge does** (`services/webproxy/WebProxy.java`, tests `WebProxyTests`; the app's
+policy `LocalNetworkGuard`): destinations are checked after DNS resolution and the checked
+address is the one connected to; only public unicast addresses and ports 80 and 443; on top of
+that, `LocalNetworkGuard` refuses the phone's own networks (on-link routes such as an IPv6 home
+LAN) and the phone's own addresses. `TRACE` is refused. Limits: 32 connections, 15 s connect and
+120 s idle timeouts, 2 MiB queued per connection (more closes it). Payloads and URLs aren't
+logged. The feature has its own switch on the main screen.
 
 ## 7. UNKNOWNs
 

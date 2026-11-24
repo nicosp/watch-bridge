@@ -1,14 +1,21 @@
+> **Superseded in part (2026-11-24).** This was the first, plugin-only look at health. The real
+> wire format and its implementation are in HEALTH-WIRE.md (the plugin side) and SHEALTH-SIDE.md
+> (the Samsung Health side). The Parcelable records below are the old Gear sync's IPC records,
+> not the Watch3's wire form. Current status: "Status" below.
+
 # Health sync (shealthproviders) — spec (heavy tier)
 
 Health is the one service that CANNOT be fully spec'd from the plugin alone: the
 deep data serialization lives partly in the Samsung Health app
-(com.samsung.android.service.health), which is not in this decompile. The plugin
+(`com.sec.android.app.shealth`), which is not in this decompile. The plugin
 is a bridge. What IS extractable:
 
 ## Channel & capability
-- SAP channel id: 4562 (DEFAULT_SAP_CHANNEL_ID) / 999 (provider default).
-- Capability handshake: `shp_mobile_samsung_health_capability_*` + SACapability
-  record — phone & watch exchange supported data types/versions first.
+- SAP: `/system/watch_pedometer`, channel 999, the phone as consumer, reliability off,
+  `secureSend` (services/SAP-REGISTRY.md; 4562 is only the SDK's default channel constant).
+- Capability: the watch's `wearable_manager` capability request and the phone's answer
+  (HEALTH-WIRE.md §5). `shp_mobile_samsung_health_capability_*` is a SharedPreferences key
+  prefix on the phone, not a message.
 - Control/status on the host-manager bus: `health_status`, `health_noti_count`,
   `health_noti_time`, `health_provider_country_code`.
 
@@ -32,43 +39,42 @@ Request/response with headers + typed data bodies:
 Most records share: TimeStamp/StartTime/EndTime (long, epoch ms), Distance
 (double, m), Calory (double, kcal), Duration (long, ms).
 
-## TODO(capture) + external
-- The exact BINARY wire layout of WearableRequestData/WearableResponseData
-  (field order/types) — capture required.
-- The capability negotiation payload.
-- Whether records are protobuf, length-prefixed structs, or a custom TLV — the
-  records here are Parcelable (plugin<->SHealth IPC), NOT necessarily the wire form.
-- The Samsung Health app half of the protocol is out of scope of this decompile;
-  a capture of a real sync is the only way to pin the wire format.
-
 ## Status
-Data MODEL spec'd (record types + fields). Wire codec deferred: unlike other
-services, it needs both a capture AND the Samsung Health app to finish. Lower
-priority than daily-driver features (notifications/calls/media), which are done.
+
+**Implemented** (HEALTH-WIRE.md §5, SHEALTH-SIDE.md §6):
+
+- `services/health/HealthWireCodec.java`: the plugin side (COMP framing, the capability answer,
+  the tile viewer's daily summary).
+- `services/health/ShealthSync.java`: the Samsung Health side (SYNC_REQUEST / SYNC_RESPONSE and
+  the JSON table rows: steps, heart rate, sleep and sleep stages, exercise, floors, stress), with
+  the older protocols (message version 4.01, protocol below 4.51).
+- Routed by `WatchRouter`, stored by `app/.../HealthBridge` and `health/HealthWriter`.
+- Tests: `HealthWireTests`, `ShealthSyncTests` (run-all-tests.sh), the simulated watch's health
+  stage, and `app/test/HealthMappingTests`.
+
+Health sync is on only where the phone has the platform Health Connect service (Android 14+);
+otherwise it is off and the watch isn't asked for health data. "Full history" (the
+`health_full_sync` switch, on by default) answers as Samsung Health; the tile viewer's daily
+summary is only a fallback: once the full sync has delivered a day's step bins, that day's
+summary is deleted and no more summaries are written.
 
 ## Storage: Health Connect, NOT Samsung Health (open interop)
 
-We do NOT need Samsung Health as the sink. Write the watch's health values to
-Android **Health Connect** (androidx.health.connect) — the standard open on-device
-health store (replaced Google Fit, June 2025). FOSS apps and Gadgetbridge read/
-write it, so the data is portable and no proprietary store is involved.
+Watch Bridge writes the watch's health values to Android **Health Connect**, through the
+platform `android.health.connect` API (not the androidx library): the standard open on-device
+health store, which FOSS apps and Gadgetbridge also read and write.
 
-This splits health cleanly into two independent problems:
-1. RECEIVE (watch -> values): still needs the watch wire format = TODO(capture)
-   + possibly the Samsung Health app. The HARD part.
-2. STORE (values -> Health Connect): SOLVED, standard API, no reverse-engineering.
-   app/src/.../health/: HealthSample (neutral record), HealthMapping (watch
-   record -> Health Connect record incl. unit/zero-value rules; 15 unit tests),
-   health/HealthWriter.java (platform android.health.connect API; the old HealthConnectWriter.kt was removed).
+`health/HealthWriter.java` writes, upserted by the watch's record id (`clientRecordId` =
+datauuid):
 
-Mapping:
-| watch record | Health Connect record |
+| watch table | Health Connect record |
 |---|---|
-| PedoResultRecord (steps/dist/cal) | StepsRecord + DistanceRecord + ActiveCaloriesBurnedRecord |
-| SHeartRateResultRecord | HeartRateRecord |
-| SleepResultRecord | SleepSessionRecord (+ stage records) |
-| StressResultRecord | (no HC type — keep in app DB or drop) |
+| pedometer step count | StepsRecord + DistanceRecord + ActiveCaloriesBurnedRecord |
+| heart rate | HeartRateRecord |
+| sleep + sleep stages (codes 40001–40004) | SleepSessionRecord with stages |
+| exercise | ExerciseSessionRecord (+ its calories) |
+| floors climbed | FloorsClimbedRecord |
+| stress | no Health Connect type: not written |
 
-So even without finishing the health wire format, the storage half is done and
-tested; and once (1) is captured, health data flows straight into the open
-ecosystem.
+`HealthMapping` / `HealthSample` (with `HealthMappingTests`) are the original neutral mapping;
+the app writes through `HealthWriter` from `ShealthSync` records.

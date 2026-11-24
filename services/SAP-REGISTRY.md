@@ -35,6 +35,13 @@ the service connection, so for phone-side *providers* the **watch connects to us
 | /system/webproxy | SAWebProxy | provider | 501, 502 | enable | low/low | 2.1 |
 | /system/bcmservice, /system/skmsa, /system/sap-se, /system/BixbyVoiceSAPService, /settings/IMEService, /settings/TTSService, /sample/filetransfersender | misc | — | 222, 991, 121, 301, 601, 601, 107 | — | — | — |
 
+Declared by other Samsung apps (not the plugin):
+
+| Profile ID | Name | Phone role | Channel(s) | Reliability | Rate/Prio | Ver | Source |
+|---|---|---|---|---|---|---|---|
+| /app/health/samd/ecg | ECG (Samsung Health Monitor) | **consumer** | 992 | disable | low/low | 2 | `com.samsung.android.shealthmonitor` `res/xml/accessoryservices.xml`; services/ecg/ECG.md |
+| /app/health/samd/bp | blood pressure (same app) | consumer | 991 | disable | low/low | 2 | same; not implemented |
+
 Corrections to earlier notes: camera control is channel **127** (4444 is gallery);
 host manager is reliability **disable**; health from the watch arrives on
 `/system/watch_pedometer` ch 999 with the phone as **consumer**.

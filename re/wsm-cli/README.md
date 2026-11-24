@@ -15,8 +15,9 @@ That makes it easier to recognise these structures in a Bluetooth capture and
 to check guesses about them.
 
 **What it can't do:** decrypt traffic captured from a real watch. AppCipher keys
-are derived inside the library from a live session and never leave it (the key
-export functions need Samsung's system service; FINDINGS.md §9–§10). For real
+are derived from a live session's secret, which a capture doesn't contain; the
+session key the library exports for reconnecting (`WSM_getESAPKey`) is wrapped by
+its white-box and stays on the phone that paired (re/WSM-CALLSITES.md). For real
 sessions, use Watch Bridge's diagnostics (CONTRIBUTING.md): most services don't
 encrypt their messages (§46), so the raw frame capture shows them in clear;
 messages that are encrypted (flag `0x04`, e.g. health) appear encrypted there,
@@ -47,6 +48,7 @@ re/wsm-cli/run.sh -w encrypt -t 'hello'   # encrypt on the watch side
 re/wsm-cli/run.sh -p 104 -C 104 encrypt -n 3 -t 'x'   # other channel ids, 3 encryptions
 re/wsm-cli/run.sh layout                  # map AppCipher's format
 re/wsm-cli/run.sh -v 1 handshake          # protocol version 1
+re/wsm-cli/run.sh reauth                  # handshake, export the session key, then re-authenticate from it
 ```
 
 To encrypt a file, push it first and pass its device path:

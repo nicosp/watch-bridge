@@ -32,7 +32,7 @@ Service declaration (decoded `res/XpG.xml`, VERIFIED):
   `MessageUtils.getMsgId(str)` (`utils/MessageUtils.java:10` `new JSONObject(str).getString("msgId")`).
   Unregistered msgIds are logged and dropped (`MessageManager.java:40-42`).
 * Every message is a JSON object with a string `"msgId"` (`BaseMessage.java:7` `MSG_ID = "msgId"`).
-  → our `HmJsonCodec.encode(msgId, fields)` produces exactly this. VERIFIED compatible.
+  → `MusicTransferCodec` builds exactly this. VERIFIED compatible.
 * Each outgoing message is sent on a fresh thread after `getSocketAsync` (`MessageManager.java:77-95`);
   ordering between back-to-back sends is therefore not strictly guaranteed (INFERRED; harmless for us).
 
@@ -186,7 +186,7 @@ The watch never requests album art, metadata beyond Track fields, or a browse of
 |---|---|
 | `MediaStore.Audio.Media.EXTERNAL_CONTENT_URI`, cols `_id,title,_data,album_id,_size`, `is_music=1 AND title!=''` | same query; permission **`READ_MEDIA_AUDIO`**. `_data` is still populated and readable; keep sending it as `filename` (opaque identity key the watch echoes back). |
 | `MediaDbUtils` `_data IN (...)` reverse lookup | same; or keep our own path→id map from the last list sent. |
-| SAFT `send(peer, path)` reads the file by path | our SAFT engine should read via `ContentResolver.openInputStream(ContentUris.withAppendedId(Audio.Media.EXTERNAL_CONTENT_URI, id))` (path open also works with READ_MEDIA_AUDIO via FUSE, but URI is safer). The file name the watch sees: our SAFT should use the basename of `_data` (INFERRED to match Samsung — SAFT black box). |
+| SAFT `send(peer, path)` reads the file by path | our SAFT engine should read via `ContentResolver.openInputStream(ContentUris.withAppendedId(Audio.Media.EXTERNAL_CONTENT_URI, id))` (path open also works with READ_MEDIA_AUDIO via FUSE, but URI is safer). The file name the watch sees: our SAFT should use the basename of `_data` (INFERRED to match Samsung; the SAFT engine is `filetransfer/Saft.java`). |
 | Playlists: `MediaStore.Audio.Playlists` or `content://com.sec.android.app.music.restricted/...` (`MediaContents.java:115-148`) | MediaStore playlists are deprecated/often empty on modern Android; implement "Recently added" (`Audio.Media` order by `date_added`/`date_modified` DESC limit 900) plus our own app-defined playlists (stored locally). |
 | Wi-Fi Direct via HostManager AIDL | skip; BT only. |
 Nothing is written to phone storage by this service (VERIFIED).
@@ -227,7 +227,14 @@ Nothing is written to phone storage by this service (VERIFIED).
   advertise and reject connections). Protocol: UNKNOWN (no code).
 
 ---------------------------------------------------------------------------------------------------
-## Part C — Our early code: right / wrong (music)
+## Status
+
+**Implemented:** `services/musictransfer/MusicTransferCodec.java` (tests `MusicTransferTests`),
+routed by `WatchRouter`; files go over SAFT (`filetransfer/Saft.java`, `app/.../SaftHub`,
+`MediaPush`). Manual sends only: the phone answers the watch's auto-sync setting and start
+requests as disabled (`settingInd(false)`, `startRspDisabled`), as with auto-sync off.
+
+## Part C — History: our first code (deleted), right / wrong (music)
 
 `services/media/MEDIA.md`, `services/media/MediaTransfer.java`, `services/filetransfer/SaftCodec.java`:
 * RIGHT: channel 1001 for musictransfer control; JSON `{"msgId":...}` envelope (`HmJsonCodec` matches
@@ -241,4 +248,4 @@ Nothing is written to phone storage by this service (VERIFIED).
   `manual-start-ind` (or watch `send-req`) covers the whole batch, then N sequential SAFT sends, then one
   `send-stop-ind`.
 * WRONG/unused: `destPath` — the phone never specifies a destination; only the source path.
-* SaftCodec itself is outside this service's scope (SAFT black box, separate effort).
+* SaftCodec has since been replaced by the SAFT engine (`filetransfer/Saft.java`, SAFT-WIRE.md).

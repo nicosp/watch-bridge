@@ -19,7 +19,8 @@ interoperability. This project is not affiliated with or endorsed by Samsung.
 ## Supported phones
 
 Android 13 or later, on an arm64 phone (Samsung's security library is arm64;
-x86_64 Chromebooks and emulators with ARM translation work too). Health sync
+x86_64 Chromebooks and emulators with ARM translation work too; the experimental
+open-source WSM below is plain Java and needs neither). Health sync
 needs Android's own Health Connect (built into Android 14 and later). Where the
 phone doesn't have it, such as Android 13, health sync is off: Watch Bridge
 doesn't ask the watch for health data, its switches are greyed out, and the
@@ -86,7 +87,7 @@ Per-feature protocol notes live next to the code in `services/*/*.md`;
 | `sim-test/` | A simulated watch that runs on the emulator and drives the real app |
 | `wsm-test/` | Integration test of Samsung's WSM handshake and AppCipher |
 | `capture/` | Tools for recording a real session, switching between Samsung's apps and Watch Bridge, and `decode-frames.sh` for reading Watch Bridge's frame recordings |
-| `re/` | Reverse-engineering helpers (`decompile.sh`, `wsm_audit.py` privacy audit, libwsm2 disassembly scripts (`pip install -r re/requirements.txt`), `compare-plugin-wsm.sh` and `compare-plugin-services.sh` for other watch plugins, `wsm-cli/` for studying the WSM handshake and AppCipher) |
+| `re/` | Reverse-engineering helpers (`decompile.sh`, `wsm_audit.py` privacy audit, libwsm2 disassembly scripts (`pip install -r re/requirements.txt`), `compare-plugin-wsm.sh` and `compare-plugin-services.sh` for other watch plugins, `wsm-cli/` for studying the WSM handshake and AppCipher, with a tracer), the reconstructed WSM protocol (`WSM-PROTOCOL.md`, checked by `wsm_model.py`) and the library's call sites (`WSM-CALLSITES.md`, `wsm_trap.py`) |
 | `doctor.sh`, `run-all-tests.sh`, `test-emulator.sh` | Prerequisite check, the full test suite, and the test emulator |
 | `env.sh` | Shared paths for all scripts (SDK, Samsung APK location) |
 | `private/` | **Gitignored.** Your Samsung APKs, extracted libraries, logs, tools |
@@ -117,6 +118,16 @@ There are two ways to give Watch Bridge Samsung's library:
 
 An APK built without it (`WSM_LIBS=none`, see [Building](#building)) contains no
 Samsung code and can be shared.
+
+**Experimental: no Samsung library at all.** Watch Bridge also has its own
+open-source implementation of the WSM protocol v2 (`JavaWsmCrypto`, reconstructed
+in [re/WSM-PROTOCOL.md](re/WSM-PROTOCOL.md) and tested against Samsung's library).
+With **Use the open-source WSM** on in Developer options, new pairings use it, so
+a watch that speaks WSM v2 (SAP version 773 or later) needs no Samsung library.
+A watch already paired keeps working exactly as before: a pairing always
+reconnects with the implementation that created it, so to drop the library, pair
+the watch again with the switch on. Older watches (WSM v1) always need the
+library: v1 depends on a secret table inside it. Not yet tried with a real watch.
 
 Either way, Samsung's library runs only in a separate **isolated process**
 (`app/.../secure/WsmService`, `android:isolatedProcess`). That process has no
@@ -348,7 +359,9 @@ There is no Gradle build. The scripts call `javac`, `d8`, `aapt2` and
   screen, Watch faces, Developer options with the install dialog (a test face),
   Send a report and the camera screen (driven as the watch would), checks
   notification forwarding (a notification posted and removed on the phone gives
-  the right packets), and fails on any crash. Runs on CI's Android 13 emulator
+  the right packets), walks through ECG (off by default, the consent gate, a
+  recording from the "watch", its waveform, PDF/CSV export, withdrawal), and
+  fails on any crash. Runs on CI's Android 13 emulator
   too, for pull requests and pushes to main.
 - **App builds**: the shareable APK (`WSM_LIBS=none`) needs the Android NDK;
   the build with Samsung's libraries bundled needs the Samsung APK.
@@ -451,6 +464,12 @@ watch, and never builds destructive messages on other services. The block list
 is enforced in `services/hostmanager/HostManagerSession.java` and covered by
 tests. First-time setup (OOBE) mode is only for a watch that is already reset;
 don't enable it for a watch that is set up and working.
+
+**Your data stays on the phone.** Health data (ECG recordings, the ECG consent
+and date of birth), diagnostics captures, crash logs, the WSM session keys and
+your copy of Samsung's library are left out of Android's backups and
+phone-to-phone transfers (`app/res/xml/data_extraction_rules.xml`). ECG is off
+until you accept its terms, and Watch Bridge is not a medical device.
 
 To report a security vulnerability, see [SECURITY.md](SECURITY.md). Please
 don't open a public issue for it.

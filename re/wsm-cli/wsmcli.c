@@ -9,8 +9,8 @@
 // which bytes are headers, which are random, how much AppCipher adds, and which
 // bytes its MAC covers.
 //
-// It cannot decrypt traffic captured from a real watch: the session keys never
-// leave the library (FINDINGS.md §9-§10).
+// It cannot decrypt traffic captured from a real watch: the keys come from that
+// session's secret, which a capture doesn't contain (re/WSM-PROTOCOL.md).
 //
 // Interface: ../../app/wsm-jni/wsm.h. Build and run: re/wsm-cli/README.md.
 

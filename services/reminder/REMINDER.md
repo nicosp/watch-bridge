@@ -9,6 +9,10 @@ SAReminderConstants.java:47; `send(103, ...)`, Impl:269). Transport, SAP encrypt
 fragmentation and compression below the socket are handled by lower layers (see
 ../../sap, ../SAP-REGISTRY.md).
 
+**Watch Bridge:** §5 option 1 is implemented (`WatchRouter`, channel 103, plain `send`): it answers
+as Samsung does without its Reminder app, "not supported"; other messages are logged and saved
+as unhandled.
+
 Paths are relative to `plugin-src/sources/com/samsung/accessory/saproviders/sareminder/`.
 `Impl` = `SAReminderProviderImpl.java`. `Impl†` = the same class re-decompiled with
 `--show-bad-code` at

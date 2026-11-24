@@ -20,15 +20,15 @@ Work top to bottom; `preflight.sh` verifies the machine side automatically.
 - [ ] `./bt-to-emulator.sh` (from repo root) — bridges this PC's Bluetooth to the
       Android-17 emulator. Linux loses Bluetooth until `./bt-to-linux.sh`.
 - [ ] Samsung's 3 apps installed in the emulator (preflight checks this; if not,
-      `adb install` the APKs in ../apk/).
+      `adb install` the APKs in ../private/apk/).
 
 ## 2. Frida (for PLAINTEXT payloads — the message schemas)
 Without this you still capture the WSM auth + authMode, but NOT the per-message
-JSON/field schemas. frida-server is staged at `capture/frida-server` (matched to
-the host `frida` 17.27.4). On the emulator:
+JSON/field schemas. Stage a frida-server matching the host `frida` at
+`private/tools/frida-server` (the preflight checks it). On the emulator:
 ```
 adb root
-adb push capture/frida-server /data/local/tmp/frida-server
+adb push ../private/tools/frida-server /data/local/tmp/frida-server
 adb shell chmod 755 /data/local/tmp/frida-server
 adb shell '/data/local/tmp/frida-server &'      # leave running during capture
 # verify from the host:
@@ -56,9 +56,9 @@ answers the remaining open questions listed in FIRST-SESSION.md.
 ## What the capture yields (maps to the TODO(capture) items)
 | DETAILS.md section | fills |
 |---|---|
-| §1 version+authMode | SapProtocol path (skip WSM or not); CaptureConfig.FORCE_AUTH_MODE |
-| §2 per-channel plaintext | NotificationCodec JSON schema, SaCallCodec fields+command codes, SaftCodec/MediaTransfer metadata, health RECEIVE format |
-| §3 channel/profile ids | SapConnection service-connection + CaptureConfig.*_PROFILE_ID / NOTIFICATION_CHANNEL_ID |
+| §1 version+authMode | confirms `SapConnection.needsAuth()` (WSM skipped when 0); CaptureConfig.FORCE_AUTH_MODE |
+| §2 per-channel plaintext | NotificationCodec, SaCallCodec fields and command codes, `filetransfer/Saft.java` and `musictransfer/MusicTransferCodec.java` metadata, the health records (`health/ShealthSync.java`) |
+| §3 channel/profile ids | `SapService.defaults()` (services/SAP-REGISTRY.md) + CaptureConfig.*_PROFILE_ID / NOTIFICATION_CHANNEL_ID |
 
 ## Fallback (no Frida)
 `capture.sh` still records `bridge.log` (the WSM handshake + authMode) and

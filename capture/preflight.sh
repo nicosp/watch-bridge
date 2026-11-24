@@ -13,7 +13,7 @@ for p in com.samsung.accessory com.samsung.android.app.watchmanager com.samsung.
 done
 FR="$(command -v frida || echo "$ROOT/.venv/bin/frida")"
 [ -x "$FR" ] && ok "frida host CLI: $("$FR" --version 2>/dev/null)" || no "frida CLI missing (pip install frida-tools)"
-[ -f "$PRIVATE/tools/frida-server" ] && ok "frida-server staged ($(du -h "$HERE/frida-server"|cut -f1))" || warn "frida-server not staged (plaintext capture needs it)"
+[ -f "$PRIVATE/tools/frida-server" ] && ok "frida-server staged ($(du -h "$PRIVATE/tools/frida-server"|cut -f1))" || warn "frida-server not staged (plaintext capture needs it)"
 $ADB shell 'ls /data/local/tmp/frida-server' >/dev/null 2>&1 && ok "frida-server pushed to emulator" \
   || warn "frida-server NOT pushed yet — see PRECAPTURE.md §2 (manual: adb push + run)"
 $ADB shell pidof frida-server >/dev/null 2>&1 && ok "frida-server running on emulator" || warn "frida-server not running yet"

@@ -279,7 +279,7 @@ No ring broadcast or alarm content provider is public.
 
 ## 6. Minimum viable phone implementation
 
-1. Register the provider for `/system/alarm` on channel 100 and accept the watch's connection. Also connect proactively when a ring starts, if your SAP stack supports initiating.
+1. Register the provider for `/system/alarm` on channel 100 and accept the watch's connection. Also connect proactively when a ring starts, if your SAP stack supports initiating. (Watch Bridge: `AlarmMirror` sends through `ServiceChannel`, which opens the service connection when needed; the simulated watch checks a push without the watch opening it first (`PHONE_OPENED_ALARM`, `ALARM_PUSH_OK`). With no connection to the watch at all, the push is dropped rather than queued: the watch gets the current state from `alarm-notification-req` at its next handshake.)
 2. On `alarm-notification-req`:
    - Send `{"msgId":"alarm-notification-rsp","result":"success","version":100}`.
    - Then send the current state: the full `alarm-alert-ind` `on` if an alarm rang within the last 65 s and is still ringing, otherwise `{"msgId":"alarm-alert-ind","value":"off","id":0}`.

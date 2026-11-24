@@ -8,6 +8,16 @@ The watch's own firmware is **not** in the sources. Everything below is the phon
 side of the conversation. What the watch does is inferred from what the phone expects;
 those inferences are marked **(inferred)**, and open questions are collected in §8.
 
+**Implementation:** `services/hostmanager/HostManagerSession.java` (the connect sequence, the
+watch's requests, the never-send guard), `HmFraming.java` (header and fragments) and
+`HmJsonCodec.java`, routed by `WatchRouter`; tests `HostManagerTests` and the simulated watch.
+Beyond the connect sequence it also answers `mgr_setting_mobile_network_state_req` (encrypted)
+and `mgr_update_appinfo_after_sync_locale_req`, pushes the phone's time zone, time and locale
+when they change while connected (`phoneTimeZoneChanged` / `phoneDateTimeChanged` /
+`phoneLocaleChanged`), and reads the watch's platform version and `deviceFeature` map
+(`platformVersion`, `appFeatures`) for other services. First-time setup: OOBE.md; watch faces:
+WATCHFACES.md; package install: ../packages/INSTALL.md.
+
 ### Citation conventions
 
 * `P:` means `$RE/re/plugin-src/sources/com/samsung/android/hostmanager/`.
@@ -55,7 +65,7 @@ those inferences are marked **(inferred)**, and open questions are collected in 
     * bit 1 = isLast
     * bits 2..15 = 1-based fragment index
   * Fragmentation starts at `new FragmentHeader(true, false, i2)` with `i2 = 1` (`R:hm-sock` `HMSAPSASocket.java:281`).
-  * **Our `HmJsonCodec.encode()` does not add this header today.** That needs a fix in our code. This file does not change any code.
+  * Watch Bridge adds this header and fragments long messages in `services/hostmanager/HmFraming.java` (`frame()`), tested in `HostManagerTests`.
 * The charset is `Charset.defaultCharset()`, which is UTF-8 on Android.
 * No HM-level sequence number, ACK or keep-alive exists. A search for heartbeat, keepalive or "ping" under `P:` found nothing in HM code.
 
@@ -68,7 +78,7 @@ those inferences are marked **(inferred)**, and open questions are collected in 
 * If it is fragmented, it collects the fragments until `isLast` is set (`:347-366`). The parse rule is
   `isFragment = (header[0] & 1) == 1`, with `isLast = bit1` and `index = LE16 >> 2` (`:484-492`).
 * The reassembled bytes are passed as a `String` to `JSONController.onDataAvailable` (`P:service/HMSAPProviderService.java:421`).
-* **Our receiver must strip the 2-byte header, and reassemble when bit 0 is set.**
+* Watch Bridge strips the header and reassembles fragments in `HmFraming.Reader` (used by `WatchRouter`).
 
 ### 1.3 JSON envelope
 
@@ -171,7 +181,7 @@ arrive. `HandleWatchInformation` only *prepares* the HostStatus file in advance
 | **is_initialed_watch** | bool | **true means the watch is in factory/OOBE state.** Our watch must report `false`. |
 | **sync_required** | int | -1 (absent), 0 = normal, 1 = full data sync, 2 = info only (`GetWearableStatus.java:14-17` constants). It picks the branch in step 8. |
 | isReactivationlocked, accountReactivationlock | bool/string | RL state. **Read only.** Stored at `HandleWatchInformation.java:157-159`. |
-| standalone_mode | int | 1 = LTE standalone. The phone only shows a dialog (`:238-248`). |
+| standalone_mode | int | 1 = LTE standalone. Samsung shows a dialog and sends no status request (`:238-248`); Watch Bridge stops the session (`STOPPED_STANDALONE`) and asks the user to switch the watch back to phone mode. |
 | battery_level, battery_capacity, battery_rated_current/voltage | int/string | info |
 | watchface, default_clock_pkgname, default_pd_classname, default_font_familyname, default_ime_classname | string | info |
 | one_ui_version, knox_* | string | info |
@@ -184,8 +194,9 @@ arrive. `HandleWatchInformation` only *prepares* the HostStatus file in advance
     `this.mConnectionExchangeJSONReceiver.requestGetWearableStatus(GlobalConst.CAPABILITY_EXCHANGE_TYPE_CONNECT, this.mDeviceId);` (`:257`), where `CAPABILITY_EXCHANGE_TYPE_CONNECT = "connect"` (`P:constant/GlobalConst.java:90`).
   * If the watch *is* initialed, the phone stops:
     `HMLog.d(str3, "CM::Gear is first connection!!Stop Json Message");` (`:268`), followed by setup-wizard / "RESET Gear Reconnecting" UI.
-  * **Our rule: if `is_initialed_watch == true`, send nothing further and alert the user.**
-    The watch has been reset, and we cannot set it up again.
+  * **Our rule: if `is_initialed_watch == true`, send nothing further and alert the user**, unless
+    first-time setup mode is on: then `HostManagerSession` sets the reset watch up after its checks
+    (Reactivation Lock reported and off), as described in OOBE.md.
 * The original phone also does a lot of local work when `is_initialed_watch` is true (`:193-210`, and `setWearableInitialConnection`, `ConnectionExchangeJSONReceiver.java:1025-1033`: `resetWatchAppList(...); resetSOSData(); ...clearSCSPref()`).
   That work is phone-side only, and it does not apply to a set-up watch.
 
@@ -258,7 +269,7 @@ The `data` XML has these values (`R:hm-HostDevice` `HostDevice.java` `requestGet
 The `apps` section lists only packages that the watch's own status names as `RequiredPackage` (`HostDevice.java:68-131`). An empty `<apps/>` is acceptable to the writer.
 
 * **(inferred)** If the watch never gets this answer, it probably never sends `mgr_status_exchange_done`, and the handshake stalls. Not verified: **U1**.
-* For our app, `vendor` = manufacturer and `support.samsungpay`/`support.push` = `"false"` may be more honest. Whether the watch changes behaviour on these values is **U9**.
+* Watch Bridge sends `vendor` = manufacturer, `tablet` `"false"`, `support.samsungpay`/`support.push`/`support.esim.activation`/`support.callforward` `"false"`, and echoes `release.version` ("solis" or "unknown") (`HostManagerSession.hostStatusXml`). Whether the watch changes behaviour on these values is **U9**.
 
 ### 3.6 Step 7 — W→P `mgr_status_exchange_done`
 
@@ -356,7 +367,7 @@ All are sent with `send`. Sources are in `P:jsoncontroller/TimeJSONReceiver.java
 | autotimesync | int | `Settings.System auto_time` (`:133`) |
 | isfrominitial | bool | `true` (from the initial-done path) |
 | locale | str | locale string |
-| tablet | str | literal `"true"` in the call (odd; send `"false"` only if **U3** is resolved) |
+| tablet | str | literal `"true"` in Samsung's call (odd); Watch Bridge sends `"false"` (**U3**) |
 | datetimeepoch | str | epoch ms |
 | safety, safety_cam, safety_voice, safety_declared | str | SOS settings (`"false"`, `"1"`, `"1"`, `"0"` are safe "off" values per `:139-162`). Condition polarity uncertain (bad code). |
 | incomingCall, usingCamera | str | `"false"`, `"false"` |
@@ -437,7 +448,7 @@ Whether the watch needs all of these, or only steps 1–9, is **U1/U2**. Confirm
 | `mgr_wifi_network_monitor_req` | deviceid, is_request | none at once. On a later connect, if Wi-Fi is up: `mgr_wifi_network_monitor_res {deviceid, res:true}` | optional | `:470-472,794-798`; `ConnectionExchangeJSONReceiver.java:642-654` |
 | `mgr_app_user_agreement_req` | deviceid, booleans `S-Voice`, `FMD&FMG`, `ErrorLog` (or `data` object) | `mgr_app_user_agreement_res {deviceid}` | **must** (ack) | `SettingsJSONReceiver.java:426-428,2054-2060`; enum `JSONUtil.java:91-96` |
 | `mgr_noti_indicator_req` | deviceid, bool state | `mgr_noti_indicator_res {deviceid, result:"success"}` (string, although the enum says boolean) | should | `:386-388,943-958` |
-| `mgr_noti_onoff_req` | deviceid, int value | none (store) | ack | `:380-382,859-866` |
+| `mgr_noti_onoff_req` | deviceid, int value | none in the Watch3 plugin (store); the Gear S / Galaxy Watch / Watch Active plugins reply `mgr_noti_onoff_res`, which Watch Bridge sends | ack | `:380-382,859-866` |
 | `mgr_gear_wear_onoff_req` | deviceid, int value (-1 means 0) | none (store wear state) | ack | `:450-452,2131-2156` |
 | `mgr_ups_mode_ind` | status int | none (power-saving state) | ack | `:418-420,1364-…` |
 | `mgr_FeatureChange_req` | deviceid, feature, bool value | none (update deviceFeature map) | ack | `:376-378,808-815`; enum `JSONUtil.java:34` |
@@ -445,7 +456,7 @@ Whether the watch needs all of these, or only steps 1–9, is **U1/U2**. Confirm
 | `mgr_wearable_device_status_res` | battery_level, charging_mode, lock_status, memory_* … | none (status card) | ack | `JSONUtil.java:206`; `HandleWearableDeviceStatus.java` |
 | `mgr_wearable_battery_state_ind` | state, level, remaining_time | none | ack | `JSONUtil.java:365` |
 | `mgr_update_checklist_ind` | clocklist, wapplist, fontlist (XML) | none (store) | ack | `ConnectionExchangeJSONReceiver.java:841-862` |
-| `mgr_wapps_list_req`, `mgr_font_list_req`, `mgr_tts_list_req`, `mgr_ime_list_req` | XML lists | `mgr_*_list_res {deviceid, result, reason}` (commands not decompiled; result values **U4**) | should (after app install/locale) | `JSONUtil.java:221-237` |
+| `mgr_wapps_list_req`, `mgr_font_list_req`, `mgr_tts_list_req`, `mgr_ime_list_req` | XML lists | `mgr_*_list_res {deviceid, result, reason}`; Watch Bridge answers `result:"success", reason:0`, as Samsung does once it stored the list (other result values **U4**) | should (after app install/locale) | `JSONUtil.java:221-237` |
 | `mgr_android_intent_req` | remote_app_id, host_package_name, host_class_name, extra_data, reply_requested, request_type | `mgr_android_intent_res {deviceid, remote_app_id, remote_extra_data, result, error_code}` when reply_requested | optional (watch wants to open a phone app) | `JSONUtil.java:304-305`; `AndroidIntent.java:77-83` |
 | `mgr_launch_remote_browser_req` | deviceid, url | none (opens the URL on the phone) | optional | `ConnectionExchangeJSONReceiver.java:527-538` |
 | `mgr_show_on_device_req`, `mgr_startactivity_req`, `mgr_tts_show_on_device_req` | data / package, class | `mgr_show_on_device_res` / `mgr_startactivity_res {result, reason}` | optional | `JSONUtil.java:97-100,269-270` |

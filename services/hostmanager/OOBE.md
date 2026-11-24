@@ -22,6 +22,13 @@ Paths:
 * `G:` = the same `sources/com/samsung/android/gearoplugin/` (the setup-wizard UI, which runs in the plugin's UI process)
 * `R:hm-HostManager` = the re-decompiled `HostManager.java` under `.../scratchpad/hm-HostManager/sources/...` (see HOSTMANAGER.md)
 
+**Implemented** (FINDINGS §58): `HostManagerSession` with `setupMode` (the user chose "Set up
+a new watch") runs §7's sequence as the states `OOBE_EXCHANGE` → `OOBE_WAIT_USER` →
+`OOBE_FINISHING` → `OOBE_DONE`; `oobeFinish()` is the one-shot release of
+`mgr_setupwizard_eula_finished_req`, and `oobeIconTimeout()` moves on when icons never come
+(called by `WatchService`). Tested in `HostManagerTests` and by the simulated watch's `oobe`
+mode. Not yet tried on a real reset watch.
+
 ---
 
 ## 0. Verdict
@@ -334,7 +341,7 @@ if (z && SamsungAccountUtils.isSignedIn(mActivity)) { launchNextActivity(); } el
 
 ---
 
-## 7. Minimal offline sequence for Watch Bridge (proposal)
+## 7. Minimal offline sequence for Watch Bridge (implemented)
 
 Preconditions:
 
@@ -372,8 +379,17 @@ While this runs, answer every watch-initiated request from HOSTMANAGER.md §4 as
 
 Implementation notes. Do not change the normal mode.
 
-* Add an explicit `OobeSession` mode, or a flag on `HostManagerSession`. In that mode the guard
-  allows exactly `mgr_setupwizard_eula_finished_req` (once) and `mgr_app_user_agreement_req`.
+* Done as constructor flags on `HostManagerSession` (`setupMode`, `allowUnknownLock`). In that
+  mode the guard allows exactly `mgr_setupwizard_eula_finished_req` (once) and
+  `mgr_app_user_agreement_req`.
+* Setup is refused when the watch reports Reactivation Lock on, and also when it doesn't report
+  the lock state at all (unless `allowUnknownLock`), state `STOPPED_LOCKED`.
+* `mgr_first_connection_res {data:true}` (the watch's own "I was reset" flag, U-O8) is treated
+  like `is_initialed_watch`.
+* Below Tizen 3.0 (or when the version is unknown) the agreement goes out in the legacy flat
+  form `{S-Voice, FMD&FMG, ErrorLog}`; from 3.0 the nested `data` object without HERE.
+* With `sync_required` 0 or -1, setup skips the apps and icons and goes straight to the initial
+  settings (our choice for U-O3).
 * `mgr_eula_screen_launched_req` stays forbidden. The plugin never sends it: code 5015 exists
   (`R:hm-HostManager HostManager.java:2210-2213`), but no plugin UI calls it. GW may.
 * All other FORBIDDEN entries stay forbidden, `mgr_reset_device_req` in particular.

@@ -60,7 +60,8 @@ and agree a private way to send them. Never post them publicly.
 | `watch-data/health-*`, `pedometer*` | Health data from the watch | Health records |
 | `watch-data/unhandled-*` | Watch messages Watch Bridge doesn't understand yet | Depends on the service |
 
-No keys or session secrets are ever included.
+No keys or session secrets are ever included, and neither are ECG recordings (the
+log only says how many arrived).
 
 To see what a frame recording contains, decoded message by message, run
 `capture/decode-frames.sh watch-data/frames-<time>.txt` (needs a JDK and
@@ -130,6 +131,14 @@ Each of these is marked `TODO(capture)` or "unconfirmed" in the code and specs:
   while you try it.
 - Health: which tables and fields the watch sends (`health-*` dumps; share
   these privately only).
+- ECG (off by default; on after accepting its terms): whether the watch's ECG
+  app records with Watch Bridge and its recordings arrive (`EcgBridge` lines:
+  `information`, `sync: 1 recording(s)`). Share the log, never the recordings
+  (open questions in `services/ecg/ECG.md`).
+- The experimental open-source WSM (**Use the open-source WSM** in Developer
+  options, then pair the watch again): whether the watch pairs and reconnects
+  (`WSM identities: ... (open-source WSM)`, then `WSM auth complete` and, on
+  reconnects, `WSM re-auth complete`).
 - Other models. Watch Bridge was built against the Galaxy Watch3, and Samsung's
   plugins suggest the Galaxy Watch, Watch Active, Watch Active2 and Gear
   S2/S3/Sport speak the same protocol (README, "Supported watches"). A report
@@ -160,7 +169,7 @@ What needs what:
 | To | You need |
 |---|---|
 | Work on the codecs and transport, and run their tests | A JDK and the Android SDK (`./doctor.sh --fix`) |
-| Build the app | The Android NDK too. The APK has no Samsung code; add `libwsm2.so` in the app ([GET-SAMSUNG-LIBRARY.md](GET-SAMSUNG-LIBRARY.md)) |
+| Build the app | The Android NDK too. The APK has no Samsung code; add `libwsm2.so` in the app ([GET-SAMSUNG-LIBRARY.md](GET-SAMSUNG-LIBRARY.md)), or try the experimental open-source WSM (README, "Samsung libraries") |
 | Run the emulator tests (WSM, simulated watch) | The test emulator (README, "Test emulator") and Samsung's `libwsm2.so` saved as `private/libwsm2.so` (GET-SAMSUNG-LIBRARY.md, option 3), or the whole Samsung Accessory Service APK |
 
 To try a pull request on a phone without building it, download the APK from

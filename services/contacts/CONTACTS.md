@@ -35,7 +35,7 @@ from code, not seen on the wire. **UNKNOWN** = not determinable from phone code
 
 **Big picture: this service is unlike calendar/alarm.** Bulk data (contacts,
 profile, photos, call logs) does **not** go over the 109 socket. It goes as
-**files over SAFT** (`SAFileTransfer`, see ../filetransfer/SaftCodec.java), and the
+**files over SAFT** (`SAFileTransfer`, see ../filetransfer/Saft.java, SAFT-WIRE.md), and the
 files are **AES-encrypted with a key the phone sends at connect time** and usually
 **zipped**. The 109 socket carries a mix of JSON control messages and **bare
 strings** (no JSON) such as `Request_Initial_Sync_Contact`.
@@ -140,7 +140,7 @@ that is not empty, or if it is a photo `update` whose `raw_contact_id` is a prof
 * `new SAft().initialize(ctx); mSAFileTransfer = new SAFileTransfer(this, this);`
   (Impl:1209-1210). Sending: `mSAFileTransfer.send(mRemotePeerAgent, path)` to the same
   peer agent as the 109 connection (Impl:1318). On the wire this is the SAFT
-  control/data protocol (`/system/filetransfer`, ../filetransfer/SaftCodec.java)
+  control/data protocol (`/system/filetransfer`, ../filetransfer/Saft.java, SAFT-WIRE.md)
   (INFERRED).
 * **Strictly one file at a time, in FIFO order** (`utils/SAContactB2FileSendingInOrder.java`).
   The next file starts after `onTransferCompleted(transId, name, 0)` (Impl:1269-1272,
@@ -570,9 +570,8 @@ all `RawContacts._ID` (deleted=0) against our stored map (delete). You may also 
    `contacts-createcontact-req`, `contacts-getmessagelogssetting-req` → `"true"`,
    and the call-log messages (`Initial_Sync_Logs`, `Request_get_all_log_ids`,
    `Request_get_log_records_for_ids:`, `logs-activatesync-req`).
-9. Reply to any other `…-req` that has a `requestId` with
-   `{"msgId":"…-rsp","requestId":..,"result":"failure"}` (our choice; Samsung just
-   ignores unknown messages).
+9. Other messages are ignored, as Samsung does (`WatchRouter.contacts()`); only
+   `contacts-getmyprofilephoto-req` gets `"result":"failure"` (no profile photo).
 
 Ignore the Samsung-only messages exactly as Samsung's plugin does on a non-Samsung
 phone (`isHostSamsung == false`): emergency contacts, `calllog-markasread-req`,

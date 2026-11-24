@@ -202,7 +202,8 @@ change-req to trigger a full resync on mismatch. The watch logic is **UNKNOWN**.
 `preferences_week_start_day`, falling back to `Calendar.getInstance().getFirstDayOfWeek()`
 (Impl:195-204). `-ind` is sent on LOCALE_CHANGED or a pref change with retry type
 7 (Impl:293-302, 332-340). The watch acks with `calendar-firstdayofweek-ack`
-(Impl:828-830).
+(Impl:828-830). Watch Bridge answers `-req` (`-rsp`) but doesn't send the unsolicited `-ind`
+on a locale change yet.
 
 ### 2.9 Home time zone
 `-req` has no fields. `-rsp` and `-ind` carry (message/TimezoneSendMessage.java:23-32):
@@ -669,7 +670,7 @@ including them is harmless but unnecessary.)
 
 ---
 
-## 7. Watch Bridge implementation of edits and alerts (non-Samsung phone)
+## 8. Watch Bridge implementation of edits and alerts (non-Samsung phone)
 
 * **Watch edits (§2.10)**: CalendarCodec.parseGearChange → reply success first (failure only on a
   JSON error), then CalendarBridge.applyEdits, then an immediate diff/update-ind. Public API:

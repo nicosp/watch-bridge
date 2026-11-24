@@ -14,8 +14,7 @@ watch is the single highest-value feature, so it's spec'd first.
 ```
 phone notification (Android NotificationListenerService)
   -> NotificationCodec: build wire bytes            <- this spec
-  -> AppCipher.encrypt (on the notification channel) <- proven (wsm-test)
-  -> SAP service-connection send                     <- transport (sap/)
+  -> SAP send on channel 104, plain (Samsung uses send, not secureSend) <- transport (sap/)
   -> RFCOMM -> watch
 ```
 
@@ -94,7 +93,8 @@ Watch-originated actions arrive as type=ACTION_REQUEST(10) with an `action_id`.
 
 ## Status
 
-`NotificationCodec.java` implements the VERIFIED framing (header byte + JSON
-assembly) and is unit-tested (header byte decode, JSON validity). The schema
-details above marked TODO(capture) must be confirmed against a watch before this
-reliably renders on the device.
+Implemented to Samsung's real wire format (NOTIFICATION-WIRE.md): `NotificationCodec.java`
+builds binary TLV v2 packets (JSON only for v4 control messages), `NotificationForwarder`
+sends them on channel 104, tested by `NotiCodecTests` and the simulated watch. Of the
+TODO(capture) list above, item 1 is resolved (channel 104, from the plugin's declarations) and
+items 2–3 are superseded by the TLV format; what remains is confirming rendering on a real watch.

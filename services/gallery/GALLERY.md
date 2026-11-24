@@ -233,7 +233,7 @@ list message, and `list` is mandatory unless `result=="disable"`.
 | Resized temp files | `getFilesDir()/sagallery_resize_image_tmp/` | Same (app-private), deleted after `onTransferCompleted`. |
 | Received watch photos | `/sdcard/Pictures/Watch/<name>` (`PICTURES_WATCH_DIR`; `Pictures/Gear` only for Gear-era devices; `isWatchStringDevice` is true for Watch3) via `FileUtils.copyFile` + `MediaScannerConnection.scanFile` (RX:43-44, RX:319-340, `SAGalleryAppFeatures.java:359-368`) | `MediaStore.Images.Media` **insert** with `RELATIVE_PATH="Pictures/Watch"`, `DISPLAY_NAME=<basename>`, `MIME_TYPE`, `IS_PENDING=1` → `openOutputStream` → copy from SAFT temp → `IS_PENDING=0`. No permission is needed to create our own media. To detect "already exists" (gear-manual-start-rsp) or to overwrite, query our own rows by `RELATIVE_PATH` + `DISPLAY_NAME` + `SIZE`. |
 | Duplicate naming on receive | Watch3: an existing file is **replaced** (moved aside to `.../sagallery_receive_image_tmp/` and restored on failure). Old Gear: `name(0).ext`, `name(1).ext`… (RX:408-427) | Replace = update/delete our own row before inserting. Files we did not create would need `createWriteRequest`, so just insert with a unique name instead. |
-| SAFT receive target | `getFilesDir()/<basename>` (RX:431) | Same (app-private file). |
+| SAFT receive target | `getFilesDir()/<basename>` (RX:431) | App-private too: `getCacheDir()/gallery/<basename>` (`MediaSaver`), then moved into MediaStore. |
 
 ---------------------------------------------------------------------------------------------------
 ## 4. Minimum useful set
@@ -279,11 +279,20 @@ the chosen albums → `send-req` → send. Also honour `cancel-req`.
   - What triggers `sacamera-*` on Watch3.
   - What the watch sends as `.zip`.
   - Whether the watch sends `gallerytransfer-start-req` only on charging.
-  - Exact SAFT byte framing: owned by the SAFT effort.
+  - Exact SAFT byte framing: SAFT-WIRE.md (implemented in `filetransfer/Saft.java`).
 
 ---------------------------------------------------------------------------------------------------
-## 6. Our early code (`services/media/MediaTransfer.java`, `MEDIA.md`, `services/filetransfer/SaftCodec.java`)
-* RIGHT: channel 4444 for gallery, and plain UTF-8 JSON with `"msgId"` (`HmJsonCodec.encode` matches, with no header byte).
+## 6. Status
+
+**Implemented:** `services/gallery/GalleryCodec.java` (tests `GalleryTests`), routed by
+`WatchRouter` for both services; sends from the phone are manual (Photo Picker, `MediaPush`), and
+the watch's auto-sync start request is answered as disabled (`startRspDisabled`). Pictures and
+videos from the watch arrive over SAFT into the app's cache (`getCacheDir()/gallery/`) and are
+saved by `MediaSaver` to `Pictures/Watch` (videos to `Movies/Watch`), replacing our previous copy
+of the same name, as Samsung does.
+
+## 7. History: our first code (`services/media/MediaTransfer.java` and `services/filetransfer/SaftCodec.java`, deleted; `MEDIA.md`, superseded)
+* RIGHT: channel 4444 for gallery, and plain UTF-8 JSON with `"msgId"` (no header byte; now built by `GalleryCodec`).
 * WRONG in MEDIA.md: the gallery msgIds `sending_images_list`, `sendinglist`, `max_image_limit` do not exist on the wire.
   The real set is the 21 ids in §1b, plus the `tID` field.
   The metadata fields `filename, _data, count, list` are only partly right:
@@ -297,7 +306,7 @@ the chosen albums → `send-req` → send. Also honour `cancel-req`.
     SETUP_REQ comes from the SAFT layer itself (UNKNOWN to this layer), not from gallery.
   - The JSON message that precedes each file is `gallerytransfer-send-face-data`, not a generic metadata message.
   - Files must be serialised one per `onTransferCompleted`.
-* SaftCodec: this layer cannot verify it (it is a black box here). Gallery only needs `send(peer, path) → id`,
+* SaftCodec: since replaced by the SAFT engine (`filetransfer/Saft.java`). Gallery only needs `send(peer, path) → id`,
   `receive(id, path)`, `reject(id)`, `cancel(id)` and the callbacks `onTransferRequested(id, path)`,
   `onProgressChanged(id, pct)`, `onTransferCompleted(id, path, err)` with err codes 0 / 9 (peer rejected) /
   11 (no space).

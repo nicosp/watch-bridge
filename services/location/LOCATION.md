@@ -204,7 +204,7 @@ How often and when the watch starts tracking is UNKNOWN. It is presumably driven
    - Permissions: `ACCESS_FINE_LOCATION` + `ACCESS_COARSE_LOCATION`, and `ACCESS_BACKGROUND_LOCATION`, because the watch can start tracking while our UI is not visible.
    - Run tracking inside a foreground service with `foregroundServiceType="location"` (plus `FOREGROUND_SERVICE_LOCATION`). Our CompanionDeviceManager association should allow starting it from the background (to be verified on Android 17).
    - Show a notification while tracking is active.
-   - Add a user toggle "share phone location with watch". If it is off, reply with status `reason:2` (disabled) rather than staying silent (our choice, since watch reaction is UNKNOWN).
+   - Add a user toggle "share phone location with watch". (Watch Bridge: the toggle is opt-in, off by default; with it off the connect-time and settings-check statuses report 2 (disabled), and a START is ignored silently (`LocationBridge.permitted()`, `WatchRouter`).)
 6. Settings check: `isProviderEnabled("gps")` / `isProviderEnabled("network")` gives 1 or 2. If `NETWORK_PROVIDER` is missing, report `isLocationEnabled()` for WPS.
 7. Switch: always respond `result: 3`. Optionally open `Settings.ACTION_LOCATION_SOURCE_SETTINGS` on the phone.
 8. NTP: a ~40-line SNTP client over `DatagramSocket` UDP/123, or simply answer with `System.currentTimeMillis()`. We cannot read `SystemClock.currentNetworkTimeClock()` without privileges (API 33+ needs `NETWORK_TIME` / system access).

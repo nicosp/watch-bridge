@@ -15,26 +15,29 @@ watch, but have no way to send them anywhere.
 ## Why the app needs them
 
 Before a Tizen watch accepts a phone, it may require a mutual authentication
-handshake called **WSM**. After it, each message is encrypted with keys from
-that handshake. Samsung implemented WSM only inside these libraries.
+handshake called **WSM**. After it, each message can be encrypted with keys from
+that handshake. Samsung implemented WSM only inside these libraries, and hid it:
+the library reaches its crypto only through function pointers, and it contains
+a *white-box AES* engine (a fixed key hidden inside scrambled lookup tables).
 
-We could not write our own version, for two reasons:
+We have since reconstructed the protocol ([re/WSM-PROTOCOL.md](re/WSM-PROTOCOL.md),
+FINDINGS §67–§68), and it splits by version:
 
-- **The protocol is deliberately hidden.** The library reaches its real crypto
-  code only through function pointers, so you can't trace from the public
-  functions to the algorithms.
-- **It contains a hidden key.** The library includes a *white-box AES* engine.
-  That technique hides a fixed key inside scrambled lookup tables so it never
-  appears in memory. Since the handshake needs no server and no per-device
-  certificate (its only inputs are the two devices' Bluetooth identities), the
-  hidden key is most likely a Samsung-wide secret that every genuine phone app
-  carries. It is not your key, and your session keys are random. Its purpose
-  is to keep non-Samsung software out.
+- **WSM v2** (watches with SAP version 773 or later) uses only standard crypto
+  (P-521 ECDH, SHA-512, HMAC, AES). The white-box only wraps the session key the
+  library exports for storage, locally on the phone. Watch Bridge has its own
+  open-source implementation, `JavaWsmCrypto`, tested against Samsung's library:
+  with **Use the open-source WSM** on in Developer options, new pairings use it
+  and need no Samsung library. It is experimental until confirmed with a real
+  watch, so Samsung's library stays the default; a pairing always reconnects
+  with the implementation that created it.
+- **WSM v1** (older watches) derives its keys through a table of 128 secret values
+  that the library decrypts with its white-box AES: a Samsung-wide secret. We
+  have not extracted it and won't publish it, so v1 watches always need
+  Samsung's library.
 
-Getting that key out would take research-grade attacks on the white-box
-tables. Publishing it would also mean publishing a way around Samsung's
-protection. So Watch Bridge loads Samsung's own copy of the library instead,
-and only when it's actually needed. You extract it yourself (see the
+So Watch Bridge loads Samsung's own copy of the library when a watch needs it.
+You add or extract it yourself (see the
 [README](README.md#samsung-libraries-required-not-included)), because we can't
 redistribute it.
 
@@ -93,8 +96,8 @@ computation in its own memory.
 
 ### What the library does see
 
-When WSM is in use, every message to and from the watch passes through the
-library to be encrypted or decrypted. That includes notifications, messages
+When Samsung's library is in use, every encrypted message to and from the watch
+passes through it to be encrypted or decrypted (with `JavaWsmCrypto`, none does). That includes notifications, messages
 and health data. That's unavoidable, since encrypting them is its job. The
 table above is why that's safe: the data goes in and comes back out, and the
 library has no channel to send it anywhere else, store it, or pass it to other
@@ -142,29 +145,34 @@ code and encrypted traffic through our bridge. All checks pass, the same as
 with Samsung's bridge. `run-all-tests.sh` repeats it whenever an NDK is
 installed.
 
-Re-authentication from a stored key isn't covered by either bridge's tests.
-That path is currently unused: storing the key needs Samsung's system
-service, so Watch Bridge always does a full handshake.
+Re-authentication from a stored key: a remembered watch reconnects from the
+session key the library exports (`WSM_getESAPKey`, wrapped by its white-box)
+without a new pairing; Watch Bridge keeps it encrypted with a Keystore key
+(`KeyVault`) and out of backups. `re/wsm-cli` (`reauth`) and `re/wsm_model.py`
+check this path against the library; the simulated watch doesn't cover it.
 
-Samsung's bridge stays the default until ours has also been confirmed with a
-real watch. If you test it, please say so in your Watch report.
+Our bridge is the default whenever the Samsung APK isn't there (`env.sh`), and
+release builds (`WSM_LIBS=none`) always use it. If you test it with a real watch,
+please say so in your Watch report.
 
 ## How Watch Bridge limits it
 
-- **Loaded only if needed.** The library is loaded the first time
-  `WsmBlobCrypto` is created, and that happens only when the watch requires WSM
-  (`WatchService.runSession` → `SapConnection.needsAuth()`).
+- **Loaded only if needed.** The library is loaded only when the watch requires
+  WSM (`WatchService.runSession` → `SapConnection.needsAuth()`) and the pairing
+  uses Samsung's library rather than `JavaWsmCrypto`; then `WsmService` creates
+  `WsmBlobCrypto` in the isolated process.
 - **Optional open-source bridge.** With `WSM_JNI=open`, Samsung's Java-facing
   library is replaced by our own source (see above).
 - **One entry point.** Only `WsmBlobCrypto` references the library. Our
-  wrapper exposes only the handshake, the confirmation code and message
-  encryption.
+  wrapper exposes only the handshake, re-authentication with the exported
+  session key, the confirmation code and message encryption.
 - **Only audited builds.** `app/build-app.sh` checks the SHA-256 of the
   extracted libraries against the audited list in `env.sh` and refuses others.
   A different Samsung version has to be audited first (or explicitly allowed
   with `WSM_ALLOW_UNAUDITED=1`).
-- **Normal Android sandbox.** Like any library, it runs inside Watch Bridge's
-  process, but per the analysis above it uses none of the app's permissions.
+- **Isolated process.** It runs only in `WsmService` (`android:isolatedProcess`):
+  no permissions, no access to the app's files, alive only while a watch is
+  connected. Even so, per the analysis above it would use no permissions anyway.
 
 ## Check it yourself
 

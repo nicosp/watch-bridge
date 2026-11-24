@@ -7,7 +7,8 @@ outputs, then an independent model (`re/wsm_model.py`) recomputed every byte. St
 reproduces every traced run byte for byte (17 runs, 2026-11-24). It has not yet talked to a
 real watch.
 
-This is what a WSM implementation of our own needs; Samsung's library would then not be needed.
+Watch Bridge's own implementation of v2, `JavaWsmCrypto`, is built on it (see Implementation
+status); v1 depends on a secret table inside the library and is described for completeness.
 
 ## Method
 
@@ -181,8 +182,9 @@ re-auth implements the model that matched the library byte for byte (wsmcli).
 
 ## Still to do
 
-- **The server role** for a pure-Java impl (the watch asks the phone to switch): the v2 traces
-  cover both roles' computations, so it is symmetric, but confirm it.
+- **Interop in the remaining directions.** Bench covers `JavaWsmCrypto` as the phone (client)
+  against the library as the watch. Not yet against the library: `JavaWsmCrypto` in the server
+  role (implemented and tested Java-to-Java in `JavaWsmCryptoTests`), and re-authentication
+  (the library's re-auth server role isn't wrapped for the test).
 - **Confirm AppCipher v1's zero key** in the app's own flow.
-- **Interoperability and real-watch tests.** `JavaWsmCrypto` against Samsung's library in the
-  simulated watch (both roles), then a real watch, per protocol version.
+- **A real watch**, per protocol version.

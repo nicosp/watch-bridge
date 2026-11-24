@@ -17,9 +17,18 @@ transport, encryption, fragmentation and compression sit below this layer.
 
 ---
 
-## 0. Corrections to our current code (read this first)
+## 0. Implementation, and what an early codec got wrong
 
-| Our claim (SaftCodec / MediaTransfer / MEDIA.md) | Reality | Status |
+**Implemented** per this spec: `services/filetransfer/Saft.java` (the engine: control messages,
+chunked data, both directions), `app/.../SaftHub.java` (the service connection, channels 100 and
+101), tested by `SaftEngineTests` and the simulated watch (both directions, terminate). Music,
+gallery and voice memos use it (MUSIC-TRANSFER.md, GALLERY.md, VOICEMEMO.md).
+
+The first codec (`SaftCodec`, `MediaTransfer`, since deleted) was built from Samsung's internal
+names, which differ from what goes on air. Its mistakes, kept because they show which of Samsung's
+names are internal:
+
+| Early claim (SaftCodec / MediaTransfer / MEDIA.md) | Reality | Status |
 |---|---|---|
 | The control plane is `{"OpCode":<int>,"Parameters":{...}}` with OpCodes 500..509 | **Wrong.** The `FTJson` OpCode/Parameters envelope is only the **app → Accessory Service binder IPC** (`ISAFTManager.sendCommand(String)`), and its OpCodes there are **1..6**, not 500..509. The on-air control messages are flat JSON objects keyed by a **string `msgId`**, e.g. `"filetransfer-setup-req"`. | VERIFIED |
 | OpCodes 500..509 (`MSG_FT_SETUP_REQ=500` …) are wire values | **Wrong.** They are Android `Handler` `Message.what` codes inside the Accessory Service process (`FTProviderImpl.EventHandler.handleMessage` switches on `message.what`). They never go on air. | VERIFIED |
@@ -35,9 +44,7 @@ transport, encryption, fragmentation and compression sit below this layer.
 | `reassemble()` / `dataChunkPayload()` strip the 0x01 byte | Right. | VERIFIED |
 | `MSG_FT_APP_*` 401..406 described as "app<->framework (AIDL side)" | Partly right. They are internal Handler codes, not AIDL opcodes. The AIDL opcodes are 1..6 (`ST/core/SAFTNative.java:55,74,89,98,122,138`). | VERIFIED |
 
-What can be kept: `CHUNK_MSG_ID = 1`, `dataChunk` and `dataChunkPayload`. Everything else in
-`SaftCodec`'s control plane needs rewriting (§2). `SaftTests` tests the wrong envelope; only its
-chunk-framing tests are valid.
+The current engine follows §2 for the control plane and keeps the `0x01` data framing.
 
 ---
 
@@ -289,7 +296,7 @@ logic). Whether the watch's SAFT profile version is 2 is UNKNOWN. Answer `appali
 
 ### (a) Push one file phone → watch
 
-1. Have the app-level service connection up (for example music `/app/musictransfer` …) and do its own
+1. Have the app-level service connection up (for example music `/system/musictransfer` …) and do its own
    negotiation there. Keep that connection's watch `peerAgentId`.
 2. Open a SAP service connection as **initiator** to the watch's `/system/filetransfer` **consumer**, with
    channels 100 and 101.
@@ -333,6 +340,6 @@ logic). Whether the watch's SAFT profile version is 2 is UNKNOWN. Answer `appali
    framework's local accessory handle. The watch may ignore it.
 3. Agent id string format and lifecycle. It is in the SAP service discovery layer, not SAFT.
 4. Exact app-level message sequences for music, gallery and voice memo before and after SAFT. These are per-app;
-   see MEDIA.md and the plugin providers.
+   see GALLERY.md, VOICEMEMO.md and MUSIC-TRANSFER.md.
 5. `SAFTManager.onError` (739 instructions) was not decompiled. It only maps errors to app callbacks and has no
    wire effect (INFERRED from its signature `onError(int, CtrlResponse)` and its callers).

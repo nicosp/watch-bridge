@@ -17,6 +17,7 @@ flowchart TB
     subgraph crypto["Isolated process :wsm (WsmService)"]
         wsm["WsmBlobCrypto + Samsung's libwsm2.so<br/>handshake + AppCipher"]
     end
+    jwsm["JavaWsmCrypto (sap/, experimental)<br/>open-source WSM v2, no library"]
     subgraph app["app/ — Android app"]
         svc["WatchService<br/>owns the connection"]
         saft["SaftHub<br/>file transfer"]
@@ -32,6 +33,7 @@ flowchart TB
     watch <-->|Bluetooth RFCOMM| conn
     peer --- conn
     conn <-->|"auth; encrypt / decrypt<br/>(RemoteWsmCrypto, Binder calls)"| wsm
+    conn <-.->|"or, for pairings made with<br/>the developer switch on"| jwsm
     conn -->|complete message| svc
     svc -->|/system/filetransfer| saft
     svc --> router
@@ -51,6 +53,14 @@ turns each call into a Binder call to that process, and `WsmHost` starts the
 process for the first watch connection and ends it after the last, which
 unloads the library.
 
+`JavaWsmCrypto` (`sap/.../transport/secure/`) is an open-source implementation of
+WSM protocol v2 (handshake, re-authentication, AppCipher), reconstructed in
+`re/WSM-PROTOCOL.md` and tested against Samsung's library. It is experimental:
+a developer-options switch makes new pairings use it, so a modern watch needs no
+Samsung library at all. A pairing keeps the implementation that created it
+(`WatchService` tells them apart by the stored key), and v1 watches always use
+the library.
+
 ## Connecting to a watch
 
 1. **Bluetooth.** `WatchService` connects over RFCOMM to a watch paired through
@@ -59,11 +69,11 @@ unloads the library.
    (versions, buffer sizes, transport modes, compression) in one of several
    formats, chosen by the watch's first byte. This is the "raw phase": frames
    are just `[length][body]`.
-3. **WSM authentication** (`SapConnection.authenticate`, `RemoteWsmCrypto`). A
-   four-message handshake inside Samsung's library proves both sides and sets
-   up the session. Watches with SAP version 773 or later use protocol v2, older
-   ones v1. A remembered watch re-authenticates from the stored session key
-   (`KeyVault` keeps it encrypted).
+3. **WSM authentication** (`SapConnection.authenticate`, `RemoteWsmCrypto` or
+   `JavaWsmCrypto`). A four-message handshake proves both sides and sets up the
+   session. Watches with SAP version 773 or later use protocol v2, older ones v1.
+   A remembered watch re-authenticates from the stored session key (`KeyVault`
+   keeps it encrypted with a Keystore key; it is left out of backups).
 4. **Framed phase.** Every frame now has a 2-byte header with a session id.
    Session `0x3FF` carries connection control: requests to open or close a
    service connection.
@@ -71,9 +81,13 @@ unloads the library.
    (`/System/Reserved/ServiceCapabilityDiscovery`), so the phone learns the
    watch's component ids.
 6. **Service connections.** The watch opens connections to the phone's
-   services; the phone opens some itself (for example the pedometer, or alarm
-   and weather pushes). Each connection gets one or more sessions, each with a
-   channel id and a QoS (reliable QoS adds sequence numbers, acks and NAKs).
+   services; the phone opens some itself (the pedometer and ECG services it
+   consumes, or alarm and weather pushes). Each connection gets one or more
+   sessions, each with a channel id and a QoS (reliable QoS adds sequence
+   numbers, acks and NAKs). Both sides pick session numbers at random from the
+   same space, so two requests at the same moment can clash: the receiver
+   refuses a number it holds, as Samsung does, and the opener tries again
+   (FINDINGS §70).
 7. **Host manager** (`HostManagerSession`). The watch's settings service runs
    its connect sequence (status exchange, time zone, initial settings). Messages
    that could reset, lock or wipe the watch are refused in code.
@@ -109,10 +123,10 @@ reliable sessions.
 | Layer | Code | Specs and tests |
 |---|---|---|
 | SAP transport | `sap/src/.../transport/` | `services/SAP-REGISTRY.md`, `sap/test/` |
-| WSM library interface | `app/wsm-min/`, `app/wsm-jni/`, `app/src/.../app/secure/` | `SAMSUNG-BLOB.md`, `wsm-test/`, `re/wsm-cli/` |
+| WSM | `app/wsm-min/`, `app/wsm-jni/`, `app/src/.../app/secure/` (Samsung's library); `sap/src/.../transport/secure/JavaWsmCrypto.java` (open source) | `SAMSUNG-BLOB.md`, `re/WSM-PROTOCOL.md`, `re/wsm_model.py`, `sap/test/JavaWsmCryptoTests.java`, `wsm-test/`, `re/wsm-cli/` |
 | Service codecs | `services/<name>/*.java` | `services/<name>/*.md`, `*Tests.java` there |
 | Routing | `services/router/WatchRouter.java` | `services/router/WatchRouterTests.java` |
-| Android side | `app/src/.../app/` | `sim-test/` (simulated watch on the emulator) |
+| Android side | `app/src/.../app/` | `sim-test/` (simulated watch on the emulator), `app/test/ui-smoke.sh` (screens) |
 | Diagnostics | `FrameRecorder`, `DiagnosticsExport` | `capture/decode-frames.sh`, CONTRIBUTING.md |
 
 ## Glossary
@@ -121,7 +135,7 @@ reliable sessions.
 |---|---|
 | SAP | Samsung Accessory Protocol: the transport between phone and watch, over Bluetooth RFCOMM. |
 | Peer description | The first messages on a link: each side's versions, buffer sizes and modes. |
-| WSM | Samsung's security library (`libwsm2.so`) and its handshake; closed source, audited (SAMSUNG-BLOB.md). |
+| WSM | Samsung's security library (`libwsm2.so`) and its handshake; closed source, audited (SAMSUNG-BLOB.md). Protocol reconstructed (re/WSM-PROTOCOL.md); v2 also in open-source Java (`JavaWsmCrypto`). |
 | ESAP key | The session key WSM stores for re-authentication without a full handshake. |
 | AppCipher | WSM's per-connection message encryption, keyed by the provider and consumer ids. |
 | Confirmation code | The 6-character code both sides derive from a WSM handshake; equal codes mean it succeeded. |

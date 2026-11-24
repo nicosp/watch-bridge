@@ -174,10 +174,17 @@ Skip: ch 3737 `send_convert_data` (dead), `version-check-req`, the `sttd` atom w
   - The watch's timeout when the phone ignores `onTransferRequested`.
   - Whether a negative `transfer_rest_memory` makes the watch skip the file or abort the batch.
   - The encoding and language of `stt_data`.
-  - SAFT byte framing: owned by the SAFT effort.
+  - SAFT byte framing: SAFT-WIRE.md (implemented in `filetransfer/Saft.java`).
 
 ---------------------------------------------------------------------------------------------------
-## 6. Our early code
+## 6. Status
+
+**Implemented:** `services/voicememo/VoiceMemoCodec.java` (tests `VoiceMemoTests`), routed by
+`WatchRouter` on channel 2738. Recordings arrive over SAFT into `getCacheDir()/voicememo/` and
+`MediaSaver` saves them to `Recordings/Sounds/Gear` (emergency `.amr` to `Recordings/Emergency`),
+with any transcript as a `.txt` in `Documents/Watch`.
+
+## 7. History: our first code (deleted)
 * `MediaTransfer.CH_VOICE = 2738`: RIGHT for control. But the direction is backwards: voice files only travel
   **watch→phone**, so `buildSend` (a phone→watch push) does not apply to voice at all. What we need is a SAFT
   *receive* path.

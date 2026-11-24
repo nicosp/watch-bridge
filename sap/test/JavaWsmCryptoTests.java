@@ -6,8 +6,8 @@ import java.util.Arrays;
 /**
  * The pure-Java WSM (JavaWsmCrypto): known-answer vectors from the verified model (re/wsm_model.py)
  * for the confirmation code and AppCipher v2, and a full fresh-pairing handshake run between a
- * client and a server instance. Re-authentication against the real library is checked by the
- * sim-test (the formulas are shared with the handshake, which is covered here).
+ * client and a server instance. Re-authentication follows the model that matched the library
+ * byte for byte (re/wsm_model.py, wsmcli reauth); it is not run against the library here.
  */
 public class JavaWsmCryptoTests {
     static int pass, fail;
