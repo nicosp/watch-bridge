@@ -25,6 +25,16 @@
 
 #include "wsm.h"
 
+// Re-authentication from a stored key. The client side is in wsm.h (the app uses it); the watch
+// (server) side is these two, which only Samsung's bridge imports (re/WSM-CALLSITES.md). key_updated
+// is an out-param on the "checkAndGenerate" calls (as the client ones have); passing it is harmless
+// if a call ignores it.
+extern int WSM_Reauth_Server_generateClientChallenge(wsm_session_t s, uint8_t *buf);
+extern int WSM_Reauth_Server_checkAndGenerateClientResponse(wsm_session_t s,
+        const uint8_t *server_challenge, uint8_t *client_response_out, int *key_updated);
+#define ESAP_LEN 96                   // WSM_getESAPKey's buffer (wsm.h)
+static void server_fail(const char *what, long rc);   // defined with the other server code below
+
 #define MAXMSG 4096
 #define HEADROOM 256          // AppCipher output growth allowance (17 B -> 101 B seen)
 
@@ -92,6 +102,38 @@ static void hexline(const uint8_t *b, size_t n) { for (size_t i = 0; i < n; i++)
 // both sides, before the session counts as confirmed; WSM_createAppKey returns 0
 // without it (see app/.../secure/WsmBlobCrypto.java). The key itself is unused.
 static void finalize_session(wsm_session_t s) { uint8_t *k = WSM_getESAPKey(s); free(k); }
+// Capture the exported key (for re-auth). getESAPKey returns it once, so this both finalizes and
+// keeps it. Returns 1 and fills out[ESAP_LEN] on success, else 0.
+static int capture_esap(wsm_session_t s, uint8_t *out) {
+    uint8_t *k = WSM_getESAPKey(s);
+    if (!k) return 0;
+    memcpy(out, k, ESAP_LEN); free(k); return 1;
+}
+
+// The watch side of a re-auth: tear down the fresh session, re-init from the stored key, then
+// client-challenge -> (server challenge in) -> client-response. Cleans up and does not return.
+static void server_reauth_and_exit(wsm_session_t olds, wsm_appkey_t oldk, const uint8_t *stored) {
+    if (!stored) { send_frame('X', "server has no exported key", 26); exit(1); }
+    WSM_destroyAppKey(oldk); WSM_destroy(olds);
+    wsm_session_t s = WSM_Server_init(opt.server_id, opt.client_id, stored);
+    if (s <= 0) server_fail("WSM_Server_init (reauth)", s);
+    uint8_t m[MAXMSG], out[MAXMSG]; int ku = 0;
+    memset(m, 0, sizeof m);
+    int rc = WSM_Reauth_Server_generateClientChallenge(s, m);
+    if (rc <= 0) server_fail("WSM_Reauth_Server_generateClientChallenge", rc);
+    send_frame('M', m, msglen(m));
+    memset(m, 0, sizeof m); memset(out, 0, sizeof out);
+    recv_frame('M', m, sizeof m);
+    rc = WSM_Reauth_Server_checkAndGenerateClientResponse(s, m, out, &ku);
+    if (rc <= 0) server_fail("WSM_Reauth_Server_checkAndGenerateClientResponse", rc);
+    send_frame('M', out, msglen(out));
+    finalize_session(s);
+    char code[7] = {0};
+    rc = WSM_generateConfirmMessage(s, code);
+    send_frame('C', code, rc > 0 ? 6 : 0);
+    WSM_destroy(s);
+    exit(0);
+}
 
 // ---- server (watch side), run in a separate process ----------------------------
 static void server_fail(const char *what, long rc) {
@@ -118,7 +160,7 @@ static int server_main(void) {
     if (rc <= 0) server_fail("WSM_Server_checkAndGenerateClientResponse", rc);
     send_frame('M', out, msglen(out));
 
-    finalize_session(s);
+    uint8_t srv_esap[ESAP_LEN]; int srv_has = capture_esap(s, srv_esap);
     char code[7] = {0};
     rc = WSM_generateConfirmMessage(s, code);
     send_frame('C', code, rc > 0 ? 6 : 0);
@@ -130,6 +172,7 @@ static int server_main(void) {
     for (;;) {
         char op; uint32_t len; xread(&op, 1); xread(&len, 4);
         if (op == 'Q') break;
+        if (op == 'A') server_reauth_and_exit(s, k, srv_has ? srv_esap : NULL);   // re-auth: cleans up and exits
         static uint8_t buf[MAXMSG + HEADROOM];
         if (len > MAXMSG) server_fail("request too large", 0);
         memset(buf, 0, sizeof buf);
@@ -146,7 +189,7 @@ static int server_main(void) {
 }
 
 // ---- client (phone side) -------------------------------------------------------
-typedef struct { uint8_t m[4][MAXMSG]; uint32_t len[4]; char ccode[7], scode[7]; wsm_session_t s; wsm_appkey_t k; pid_t pid; } session;
+typedef struct { uint8_t m[4][MAXMSG]; uint32_t len[4]; char ccode[7], scode[7]; wsm_session_t s; wsm_appkey_t k; pid_t pid; uint8_t esap[ESAP_LEN]; int has_esap; } session;
 
 static const char *self_path;
 
@@ -202,7 +245,7 @@ static void handshake(session *ss) {
     rc = WSM_Client_checkClientResponse(ss->s, ss->m[3]);
     if (rc <= 0) die("WSM_Client_checkClientResponse", rc);
 
-    finalize_session(ss->s);
+    ss->has_esap = capture_esap(ss->s, ss->esap);
     memset(ss->ccode, 0, 7); memset(ss->scode, 0, 7);
     if (WSM_generateConfirmMessage(ss->s, ss->ccode) <= 0) strcpy(ss->ccode, "?");
     recv_frame('C', ss->scode, 6);
@@ -265,6 +308,48 @@ static int cmd_handshake(void) {
     }
     printf("\nconfirmation code: phone %s, watch %s (%s)\n", ss[0].ccode, ss[0].scode,
            strcmp(ss[0].ccode, ss[0].scode) ? "MISMATCH" : "match");
+    return 0;
+}
+
+static const char *RMSG[3] = { "1 client challenge watch -> phone", "2 server challenge phone -> watch",
+                               "3 client response  watch -> phone" };
+
+// A fresh handshake, then re-authentication from the exported keys (what every reconnect does).
+static int cmd_reauth(void) {
+    static session ss;
+    handshake(&ss);
+    if (!ss.has_esap) die("the client did not export a session key (getESAPKey NULL)", 0);
+    uint8_t stored[ESAP_LEN]; memcpy(stored, ss.esap, ESAP_LEN);
+    send_frame('A', NULL, 0);                                  // ask the watch side to re-auth
+    WSM_destroyAppKey(ss.k); WSM_destroy(ss.s);
+    wsm_session_t s = WSM_Client_init(opt.server_id, opt.client_id, stored);
+    if (s <= 0) die("WSM_Client_init (reauth)", s);
+
+    uint8_t cc[MAXMSG], sc[MAXMSG], cr[MAXMSG]; uint32_t cl[3]; int ku = 0;
+    cl[0] = recv_frame('M', cc, MAXMSG);
+    memset(sc, 0, sizeof sc);
+    int rc = WSM_Reauth_Client_checkAndGenerateServerChallenge(s, cc, sc, &ku);
+    if (rc <= 0) die("WSM_Reauth_Client_checkAndGenerateServerChallenge", rc);
+    cl[1] = msglen(sc); send_frame('M', sc, cl[1]);
+    cl[2] = recv_frame('M', cr, MAXMSG);
+    rc = WSM_Reauth_Client_checkClientResponse(s, cr);
+    if (rc <= 0) die("WSM_Reauth_Client_checkClientResponse", rc);
+
+    finalize_session(s);
+    char ccode[7] = {0}, scode[7] = {0};
+    if (WSM_generateConfirmMessage(s, ccode) <= 0) strcpy(ccode, "?");
+    recv_frame('C', scode, 6);
+    int st; waitpid(ss.pid, &st, 0); close(rd); close(wr);
+
+    printf("WSM re-auth from the stored key, protocol v%d, server id \"%s\", client id \"%s\", key_updated=%d\n",
+           WSM_get_current_protocol_version(), opt.server_id, opt.client_id, ku);
+    const uint8_t *msg[3] = { cc, sc, cr };
+    for (int i = 0; i < 3; i++) {
+        printf("\n%s: %u bytes, header version=%u type=%u length=%u\n", RMSG[i], cl[i], msg[i][0], msg[i][1], msg[i][2]);
+        hexdump("  ", msg[i], cl[i], NULL);
+    }
+    printf("\nconfirmation code: phone %s, watch %s (%s)\n", ccode, scode, strcmp(ccode, scode) ? "MISMATCH" : "match");
+    WSM_destroy(s);
     return 0;
 }
 
@@ -439,6 +524,7 @@ static void usage(void) {
           "                          check that the other side decrypts it (-n N: N encryptions)\n"
           "  layout                  map AppCipher's format: overhead per length, random bytes,\n"
           "                          where the plaintext goes, which bytes the MAC covers\n"
+          "  reauth                  a fresh handshake, then re-authentication from the stored key\n"
           "\n"
           "options:\n"
           "  -v 1|2        WSM protocol version (default 2)\n"
@@ -490,6 +576,7 @@ int main(int argc, char **argv) {
     if (!strcmp(cmd, "__server")) { rd = fds_r; wr = fds_w; return server_main(); }
     if (!strcmp(cmd, "handshake")) return cmd_handshake();
     if (!strcmp(cmd, "layout")) return cmd_layout();
+    if (!strcmp(cmd, "reauth")) return cmd_reauth();
     if (!strcmp(cmd, "encrypt")) {
         static uint8_t pt[MAXMSG]; uint32_t len;
         if (!runs_set) opt.runs = 1;

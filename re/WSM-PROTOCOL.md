@@ -72,6 +72,29 @@ comparison, it works only if the user compares it.
   `createAppKey` unwraps it (`re/WSM-CALLSITES.md`). That layer is local to each device. An
   implementation of our own keeps `SK` itself and needs no white-box.
 
+## Re-authentication (v2): reconnect without re-pairing
+
+On every reconnect the watch and phone prove they still hold `SK` from first pairing, and set up a
+fresh session, with no user interaction. The watch (server) speaks first. Messages mirror the
+handshake's 2/3/4 with the type's high bit set.
+
+| # | direction | type | content |
+|---|---|---|---|
+| 1 | watch → phone | `0x83` | `Pw'` (watch ephemeral P-521 key, 133 bytes) |
+| 2 | phone → watch | `0x84` | `Pp'` (phone ephemeral key) ‖ `HMAC-SHA-512(RK1, Z' ‖ S ‖ C)` |
+| 3 | watch → phone | `0x85` | `HMAC-SHA-512(RK2, Z' ‖ C ‖ S)` |
+
+- `Z'`: a **fresh** ECDH shared secret from new ephemeral keys (so each reconnect has forward
+  secrecy), the 66-byte x coordinate.
+- `RK1 = SHA-512(SK ‖ S ‖ C)[0:32]`, `RK2 = SHA-512(SK ‖ C ‖ S)[0:32]`. Only a holder of `SK`
+  can form the MACs, so each side authenticates the other and binds the new exchange.
+- Afterwards both sides derive a new `SK'` from `Z'` (the same `session_key` formula, with the
+  ephemeral keys) and store it; the stored key rotates each reconnect (`key_updated = 1`).
+- **No embedded secret.** The only use of the white-box here is to unwrap the library's own
+  96-byte stored blob back into `SK` (`WSM_getESAPKey` wraps it, re-init unwraps it). An
+  implementation of our own stores `SK` (32 bytes) directly and skips the white-box entirely —
+  confirmed: the value recovered from the blob equals the `SK` computed during first pairing.
+
 ## AppCipher v2 (per-message encryption)
 
 `iv` (16 random bytes) ‖ ciphertext ‖ counter (4 bytes) ‖ `HMAC-SHA-512(key, iv ‖ ciphertext ‖ counter)`
@@ -129,11 +152,17 @@ firmware (SAP below 773); v2 doesn't have this weakness.
   keep using Samsung's library. Everything else in v1, including AppCipher v1, is reproduced
   and needs nothing secret.
 
+## Implementation status
+
+A pure-Java v2 WSM (`JavaWsmCrypto`) covers: first-pairing handshake, the confirmation code,
+re-authentication, session and AppCipher keys, and AppCipher v2. It stores `SK` (32 bytes)
+itself, so it needs no white-box and no Samsung library. v1 watches keep Samsung's library (the
+secret table). Both implementations ship; a Developer-options switch chooses between them.
+
 ## Still to do
 
-- **Re-authentication with a stored key** (`WSM_Reauth_*`), for v2: what the watch stores after
-  a handshake and what the re-authentication messages contain. Watches reconnect this way.
-  Trace it in the simulated watch, which uses it.
+- **The server role** for a pure-Java impl (the watch asks the phone to switch): the v2 traces
+  cover both roles' computations, so it is symmetric, but confirm it.
 - **Confirm AppCipher v1's zero key** in the app's own flow.
-- **Interoperability tests.** Our implementation against Samsung's library in the simulated
-  watch, in both roles. Then a real watch.
+- **Interoperability and real-watch tests.** `JavaWsmCrypto` against Samsung's library in the
+  simulated watch (both roles), then a real watch, per protocol version.

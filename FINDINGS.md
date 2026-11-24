@@ -1579,4 +1579,10 @@ the confirmation code, the session key, AppCipher keys and AppCipher v2 cipherte
 - AppCipher v1 in wsmcli's flow: AES-128-CBC with an all-zero key and IV = AppCipher key[0:16].
   One known plaintext block reveals the IV and with it the whole channel (re/WSM-PROTOCOL.md).
   To confirm in the app's flow.
+- v2 re-authentication (reconnect from a stored key): a fresh ephemeral P-521 ECDH bound by
+  HMAC-SHA-512 MACs keyed from SK (RK1=SHA512(SK|S|C)[:32], RK2=SHA512(SK|C|S)[:32]); messages
+  mirror handshake 2/3/4 with type high-bit set (0x83/84/85); a new SK' is derived and the stored
+  key rotates. No embedded secret: the white-box only unwraps the library's own stored blob to
+  recover SK, which equals the SK from first pairing. So pure-Java v2 (including reconnect) is
+  feasible; traced with wsmcli's new "reauth" command, modelled and verified in wsm_model.py.
 

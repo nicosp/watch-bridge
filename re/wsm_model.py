@@ -8,9 +8,9 @@ compares every byte with what the library produced.
     .venv/bin/python re/wsm_model.py verify private/wsm-trace/<run>     # a handshake or encrypt run
 
 Covered: protocol v2 completely (handshake, confirmation code, session key, AppCipher keys,
-AppCipher v2), and protocol v1 except the 16-byte values its two MAC keys mix in. Those come from a
-secret table inside the library, protected by its white-box AES (re/WSM-PROTOCOL.md), so the model
-takes the two keys from the trace instead. Not yet: re-authentication with a stored key.
+AppCipher v2), protocol v1 except the 16-byte values its two MAC keys mix in (a secret table inside
+the library, protected by its white-box AES; the model takes those two keys from the trace), and v2
+re-authentication from the stored session key.
 """
 import hashlib
 import hmac
@@ -138,6 +138,33 @@ def appcipher_v1(app_key, plaintext):
     return e.update(plaintext + bytes([pad]) * pad) + e.finalize()
 
 
+# ---------------------------------------------------------------- re-authentication (v2)
+# Reconnect without re-pairing, proving both sides still hold the session key SK from first pairing.
+# A fresh ephemeral ECDH (Z') bound by MACs keyed from SK. Messages mirror the handshake's 2/3/4
+# with the type's high bit set (0x83/0x84/0x85). The library stores SK wrapped in a 96-byte
+# white-box blob (WSM_getESAPKey); an implementation of our own stores SK (32 bytes) directly.
+#   1 watch -> phone: [2][0x83][136] Pw'                     (watch ephemeral key)
+#   2 phone -> watch: [2][0x84][200] Pp' | HMAC-SHA512(RK1, Z' | S | C)
+#   3 watch -> phone: [2][0x85][67]       HMAC-SHA512(RK2, Z' | C | S)
+# RK1 = SHA-512(SK | S | C)[:32], RK2 = SHA-512(SK | C | S)[:32]; Z' = ECDH(Pp', Pw').
+# key_updated=1: afterwards both sides derive a new SK' from Z' (session_key, with the ephemeral
+# keys) and store it for next time.
+def reauth_keys(sk, s, c):
+    return sha512(sk + s + c)[:32], sha512(sk + c + s)[:32]
+
+
+def reauth_m1(watch_pub):
+    return bytes([2, 0x83, 136]) + watch_pub
+
+
+def reauth_m2(phone_pub, zr, sk, s, c):
+    return bytes([2, 0x84, 200]) + phone_pub + hmac.new(reauth_keys(sk, s, c)[0], zr + s + c, hashlib.sha512).digest()
+
+
+def reauth_m3(zr, sk, s, c):
+    return bytes([2, 0x85, 67]) + hmac.new(reauth_keys(sk, s, c)[1], zr + c + s, hashlib.sha512).digest()
+
+
 # ---------------------------------------------------------------- checking a traced run
 def _messages(out):
     msgs = {}
@@ -162,6 +189,24 @@ def verify(d):
         print(f"  {'MATCH' if cond else 'DIFFERENT'}  {what}")
 
     msgs = _messages(out)
+    if ids and msgs and "re-auth" in out:
+        s, c = ids.group(1).encode(), ids.group(2).encode()
+        cc, sc, cr = msgs[1], msgs[2], msgs[3]
+        sk = bytes.fromhex(re.findall(r"HMAC md=sha256 key=\S+ data=\S+ out=([0-9a-f]+)", traces[0].read_text())[0])
+        keys = [ec.derive_private_key(int(m, 16), CURVE) for f in traces for m in re.findall(r"priv=([0-9a-f]+)", f.read_text())]
+        watch = next(k for k in keys if pub(k) == cc[3:3 + POINT])
+        phone = next(k for k in keys if pub(k) == sc[3:3 + POINT])
+        zr = shared(phone, watch.public_key())
+        check("recovered SK matches both sides", sk == bytes.fromhex(re.findall(r"HMAC md=sha256 key=\S+ data=\S+ out=([0-9a-f]+)", traces[1].read_text())[0]))
+        check("re-auth msg 1 (watch ephemeral challenge)", reauth_m1(pub(watch)) == cc)
+        check("re-auth msg 2 (phone key + MAC keyed from SK)", reauth_m2(pub(phone), zr, sk, s, c) == sc)
+        check("re-auth msg 3 (watch response MAC)", reauth_m3(zr, sk, s, c) == cr)
+        seen = re.search(r"confirmation code: phone (\w+)", out)
+        if seen:
+            check(f"confirmation code {seen.group(1)}", confirmation_code(zr, s, c) == seen.group(1))
+        check("new session key SK' derived from the re-auth ECDH", session_key(zr, pub(phone), pub(watch), s, c).hex() in traces[0].read_text())
+        print("RESULT:", "the model reproduces this run" if ok else "the model does NOT reproduce this run")
+        return 0 if ok else 1
     if ids and msgs and "protocol v1" in out:
         s, c = ids.group(1).encode(), ids.group(2).encode()
         keys1 = [ec.derive_private_key(int(m, 16), CURVE_V1) for f in traces for m in re.findall(r"EC_KEY_generate_key \S+ r=1 priv=([0-9a-f]+)", f.read_text())]
