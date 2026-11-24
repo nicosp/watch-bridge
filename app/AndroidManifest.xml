@@ -59,6 +59,7 @@
         <service android:name=".app.secure.WsmService" android:isolatedProcess="true" android:process=":wsm" android:exported="false"/>
         <activity android:name=".app.WsmLibraryActivity" android:exported="false" android:label="Samsung's security library"/>
         <activity android:name=".app.ReportActivity" android:exported="false" android:label="Send a report"/>
+        <activity android:name=".app.WatchFacesActivity" android:exported="false" android:label="Watch faces"/>
         <activity android:name=".app.CameraActivity" android:exported="false" android:label="Camera remote"
                   android:screenOrientation="portrait" android:excludeFromRecents="true" android:taskAffinity=".camera"/>
         <!-- The shareable report, read-only, to the app picked in the share sheet (URI grant only). -->

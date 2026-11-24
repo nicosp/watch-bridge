@@ -30,7 +30,7 @@ LIST="$B/sources.txt"; : > "$LIST"
 find "$HERE/wsm-min" -name '*.java' | sort >> "$LIST"                 # minimal com.sec.android.WSM (client only)
 find "$ROOT/sap/src" -name '*.java' ! -name '*Tests.java' | sort >> "$LIST"   # transport + transport.secure
 for c in notification/NotificationCodec hostmanager/HmJsonCodec call/SaCallCodec \
-         findphone/FmpCodec alarm/AlarmCodec music/MusicControlCodec weather/OpenMeteo weather/WeatherCodec calendar/CalendarCodec location/LbsCodec webproxy/WebProxy messages/MessagesCodec voicememo/VoiceMemoCodec filetransfer/Saft gallery/GalleryCodec musictransfer/MusicTransferCodec contacts/ContactsCodec health/HealthWireCodec health/ShealthSync hostmanager/HmFraming hostmanager/HostManagerSession router/WatchRouter diagnostics/FrameDecoder diagnostics/Redactor camera/CameraRemote packages/TizenPackage; do
+         findphone/FmpCodec alarm/AlarmCodec music/MusicControlCodec weather/OpenMeteo weather/WeatherCodec calendar/CalendarCodec location/LbsCodec webproxy/WebProxy messages/MessagesCodec voicememo/VoiceMemoCodec filetransfer/Saft gallery/GalleryCodec musictransfer/MusicTransferCodec contacts/ContactsCodec health/HealthWireCodec health/ShealthSync hostmanager/HmFraming hostmanager/HostManagerSession hostmanager/WatchFaces router/WatchRouter diagnostics/FrameDecoder diagnostics/Redactor camera/CameraRemote packages/TizenPackage; do
   echo "$ROOT/services/$c.java" >> "$LIST"
 done
 find "$HERE/src" -name '*.java' ! -name '*Tests.java' | sort >> "$LIST"       # app plumbing + secure + health(.java)

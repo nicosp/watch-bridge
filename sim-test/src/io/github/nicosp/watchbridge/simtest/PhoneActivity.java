@@ -93,10 +93,28 @@ public class PhoneActivity extends Activity {
                 }
                 public void finished(String id, boolean ok, int rc, String err, String p, boolean face) {
                     Log.i(T, (ok && id.equals(reqId) && SimWatch.INSTALL_PKG.equals(p) && face ? "INSTALL_OK" : "INSTALL_FAIL") + " result " + rc + " package " + p + " face " + face + (err.isEmpty() ? "" : " error " + err));
+                    new Thread(() -> faces(c), "faces").start();          // then the watch-face screen's exchange
                 }
             };
             router(c).hostManagerSend(HM.installRequest(path, reqId, io.github.nicosp.watchbridge.services.HostManagerSession.FROM_STORE));
         } catch (Exception e) { Log.e(T, "INSTALL_FAIL " + e, e); }
+    }
+
+    /** The Watch faces screen's exchange: refresh (list, order, icons), then show another face. */
+    static void faces(SapConnection c) {
+        try {
+            io.github.nicosp.watchbridge.services.WatchFaces f = HM.faces;
+            boolean current = SimWatch.FACE_A.equals(f.current());                 // from mgr_watch_info_res
+            router(c).hostManagerSend(HM.refreshFaces());
+            for (int i = 0; i < 50 && !(f.list().size() == 2 && f.icon(f.list().get(1)) != null); i++) Thread.sleep(100);
+            java.util.List<io.github.nicosp.watchbridge.services.WatchFaces.Face> l = f.list();
+            boolean listed = l.size() == 2 && SimWatch.FACE_B.equals(l.get(0).packageName) && "Tom & Jerry".equals(l.get(0).name)
+                && f.icon(l.get(1)) != null && java.util.Arrays.equals(f.icon(l.get(1)), SimWatch.saftPayload("icon", 300));
+            Log.i(T, (current && listed ? "FACES_LIST_OK" : "FACES_LIST_FAIL") + " current=" + f.current() + " list=" + l);
+            router(c).hostManagerSend(HM.setFace(SimWatch.FACE_B));
+            for (int i = 0; i < 50 && !SimWatch.FACE_B.equals(f.current()); i++) Thread.sleep(100);
+            Log.i(T, (SimWatch.FACE_B.equals(f.current()) ? "FACES_SET_OK" : "FACES_SET_FAIL") + " current=" + f.current());
+        } catch (Exception e) { Log.e(T, "FACES_FAIL " + e, e); }
     }
 
     /** The app's CameraRemote over the real connection, with a stand-in camera (no screen in this test app). */

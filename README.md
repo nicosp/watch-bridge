@@ -66,7 +66,7 @@ Watch4 and later) use a different system and are not supported.
 | Internet | Web proxy through the phone (local-network destinations blocked) |
 | Health | Samsung Health data mapped to Health Connect (partial) |
 | Camera | Camera remote: the watch's Camera Controller takes pictures with the phone's camera (shutter, timer, zoom, flash, lens; thumbnail on the watch; no live preview on the watch) |
-| Watch faces and apps | Experimental: install a `.tpk`/`.wgt` file you already have (Developer options); the watch accepts files with their original Galaxy Store signature ([services/packages/INSTALL.md](services/packages/INSTALL.md)) |
+| Watch faces and apps | See the watch's faces and switch between them ([services/hostmanager/WATCHFACES.md](services/hostmanager/WATCHFACES.md)). Experimental: install a `.tpk`/`.wgt` file you already have (Developer options); the watch accepts files with their original Galaxy Store signature ([services/packages/INSTALL.md](services/packages/INSTALL.md)) |
 | Other | Find my phone, alarms |
 
 [ARCHITECTURE.md](ARCHITECTURE.md) maps the code and explains the protocol terms.

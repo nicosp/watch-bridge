@@ -30,7 +30,7 @@ find "$ROOT/app/wsm-min" -name '*.java' >> "$LIST"
 find "$ROOT/sap/src" -name '*.java' >> "$LIST"
 for f in WsmBlobCrypto WsmService WsmHost RemoteWsmCrypto; do echo "$ROOT/app/src/io/github/nicosp/watchbridge/app/secure/$f.java" >> "$LIST"; done
 echo "$ROOT/app/src/io/github/nicosp/watchbridge/app/CrashLog.java" >> "$LIST"   # WsmHost records WSM process deaths
-for c in notification/NotificationCodec hostmanager/HmJsonCodec call/SaCallCodec findphone/FmpCodec alarm/AlarmCodec music/MusicControlCodec weather/OpenMeteo weather/WeatherCodec calendar/CalendarCodec location/LbsCodec webproxy/WebProxy messages/MessagesCodec voicememo/VoiceMemoCodec filetransfer/Saft gallery/GalleryCodec musictransfer/MusicTransferCodec contacts/ContactsCodec health/HealthWireCodec health/ShealthSync hostmanager/HmFraming hostmanager/HostManagerSession router/WatchRouter camera/CameraRemote packages/TizenPackage; do echo "$ROOT/services/$c.java" >> "$LIST"; done
+for c in notification/NotificationCodec hostmanager/HmJsonCodec call/SaCallCodec findphone/FmpCodec alarm/AlarmCodec music/MusicControlCodec weather/OpenMeteo weather/WeatherCodec calendar/CalendarCodec location/LbsCodec webproxy/WebProxy messages/MessagesCodec voicememo/VoiceMemoCodec filetransfer/Saft gallery/GalleryCodec musictransfer/MusicTransferCodec contacts/ContactsCodec health/HealthWireCodec health/ShealthSync hostmanager/HmFraming hostmanager/HostManagerSession hostmanager/WatchFaces router/WatchRouter camera/CameraRemote packages/TizenPackage; do echo "$ROOT/services/$c.java" >> "$LIST"; done
 find "$HERE/src" -name '*.java' >> "$LIST"
 javac -d "$B/classes" -classpath "$JAR" -source 17 -target 17 @"$LIST" 2>&1 | grep -vE "warning|^Note|^1 warning|system modules|--release" || true
 [ -n "$(find "$B/classes" -name 'SimWatch.class')" ] || { echo "COMPILE FAILED"; exit 1; }
@@ -90,6 +90,9 @@ if [ "$MODE" != oobe ]; then
   need "INSTALL_SAFT_SETUP_OK" "package install: the file went over SAFT from the phone's host manager to the watch's, named as the request said"
   need "INSTALL_FILE_OK" "package install: the watch got the whole file"
   need "INSTALL_OK"      "package install: the phone matched the watch's result to its request (package, watch face)"
+  need "FACES_LIST_OK"   "watch faces: current from watch_info, list + order + the face's icon after a refresh"
+  need "FACE_SET_REQ_OK" "watch faces: plain mgr_clock_set_idle_req with the chosen face"
+  need "FACES_SET_OK"    "watch faces: the watch's answer makes it the current face"
 fi
 need "CAM_OK"          "camera remote: the watch opened ch127, launched the camera and pressed the shutter; the phone replied in Samsung's order, plain"
 need "FMP_OK"          "WatchRouter reply fmp-startalert-rsp sent back plain (as Samsung) + sequenced on ch103"

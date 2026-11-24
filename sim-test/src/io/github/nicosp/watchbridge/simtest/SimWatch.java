@@ -46,8 +46,12 @@ public class SimWatch implements Runnable {
     private WsmBlobCrypto wsm; private int fmpAgent = -1, hmAgent = -1, camAgent = -1; private boolean fmpOk, camOk, camShot;
     private final java.util.List<String> camSeen = new java.util.ArrayList<>(); private boolean camPlain = true;
     /** Package install (services/packages/INSTALL.md): the phone's request id, the file it named, and the end result. */
-    private String instReqId, instPath; private boolean instOk, instFile; private Sess hmSess;
+    private String instReqId, instPath; private boolean instOk, instFile, faceSet; private Sess hmSess;
     static final String INSTALL_PKG = "com.example.face";
+    /** Watch faces: two installed, the first showing; the phone switches to the second. */
+    static final String FACE_A = "com.samsung.watchface.info", FACE_B = "org.example.tj";
+    static final String FACE_LIST = "<ClockList><item><AppName>Info Board</AppName><PackageName>" + FACE_A + "</PackageName><ImageFileName>a.png</ImageFileName><PreLoad>true</PreLoad></item>"
+        + "<item><AppName>Tom &amp; Jerry</AppName><PackageName>" + FACE_B + "</PackageName><ImageFileName>b.png</ImageFileName><PreLoad>false</PreLoad></item></ClockList>";
     private boolean crc; private int lenSize = 2; private int negVersion; private boolean bigSeen; private int w2pLastSeq; private boolean dropped, nakSent, w2pSent, alarmPushOk, healthCap, healthRsp, healthReq, hmOk, hmHostStatusSecure; private int pedoSid;
     private boolean saftW2P, saftP2W, saftZ, saftPlain, oobeAgree, oobeInit; private int oobeEula;
     static final java.util.Set<String> FORBIDDEN_SEEN = new java.util.HashSet<>(java.util.Arrays.asList(
@@ -154,7 +158,7 @@ public class SimWatch implements Runnable {
                         if (w2pLastSeq > 0 && seq >= w2pLastSeq) bigAcked = true;   // phone acked every piece
                     }
                 }
-                if (ackSeen && bigAcked && bigSeen && fmpOk && alarmPushOk && healthCap && healthRsp && healthReq && hmOk && saftW2P && saftP2W && (camAgent <= 0 || camOk) && (mode.equals("oobe") || instOk)) break;
+                if (ackSeen && bigAcked && bigSeen && fmpOk && alarmPushOk && healthCap && healthRsp && healthReq && hmOk && saftW2P && saftP2W && (camAgent <= 0 || camOk) && (mode.equals("oobe") || (instOk && faceSet))) break;
                 continue;
             }
             if (sid == SapProtocol.DEFAULT_SESSION) { onControl(body); continue; }
@@ -187,7 +191,7 @@ public class SimWatch implements Runnable {
                 Log.i(T, "HM <- " + id + (enc ? " [secure]" : " [plain]"));
                 boolean oobe = mode.equals("oobe");                      // a factory-fresh watch, Reactivation Lock off
                 if (FORBIDDEN_SEEN.contains(id)) Log.e(T, "OOBE_FAIL forbidden message received: " + id);
-                if ("mgr_watch_info_req".equals(id) && !enc) hm("{\"msgId\":\"mgr_watch_info_res\",\"deviceid\":\"" + WATCH + "\",\"model_name\":\"" + pr.model + "\",\"android_version\":\"" + pr.tizen + "\",\"is_initialed_watch\":" + oobe + ",\"sync_required\":" + (oobe ? 1 : 0) + ",\"isReactivationlocked\":false}", s);
+                if ("mgr_watch_info_req".equals(id) && !enc) hm("{\"msgId\":\"mgr_watch_info_res\",\"deviceid\":\"" + WATCH + "\",\"model_name\":\"" + pr.model + "\",\"android_version\":\"" + pr.tizen + "\",\"watchface\":\"" + FACE_A + "\",\"is_initialed_watch\":" + oobe + ",\"sync_required\":" + (oobe ? 1 : 0) + ",\"isReactivationlocked\":false}", s);
                 else if (oobe && "mgr_apps_info_req".equals(id)) hm("{\"msgId\":\"mgr_apps_info_res\",\"deviceid\":\"" + WATCH + "\"}", s);
                 else if (oobe && "mgr_apps_icon_req".equals(id)) hm("{\"msgId\":\"mgr_apps_icon_res\",\"deviceid\":\"" + WATCH + "\"}", s);
                 else if (oobe && "mgr_sync_init_setting_req".equals(id)) { oobeInit = enc; hm("{\"msgId\":\"mgr_sync_init_setting_res\",\"deviceid\":\"" + WATCH + "\"}", s); }
@@ -212,6 +216,19 @@ public class SimWatch implements Runnable {
                     instReqId = q.optString("reqID"); instPath = q.optString("filePath"); hmSess = s;
                     Log.i(T, (fields ? "INSTALL_REQ_OK" : "INSTALL_REQ_FAIL") + " " + j);
                     hm("{\"msgId\":\"mgr_wapps_install_data_req\",\"deviceid\":\"" + WATCH + "\",\"result\":\"" + instReqId + "\",\"reason\":0}", s);
+                }
+                else if (!oobe && "mgr_clockslist_req".equals(id))
+                    hm(new org.json.JSONObject().put("msgId", "mgr_clockslist_res").put("deviceid", WATCH).put("clocklistname", "clocklist.xml").put("clocklist", FACE_LIST).toString(), s);
+                else if (!oobe && "mgr_clocks_order_req".equals(id))
+                    hm(new org.json.JSONObject().put("msgId", "mgr_clocks_order_res").put("deviceid", WATCH)
+                        .put("data", "<Items><PackageName>" + FACE_B + "</PackageName><PackageName>" + FACE_A + "</PackageName></Items>").toString(), s);
+                else if (!oobe && "mgr_apps_icon_req".equals(id))
+                    hm(new org.json.JSONObject().put("msgId", "mgr_apps_icon_res").put("deviceid", WATCH).put("imagenamearray", new org.json.JSONArray().put("a.png").put("other_app.png"))
+                        .put("imagedataarray", new org.json.JSONArray().put(java.util.Base64.getEncoder().encodeToString(saftPayload("icon", 300))).put("AAAA")).toString(), s);
+                else if ("mgr_clock_set_idle_req".equals(id)) {
+                    boolean ok = !enc && j.contains("\"pkgName\":\"" + FACE_B + "\"");
+                    Log.i(T, (ok ? "FACE_SET_REQ_OK" : "FACE_SET_REQ_FAIL") + " " + j); faceSet = true;
+                    hm("{\"msgId\":\"mgr_clock_set_idle_res\",\"deviceid\":\"" + WATCH + "\",\"pkgName\":\"" + FACE_B + "\"}", s);
                 }
                 else if ("mgr_apps_order_req".equals(id) && instOk) Log.i(T, "INSTALL_APPS_ORDER_OK the phone refreshed the app list after the install");
                 else if ("mgr_wearable_status_req".equals(id)) {

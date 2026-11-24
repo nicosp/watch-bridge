@@ -64,6 +64,10 @@ public final class HostManagerSession {
         void finished(String reqId, boolean ok, int returnCode, String errorCode, String packageName, boolean watchFace);
     }
     public volatile Installs installs;
+    /** The watch's faces (WatchFaces); facesChanged runs (router thread) whenever they change. */
+    public final WatchFaces faces = new WatchFaces();
+    public volatile Runnable facesChanged;
+    private void facesChanged() { Runnable r = facesChanged; if (r != null) r.run(); }
     private final Set<String> pendingInstalls = Collections.synchronizedSet(new HashSet<>());
     /** from_where: 1 = Galaxy Store (also Samsung's own install-from-file path), 2 = another source. */
     public static final int FROM_STORE = 1, FROM_OTHER = 2;
@@ -123,6 +127,7 @@ public final class HostManagerSession {
                 watchModel = o.optString("model_name", null); watchSw = o.optString("software_version", null);
                 syncRequired = o.optInt("sync_required", -1);
                 tizenVersion = o.optString("android_version", null);
+                faces.setCurrent(o.optString("watchface", null));
                 reactivationLock = o.opt("isReactivationlocked");
                 if (o.optInt("standalone_mode", 0) == 1) {                // LTE watch in standalone mode: Samsung asks the user to switch it
                     state = State.STOPPED_STANDALONE;                     // (no status request; HandleWatchInformation)
@@ -157,12 +162,15 @@ public final class HostManagerSession {
                 break;
             }
             case "mgr_apps_info_res":
+                if (faces.setList(o.optString("clocklist", null)) > 0) facesChanged();
                 out.add(msg(false, "mgr_apps_icon_req", "sync", "all"));
                 // sync_required 2 (after a watch update): Samsung runs "initial done" right away, without
                 // waiting for the icons (HandleAppsInfoList); 1 waits for mgr_apps_icon_res.
                 if (!oobe && syncRequired == 2 && !readySent && !initialSent) out.addAll(initialDone());
                 out.add(msg(false, "mgr_clocks_order_req")); break;
-            case "mgr_apps_icon_res": if (oobe) { if (!initialSent) out.addAll(initialDone()); } else if (!readySent && !initialSent) out.addAll(initialDone()); break;
+            case "mgr_apps_icon_res":
+                if (faces.addIcons(strings(o.optJSONArray("imagenamearray")), strings(o.optJSONArray("imagedataarray"))) > 0) facesChanged();
+                if (oobe) { if (!initialSent) out.addAll(initialDone()); } else if (!readySent && !initialSent) out.addAll(initialDone()); break;
             case "mgr_wearable_ready_for_restore_res":
                 if (oobe) {                                               // then apps/icons (sync 1/2) or straight to initial settings
                     out.addAll(timeSync());
@@ -199,7 +207,14 @@ public final class HostManagerSession {
             case "mgr_wapps_list_req": out.add(msg(false, "mgr_wapps_list_res", "result", "success", "reason", 0)); break;
             case "mgr_font_list_req": out.add(msg(false, "mgr_font_list_res", "result", "success", "reason", 0)); break;
             case "mgr_tts_list_req": out.add(msg(false, "mgr_tts_list_res", "result", "success", "reason", 0)); break;
-            case "mgr_clocks_list_req": out.add(msg(false, "mgr_clocks_list_res", "result", "success", "reason", 0)); break;
+            case "mgr_clocks_list_req":                                  // the watch's faces changed: it sends the new list (and icons)
+                faces.setList(o.optString("clocklist", null));
+                faces.addIcons(strings(o.optJSONArray("imagenamearray")), strings(o.optJSONArray("imagedataarray")));
+                out.add(msg(false, "mgr_clocks_list_res", "result", "success", "reason", 0));
+                facesChanged(); break;
+            case "mgr_clockslist_res": if (faces.setList(o.optString("clocklist", null)) > 0) facesChanged(); break;
+            case "mgr_clocks_order_res": if (faces.setOrder(o.optString("data", null)) > 0) facesChanged(); break;
+            case "mgr_clock_set_idle_res": faces.setCurrent(o.optString("pkgName", null)); facesChanged(); break;
             case "mgr_update_appinfo_after_sync_locale_req": out.add(msg(false, "mgr_update_appinfo_after_sync_locale_res", "locale", host.locale())); break;
             case "mgr_wapps_install_data_req": {                         // the watch wants the file of our request
                 String r = o.optString("result", "");                     // (Samsung reads the request id from "result")
@@ -309,6 +324,21 @@ public final class HostManagerSession {
         if (!isUp()) throw new IllegalStateException("the watch isn't connected yet");
         pendingInstalls.add(reqId);
         return List.of(msg(false, "mgr_wapps_install_req", "packageName", "null", "appData", "null", "from_where", from, "filePath", phonePath, "reqID", reqId));
+    }
+    /** Asks for the faces, their order and the icons (WatchFaceModelHost: mgr_clockslist_req; icons: sync "all", as Samsung). */
+    public synchronized List<Out> refreshFaces() {
+        if (!isUp()) return new ArrayList<>();
+        return List.of(msg(false, "mgr_clockslist_req"), msg(false, "mgr_clocks_order_req"), msg(false, "mgr_apps_icon_req", "sync", "all"));
+    }
+    /** Shows this installed face on the watch (ClockDataJsonMessenger.reqSetIdleClock); the watch answers mgr_clock_set_idle_res. */
+    public synchronized List<Out> setFace(String packageName) {
+        if (!isUp() || packageName == null || packageName.isEmpty()) return new ArrayList<>();
+        return List.of(msg(false, "mgr_clock_set_idle_req", "pkgName", packageName));
+    }
+    private static List<String> strings(org.json.JSONArray a) {
+        List<String> out = new ArrayList<>(); if (a == null) return out;
+        for (int i = 0; i < a.length(); i++) out.add(a.optString(i, ""));
+        return out;
     }
     /** Samsung's request id format. */
     public static String newInstallRequestId() { return "requestId_" + System.currentTimeMillis(); }

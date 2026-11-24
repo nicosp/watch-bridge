@@ -300,6 +300,35 @@ public class HostManagerTests {
             iw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_wapps_install_data_req\",\"result\":\"requestId_3\"}"));
             ok("abandoned request: the watch's data_req is ignored", ev.size() == 3);
         }
+        {   // watch faces: list, order, icons, current, switching
+            Rec wfR = new Rec(); WatchRouter wfW = new WatchRouter(wfR, wfR); wfW.onServiceConnected(WatchRouter.P_HOSTMANAGER);
+            final int[] changed = { 0 }; wfR.hm.facesChanged = () -> changed[0]++;
+            ok("faces before the connection: nothing to send", wfR.hm.refreshFaces().isEmpty() && wfR.hm.setFace("x").isEmpty());
+            wfW.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_watch_info_res\",\"sync_required\":0,\"watchface\":\"com.a\"}"));
+            ok("watch_info_res watchface -> current face", "com.a".equals(wfR.hm.faces.current()));
+            wfW.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_status_exchange_done\",\"result\":\"connect\"}"));
+            wfW.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_wearable_ready_for_restore_res\"}"));
+            List<HostManagerSession.Out> rf = wfR.hm.refreshFaces();
+            ok("refresh: clockslist_req, clocks_order_req, apps_icon_req all (plain)", rf.size() == 3 && rf.get(0).json.contains("\"msgId\":\"mgr_clockslist_req\"")
+                && rf.get(1).json.contains("mgr_clocks_order_req") && rf.get(2).json.contains("\"sync\":\"all\"") && !rf.get(0).secure && !rf.get(2).secure);
+            String list = "<ClockList><item><AppName>A</AppName><PackageName>com.a</PackageName><ImageFileName>a.png</ImageFileName></item>"
+                + "<item><AppName>B</AppName><PackageName>com.b</PackageName><ImageFileName>b.png</ImageFileName></item></ClockList>";
+            wfW.route(WatchRouter.P_HOSTMANAGER, hm(new org.json.JSONObject().put("msgId", "mgr_clockslist_res").put("clocklistname", "clocklist.xml").put("clocklist", list).toString()));
+            ok("clockslist_res -> faces + changed", wfR.hm.faces.list().size() == 2 && changed[0] == 1);
+            wfW.route(WatchRouter.P_HOSTMANAGER, hm(new org.json.JSONObject().put("msgId", "mgr_clocks_order_res").put("data", "<Items><PackageName>com.b</PackageName><PackageName>com.a</PackageName></Items>").toString()));
+            ok("clocks_order_res -> order", wfR.hm.faces.list().get(0).packageName.equals("com.b") && changed[0] == 2);
+            wfW.route(WatchRouter.P_HOSTMANAGER, hm(new org.json.JSONObject().put("msgId", "mgr_apps_icon_res").put("imagenamearray", new org.json.JSONArray().put("a.png"))
+                .put("imagedataarray", new org.json.JSONArray().put(java.util.Base64.getEncoder().encodeToString(new byte[]{ 1, 2, 3 }))).toString()));
+            ok("apps_icon_res -> the face's icon", wfR.hm.faces.icon(wfR.hm.faces.list().get(1)) != null && changed[0] == 3);
+            List<HostManagerSession.Out> s = wfR.hm.setFace("com.b");
+            ok("setFace -> plain clock_set_idle_req {pkgName}", s.size() == 1 && !s.get(0).secure && s.get(0).json.contains("\"msgId\":\"mgr_clock_set_idle_req\"") && s.get(0).json.contains("\"pkgName\":\"com.b\""));
+            wfW.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_clock_set_idle_res\",\"pkgName\":\"com.b\"}"));
+            ok("clock_set_idle_res -> current", "com.b".equals(wfR.hm.faces.current()) && changed[0] == 4);
+            int fn0 = wfR.sent.size();
+            wfW.route(WatchRouter.P_HOSTMANAGER, hm(new org.json.JSONObject().put("msgId", "mgr_clocks_list_req").put("clocklist", list.replace("<AppName>B</AppName>", "<AppName>B2</AppName>")).toString()));
+            ok("the watch's clocks_list_req -> list updated + success reply", wfR.hm.faces.list().get(0).name.equals("B2") && wfR.sent.size() == fn0 + 1
+                && wfR.last().contains("mgr_clocks_list_res") && wfR.last().contains("\"result\":\"success\""));
+        }
         System.out.println(); System.out.println("RESULT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
     }

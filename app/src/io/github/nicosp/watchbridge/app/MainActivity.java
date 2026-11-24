@@ -37,6 +37,7 @@ public class MainActivity extends Activity {
         checklist = Ui.column(this); root.addView(checklist);
 
         Ui.header(this, root, "On your watch");
+        Ui.button(this, root, "Watch faces", v -> startActivity(new Intent(this, WatchFacesActivity.class)));
         for (java.util.Map.Entry<String, String> e : Features.ALL.entrySet()) {
             if (e.getKey().equals("/system/hostmanager")) continue;          // a developer switch (Developer options)
             Ui.switchRow(this, root, e.getValue(), Features.enabled(this, e.getKey()), on -> { Features.set(this, e.getKey(), on); renderChecklist(); })
