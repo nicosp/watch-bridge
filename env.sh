@@ -8,9 +8,18 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Android SDK: ANDROID_SDK_ROOT, then ANDROID_HOME, then Android Studio's default.
 SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Android/Sdk}}"
 ADB="${ADB:-$SDK/platform-tools/adb}"
-# Newest installed build-tools / platform unless pinned.
-BT="${BUILD_TOOLS:-$(ls -d "$SDK"/build-tools/* 2>/dev/null | sort -V | tail -1)}"
-JAR="${ANDROID_JAR:-$(ls -d "$SDK"/platforms/android-* 2>/dev/null | sort -V | tail -1)/android.jar}"
+# The versions releases are built with (with NDK_VERSION below and JDK 17), so a release can be
+# rebuilt byte for byte (re/verify-release.sh). Install them all with:
+#   sdkmanager $(. ./env.sh; echo "$SDK_PACKAGES")
+# When they aren't installed, the newest installed ones are used and ./doctor.sh says so.
+BUILD_TOOLS_VERSION=37.0.0
+PLATFORM_VERSION=android-37.0
+NDK_VERSION=27.2.12479018
+SDK_PACKAGES="build-tools;$BUILD_TOOLS_VERSION platforms;$PLATFORM_VERSION ndk;$NDK_VERSION"
+# pinned <dir> <version>: <dir>/<version> if installed, else the newest in <dir>.
+pinned() { if [ -d "$1/$2" ]; then echo "$1/$2"; else ls -d "$1"/* 2>/dev/null | sort -V | tail -1 || true; fi; }
+BT="${BUILD_TOOLS:-$(pinned "$SDK/build-tools" "$BUILD_TOOLS_VERSION")}"
+JAR="${ANDROID_JAR:-$(pinned "$SDK/platforms" "$PLATFORM_VERSION")/android.jar}"
 
 # Local, never-committed material (gitignored): Samsung APKs, tools, logs.
 PRIVATE="$ROOT/private"
@@ -25,8 +34,8 @@ WSM_ENGINE="${WSM_ENGINE:-$PRIVATE/libwsm2.so}"
 # ./doctor.sh --fix downloads the pinned version into private/tools/.
 JSON_JAR_VERSION=20240303
 JSON_JAR_SHA256=3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed
-JSON_JAR="${JSON_JAR:-$(ls "$PRIVATE"/tools/json-*.jar 2>/dev/null | head -1)}"
-[ -n "$JSON_JAR" ] || JSON_JAR="$(find ~/.m2 /usr/share/java -name 'json-20*.jar' 2>/dev/null | sort | tail -1)"
+JSON_JAR="${JSON_JAR:-$(ls "$PRIVATE"/tools/json-*.jar 2>/dev/null | head -1 || true)}"
+[ -n "$JSON_JAR" ] || JSON_JAR="$(find ~/.m2 /usr/share/java -name 'json-20*.jar' 2>/dev/null | sort | tail -1 || true)"   # missing dirs: not an error
 
 need_samsung_apk() {
   [ -f "$SAMSUNG_ACCESSORY_APK" ] && return 0
@@ -82,7 +91,8 @@ verify_wsm_libs() {
 #   WSM_JNI=open     our app/wsm-jni/wsm_jni.c, compiled with the Android NDK (default otherwise)
 # Either way libwsm2.so (the WSM engine) is Samsung's: from the APK, or $WSM_ENGINE.
 WSM_JNI="${WSM_JNI:-$([ -f "$SAMSUNG_ACCESSORY_APK" ] && echo samsung || echo open)}"
-NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-$(ls -d "$SDK"/ndk/* 2>/dev/null | sort -V | tail -1)}}"
+# The NDK that builds our WSM bridge and loader (NDK_VERSION above).
+NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-$(pinned "$SDK/ndk" "$NDK_VERSION")}}"
 
 # wsm_open_bridge <dest dir> [<dir with Samsung's libwsm2.so>]
 # Builds our libwsm2_jni.so (app/wsm-jni/wsm_jni.c) into <dest dir>. Without Samsung's library it
@@ -92,7 +102,7 @@ NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-$(ls -d "$SDK"/ndk/* 2>/dev/null | 
 wsm_open_bridge() {
   local dest="$1" link="${2:-}" tb="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin" stub=""
   local cc="$tb/aarch64-linux-android26-clang"
-  [ -x "$cc" ] || { echo "the open-source WSM bridge needs the Android NDK (sdkmanager \"ndk;<version>\", or set ANDROID_NDK_HOME)" >&2; return 1; }
+  [ -x "$cc" ] || { echo "the open-source WSM bridge needs the Android NDK (sdkmanager \"ndk;$NDK_VERSION\", or set ANDROID_NDK_HOME)" >&2; return 1; }
   mkdir -p "$dest"
   if [ -z "$link" ]; then
     stub="$(mktemp -d)"; link="$stub"
@@ -112,7 +122,7 @@ wsm_open_bridge() {
 # libwsm2.so from a file descriptor in the isolated WSM process. Needs the NDK.
 wsm_loader() {
   local cc="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
-  [ -x "$cc" ] || { echo "builds without Samsung's library need the Android NDK (sdkmanager \"ndk;<version>\", or set ANDROID_NDK_HOME)" >&2; return 1; }
+  [ -x "$cc" ] || { echo "builds without Samsung's library need the Android NDK (sdkmanager \"ndk;$NDK_VERSION\", or set ANDROID_NDK_HOME)" >&2; return 1; }
   mkdir -p "$1"
   "$cc" -shared -fPIC -O2 -Wall -Werror -fstack-protector-strong -D_FORTIFY_SOURCE=2 \
     -Wl,-soname,libwsm2_loader.so -Wl,-z,max-page-size=16384 -Wl,--no-undefined \

@@ -23,8 +23,13 @@ if command -v javac >/dev/null; then
   if [ "${v:-0}" -ge 17 ]; then ok "JDK" "javac $v"; else bad "JDK" "javac $v found, need 17+"; fi
 else bad "JDK" "install a JDK 17+ (e.g. apt install openjdk-17-jdk-headless)"; fi
 
-if [ -f "$JAR" ]; then ok "android.jar" "$JAR"
-else bad "android.jar" "sdkmanager \"platforms;android-34\" (SDK at $SDK; set ANDROID_HOME if elsewhere)"; fi
+# release_version <name> <path> <pinned version> <package>: ok if <path> is the pinned version.
+release_version() {
+  if [ "$(basename "$2")" = "$3" ]; then ok "$1" "$2 (the release version)"
+  else warn "$1" "$2 works, but releases use $3: sdkmanager \"$4\" (needed to rebuild a release byte for byte)"; fi
+}
+if [ -f "$JAR" ]; then release_version "android.jar" "$(dirname "$JAR")" "$PLATFORM_VERSION" "platforms;$PLATFORM_VERSION"
+else bad "android.jar" "sdkmanager \"platforms;$PLATFORM_VERSION\" (SDK at $SDK; set ANDROID_HOME if elsewhere)"; fi
 
 if [ -z "$JSON_JAR" ] && [ $FIX = 1 ]; then
   mkdir -p "$PRIVATE/tools"; f="$PRIVATE/tools/json-$JSON_JAR_VERSION.jar"
@@ -41,8 +46,8 @@ echo
 echo "App build"
 if [ -d "$BT" ]; then
   t=(); for x in aapt2 d8 zipalign apksigner; do [ -x "$BT/$x" ] || t+=("$x"); done
-  if [ ${#t[@]} -eq 0 ]; then ok "build-tools" "$BT"; else warn "build-tools" "$BT lacks ${t[*]}"; fi
-else warn "build-tools" "sdkmanager \"build-tools;34.0.0\""; fi
+  if [ ${#t[@]} -eq 0 ]; then release_version "build-tools" "$BT" "$BUILD_TOOLS_VERSION" "build-tools;$BUILD_TOOLS_VERSION"; else warn "build-tools" "$BT lacks ${t[*]}"; fi
+else warn "build-tools" "sdkmanager \"build-tools;$BUILD_TOOLS_VERSION\""; fi
 if [ -f "$SAMSUNG_ACCESSORY_APK" ]; then
   ver="$("$BT/aapt2" dump badging "$SAMSUNG_ACCESSORY_APK" 2>/dev/null | sed -nE "1s/.*versionName='([^']*)'.*/\1/p")"
   ok "Samsung Accessory APK" "${ver:+version $ver, }$SAMSUNG_ACCESSORY_APK"
@@ -78,8 +83,9 @@ if [ -n "$free_gb" ]; then
   if [ "$free_gb" -ge 5 ]; then ok "disk space" "${free_gb} GB free for the emulator"
   else warn "disk space" "only ${free_gb} GB free where the AVD lives; the emulator may refuse to start"; fi
 fi
-if [ -x "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang" ]; then ok "NDK" "$NDK (WSM_JNI=open)"
-else warn "NDK" "only for the open-source WSM bridge: sdkmanager \"ndk;<version>\""; fi
+if [ -x "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang" ]; then
+  release_version "NDK" "$NDK" "$NDK_VERSION" "ndk;$NDK_VERSION"
+else warn "NDK" "builds the app and our WSM bridge: sdkmanager \"ndk;$NDK_VERSION\""; fi
 
 echo
 echo "Research tools (optional)"

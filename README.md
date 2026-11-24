@@ -233,9 +233,12 @@ plugins against the Watch3 one without decompiling. The specs cite sources as
 Run `./doctor.sh` first: it checks everything below and says how to get what's
 missing (`./doctor.sh --fix` downloads the one test dependency, `org.json`).
 
-Requirements: JDK 17+, the Android SDK (build-tools and a recent platform,
-tested with build-tools 37.0.0 and android-37) and `zip`/`unzip`. The Samsung
-Accessory Service APK (above) is needed only to bundle Samsung's library.
+Requirements: JDK 17+, the Android SDK (build-tools, a platform and the NDK)
+and `zip`/`unzip`. The versions releases use are pinned in `env.sh`
+(build-tools 37.0.0, android-37.0, NDK 27.2.12479018, with JDK 17); install them
+with `sdkmanager $(. ./env.sh; echo "$SDK_PACKAGES")`. Other versions work too,
+and then `./doctor.sh` points out the difference. The Samsung Accessory Service
+APK (above) is needed only to bundle Samsung's library.
 
 ```sh
 export ANDROID_HOME=~/Android/Sdk          # or ANDROID_SDK_ROOT
@@ -254,6 +257,17 @@ tag (`v1.2.3`), checks that the APK contains our bridge and loader and no
 Samsung library, and attaches the APK and its SHA-256 to the release. The
 signing key comes from repository secrets, listed at the top of the workflow.
 
+The build is reproducible: the same commit, version and pinned tool versions
+give the same APK apart from its signature. Anyone can check that a release
+was built from this source:
+
+```sh
+git checkout v1.2.3
+re/verify-release.sh watchbridge-1.2.3.apk   # rebuilds it, compares every file inside
+```
+
+CI checks this on every run by rebuilding the APK in a second directory.
+
 `WSM_LIBS=none` builds two small open-source libraries from `app/wsm-jni/`:
 the bridge (`wsm_jni.c`, linked against a stub `libwsm2.so` that is never
 shipped) and a loader (`wsm_loader.c`) that maps the user's `libwsm2.so` from a
@@ -262,14 +276,15 @@ x86_64 devices (Chromebooks, emulators), where Samsung's library then loads
 through Android's translation layer.
 
 Machine-specific settings can go in `private/env.local.sh` (sourced by
-`env.sh`, gitignored). `env.sh` picks the newest installed build-tools and platform; pin them with
-`BUILD_TOOLS=` / `ANDROID_JAR=`. A throwaway debug signing key is generated on
+`env.sh`, gitignored). `env.sh` uses the pinned versions when they are
+installed, else the newest installed; override with `BUILD_TOOLS=` /
+`ANDROID_JAR=` / `ANDROID_NDK_HOME=`. A throwaway debug signing key is generated on
 the first build (gitignored).
 
 ### Optional: open-source WSM bridge
 
 With `WSM_LIBS=bundle` the APK includes both Samsung libraries. With the Android NDK
-installed (`sdkmanager "ndk;<version>"`), you can replace Samsung's small
+installed (see Requirements), you can replace Samsung's small
 Java-to-native bridge, `libwsm2_jni.so`, with our open-source one
 (`app/wsm-jni/wsm_jni.c`):
 

@@ -10,6 +10,8 @@
 # Default: bundle when the Samsung APK is there, else none.
 # Release inputs (optional): VERSION_NAME, VERSION_CODE; SIGN_KEYSTORE, SIGN_STOREPASS, SIGN_ALIAS,
 # SIGN_KEYPASS (else a local debug key, generated on the first build).
+# Reproducible: with the same JDK major version and NDK (NDK_VERSION, env.sh), the same commit and
+# version give the same APK apart from its signature; re/verify-release.sh checks a published one.
 # The locked blob is referenced by exactly one class (WsmBlobCrypto) and loaded only on the authMode==3 path.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -25,13 +27,13 @@ B="$HERE/build"; rm -rf "$B"; mkdir -p "$B/classes" "$B/lib/arm64-v8a"
 
 # 1. source file list (compiled by package decl, so no tree reshuffling needed)
 LIST="$B/sources.txt"; : > "$LIST"
-find "$HERE/wsm-min" -name '*.java' >> "$LIST"                 # minimal com.sec.android.WSM (client only)
-find "$ROOT/sap/src" -name '*.java' ! -name '*Tests.java' >> "$LIST"   # transport + transport.secure
+find "$HERE/wsm-min" -name '*.java' | sort >> "$LIST"                 # minimal com.sec.android.WSM (client only)
+find "$ROOT/sap/src" -name '*.java' ! -name '*Tests.java' | sort >> "$LIST"   # transport + transport.secure
 for c in notification/NotificationCodec hostmanager/HmJsonCodec call/SaCallCodec \
          findphone/FmpCodec alarm/AlarmCodec music/MusicControlCodec weather/OpenMeteo weather/WeatherCodec calendar/CalendarCodec location/LbsCodec webproxy/WebProxy messages/MessagesCodec voicememo/VoiceMemoCodec filetransfer/Saft gallery/GalleryCodec musictransfer/MusicTransferCodec contacts/ContactsCodec health/HealthWireCodec health/ShealthSync hostmanager/HmFraming hostmanager/HostManagerSession router/WatchRouter diagnostics/FrameDecoder diagnostics/Redactor; do
   echo "$ROOT/services/$c.java" >> "$LIST"
 done
-find "$HERE/src" -name '*.java' ! -name '*Tests.java' >> "$LIST"       # app plumbing + secure + health(.java)
+find "$HERE/src" -name '*.java' ! -name '*Tests.java' | sort >> "$LIST"       # app plumbing + secure + health(.java)
 echo "compiling $(wc -l < "$LIST") java files (minimal WSM surface)"
 javac -d "$B/classes" -classpath "$JAR" -source 17 -target 17 @"$LIST"
 
@@ -44,15 +46,17 @@ else
 fi
 
 # 3. dex + package + sign
-mapfile -t CLASSES < <(find "$B/classes" -name '*.class')
+mapfile -t CLASSES < <(find "$B/classes" -name '*.class' | LC_ALL=C sort)
 "$BT/d8" --min-api 26 --output "$B" "${CLASSES[@]}" --lib "$JAR"
 "$BT/aapt2" link -I "$JAR" --manifest "$HERE/AndroidManifest.xml" \
   --min-sdk-version 26 --target-sdk-version 34 -o "$B/base.apk" \
   ${VERSION_NAME:+--version-name "$VERSION_NAME"} ${VERSION_CODE:+--version-code "$VERSION_CODE"} --replace-version
 cd "$B"; cp base.apk app-unsigned.apk
-zip -q app-unsigned.apk classes.dex
-if [ "$WSM_LIBS" = bundle ]; then zip -q app-unsigned.apk lib/arm64-v8a/libwsm2.so lib/arm64-v8a/libwsm2_jni.so
-else zip -q app-unsigned.apk lib/arm64-v8a/libwsm2_jni.so lib/arm64-v8a/libwsm2_loader.so; fi
+# Same bytes on every machine: fixed timestamps (in UTC), no extra file attributes, fixed order.
+if [ "$WSM_LIBS" = bundle ]; then ADD=(classes.dex lib/arm64-v8a/libwsm2.so lib/arm64-v8a/libwsm2_jni.so)
+else ADD=(classes.dex lib/arm64-v8a/libwsm2_jni.so lib/arm64-v8a/libwsm2_loader.so); fi
+touch -d "@${SOURCE_DATE_EPOCH:-946684800}" "${ADD[@]}"
+TZ=UTC zip -q -X -D app-unsigned.apk "${ADD[@]}"
 if [ -n "${SIGN_KEYSTORE:-}" ]; then
   : "${SIGN_STOREPASS:?SIGN_STOREPASS is required with SIGN_KEYSTORE}" "${SIGN_ALIAS:?SIGN_ALIAS is required with SIGN_KEYSTORE}"
   KS="$SIGN_KEYSTORE"; KS_PASS="$SIGN_STOREPASS"; KEY_ALIAS="$SIGN_ALIAS"; KEY_PASS="${SIGN_KEYPASS:-$SIGN_STOREPASS}"
@@ -64,8 +68,9 @@ else
 fi
 "$BT/zipalign" -f 4 app-unsigned.apk app.apk
 # passwords through the environment, never on the command line
+# v2/v3 only (minSdk 26): the signature stays out of the APK's files, so builds compare file by file.
 KS_PASS="$KS_PASS" KEY_PASS="$KEY_PASS" "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$KEY_ALIAS" \
-  --ks-pass env:KS_PASS --key-pass env:KEY_PASS app.apk
+  --ks-pass env:KS_PASS --key-pass env:KEY_PASS --v1-signing-enabled false app.apk
 echo "APK: $B/app.apk ($([ "$WSM_LIBS" = bundle ] && echo "Samsung's libraries bundled: for your own use, do not publish" || echo "no Samsung code: shareable, users add only libwsm2.so"))"
 echo "Blob references in app (should be ONLY WsmBlobCrypto + com.sec.android.WSM itself):"
 grep -rl "com.sec.android.WSM" "$HERE/src" | sed "s#$ROOT/##" || true

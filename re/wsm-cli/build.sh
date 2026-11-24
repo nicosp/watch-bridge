@@ -8,7 +8,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 . "$HERE/../../env.sh"
 need_samsung_apk
 CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
-[ -x "$CC" ] || { echo "needs the Android NDK: sdkmanager \"ndk;<version>\", or set ANDROID_NDK_HOME" >&2; exit 1; }
+[ -x "$CC" ] || { echo "needs the Android NDK: sdkmanager \"ndk;$NDK_VERSION\", or set ANDROID_NDK_HOME" >&2; exit 1; }
 B="$HERE/build"; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$B"
 unzip -qo "$SAMSUNG_ACCESSORY_APK" 'lib/arm64-v8a/libwsm2.so' -d "$tmp"

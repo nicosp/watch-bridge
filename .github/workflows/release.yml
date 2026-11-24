@@ -22,9 +22,6 @@ on:
 permissions:
   contents: write          # to attach the APK to the release
 
-env:
-  NDK_VERSION: 27.2.12479018
-
 jobs:
   apk:
     runs-on: ubuntu-24.04
@@ -37,10 +34,13 @@ jobs:
           java-version: '17'
       - name: Check prerequisites (fetches org.json)
         run: ./doctor.sh --fix
-      - name: Install the Android NDK (for our WSM bridge)
+      - name: Install the SDK versions releases use (env.sh)
         run: |
-          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" >/dev/null
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          . ./env.sh
+          # shellcheck disable=SC2086  # one argument per package
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install $SDK_PACKAGES >/dev/null
+          # the runner points these at its own NDK; use the pinned one
+          { echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION"; echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$NDK_VERSION"; } >> "$GITHUB_ENV"
       - name: Run tests
         run: STRICT=1 ./run-all-tests.sh
 
@@ -101,6 +101,12 @@ jobs:
           "$BT/apksigner" verify --print-certs "$apk" | grep -E 'Signer.*certificate (DN|SHA-256)'
           "$BT/aapt2" dump badging "$apk" | head -1
 
+      - name: The APK is reproducible (rebuilt elsewhere, compared file by file)
+        run: |
+          cp app/build/app.apk "$RUNNER_TEMP/built.apk"
+          mkdir "$RUNNER_TEMP/rebuild"
+          git ls-files -z | tar --null -T - -cf - | tar -xf - -C "$RUNNER_TEMP/rebuild"
+          "$RUNNER_TEMP/rebuild/re/verify-release.sh" "$RUNNER_TEMP/built.apk"
       - name: Name and checksum
         id: out
         run: |
