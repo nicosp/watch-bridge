@@ -87,6 +87,13 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Check prerequisites (fetches org.json)
         run: ./doctor.sh --fix
+      - name: Put the emulator's AVD on the runner's larger disk
+        # The Android 13 emulator wants ~7.4 GB free for its data partition; the runner's
+        # main disk has ~3.4 GB left, its second disk (/mnt) plenty.
+        run: |
+          sudo mkdir -p /mnt/avd && sudo chown "$USER" /mnt/avd
+          mkdir -p ~/.android && rm -rf ~/.android/avd && ln -s /mnt/avd ~/.android/avd
+          df -h ~ /mnt | sed 's/^/  /'
       - name: Run tests on an emulator
         uses: reactivecircus/android-emulator-runner@62dbb605bba737720e10b196cb4220d374026a6d   # v2.33.0 (third-party: pinned to a commit, since a tag can be moved)
         with:
@@ -94,6 +101,6 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          disk-size: 2048M   # the image's default data partition (7 GB) doesn't fit the runner; the tests need little
+          disk-size: 2048M   # the tests need little
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-metrics
           script: STRICT=1 ./run-all-tests.sh
