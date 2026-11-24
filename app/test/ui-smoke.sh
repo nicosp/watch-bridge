@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Opens the app's screens on the attached emulator and checks each shows what it should, without a
 # watch: main screen, Watch faces, Developer options with the install dialog (a test watch face),
-# Send a report, and the camera screen (driven like the watch would, through DebugInject).
+# Send a report, the camera screen (driven like the watch would, through DebugInject), and notification
+# forwarding (an INIT from the "watch", then a notification posted and removed on the phone).
 # Fails on any crash. Needs the app installed (run-all-tests.sh installs it in the step before).
 #   app/test/ui-smoke.sh
 set -uo pipefail
@@ -98,6 +99,29 @@ else
 fi
 inj '{"msgId":"request-camera-terminate"}'; sleep 3
 if adb_ logcat -d -s CameraBridge:* | grep -q '"msgId":"on-camera-terminated"'; then pass "camera closes for the watch (on-camera-terminated)"; else failm "camera didn't report closing"; fi
+
+# 6. Notification forwarding: the watch's INIT starts the session, then a new notification goes
+#    out as a popup with its title and text, and its leaving the phone (snoozed) sends READ. With no
+#    watch connected the forwarder logs a text-free summary of each packet (type, seq, id:length).
+adb_ shell cmd notification allow_listener "$PKG/$PKG.app.PhoneNotificationListener"; sleep 3
+adb_ logcat -c
+adb_ shell am broadcast -n "$PKG/.app.DebugInject" --es profile /system/NotificationService \
+  --es hex f60380100000000000000000001000000000 >/dev/null; sleep 3          # INIT: features 6, nothing unread
+nlog() { adb_ logcat -d -s NotiForwarder:*; }
+if nlog | grep -q "watch INIT: features"; then pass "notifications: the watch's INIT is read"; else failm "notifications: INIT not handled"; fi
+TITLE="WB Title"; BODY="WB body text"                                   # 8 and 12 bytes
+adb_ shell cmd notification post -t "'$TITLE'" wbtest "'$BODY'" >/dev/null; sleep 3
+fwd="$(nlog | grep -E -- "-> watch seq [0-9]+ [0-9]+\|com\.android\.shell\|[0-9]+\|wbtest\|" | tail -1)"
+seq="$(grep -oE 'seq [0-9]+' <<<"$fwd" | grep -oE '[0-9]+')"; key="$(sed -E 's/.*-> watch seq [0-9]+ ([^ ]+).*/\1/' <<<"$fwd")"
+if [ -n "$seq" ] && grep -q "(popup)" <<<"$fwd"; then pass "notifications: a new one goes to the watch as a popup (seq $seq)"
+else failm "notifications: the posted notification wasn't forwarded as a popup"; fi
+if [ -n "$seq" ] && nlog | grep -E "\(no watch connected\) v2 type 0 seq $seq attrs" | tail -1 | grep -qE " 0:17 .* 26:8 27:12 "; then
+  pass "notifications: its packet carries the app, title and text (0:17 26:8 27:12)"
+else failm "notifications: packet attributes wrong: $(nlog | grep -E "v2 type 0 seq ${seq:-x} " | tail -1)"; fi
+[ -n "$key" ] && adb_ shell "cmd notification snooze --for 600000 '$key'" >/dev/null; sleep 3   # no 'cancel' subcommand
+if [ -n "$seq" ] && nlog | grep -qE "\(no watch connected\) v2 type 2 seq $seq "; then pass "notifications: gone from the phone -> READ to the watch"
+else failm "notifications: no READ after dismissing"; fi
+adb_ shell cmd notification disallow_listener "$PKG/$PKG.app.PhoneNotificationListener"
 
 # no crash anywhere
 crash="$(adb_ logcat -d -b crash | grep -A12 "Process: $PKG" | head -14)"

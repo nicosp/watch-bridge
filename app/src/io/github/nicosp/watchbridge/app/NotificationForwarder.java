@@ -334,7 +334,14 @@ final class NotificationForwarder {
     }
     private static void send(byte[] p) {
         ServiceChannel ch = WatchService.notificationChannel();
-        if (ch == null) { Log.i(TAG, "(no watch connected) " + DebugInject.hexOf(p, 48)); return; }
+        if (ch == null) { Log.i(TAG, "(no watch connected) " + summary(p)); return; }
         ch.send(p);
+    }
+    /** What a packet says, without its text (tests, no watch): type, seq, each attribute's id:length. */
+    static String summary(byte[] p) {
+        NotificationCodec.In in = NotificationCodec.parse(p);
+        StringBuilder s = new StringBuilder("v" + in.version + " type " + in.type + " seq " + in.seq);
+        if (!in.attrs.isEmpty()) { s.append(" attrs"); for (Map.Entry<Integer, byte[]> e : in.attrs.entrySet()) s.append(' ').append(e.getKey()).append(':').append(e.getValue().length); }
+        return s.append(" (").append(p.length).append(" bytes)").toString();
     }
 }
