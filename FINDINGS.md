@@ -25,7 +25,7 @@ protocol is expected to work on all Tizen watches from the Gear S2 on (§63–§
 ### Contents by topic
 
 - **Background and approach:** [§1 The immediate problem is solved (no RE needed)](#1-the-immediate-problem-is-solved-no-re-needed), [§2 Support timeline / why](#2-support-timeline--why), [§5 Prior research](#5-prior-research), [§6 The recurring blocker](#6-the-recurring-blocker), [§7 Recommended path](#7-recommended-path), [§35 Scope narrowed to the watches Samsung dropped (Tizen)](#35-scope-narrowed-to-the-watches-samsung-dropped-tizen-2026-11-22), [Artifacts](#artifacts-local-only-in-the-gitignored-private-folder)
-- **Authentication and encryption (WSM):** [§4 Authentication: the key question, and it is CONDITIONAL](#4-authentication-the-key-question-and-it-is-conditional), [§8 Binary RE of libwsm2.so (2026-11-22, static analysis)](#8-binary-re-of-libwsm2so-2026-11-22-static-analysis), [§9 WORKING black-box WSM handshake](#9-working-black-box-wsm-handshake-2026-11-22), [§10 COMPLETE black-box crypto channel incl. data encryption](#10-complete-black-box-crypto-channel-incl-data-encryption-2026-11-22), [§23 Minimized the JNI-locked blob usage](#23-minimized-the-jni-locked-blob-usage-2026-11-22), [§24 Re-auth + session-key export added back](#24-re-auth--session-key-export-added-back-2026-11-22), [§26 Session key encrypted at rest + server-mode note](#26-session-key-encrypted-at-rest--server-mode-note-2026-11-22), [§27 Role switch implemented](#27-role-switch-implemented-2026-11-22), [§59 Privacy audit of the WSM libraries](#59-privacy-audit-of-the-wsm-libraries-2026-11-23), [§60 Open-source replacement for libwsm2_jni.so](#60-open-source-replacement-for-libwsm2_jniso-2026-11-23), [§61 libwsm2.so interface refined: types, handles, error codes](#61-libwsm2so-interface-refined-types-handles-error-codes-2026-11-23), [§62 WSM error codes: no human names in Samsung's apps](#62-wsm-error-codes-no-human-names-in-samsungs-apps-2026-11-23), [§65 WSM handshake and AppCipher formats, measured with wsmcli](#65-wsm-handshake-and-appcipher-formats-measured-with-wsmcli-2026-11-23)
+- **Authentication and encryption (WSM):** [§4 Authentication: the key question, and it is CONDITIONAL](#4-authentication-the-key-question-and-it-is-conditional), [§8 Binary RE of libwsm2.so (2026-11-22, static analysis)](#8-binary-re-of-libwsm2so-2026-11-22-static-analysis), [§9 WORKING black-box WSM handshake](#9-working-black-box-wsm-handshake-2026-11-22), [§10 COMPLETE black-box crypto channel incl. data encryption](#10-complete-black-box-crypto-channel-incl-data-encryption-2026-11-22), [§23 Minimized the JNI-locked blob usage](#23-minimized-the-jni-locked-blob-usage-2026-11-22), [§24 Re-auth + session-key export added back](#24-re-auth--session-key-export-added-back-2026-11-22), [§26 Session key encrypted at rest + server-mode note](#26-session-key-encrypted-at-rest--server-mode-note-2026-11-22), [§27 Role switch implemented](#27-role-switch-implemented-2026-11-22), [§59 Privacy audit of the WSM libraries](#59-privacy-audit-of-the-wsm-libraries-2026-11-23), [§60 Open-source replacement for libwsm2_jni.so](#60-open-source-replacement-for-libwsm2_jniso-2026-11-23), [§61 libwsm2.so interface refined: types, handles, error codes](#61-libwsm2so-interface-refined-types-handles-error-codes-2026-11-23), [§62 WSM error codes: no human names in Samsung's apps](#62-wsm-error-codes-no-human-names-in-samsungs-apps-2026-11-23), [§65 WSM handshake and AppCipher formats, measured with wsmcli](#65-wsm-handshake-and-appcipher-formats-measured-with-wsmcli-2026-11-23), [§67 libwsm2.so call sites and trap proofs](#67-libwsm2so-call-sites-and-trap-proofs-2026-11-24)
 - **SAP transport:** [§3 The watch link: Samsung Accessory Protocol (SAP)](#3-the-watch-link-samsung-accessory-protocol-sap), [§11 SAP transport scaffold](#11-sap-transport-scaffold-2026-11-22), [§28 Static-RE exhaustion pass](#28-static-re-exhaustion-pass-2026-11-22), [§29 Online research: sapd + the SAP service registry](#29-online-research-sapd--the-sap-service-registry-2026-11-22), [§30 Transport corrected per sapd + Samsung code](#30-transport-corrected-per-sapd--samsung-code-2026-11-22), [§32 Endpoint (component/agent) ID convention — resolved](#32-endpoint-componentagent-id-convention--resolved-2026-11-22), [§33 1-byte length field + peer description — resolved from Samsung code](#33-1-byte-length-field--peer-description--resolved-from-samsung-code-2026-11-22), [§34 All peer-description flavours + graceful failure](#34-all-peer-description-flavours--graceful-failure-2026-11-22), [§36 Compression — fully resolved from Samsung code, now supported](#36-compression--fully-resolved-from-samsung-code-now-supported-2026-11-22), [§37 Fragmentation — from Samsung code; fixes a wire-layout bug](#37-fragmentation--from-samsung-code-fixes-a-wire-layout-bug-2026-11-22), [§39 Reliability: acks, window, retransmission, NAK, duplicates](#39-reliability-acks-window-retransmission-nak-duplicates-2026-11-22), [§41 Phone-initiated service connections](#41-phone-initiated-service-connections-2026-11-22)
 - **Host manager, connection and setup:** [§14 All services mapped; host-manager bus codec](#14-all-services-mapped-host-manager-bus-codec-2026-11-22), [§25 Silent connect to bonded watch](#25-silent-connect-to-bonded-watch-2026-11-22), [§45 Host manager connect sequence + WSM identity fix](#45-host-manager-connect-sequence--wsm-identity-fix-2026-11-22), [§55 Watch-profile setup flow](#55-watch-profile-setup-flow-2026-11-22), [§57 Setting up a brand-new watch: feasibility](#57-setting-up-a-brand-new-watch-feasibility-2026-11-22), [§58 New-watch setup mode implemented](#58-new-watch-setup-mode-implemented-2026-11-22)
 - **Watch services:** [§13 First service spec'd: notifications](#13-first-service-specd-notifications-2026-11-22), [§15 Light-tier providers done + channel-id map](#15-light-tier-providers-done--channel-id-map-2026-11-22), [§16 Medium tier: SAFT file-transfer engine](#16-medium-tier-saft-file-transfer-engine-2026-11-22), [§17 Medium tier complete: media transfer glue](#17-medium-tier-complete-media-transfer-glue-2026-11-22), [§18 Heavy tier (health), app plumbing, capture automation](#18-heavy-tier-health-app-plumbing-capture-automation-2026-11-22), [§19 Health -> Health Connect (open interop, no Samsung Health)](#19-health---health-connect-open-interop-no-samsung-health-2026-11-22), [§38 Incoming watch messages routed to handlers](#38-incoming-watch-messages-routed-to-handlers-2026-11-22), [§40 Weather, alarm, calendar, music control](#40-weather-alarm-calendar-music-control-2026-11-22), [§42 Call button "codes" — resolved from the plugin: there are none](#42-call-button-codes--resolved-from-the-plugin-there-are-none-2026-11-22), [§43 Health / step data](#43-health--step-data-2026-11-22), [§44 Full health history: Watch Bridge plays Samsung Health](#44-full-health-history-watch-bridge-plays-samsung-health-2026-11-22), [§47 Calendar: watch-side edits and reminder alerts](#47-calendar-watch-side-edits-and-reminder-alerts-2026-11-22), [§48 Location for the watch (/system/lbs-server)](#48-location-for-the-watch-systemlbs-server-2026-11-22), [§49 Internet for the watch (/system/webproxy)](#49-internet-for-the-watch-systemwebproxy-2026-11-22), [§50 Messages: reply/compose SMS from the watch (/app/minimessage)](#50-messages-replycompose-sms-from-the-watch-appminimessage-2026-11-22), [§51 Notifications: Samsung's real wire format (binary TLV v2), rewritten](#51-notifications-samsungs-real-wire-format-binary-tlv-v2-rewritten-2026-11-22), [§52 File transfer (SAFT) and the services on it](#52-file-transfer-saft-and-the-services-on-it-2026-11-22), [§53 Contacts](#53-contacts-2026-11-22), [§54 Call history for the watch](#54-call-history-for-the-watch-2026-11-22)
@@ -180,7 +180,7 @@ Architecture:
   WSM_getWSMEncKey/WSM_getWSMConfirmKey/WSM_getESAPKey, WSM_encrypt2/decrypt2,
   plus WSM_Reauth_* variants. Also WSM_connect_to_daemon / WSM_disconnect_daemon
   / is_WSM_connected -> stubs for an external WSM daemon this build doesn't have (no
-  fallback: they return constants and nothing calls them; see re/WSM-CALLSITES.md).
+  fallback: they return constants and nothing calls them; §67, re/WSM-CALLSITES.md).
 - Crypto is statically-linked **BoringSSL** (BORINGSSL_self_test; full BN/EC/
   ECDSA/SHA/AES/DES/RSA/MD5 suite exported). Self-contained: 0 external crypto
   imports, no network syscalls. Randomness from /dev/urandom.
@@ -193,16 +193,20 @@ The anti-RE wall (two layers):
    named primitives yields nothing. Deliberate.
 2. **White-box cryptography.** libwsm2.so contains a white-box AES engine:
    `encBlock`/`decBlock` (~7.5 KB each), `cbc_wb_encrypt[_nopadding]`,
-   `ecb_wb_encrypt/decrypt`, `WB_*`, `set_test_suite_identity`, and format
-   strings `s.identity.%08x` / `c.identity.%08x`. These have 0 exported-caller
-   xrefs (invoked indirectly). [CORRECTED in §62: libSAP_sconeW_masi.so is an unrelated networking library.] The lib ships as `libSAP_sconeW_masi.so` ("masi"
+   `ecb_wb_encrypt/decrypt`, `WB_*`. These have 0 exported-caller xrefs.
+   [CORRECTED in §67: `set_test_suite_identity` is not part of it: an unused test hook that
+   stores two numbers nothing reads. The `s.identity.%08x` / `c.identity.%08x` strings are log
+   lines with a crc32-style fingerprint of each identity, not key material. The exported
+   `cbc_wb_*` / `ecb_wb_*` entry points are never called (trap proof); whether the handshake
+   uses white-box code through unexported functions is open. See re/WSM-CALLSITES.md.] [CORRECTED in §62: libSAP_sconeW_masi.so is an unrelated networking library.] The lib ships as `libSAP_sconeW_masi.so` ("masi"
    = a licensed white-box crypto product). White-box crypto embeds a secret key
    inside obfuscated lookup tables so it never appears as bytes in memory.
 
 Refined conclusion on "is there an embedded secret":
 - Earlier static string scan found no PEM/raw key -> TRUE, none in the clear.
-- BUT the white-box engine + per-"identity" key strings strongly imply a
-  MASTER SECRET is baked into the white-box tables, keyed per device identity.
+- BUT the white-box engine strongly implies a MASTER SECRET baked into the
+  white-box tables. [CORRECTED in §67: the "per-identity key strings" this was based on
+  are log fingerprints, so nothing shows keying per device identity.]
   So there IS effectively an embedded vendor secret, hidden by anti-RE design.
 
 Feasibility impact:
@@ -1528,7 +1532,7 @@ Open (not implemented):
 - Per-message images in MessagingStyle notifications (INIT feature bit 2):
   not sent to any watch.
 
-## 62. libwsm2.so call sites and trap proofs (2026-11-24)
+## 67. libwsm2.so call sites and trap proofs (2026-11-24)
 
 re/WSM-CALLSITES.md: a static map of every way code reaches each of the 752 exports
 (re/wsm_callsites.py), and a run-time proof (re/wsm-trap-test.sh: `brk` at the entry of chosen
@@ -1541,4 +1545,7 @@ functions, a control run, then wsm-test and the simulated watch with both bridge
   bridge's isDaemonReachable (unused by Samsung's app and ours). They can't affect results.
 - 418 exports have no static site at all (including WSM_encrypt/decrypt[_V3] and the exported
   white-box entry points); all trapped, the tests ran clean.
+- set_test_suite_identity: a setter for two globals (built-in -1, -2) whose only reader is an
+  unexported getter that nothing calls: an unused test hook, no effect on keys. The
+  c./s.identity.%08x log lines are crc32-style fingerprints from other code (around 0x17730).
 

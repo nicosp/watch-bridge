@@ -56,6 +56,24 @@ be reached through an address computed some other way, which is what the traps c
 - **Conclusion.** They can't affect the library's results: nothing inside the library calls
   them, and they're constant if anything did.
 
+## `set_test_suite_identity`: an unused test hook
+
+- **Setter** (export, `0x73a10`, 72 bytes): stores its two 32-bit arguments in two globals in
+  `.data` (`0x1b68c4`, `0x1b68c8`; built-in values `0xffffffff` and `0xfffffffe`). Nothing else
+  but the stack-protector check.
+- **Getter** (unexported, `0x73a58`, right after it): copies the two globals out through two
+  pointers (nothing if either is null).
+- **Use.** The only accesses to the globals anywhere in `.text` are those two writes and two
+  reads. Nothing references the getter: no branch, `adr`/`adrp+add`, stored pointer or
+  relocation. Nothing calls the setter either: no static site, and it never fired as a trap
+  (`@unreferenced`).
+- **What it's for.** Its name suggests a hook for Samsung's own tests to inject identities. In
+  this build it has no effect on keys or results.
+- **Not the log fingerprints.** The `c.identity.%08x` / `s.identity.%08x` lines in the `WSM` log
+  are other code (around `0x17730`). It computes a 32-bit checksum of the client's and the
+  server's identity (a helper at `0x1ec68` with zlib `crc32(0, data, len)`'s argument pattern)
+  and logs each through the logger callback at info level. It doesn't touch these globals.
+
 ## Trap proofs
 
 Each run starts with a **control**: `WSM_Client_init` (called by every handshake) trapped. The
