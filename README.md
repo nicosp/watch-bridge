@@ -342,8 +342,12 @@ skipped. GitHub Actions runs the suite that way on every push and pull request
 (`.github/workflows/tests.yml`): the pure-Java tests and the shareable APK
 build. It keeps that APK for 30 days as a download on the run's page
 (**Artifacts**), so a pull request can be tried on a phone without building it.
-It is signed with a throwaway key, so uninstall any other Watch Bridge build
-first.
+It is signed with a public CI test key (`app/ci-test.keystore`, see `env.sh`),
+so test builds install over each other and keep the watch's pairing. They don't
+install over a release or your own build: uninstall that first. Anyone can sign
+with that key, so only install test builds from this repository's Actions;
+releases are signed with a private key and the release workflow refuses the
+test key.
 
 ### Test emulator
 

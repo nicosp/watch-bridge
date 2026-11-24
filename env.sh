@@ -30,6 +30,12 @@ SAMSUNG_ACCESSORY_APK="${SAMSUNG_ACCESSORY_APK:-$PRIVATE/apk/com.samsung.accesso
 # Enough for the emulator tests, which then use our open-source bridge (WSM_JNI=open, needs the NDK).
 WSM_ENGINE="${WSM_ENGINE:-$PRIVATE/libwsm2.so}"
 
+# Signing key for CI test builds (pull requests, main): committed and public on purpose, so test
+# builds install over each other and keep the watch's pairing. Never for releases: the release
+# workflow refuses an APK signed with it. Anyone can sign with it, so only use test builds you trust.
+CI_TEST_KEYSTORE="$ROOT/app/ci-test.keystore" CI_TEST_KEY_ALIAS=ci-test CI_TEST_KEY_PASSWORD=watchbridge-ci-test
+CI_TEST_CERT_SHA256=c387cc7ebdc37ea0b4f51adbcb25f9e7c3f097a8074654c992a077f617a0b802
+
 # org.json for running the codec tests on a desktop JVM (android.jar only has stubs).
 # ./doctor.sh --fix downloads the pinned version into private/tools/.
 JSON_JAR_VERSION=20240303

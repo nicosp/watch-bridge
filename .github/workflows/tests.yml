@@ -32,6 +32,10 @@ jobs:
           (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install $SDK_PACKAGES >/dev/null
           # the runner points these at its own NDK; use the pinned one
           { echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION"; echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$NDK_VERSION"; } >> "$GITHUB_ENV"
+      - name: Sign test builds with the public CI test key (env.sh)
+        run: |
+          . ./env.sh
+          { echo "SIGN_KEYSTORE=$CI_TEST_KEYSTORE"; echo "SIGN_ALIAS=$CI_TEST_KEY_ALIAS"; echo "SIGN_STOREPASS=$CI_TEST_KEY_PASSWORD"; } >> "$GITHUB_ENV"
       - name: Run tests
         env:
           VERSION_NAME: ci-${{ github.run_number }}   # shown in the app and in reports
@@ -51,7 +55,7 @@ jobs:
           {
             echo "### Test APK: \`$name\`"
             echo "No Samsung code: add \`libwsm2.so\` in the app ([GET-SAMSUNG-LIBRARY.md](https://github.com/${{ github.repository }}/blob/main/GET-SAMSUNG-LIBRARY.md))."
-            echo "Signed with a throwaway key, so Android won't install it over another Watch Bridge build: uninstall that first. Uninstalling deletes Watch Bridge's saved session key, so the next connection does the full WSM pairing again."
+            echo "Signed with the public CI test key: it installs over other test builds and keeps the watch's pairing, but not over a release or your own build (uninstall that first; that deletes Watch Bridge's saved session key, so the next connection does the full WSM pairing again)."
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Keep the test APK
         uses: actions/upload-artifact@v4

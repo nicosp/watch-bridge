@@ -12,7 +12,8 @@ name: Release APK
 #   RELEASE_KEY_ALIAS
 #   RELEASE_KEY_PASSWORD      (optional; defaults to the keystore password)
 # Run it by hand (Actions > Release APK > Run workflow) to get a test build as a
-# workflow artifact; without the secrets that build is signed with a throwaway key.
+# workflow artifact; without the secrets that build is signed with the public CI
+# test key (env.sh), which a release refuses.
 
 on:
   release:
@@ -71,7 +72,10 @@ jobs:
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
             if [ "$EVENT" = release ]; then echo "::error::RELEASE_KEYSTORE_BASE64 is not set (see the top of this workflow)"; exit 1; fi
-            echo "::warning::no release key: test build signed with a throwaway key"; exit 0
+            echo "::warning::no release key: test build signed with the public CI test key"
+            . ./env.sh
+            { echo "SIGN_KEYSTORE=$CI_TEST_KEYSTORE"; echo "SIGN_ALIAS=$CI_TEST_KEY_ALIAS"; echo "SIGN_STOREPASS=$CI_TEST_KEY_PASSWORD"; } >> "$GITHUB_ENV"
+            exit 0
           fi
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
           {
@@ -98,7 +102,10 @@ jobs:
           grep -q 'lib/arm64-v8a/libwsm2_jni.so' "$RUNNER_TEMP/contents.txt" || { echo "::error::our WSM bridge is missing"; exit 1; }
           grep -q 'lib/arm64-v8a/libwsm2_loader.so' "$RUNNER_TEMP/contents.txt" || { echo "::error::our WSM loader is missing"; exit 1; }
           if grep -q 'lib/arm64-v8a/libwsm2.so' "$RUNNER_TEMP/contents.txt"; then echo "::error::the APK contains Samsung's libwsm2.so"; exit 1; fi
-          "$BT/apksigner" verify --print-certs "$apk" | grep -E 'Signer.*certificate (DN|SHA-256)'
+          "$BT/apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/signer.txt" | grep -E 'Signer.*certificate (DN|SHA-256)'
+          if [ "${{ github.event_name }}" = release ] && grep -q "$CI_TEST_CERT_SHA256" "$RUNNER_TEMP/signer.txt"; then
+            echo "::error::a release must not be signed with the public CI test key"; exit 1
+          fi
           "$BT/aapt2" dump badging "$apk" | head -1
 
       - name: The APK is reproducible (rebuilt elsewhere, compared file by file)
