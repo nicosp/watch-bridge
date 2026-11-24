@@ -13,7 +13,7 @@ final class Notify {
     /** tap: what tapping the notice opens, or null. */
     static void post(Context ctx, String title, String text, android.app.PendingIntent tap) {
         NotificationManager nm = ctx.getSystemService(NotificationManager.class); if (nm == null) return;
-        if (nm.getNotificationChannel(CH) == null) nm.createNotificationChannel(new NotificationChannel(CH, "Transfers with the watch", NotificationManager.IMPORTANCE_LOW));
+        if (nm.getNotificationChannel(CH) == null) nm.createNotificationChannel(new NotificationChannel(CH, ctx.getString(io.github.nicosp.watchbridge.R.string.channel_transfers), NotificationManager.IMPORTANCE_LOW));
         Notification n = new Notification.Builder(ctx, CH).setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle(title).setContentText(text).setAutoCancel(true).setContentIntent(tap).build();
         try { nm.notify(id++, n); } catch (SecurityException ignored) {}   // notifications not allowed
@@ -26,11 +26,11 @@ final class Notify {
         if (!unsupportedShown.add(addr + "|" + reason)) return;
         NotificationManager nm = ctx.getSystemService(NotificationManager.class); if (nm == null) return;
         if (nm.getNotificationChannel(ALERT_CHANNEL) == null)
-            nm.createNotificationChannel(new NotificationChannel(ALERT_CHANNEL, "Watch compatibility", NotificationManager.IMPORTANCE_DEFAULT));
+            nm.createNotificationChannel(new NotificationChannel(ALERT_CHANNEL, ctx.getString(io.github.nicosp.watchbridge.R.string.channel_compat), NotificationManager.IMPORTANCE_DEFAULT));
         Notification n = new Notification.Builder(ctx, ALERT_CHANNEL)
-            .setContentTitle("Watch not supported")
+            .setContentTitle(ctx.getString(io.github.nicosp.watchbridge.R.string.unsupported_title))
             .setContentText(reason)
-            .setStyle(new Notification.BigTextStyle().bigText("Watch " + addr + ": " + reason + "\nWatch Bridge will try again occasionally."))
+            .setStyle(new Notification.BigTextStyle().bigText(ctx.getString(io.github.nicosp.watchbridge.R.string.unsupported_text, addr, reason)))
             .setSmallIcon(android.R.drawable.stat_notify_error)
             .build();
         try { nm.notify(("unsupported:" + addr).hashCode(), n); } catch (SecurityException ignored) {}   // notifications not allowed

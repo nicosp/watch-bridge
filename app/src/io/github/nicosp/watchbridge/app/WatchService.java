@@ -58,6 +58,7 @@ public class WatchService extends Service {
     /** The Watch faces screen, while it shows (router thread). */
     static volatile Runnable facesUi;
     static volatile java.util.function.BiConsumer<String, Boolean> faceRemovedUi;
+    static volatile java.util.function.Consumer<Boolean> faceOrderUi;
     static io.github.nicosp.watchbridge.services.HmFraming.Reader hostManagerReader() { return sInstance != null ? sInstance.hmReader : null; }
     private BroadcastReceiver aclReceiver;
     private final SapListener listener = new SapListener();
@@ -214,6 +215,7 @@ public class WatchService extends Service {
             FaceCache.saveLater(this, watchAddr, hm0.faces);
             Runnable ui = facesUi; if (ui != null) ui.run();
         };
+        hm0.orderAnswered = took -> { java.util.function.Consumer<Boolean> ui = faceOrderUi; if (ui != null) ui.accept(took); };
         hm0.faceRemoved = (pkg, ok) -> { java.util.function.BiConsumer<String, Boolean> ui = faceRemovedUi; if (ui != null) ui.accept(pkg, ok); };
         hmReader = new io.github.nicosp.watchbridge.services.HmFraming.Reader();
         c.start();
@@ -315,10 +317,10 @@ public class WatchService extends Service {
     private boolean startForegroundNotice() {
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (nm.getNotificationChannel(FGS_CHANNEL) == null)
-            nm.createNotificationChannel(new NotificationChannel(FGS_CHANNEL, "Watch connection", NotificationManager.IMPORTANCE_LOW));
+            nm.createNotificationChannel(new NotificationChannel(FGS_CHANNEL, getString(io.github.nicosp.watchbridge.R.string.channel_connection), NotificationManager.IMPORTANCE_LOW));
         Notification n = new Notification.Builder(this, FGS_CHANNEL)
-            .setContentTitle("Watch Bridge")
-            .setContentText(locationFgs ? "Sharing phone location with your watch" : "Keeping your watch connected")
+            .setContentTitle(getString(io.github.nicosp.watchbridge.R.string.fgs_title))
+            .setContentText(getString(locationFgs ? io.github.nicosp.watchbridge.R.string.fgs_location : io.github.nicosp.watchbridge.R.string.fgs_connected))
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .build();
         int type = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE;

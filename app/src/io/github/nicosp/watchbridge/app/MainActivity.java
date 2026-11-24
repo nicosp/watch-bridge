@@ -9,6 +9,8 @@ import android.provider.Settings;
 import android.view.View;
 import android.widget.*;
 
+import io.github.nicosp.watchbridge.R;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -36,33 +38,33 @@ public class MainActivity extends Activity {
         statusCard = Ui.card(this, root, Ui.NEUTRAL);
         checklist = Ui.column(this); root.addView(checklist);
 
-        Ui.header(this, root, "On your watch");
-        Ui.button(this, root, "Watch faces", v -> startActivity(new Intent(this, WatchFacesActivity.class)));
+        Ui.header(this, root, getString(R.string.main_on_your_watch));
+        Ui.button(this, root, getString(R.string.main_watch_faces), v -> startActivity(new Intent(this, WatchFacesActivity.class)));
         for (java.util.Map.Entry<String, String> e : Features.ALL.entrySet()) {
             if (e.getKey().equals("/system/hostmanager")) continue;          // a developer switch (Developer options)
-            Ui.switchRow(this, root, e.getValue(), Features.enabled(this, e.getKey()), on -> { Features.set(this, e.getKey(), on); renderChecklist(); })
+            Ui.switchRow(this, root, Features.label(this, e.getKey()), Features.enabled(this, e.getKey()), on -> { Features.set(this, e.getKey(), on); renderChecklist(); })
                 .setEnabled(Features.available(this, e.getKey()));          // off and greyed out if the phone can't do it
         }
-        Ui.switchRow(this, root, "Health: sync the full history (off: today's summary only)", Features.healthFull(this), on -> Features.set(this, Features.HEALTH_FULL, on))
+        Ui.switchRow(this, root, getString(R.string.main_health_full), Features.healthFull(this), on -> Features.set(this, Features.HEALTH_FULL, on))
             .setEnabled(HealthBridge.available(this));
         if (!HealthBridge.available(this))
-            Ui.note(this, root, "Health sync is off: this phone doesn't have Android's Health Connect (built into Android 14 and later), so your watch's health data stays on the watch.");
-        Ui.note(this, root, "Changes apply right away. Health mode changes apply the next time the watch connects.");
+            Ui.note(this, root, getString(R.string.main_health_unavailable));
+        Ui.note(this, root, getString(R.string.main_changes_apply));
 
-        Ui.header(this, root, "Send to your watch");
-        Ui.button(this, root, "Photos", v -> {
+        Ui.header(this, root, getString(R.string.main_send_to_watch));
+        Ui.button(this, root, getString(R.string.main_photos), v -> {
             Intent i = new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES).putExtra(android.provider.MediaStore.EXTRA_PICK_IMAGES_MAX, 50);
             startActivityForResult(i, REQ_PHOTOS);                          // Photo Picker: no permission needed
         });
-        Ui.button(this, root, "Music", v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+        Ui.button(this, root, getString(R.string.main_music), v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), REQ_MUSIC));
 
-        Ui.header(this, root, "Voice memos");
+        Ui.header(this, root, getString(R.string.main_voice_memos));
         int vs = getSharedPreferences("voicememo", MODE_PRIVATE).getInt("transfer_state", 0);
-        Ui.switchRow(this, root, "Copy voice memos to the phone automatically", vs != 2,
+        Ui.switchRow(this, root, getString(R.string.main_voice_auto), vs != 2,
             on -> getSharedPreferences("voicememo", MODE_PRIVATE).edit().putInt("transfer_state", on ? 0 : 2).apply());
-        Ui.button(this, root, "Get voice memos now", v -> { WatchService.voiceMemosNow(); Ui.toast(this, "Asked the watch"); });
-        Ui.note(this, root, "Voice memos are saved in Recordings/Sounds/Gear (transcripts in Documents/Watch), pictures from the watch in Pictures/Watch.");
+        Ui.button(this, root, getString(R.string.main_voice_now), v -> { WatchService.voiceMemosNow(); Ui.toast(this, getString(R.string.main_asked_watch)); });
+        Ui.note(this, root, getString(R.string.main_where_files));
 
         setContentView(scroll);
         String dbg = getIntent().getStringExtra("debug_associate");      // tests and Developer options: open the system dialog
@@ -76,9 +78,9 @@ public class MainActivity extends Activity {
     @Override protected void onPause() { super.onPause(); ui.removeCallbacks(tick); }
 
     @Override public boolean onCreateOptionsMenu(android.view.Menu m) {
-        m.add(0, MENU_NEW_WATCH, 0, "Set up a new watch…");
-        m.add(0, MENU_REPORT, 1, "Send a report…");
-        m.add(0, MENU_DEVELOPER, 2, "Developer options");
+        m.add(0, MENU_NEW_WATCH, 0, R.string.menu_new_watch);
+        m.add(0, MENU_REPORT, 1, R.string.menu_report);
+        m.add(0, MENU_DEVELOPER, 2, R.string.menu_developer);
         return true;
     }
     @Override public boolean onOptionsItemSelected(android.view.MenuItem item) {
@@ -95,28 +97,30 @@ public class MainActivity extends Activity {
         android.companion.AssociationInfo ai = watchAssociation();
         io.github.nicosp.watchbridge.services.HostManagerSession hm = WatchService.hostManagerSession();
         String addr = WatchService.connectedAddress();
-        String name = ai != null && ai.getDisplayName() != null ? ai.getDisplayName().toString() : "your watch";
-        String title, detail = null; int color = Ui.NEUTRAL;
+        boolean named = ai != null && ai.getDisplayName() != null;
+        String name = named ? ai.getDisplayName().toString() : getString(R.string.status_your_watch);
+        String nameStart = named ? name : getString(R.string.status_your_watch_start);   // at the start of a sentence
+        String title, detail = null; int color = Ui.NEUTRAL; boolean needsLibrary = false;
         if (ai == null && addr == null) {
-            title = "No watch set up yet";
-            detail = "Set up your Galaxy watch: one system dialog lets Watch Bridge reconnect by itself and grants what it needs (calls, contacts, messages, calendar, notifications).";
+            title = getString(R.string.status_no_watch);
+            detail = getString(R.string.status_no_watch_detail);
         } else if (WatchService.needsLibrary() && !WsmLibrary.available(this)) {
-            title = name.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + name.substring(1) + " needs Samsung's security library";
-            detail = "The watch checks the phone with Samsung's security protocol before it connects. Add Samsung's library once, from Samsung Accessory Service.";
-            color = Ui.BAD;
+            title = getString(R.string.status_needs_library, nameStart);
+            detail = getString(R.string.status_needs_library_detail);
+            color = Ui.BAD; needsLibrary = true;
         } else if (hm != null && hm.stopReason != null) {
-            title = "Stopped: not talking to " + name; detail = hm.stopReason; color = Ui.BAD;
+            title = getString(R.string.status_stopped, name); detail = hm.stopReason; color = Ui.BAD;
         } else if (addr != null && hm != null && (hm.oobe || hm.setupMode) && hm.state != io.github.nicosp.watchbridge.services.HostManagerSession.State.OOBE_DONE) {
-            title = hm.state == io.github.nicosp.watchbridge.services.HostManagerSession.State.OOBE_WAIT_USER ? "The new watch is ready to finish setup" : "Setting up the new watch…";
+            title = getString(hm.state == io.github.nicosp.watchbridge.services.HostManagerSession.State.OOBE_WAIT_USER ? R.string.status_new_watch_ready : R.string.status_new_watch_setting_up);
             color = Ui.WARN;
         } else if (addr != null && hm != null && hm.state == io.github.nicosp.watchbridge.services.HostManagerSession.State.CONNECTED) {
-            title = "Connected to " + name; color = Ui.OK;
-            if (hm.watchModel != null) detail = hm.watchModel + (hm.watchSw != null ? ", software " + hm.watchSw : "");
+            title = getString(R.string.status_connected, name); color = Ui.OK;
+            if (hm.watchModel != null) detail = hm.watchSw != null ? getString(R.string.status_model_software, hm.watchModel, hm.watchSw) : hm.watchModel;
         } else if (addr != null) {
-            title = "Connecting to " + name + "…"; color = Ui.WARN;
+            title = getString(R.string.status_connecting, name); color = Ui.WARN;
         } else {
-            title = name.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + name.substring(1) + " is not connected";
-            detail = "It reconnects by itself when the watch is nearby with Bluetooth on.";
+            title = getString(R.string.status_not_connected, nameStart);
+            detail = getString(R.string.status_not_connected_detail);
         }
         String key = title + "|" + detail + "|" + color;
         if (key.equals(statusCard.getTag())) return;                        // unchanged: don't rebuild (keeps buttons stable)
@@ -124,10 +128,10 @@ public class MainActivity extends Activity {
         ((android.graphics.drawable.GradientDrawable) statusCard.getBackground()).setColor(color);
         TextView t = Ui.text(this, statusCard, title); t.setTextSize(19); t.setTypeface(null, android.graphics.Typeface.BOLD);
         if (detail != null) Ui.text(this, statusCard, detail);
-        if (ai == null && addr == null) Ui.button(this, statusCard, "Set up your watch", v -> startSetup());
-        if (title.endsWith("security library")) Ui.button(this, statusCard, "Add the library", v -> startActivity(new Intent(this, WsmLibraryActivity.class)));
+        if (ai == null && addr == null) Ui.button(this, statusCard, getString(R.string.status_set_up_watch), v -> startSetup());
+        if (needsLibrary) Ui.button(this, statusCard, getString(R.string.status_add_library), v -> startActivity(new Intent(this, WsmLibraryActivity.class)));
         if (hm != null && hm.state == io.github.nicosp.watchbridge.services.HostManagerSession.State.OOBE_WAIT_USER)
-            Ui.button(this, statusCard, "Finish setting up the watch", v -> confirmFinishSetup());
+            Ui.button(this, statusCard, getString(R.string.status_finish_setup), v -> confirmFinishSetup());
     }
 
     /** Only what's still missing; nothing when all is set. */
@@ -136,34 +140,34 @@ public class MainActivity extends Activity {
         if (watchAssociation() == null) return;                              // the setup button comes first
         java.util.List<Runnable> rows = new java.util.ArrayList<>();
         if (!WsmLibrary.available(this) && !WatchService.needsLibrary())     // (when a watch asked, the status card says so)
-            rows.add(() -> item("Most Galaxy watches need Samsung's security library before they connect", "Add the library",
+            rows.add(() -> item(R.string.check_needs_library, R.string.status_add_library,
                 v -> startActivity(new Intent(this, WsmLibraryActivity.class))));
-        if (!notificationAccess()) rows.add(() -> item("Notifications can't reach the watch yet", "Allow notification access", v -> requestNotificationAccess()));
+        if (!notificationAccess()) rows.add(() -> item(R.string.check_notifications, R.string.check_notifications_action, v -> requestNotificationAccess()));
         android.os.PowerManager pm = getSystemService(android.os.PowerManager.class);
         if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName()))
-            rows.add(() -> item("Android may stop Watch Bridge in the background", "Allow running in the background",
+            rows.add(() -> item(R.string.check_background, R.string.check_background_action,
                 v -> startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + getPackageName())))));
         if (Features.enabled(this, "/system/watch_pedometer") && HealthBridge.available(this) && checkSelfPermission("android.permission.health.WRITE_STEPS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
-            rows.add(() -> item("Health data from the watch has nowhere to go", "Allow Health Connect", v -> {
+            rows.add(() -> item(R.string.check_health, R.string.check_health_action, v -> {
                 try { startActivity(new Intent(android.health.connect.HealthConnectManager.ACTION_MANAGE_HEALTH_PERMISSIONS).putExtra(Intent.EXTRA_PACKAGE_NAME, getPackageName())); }
-                catch (Exception e) { Ui.toast(this, "Health Connect not available: " + e.getMessage()); }
+                catch (Exception e) { Ui.toast(this, getString(R.string.check_health_unavailable, e.getMessage())); }
             }));
         if (Features.enabled(this, "/system/lbs-server")) {
             if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED)
-                rows.add(() -> item("Location sharing is on, but location isn't allowed", "Allow location",
+                rows.add(() -> item(R.string.check_location, R.string.check_location_action,
                     v -> requestPermissions(new String[]{ android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION }, 2)));
             else if (checkSelfPermission(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED)
-                rows.add(() -> item("Location works only while Watch Bridge is open", "Allow location all the time",   // a separate step on Android
+                rows.add(() -> item(R.string.check_location_background, R.string.check_location_background_action,   // a separate step on Android
                     v -> requestPermissions(new String[]{ android.Manifest.permission.ACCESS_BACKGROUND_LOCATION }, 3)));
         }
         if (rows.isEmpty()) return;
-        Ui.header(this, checklist, "To finish setting up");
+        Ui.header(this, checklist, getString(R.string.check_header));
         for (Runnable r : rows) r.run();
     }
-    private void item(String why, String action, View.OnClickListener l) {
+    private void item(int why, int action, View.OnClickListener l) {
         LinearLayout c = Ui.card(this, checklist, Ui.WARN);
-        Ui.text(this, c, why);
-        Ui.button(this, c, action, l);
+        Ui.text(this, c, getString(why));
+        Ui.button(this, c, getString(action), l);
     }
 
     private static final int REQ_BT = 11, REQ_BT_NEW = 12;
@@ -171,20 +175,15 @@ public class MainActivity extends Activity {
 
     /** Brand-new watch: explain, then find it in pairing mode (system dialog), associate, bond, connect in setup mode. */
     private void startNewWatch() {
-        new android.app.AlertDialog.Builder(this).setTitle("Set up a new watch")
-            .setMessage("Only for a watch that has never been set up, or was reset on purpose.\n\n"
-                + "1. Put the watch in pairing mode (it shows the phone icon / \"Install Galaxy Wearable\").\n"
-                + "2. Pick it in the next screen and confirm the code on both devices.\n"
-                + "3. Watch Bridge runs the watch's first-time setup. You confirm once more at the end.\n\n"
-                + "A watch with Reactivation Lock on can't be set up (that needs Samsung's servers); Watch Bridge then stops without changing anything.\n\n"
-                + "Your already-set-up watch is never put through this.")
-            .setPositiveButton("Continue", (d, w) -> {
+        new android.app.AlertDialog.Builder(this).setTitle(R.string.new_watch_title)
+            .setMessage(R.string.new_watch_message)
+            .setPositiveButton(R.string.action_continue, (d, w) -> {
                 newWatchFlow = true;
                 if (checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED)
                     requestPermissions(new String[]{ android.Manifest.permission.BLUETOOTH_CONNECT }, REQ_BT_NEW);
                 else associate(null);                                       // scan by name: finds a watch in pairing mode
             })
-            .setNegativeButton("Cancel", null).show();
+            .setNegativeButton(android.R.string.cancel, null).show();
     }
     /** After association: bond (Android's own code dialog), then connect in setup mode. */
     private void bondAndSetUp(String mac) {
@@ -197,19 +196,18 @@ public class MainActivity extends Activity {
                     BluetoothDevice dev = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice.class);
                     if (dev == null || !mac.equalsIgnoreCase(dev.getAddress())) return;
                     int st = i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, -1);
-                    if (st == BluetoothDevice.BOND_BONDED) { try { unregisterReceiver(this); } catch (Exception ignored) {} toast("Paired: setting up the watch"); connect(dev); }
-                    else if (st == BluetoothDevice.BOND_NONE) { try { unregisterReceiver(this); } catch (Exception ignored) {} toast("Pairing failed or was cancelled"); }
+                    if (st == BluetoothDevice.BOND_BONDED) { try { unregisterReceiver(this); } catch (Exception ignored) {} toast(getString(R.string.pair_paired)); connect(dev); }
+                    else if (st == BluetoothDevice.BOND_NONE) { try { unregisterReceiver(this); } catch (Exception ignored) {} toast(getString(R.string.pair_failed)); }
                 }
             }, new android.content.IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED), RECEIVER_EXPORTED);
-            if (!d.createBond()) toast("Could not start pairing");
-        } catch (SecurityException e) { toast("Bluetooth permission missing"); }
+            if (!d.createBond()) toast(getString(R.string.pair_could_not_start));
+        } catch (SecurityException e) { toast(getString(R.string.bt_permission_missing)); }
     }
     private void confirmFinishSetup() {
-        new android.app.AlertDialog.Builder(this).setTitle("Finish setting up the watch")
-            .setMessage("This ends the watch's first-time setup. By continuing you accept the watch's terms of use as shown on the watch. "
-                + "Watch Bridge sends no diagnostic data and enables no location services for Samsung.")
-            .setPositiveButton("Finish", (d, w) -> toast(WatchService.finishNewWatchSetup() ? "Finishing setup..." : "The watch isn't ready yet"))
-            .setNegativeButton("Not now", null).show();
+        new android.app.AlertDialog.Builder(this).setTitle(R.string.status_finish_setup)
+            .setMessage(R.string.finish_setup_message)
+            .setPositiveButton(R.string.finish_setup_finish, (d, w) -> toast(getString(WatchService.finishNewWatchSetup() ? R.string.finish_setup_finishing : R.string.finish_setup_not_ready)))
+            .setNegativeButton(R.string.action_not_now, null).show();
     }
     /**
      * The system dialog only lists an already-paired (bonded/connected) watch when asked for that
@@ -224,22 +222,22 @@ public class MainActivity extends Activity {
         BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
         try { if (a != null) for (BluetoothDevice d : a.getBondedDevices()) { String n = safeName(d); if (n != null && n.toLowerCase().matches(".*(galaxy watch|gear|watch3|watch 3).*")) watches.add(d); } }
         catch (SecurityException ignored) {}
-        if (watches.isEmpty()) { toast("No paired Galaxy watch found: looking for one in pairing mode"); associate(null); return; }
+        if (watches.isEmpty()) { toast(getString(R.string.setup_no_paired_watch)); associate(null); return; }
         if (watches.size() == 1) { associate(watches.get(0).getAddress()); return; }
         String[] names = new String[watches.size()];
         for (int i = 0; i < names.length; i++) names[i] = safeName(watches.get(i)) + "  (" + watches.get(i).getAddress() + ")";
-        new android.app.AlertDialog.Builder(this).setTitle("Which watch?").setItems(names, (dl, w) -> associate(watches.get(w).getAddress())).show();
+        new android.app.AlertDialog.Builder(this).setTitle(R.string.setup_which_watch).setItems(names, (dl, w) -> associate(watches.get(w).getAddress())).show();
     }
     @Override public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
         super.onRequestPermissionsResult(req, perms, res);
         if (req == REQ_BT_NEW) {
             if (res.length > 0 && res[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) associate(null);
-            else toast("Watch Bridge needs the nearby-devices permission to find the watch");
+            else toast(getString(R.string.setup_needs_nearby_new));
             return;
         }
         if (req == REQ_BT) {
             if (res.length > 0 && res[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) startSetup();
-            else toast("Watch Bridge needs the nearby-devices permission to find your paired watch");
+            else toast(getString(R.string.setup_needs_nearby));
         }
     }
 
@@ -270,7 +268,7 @@ public class MainActivity extends Activity {
      */
     private void associate(String addr) {
         android.companion.CompanionDeviceManager cdm = getSystemService(android.companion.CompanionDeviceManager.class);
-        if (cdm == null) { toast("Companion devices not supported"); return; }
+        if (cdm == null) { toast(getString(R.string.setup_no_companion)); return; }
         android.companion.BluetoothDeviceFilter.Builder f = new android.companion.BluetoothDeviceFilter.Builder();
         if (addr != null) f.setAddress(addr);
         else f.setNamePattern(java.util.regex.Pattern.compile("(?i).*(galaxy watch|gear|watch3|watch 3).*"));
@@ -281,10 +279,10 @@ public class MainActivity extends Activity {
             .build();
         cdm.associate(req, getMainExecutor(), new android.companion.CompanionDeviceManager.Callback() {
             @Override public void onAssociationPending(android.content.IntentSender sender) {
-                try { startIntentSenderForResult(sender, REQ_ASSOCIATE, null, 0, 0, 0); } catch (Exception e) { toast("Association: " + e.getMessage()); }
+                try { startIntentSenderForResult(sender, REQ_ASSOCIATE, null, 0, 0, 0); } catch (Exception e) { toast(getString(R.string.setup_association_error, e.getMessage())); }
             }
             @Override public void onAssociationCreated(android.companion.AssociationInfo info) { onAssociated(info); }
-            @Override public void onFailure(CharSequence error) { toast("Association failed: " + error); }
+            @Override public void onFailure(CharSequence error) { toast(getString(R.string.setup_association_failed, error)); }
         });
     }
     /** Watch presence (by association id on Android 16+, by address before), then make sure notification access is on. */
@@ -296,13 +294,13 @@ public class MainActivity extends Activity {
             if (android.os.Build.VERSION.SDK_INT >= 36)
                 cdm.startObservingDevicePresence(new android.companion.ObservingDevicePresenceRequest.Builder().setAssociationId(info.getId()).build());
             else if (mac != null) cdm.startObservingDevicePresence(mac);
-        } catch (Exception e) { toast("Presence monitoring: " + e.getMessage()); }
-        if (newWatchFlow && mac != null) { newWatchFlow = false; bondAndSetUp(mac); toast("Watch found: confirm the pairing code"); return; }
+        } catch (Exception e) { toast(getString(R.string.setup_presence_error, e.getMessage())); }
+        if (newWatchFlow && mac != null) { newWatchFlow = false; bondAndSetUp(mac); toast(getString(R.string.setup_found_confirm_code)); return; }
         if (mac != null) {                                             // remember + connect right away
             Intent i = new Intent(this, WatchService.class).putExtra("watch_addr", mac);
             try { startForegroundService(i); } catch (Exception ignored) {}
         }
-        toast("Watch set up: it will reconnect automatically");
+        toast(getString(R.string.setup_done));
         if (!notificationAccess()) requestNotificationAccess();
         recreate();                                                    // show the new state
     }
@@ -314,7 +312,7 @@ public class MainActivity extends Activity {
             if (data.getClipData() != null) for (int i = 0; i < data.getClipData().getItemCount(); i++) uris.add(data.getClipData().getItemAt(i).getUri());
             else if (data.getData() != null) uris.add(data.getData());
             if (req == REQ_PHOTOS) MediaPush.sendPhotos(this, uris); else MediaPush.sendMusic(this, uris);
-            toast("Sending " + uris.size() + " file(s) to the watch");
+            toast(getResources().getQuantityString(R.plurals.send_files, uris.size(), uris.size()));
         } else if (req == REQ_ASSOCIATE && res == RESULT_OK && data != null) {
             android.companion.AssociationInfo info = data.getParcelableExtra(android.companion.CompanionDeviceManager.EXTRA_ASSOCIATION, android.companion.AssociationInfo.class);
             if (info != null) onAssociated(info);
@@ -353,6 +351,6 @@ public class MainActivity extends Activity {
         Intent i = new Intent(this, WatchService.class);
         i.putExtra("watch_addr", d.getAddress());
         startForegroundService(i);
-        Toast.makeText(this, "Connecting to " + d.getAddress() + "…", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, getString(R.string.connecting_to, d.getAddress()), Toast.LENGTH_SHORT).show();
     }
 }

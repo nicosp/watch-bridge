@@ -11,12 +11,12 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
-/** Small view helpers shared by the main screen and the developer screen (no layout XML in this app). */
+/** Small view helpers shared by the screens (no layout XML in this app; text is in app/res/values/strings.xml). */
 final class Ui {
     private Ui() {}
 
     /** Follow the system's dark / light setting (call before super.onCreate). Chosen in code because the
-     *  app has no resources to hold a DayNight theme; a theme change recreates the activity. */
+     *  app defines no theme resources; a theme change recreates the activity. */
     static void applyTheme(Activity a) {
         int night = a.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
         a.setTheme(night == android.content.res.Configuration.UI_MODE_NIGHT_YES
@@ -70,8 +70,8 @@ final class Ui {
     static void onExportResult(Activity a, Intent data) {
         if (data == null || data.getData() == null) return;
         new Thread(() -> {
-            try { int n = DiagnosticsExport.write(a, data.getData()); a.runOnUiThread(() -> toast(a, "Exported " + n + " files")); }
-            catch (Exception e) { a.runOnUiThread(() -> toast(a, "Export failed: " + e.getMessage())); }
+            try { int n = DiagnosticsExport.write(a, data.getData()); a.runOnUiThread(() -> toast(a, a.getString(io.github.nicosp.watchbridge.R.string.export_done, n))); }
+            catch (Exception e) { a.runOnUiThread(() -> toast(a, a.getString(io.github.nicosp.watchbridge.R.string.export_failed, e.getMessage()))); }
         }).start();
     }
 }

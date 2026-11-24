@@ -32,6 +32,14 @@ public final class WatchFacesActivity extends Activity {
     private LinearLayout list;
     private TextView status;
     private String pending;                                            // the face being shown or removed
+    private static final long ANSWER_MS = 15_000;                      // then: the watch didn't answer
+    private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable noAnswer = () -> {
+        if (pending == null) return;
+        status.setText(getString(R.string.faces_no_answer, nameOf(pending)));
+        pending = null; render();
+    };
+    private void waitFor(String pkg) { pending = pkg; main.removeCallbacks(noAnswer); main.postDelayed(noAnswer, ANSWER_MS); }
 
     @Override protected void onCreate(Bundle b) {
         Ui.applyTheme(this);
@@ -51,8 +59,9 @@ public final class WatchFacesActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         WatchService.facesUi = () -> runOnUiThread(this::render);
+        WatchService.faceOrderUi = took -> runOnUiThread(() -> { if (!took) status.setText(R.string.faces_order_not_taken); });
         WatchService.faceRemovedUi = (pkg, ok) -> runOnUiThread(() -> {
-            pending = null;
+            pending = null; main.removeCallbacks(noAnswer);
             String name = nameOf(pkg);
             status.setText(getString(ok ? R.string.faces_removed : R.string.faces_remove_failed, name));
             render();
@@ -63,7 +72,8 @@ public final class WatchFacesActivity extends Activity {
     }
     @Override protected void onPause() {
         super.onPause();
-        WatchService.facesUi = null; WatchService.faceRemovedUi = null;
+        WatchService.facesUi = null; WatchService.faceRemovedUi = null; WatchService.faceOrderUi = null;
+        main.removeCallbacks(noAnswer); pending = null;                 // a late answer still updates the list
     }
     @Override public boolean onNavigateUp() { finish(); return true; }
 
@@ -97,7 +107,7 @@ public final class WatchFacesActivity extends Activity {
             return;
         }
         if (pending != null && pending.equals(faces.current())) {      // the watch switched
-            status.setText(getString(R.string.faces_shown, nameOf(pending))); pending = null;
+            status.setText(getString(R.string.faces_shown, nameOf(pending))); pending = null; main.removeCallbacks(noAnswer);
         }
         if (hm == null) status.setText(R.string.faces_offline);
         else if (status.getText().toString().equals(getString(R.string.faces_offline))) status.setText("");
@@ -166,7 +176,7 @@ public final class WatchFacesActivity extends Activity {
             case ACT_SHOW:
                 if (f.packageName.equals(hm.faces.current())) { status.setText(getString(R.string.faces_already_showing, f.name)); return; }
                 if (!WatchService.sendHostManager(hm.setFace(f.packageName))) { status.setText(R.string.faces_connect_first); return; }
-                pending = f.packageName;
+                waitFor(f.packageName);
                 status.setText(getString(R.string.faces_showing, f.name));
                 render();
                 return;
@@ -186,7 +196,7 @@ public final class WatchFacesActivity extends Activity {
                     .setPositiveButton(R.string.faces_remove_confirm, (d, w) -> {
                         HostManagerSession h = live();
                         if (h == null || !WatchService.sendHostManager(h.removeFace(f.packageName))) { status.setText(R.string.faces_connect_first); return; }
-                        pending = f.packageName;
+                        waitFor(f.packageName);
                         status.setText(getString(R.string.faces_removing, f.name));
                         render();
                     })

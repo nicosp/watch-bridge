@@ -3,14 +3,18 @@ package io.github.nicosp.watchbridge.app;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import io.github.nicosp.watchbridge.R;
+
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /** Per-feature on/off switches (so a misbehaving feature can be turned off without a rebuild). */
 final class Features {
     private static final String PREF = "features";
-    /** profile -> label shown in the UI (the host manager keeps the watch's connection itself). */
+    /** profile -> English name, in screen order (reports; the screens use label()). */
     static final Map<String, String> ALL = new LinkedHashMap<>();
+    private static final Map<String, Integer> LABELS = new HashMap<>();
     static {
         ALL.put("/system/hostmanager", "Watch setup handshake (host manager)");
         ALL.put("/system/NotificationService", "Notifications");
@@ -31,6 +35,28 @@ final class Features {
         ALL.put("/system/lbs-server", "Share the phone's location with the watch");
         ALL.put("/wearable/cameracontrol", "Camera remote (the watch takes pictures with the phone's camera)");
     }
+    static {
+        LABELS.put("/system/hostmanager", R.string.feature_system_hostmanager);
+        LABELS.put("/system/NotificationService", R.string.feature_system_notificationservice);
+        LABELS.put("/system/callhandler", R.string.feature_system_callhandler);
+        LABELS.put("/system/fmp", R.string.feature_system_fmp);
+        LABELS.put("/system/alarm", R.string.feature_system_alarm);
+        LABELS.put("/system/music", R.string.feature_system_music);
+        LABELS.put("/system/weather2", R.string.feature_system_weather2);
+        LABELS.put("/system/calendar", R.string.feature_system_calendar);
+        LABELS.put("/system/watch_pedometer", R.string.feature_system_watch_pedometer);
+        LABELS.put("/system/b2contacts", R.string.feature_system_b2contacts);
+        LABELS.put("/system/voicememo", R.string.feature_system_voicememo);
+        LABELS.put("/app/gallery/receiver", R.string.feature_app_gallery_receiver);
+        LABELS.put("/app/gallery/transfer", R.string.feature_app_gallery_transfer);
+        LABELS.put("/system/musictransfer", R.string.feature_system_musictransfer);
+        LABELS.put("/app/minimessage", R.string.feature_app_minimessage);
+        LABELS.put("/system/webproxy", R.string.feature_system_webproxy);
+        LABELS.put("/system/lbs-server", R.string.feature_system_lbs_server);
+        LABELS.put("/wearable/cameracontrol", R.string.feature_wearable_cameracontrol);
+    }
+    /** The switch's label, in the phone's language. */
+    static String label(Context c, String profile) { Integer id = LABELS.get(profile); return id == null ? ALL.get(profile) : c.getString(id); }
     static final String HEALTH_FULL = "health_full_sync";
     private Features() {}
 

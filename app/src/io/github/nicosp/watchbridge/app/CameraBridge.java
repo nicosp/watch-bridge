@@ -83,7 +83,7 @@ final class CameraBridge {
             if (screen != null) return;
             Log.w(TAG, "the camera screen didn't open (background start blocked?)");
             android.app.PendingIntent tap = android.app.PendingIntent.getActivity(c, 0, i, android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT);
-            Notify.post(c, "Your watch wants to use the camera", "Tap to open the camera remote", tap);
+            Notify.post(c, c.getString(io.github.nicosp.watchbridge.R.string.camera_wanted), c.getString(io.github.nicosp.watchbridge.R.string.camera_wanted_text), tap);
             REMOTE.cameraFailed("phone-screen-not-opened");
         };
         MAIN.postDelayed(launchTimeout, 8000);

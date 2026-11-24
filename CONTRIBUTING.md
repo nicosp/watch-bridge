@@ -173,6 +173,12 @@ the **Artifacts** of its Tests run.
   (`services/email` is specified but not planned: mail apps' notifications
   already reach the watch, and an inbox would need a mail client in the app.)
 - **Open questions** in the specs, marked `TODO(capture)` or "unconfirmed".
+- **Translations.** The app's text is in
+  [app/res/values/strings.xml](app/res/values/strings.xml). Copy it to
+  `app/res/values-<language>/strings.xml` (for example `values-de`) and
+  translate the values; keep the names, the `%1$s`-style placeholders and the
+  `\'` escapes. Developer diagnostics (Connection details, compatibility
+  options, reports) stay in English so maintainers can read them.
 
 ### Rules
 
@@ -180,7 +186,7 @@ the **Artifacts** of its Tests run.
   issues or pull requests.
 - Run `./run-all-tests.sh` before opening a pull request. CI runs the
   pure-Java tests and builds the app on every pull request, and runs the codec
-  tests on an emulator. The tests that need Samsung's library run only locally.
+  tests and the app's screens on an emulator. The tests that need Samsung's library run only locally.
 - Keep Samsung material out of the repository: no APKs, `.so` files, decompiled
   sources or long code excerpts. Short excerpts quoted to explain a protocol
   detail, with a source reference, are fine in the specs.

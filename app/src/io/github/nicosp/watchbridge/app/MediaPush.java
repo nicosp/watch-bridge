@@ -46,11 +46,11 @@ final class MediaPush {
     static void sendMusic(Context ctx, List<Uri> uris) { start(ctx, WatchRouter.P_MUSIC, uris); }
 
     private static void start(Context ctx, String profile, List<Uri> uris) {
-        if (running) { Notify.post(ctx, "Already sending to the watch", ""); return; }
+        if (running) { Notify.post(ctx, ctx.getString(io.github.nicosp.watchbridge.R.string.media_busy), ""); return; }
         running = true;
         new Thread(() -> {
             try { run(ctx.getApplicationContext(), profile, uris); }
-            catch (Exception e) { Log.w(TAG, "send: " + e); Notify.post(ctx, "Sending to the watch failed", String.valueOf(e.getMessage())); }
+            catch (Exception e) { Log.w(TAG, "send: " + e); Notify.post(ctx, ctx.getString(io.github.nicosp.watchbridge.R.string.media_failed), String.valueOf(e.getMessage())); }
             finally {
                 running = false;
                 File[] left = new File(ctx.getCacheDir(), "push").listFiles();       // temp copies, also after errors
@@ -98,7 +98,7 @@ final class MediaPush {
             if (r[0] == 1) ok++;
             else {
                 fail++; Log.w(TAG, "SAFT failed for " + i.file.getName() + ": reason " + r[1]);
-                if (r[1] == Saft.R_SPACE) { cancelReason = "no-space"; Notify.post(ctx, "Watch storage is full", ""); }
+                if (r[1] == Saft.R_SPACE) { cancelReason = "no-space"; Notify.post(ctx, ctx.getString(io.github.nicosp.watchbridge.R.string.media_full), ""); }
                 if (!gallery) { ch.send(MusicTransferCodec.cancelReq("sending-error", ok, fail)); break; }
             }
             if (gallery) Thread.sleep(50);                                         // next file 50 ms later on BT
@@ -109,7 +109,8 @@ final class MediaPush {
             try { ended.get(5, TimeUnit.SECONDS); } catch (Exception ignored) {}
         } else if (fail == 0 && cancelReason == null) ch.send(MusicTransferCodec.sendStopInd(ok));
         for (Item i : items) i.file.delete();
-        Notify.post(ctx, (gallery ? "Photos" : "Music") + " sent to the watch", ok + " sent" + (skipped > 0 ? ", " + skipped + " already there" : "") + (fail > 0 ? ", " + fail + " failed" : ""));
+        Notify.post(ctx, ctx.getString(gallery ? io.github.nicosp.watchbridge.R.string.media_photos_sent : io.github.nicosp.watchbridge.R.string.media_music_sent), ctx.getString(io.github.nicosp.watchbridge.R.string.media_result, ok)
+            + (skipped > 0 ? ctx.getString(io.github.nicosp.watchbridge.R.string.media_result_skipped, skipped) : "") + (fail > 0 ? ctx.getString(io.github.nicosp.watchbridge.R.string.media_result_failed, fail) : ""));
     }
 
     /** Copy, then resize as Samsung: long side 720 when both sides > 730; panorama short side 360; GIF untouched; EXIF kept. */

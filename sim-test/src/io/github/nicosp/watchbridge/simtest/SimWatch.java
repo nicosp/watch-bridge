@@ -46,7 +46,7 @@ public class SimWatch implements Runnable {
     private WsmBlobCrypto wsm; private int fmpAgent = -1, hmAgent = -1, camAgent = -1; private boolean fmpOk, camOk, camShot;
     private final java.util.List<String> camSeen = new java.util.ArrayList<>(); private boolean camPlain = true;
     /** Package install (services/packages/INSTALL.md): the phone's request id, the file it named, and the end result. */
-    private String instReqId, instPath; private boolean instOk, instFile, faceSet, faceOrdered, faceRemoved; private Sess hmSess;
+    private String instReqId, instPath; private boolean instOk, instFile, faceSet, faceOrdered, faceRemoved; private String faceOrder; private Sess hmSess;
     static final String INSTALL_PKG = "com.example.face";
     /** Watch faces: two installed, the first showing; the phone switches to the second. */
     static final String FACE_A = "com.samsung.watchface.info", FACE_B = "org.example.tj", FACE_C = "org.example.extra";
@@ -222,7 +222,7 @@ public class SimWatch implements Runnable {
                     hm(new org.json.JSONObject().put("msgId", "mgr_clockslist_res").put("deviceid", WATCH).put("clocklistname", "clocklist.xml").put("clocklist", faceRemoved ? FACE_LIST.replaceAll("<item><AppName>Extra</AppName>.*?</item>", "") : FACE_LIST).toString(), s);
                 else if (!oobe && "mgr_clocks_order_req".equals(id))
                     hm(new org.json.JSONObject().put("msgId", "mgr_clocks_order_res").put("deviceid", WATCH)
-                        .put("data", "<Items><PackageName>" + FACE_B + "</PackageName><PackageName>" + FACE_A + "</PackageName></Items>").toString(), s);
+                        .put("data", faceOrder != null ? faceOrder : "<Items><PackageName>" + FACE_B + "</PackageName><PackageName>" + FACE_A + "</PackageName></Items>").toString(), s);
                 else if (!oobe && "mgr_apps_icon_req".equals(id))
                     hm(new org.json.JSONObject().put("msgId", "mgr_apps_icon_res").put("deviceid", WATCH).put("imagenamearray", new org.json.JSONArray().put("a.png").put("other_app.png"))
                         .put("imagedataarray", new org.json.JSONArray().put(java.util.Base64.getEncoder().encodeToString(saftPayload("icon", 300))).put("AAAA")).toString(), s);
@@ -235,6 +235,7 @@ public class SimWatch implements Runnable {
                     boolean ok = !enc && j.replace("\\/", "/").contains("<Items><PackageName>" + FACE_A + "</PackageName><PackageName>" + FACE_B + "</PackageName><PackageName>" + FACE_C + "</PackageName></Items>")
                         && j.replace("\\/", "/").contains("<TotalCount>3</TotalCount>");
                     Log.i(T, (ok ? "FACE_ORDER_REQ_OK" : "FACE_ORDER_REQ_FAIL") + " " + j); faceOrdered = true;
+                    faceOrder = new org.json.JSONObject(j).optString("data");          // the watch keeps it
                 }
                 else if ("mgr_wapps_uninstall_req".equals(id)) {           // only for a face the user installed
                     org.json.JSONObject q = new org.json.JSONObject(j);

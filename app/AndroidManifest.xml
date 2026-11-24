@@ -50,17 +50,17 @@
 
     <!-- To read Samsung's WSM library from Samsung Accessory Service when it is installed (WsmLibrary). -->
     <queries><package android:name="com.samsung.accessory"/></queries>
-    <application android:name=".app.WatchBridgeApp" android:label="Watch Bridge"
+    <application android:name=".app.WatchBridgeApp" android:label="@string/app_name"
                  android:extractNativeLibs="true"
                  android:hasCode="true">
 
-        <activity android:name=".app.DeveloperActivity" android:exported="false" android:label="Developer options"/>
+        <activity android:name=".app.DeveloperActivity" android:exported="false" android:label="@string/dev_title"/>
         <!-- Samsung's WSM library runs only here: no permissions, no access to the app's data (WsmService). -->
         <service android:name=".app.secure.WsmService" android:isolatedProcess="true" android:process=":wsm" android:exported="false"/>
-        <activity android:name=".app.WsmLibraryActivity" android:exported="false" android:label="Samsung's security library"/>
-        <activity android:name=".app.ReportActivity" android:exported="false" android:label="Send a report"/>
-        <activity android:name=".app.WatchFacesActivity" android:exported="false" android:label="Watch faces"/>
-        <activity android:name=".app.CameraActivity" android:exported="false" android:label="Camera remote"
+        <activity android:name=".app.WsmLibraryActivity" android:exported="false" android:label="@string/lib_title"/>
+        <activity android:name=".app.ReportActivity" android:exported="false" android:label="@string/report_title"/>
+        <activity android:name=".app.WatchFacesActivity" android:exported="false" android:label="@string/main_watch_faces"/>
+        <activity android:name=".app.CameraActivity" android:exported="false" android:label="@string/camera_title"
                   android:screenOrientation="portrait" android:excludeFromRecents="true" android:taskAffinity=".camera"/>
         <!-- The shareable report, read-only, to the app picked in the share sheet (URI grant only). -->
         <provider android:name=".app.ReportProvider" android:authorities="io.github.nicosp.watchbridge.reports"

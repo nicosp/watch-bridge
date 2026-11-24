@@ -128,15 +128,16 @@ adb_ shell am broadcast -n "$PKG/.app.DebugInject" --es profile /system/Notifica
 nlog() { adb_ logcat -d -s NotiForwarder:*; }
 if nlog | grep -q "watch INIT: features"; then pass "notifications: the watch's INIT is read"; else failm "notifications: INIT not handled"; fi
 TITLE="WB Title"; BODY="WB body text"                                   # 8 and 12 bytes
-adb_ shell cmd notification post -t "'$TITLE'" wbtest "'$BODY'" >/dev/null; sleep 3
-fwd="$(nlog | grep -E -- "-> watch seq [0-9]+ [0-9]+\|com\.android\.shell\|[0-9]+\|wbtest\|" | tail -1)"
+NTAG="wbtest$$"                                                         # unique: an earlier run's may still be snoozed
+adb_ shell cmd notification post -t "'$TITLE'" "$NTAG" "'$BODY'" >/dev/null; sleep 3
+fwd="$(nlog | grep -E -- "-> watch seq [0-9]+ [0-9]+\|com\.android\.shell\|[0-9]+\|$NTAG\|" | tail -1)"
 seq="$(grep -oE 'seq [0-9]+' <<<"$fwd" | grep -oE '[0-9]+')"; key="$(sed -E 's/.*-> watch seq [0-9]+ ([^ ]+).*/\1/' <<<"$fwd")"
 if [ -n "$seq" ] && grep -q "(popup)" <<<"$fwd"; then pass "notifications: a new one goes to the watch as a popup (seq $seq)"
 else failm "notifications: the posted notification wasn't forwarded as a popup"; fi
 if [ -n "$seq" ] && nlog | grep -E "\(no watch connected\) v2 type 0 seq $seq attrs" | tail -1 | grep -qE " 0:17 .* 26:8 27:12 "; then
   pass "notifications: its packet carries the app, title and text (0:17 26:8 27:12)"
 else failm "notifications: packet attributes wrong: $(nlog | grep -E "v2 type 0 seq ${seq:-x} " | tail -1)"; fi
-[ -n "$key" ] && adb_ shell "cmd notification snooze --for 600000 '$key'" >/dev/null; sleep 3   # no 'cancel' subcommand
+[ -n "$key" ] && adb_ shell "cmd notification snooze --for 60000 '$key'" >/dev/null; sleep 3   # no 'cancel' subcommand
 if [ -n "$seq" ] && nlog | grep -qE "\(no watch connected\) v2 type 2 seq $seq "; then pass "notifications: gone from the phone -> READ to the watch"
 else failm "notifications: no READ after dismissing"; fi
 adb_ shell cmd notification disallow_listener "$PKG/$PKG.app.PhoneNotificationListener"

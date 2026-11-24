@@ -38,8 +38,9 @@ skip() {  # <reason> [optional]: optional prerequisites (emulator, NDK, Samsung'
 jc() {
   local out="$1" cp="$2"; shift 2
   rm -rf "$out"; mkdir -p "$out"
-  local log; log="$(javac -nowarn -encoding UTF-8 ${cp:+-cp "$cp"} -d "$out" "$@" 2>&1)"; local r=$?
-  [ $r -eq 0 ] || { echo "$log" | grep -v '^Note:' | head -40; echo "COMPILE FAILED"; }
+  # a capped heap: these runs share the machine with the emulator
+  local log; log="$(javac -J-Xmx512m -nowarn -encoding UTF-8 ${cp:+-cp "$cp"} -d "$out" "$@" 2>&1)"; local r=$?
+  [ $r -eq 0 ] || { echo "$log" | grep -v '^Note:' | head -40; [ -n "$log" ] || echo "javac exited with $r and no message (killed?)"; echo "COMPILE FAILED"; }
   return $r
 }
 need_jar()  { [ -f "$JAR" ] || { skip "android.jar not found (install an SDK platform; see ./doctor.sh)"; return 1; }; }
@@ -330,6 +331,11 @@ if step "Android versions: no API newer than minSdk without a version check (re/
   else
     python3 -I "$HERE/re/api-check.py" "$HERE/app/build/classes" "$APIXML" "$MINSDK" "$HERE/re/api-check-allow.txt" || fail "Android API levels"
   fi
+fi
+
+if step "App text: translatable, translations keep their placeholders (re/strings-check.py)"; then
+  if command -v python3 >/dev/null; then python3 -I "$HERE/re/strings-check.py" "$HERE" || fail "app text"
+  else skip "needs python3" optional; fi
 fi
 
 if step "App starts on the emulator (catches crashes on that Android version)"; then

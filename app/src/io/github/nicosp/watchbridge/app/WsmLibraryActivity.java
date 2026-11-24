@@ -8,6 +8,8 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import io.github.nicosp.watchbridge.R;
+
 /** "Samsung's security library": what it is, whether it's there, and adding or removing it. */
 public class WsmLibraryActivity extends Activity {
     private static final int REQ_PICK = 1;
@@ -16,7 +18,7 @@ public class WsmLibraryActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         Ui.applyTheme(this);
         super.onCreate(b);
-        setTitle("Samsung's security library");
+        setTitle(R.string.lib_title);
         if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
         render();
     }
@@ -29,32 +31,28 @@ public class WsmLibraryActivity extends Activity {
 
         boolean bundled = WsmLibrary.bundled(this), added = WsmLibrary.added(this), engineOnly = WsmLibrary.engineOnly(this);
         LinearLayout card = Ui.card(this, root, bundled || added ? Ui.OK : Ui.WARN);
-        TextView t = Ui.text(this, card, bundled ? "Included in this build" : added ? "Added" : "Not added yet");
+        TextView t = Ui.text(this, card, getString(bundled ? R.string.lib_included : added ? R.string.lib_added : R.string.lib_not_added));
         t.setTextSize(19); t.setTypeface(null, android.graphics.Typeface.BOLD);
-        Ui.text(this, card, "Galaxy watches check the phone with Samsung's security protocol before they connect. "
-            + "Watch Bridge uses Samsung's own library for this step and nothing else. It can't be included in Watch Bridge, "
-            + "so you add it once" + (engineOnly ? ": one file, libwsm2.so, " : " ") + "from Samsung Accessory Service, a free Samsung app.");
-        Ui.note(this, card, "Only the build Watch Bridge has checked is accepted: it has no network, file or Android access (see SAMSUNG-BLOB.md).");
+        Ui.text(this, card, getString(engineOnly ? R.string.lib_explain_engine : R.string.lib_explain));
+        Ui.note(this, card, getString(R.string.lib_checked_only));
 
         if (!bundled) {
-            Ui.button(this, root, "How to get it", v -> openHelp());
-            Ui.header(this, root, added ? "Replace it" : "Add it");
+            Ui.button(this, root, getString(R.string.lib_how_to_get), v -> openHelp());
+            Ui.header(this, root, getString(added ? R.string.lib_replace : R.string.lib_add));
             if (WsmLibrary.installedSamsungApp(this) != null) {
-                Ui.button(this, root, "Use Samsung Accessory Service on this phone", v -> run(() -> WsmLibrary.addFromInstalled(this)));
+                Ui.button(this, root, getString(R.string.lib_use_installed), v -> run(() -> WsmLibrary.addFromInstalled(this)));
             } else {
-                Ui.note(this, root, "Install Samsung Accessory Service from Google Play (it works on any phone), then come back. "
-                    + "You can uninstall it again once the library is added.");
-                Ui.button(this, root, "Open Samsung Accessory Service in Google Play", v -> {
+                Ui.note(this, root, getString(R.string.lib_install_first));
+                Ui.button(this, root, getString(R.string.lib_open_play), v -> {
                     try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + WsmLibrary.SAMSUNG_PACKAGE))); }
                     catch (Exception e) { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=" + WsmLibrary.SAMSUNG_PACKAGE))); }
                 });
             }
-            Ui.button(this, root, engineOnly ? "Choose libwsm2.so or an APK file…" : "Choose an APK file…", v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+            Ui.button(this, root, getString(engineOnly ? R.string.lib_choose_engine : R.string.lib_choose_apk), v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_PICK));
-            Ui.note(this, root, (engineOnly ? "libwsm2.so (from lib/arm64-v8a in Samsung Accessory Service), or an APK of Samsung Accessory Service"
-                : "An APK of Samsung Accessory Service") + ", or an APK bundle (.apks, .xapk, .apkm).");
-            if (added) Ui.button(this, root, "Remove it", v -> {
-                WsmLibrary.remove(this); Ui.toast(this, "Removed. A connected watch keeps working until it disconnects."); render();
+            Ui.note(this, root, getString(engineOnly ? R.string.lib_choose_note_engine : R.string.lib_choose_note));
+            if (added) Ui.button(this, root, getString(R.string.lib_remove), v -> {
+                WsmLibrary.remove(this); Ui.toast(this, getString(R.string.lib_removed)); render();
             });
         }
         setContentView(scroll);
@@ -62,23 +60,23 @@ public class WsmLibraryActivity extends Activity {
 
     /** Adds in the background, then loads the library once to prove it works. */
     private void run(java.util.concurrent.Callable<String> add) {
-        Ui.toast(this, "Adding…");
+        Ui.toast(this, getString(R.string.lib_adding));
         new Thread(() -> {
             String err;
             try { err = add.call(); } catch (Exception e) { err = e.toString(); }
             if (err == null) {
                 try { io.github.nicosp.watchbridge.app.secure.WsmHost.check(this, WsmLibrary.engineFile(this)); }   // in the isolated process
-                catch (Throwable e) { err = "The library was added but doesn't load on this phone: " + e.getMessage(); WsmLibrary.remove(this); }
+                catch (Throwable e) { err = getString(R.string.lib_doesnt_load, e.getMessage()); WsmLibrary.remove(this); }
             }
             String msg = err;
             runOnUiThread(() -> {
                 if (isFinishing()) return;
                 if (msg == null) {
-                    Ui.toast(this, "Samsung's security library added");
+                    Ui.toast(this, getString(R.string.lib_added_toast));
                     if (WatchService.isRunning()) startForegroundService(new Intent(this, WatchService.class));   // reconnect now
                     render();
-                } else new android.app.AlertDialog.Builder(this).setTitle("Not added").setMessage(msg).setPositiveButton("OK", null)
-                    .setNeutralButton("How to get it", (d, w) -> openHelp()).show();
+                } else new android.app.AlertDialog.Builder(this).setTitle(R.string.lib_not_added_title).setMessage(msg).setPositiveButton(android.R.string.ok, null)
+                    .setNeutralButton(R.string.lib_how_to_get, (d, w) -> openHelp()).show();
             });
         }, "wsm-add").start();
     }

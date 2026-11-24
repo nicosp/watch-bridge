@@ -70,6 +70,9 @@ public final class HostManagerSession {
     /** Runs (router thread) when the watch answers a removeFace: the package, and whether it was removed. */
     public volatile java.util.function.BiConsumer<String, Boolean> faceRemoved;
     private final Set<String> pendingRemovals = new HashSet<>();
+    /** Runs (router thread) when the watch reports its order after a setFaceOrder: whether it is the one sent. */
+    public volatile java.util.function.Consumer<Boolean> orderAnswered;
+    private List<String> expectedOrder;
     private void facesChanged() { Runnable r = facesChanged; if (r != null) r.run(); }
     private final Set<String> pendingInstalls = Collections.synchronizedSet(new HashSet<>());
     /** from_where: 1 = Galaxy Store (also Samsung's own install-from-file path), 2 = another source. */
@@ -216,7 +219,16 @@ public final class HostManagerSession {
                 out.add(msg(false, "mgr_clocks_list_res", "result", "success", "reason", 0));
                 facesChanged(); break;
             case "mgr_clockslist_res": if (faces.setList(o.optString("clocklist", null)) > 0) facesChanged(); break;
-            case "mgr_clocks_order_res": if (faces.setOrder(o.optString("data", null)) > 0) facesChanged(); break;
+            case "mgr_clocks_order_res": {
+                if (faces.setOrder(o.optString("data", null)) > 0) facesChanged();
+                List<String> want = expectedOrder; expectedOrder = null;
+                if (want != null) {                                      // the check after our setFaceOrder
+                    List<String> now = new ArrayList<>(); for (WatchFaces.Face f : faces.list()) now.add(f.packageName);
+                    java.util.function.Consumer<Boolean> l = orderAnswered;
+                    if (l != null) l.accept(now.equals(want));
+                }
+                break;
+            }
             case "mgr_clock_set_idle_res": faces.setCurrent(o.optString("pkgName", null)); facesChanged(); break;
             case "mgr_wapps_uninstall_res": {                            // ours only (PMJSONReceiver.HandleWappsUninstallResultResponse)
                 String pkg = o.optString("result", "");                  // the package, or "failure"
@@ -362,13 +374,15 @@ public final class HostManagerSession {
         } catch (Exception e) { throw new RuntimeException(e); }
     }
     /** Sets the faces' order (every listed face, once): the phone sends its order file as
-     *  mgr_clocks_order_res, as Samsung's sendClockOrderXml. */
+     *  mgr_clocks_order_res, as Samsung's sendClockOrderXml, then asks for the watch's order to
+     *  check it took (orderAnswered). */
     public synchronized List<Out> setFaceOrder(List<String> packageNames) {
         if (!isUp()) return new ArrayList<>();
         String xml = faces.applyOrder(packageNames);
         if (xml == null) return new ArrayList<>();
+        expectedOrder = new ArrayList<>(packageNames);
         facesChanged();
-        return List.of(msg(false, "mgr_clocks_order_res", "data", xml));
+        return List.of(msg(false, "mgr_clocks_order_res", "data", xml), msg(false, "mgr_clocks_order_req"));
     }
     private static List<String> strings(org.json.JSONArray a) {
         List<String> out = new ArrayList<>(); if (a == null) return out;

@@ -82,15 +82,15 @@ public final class FindPhoneRinger {
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
         if (nm == null) return;
         if (nm.getNotificationChannel(CH) == null)
-            nm.createNotificationChannel(new NotificationChannel(CH, "Find my phone", NotificationManager.IMPORTANCE_HIGH));
+            nm.createNotificationChannel(new NotificationChannel(CH, ctx.getString(io.github.nicosp.watchbridge.R.string.fmp_channel), NotificationManager.IMPORTANCE_HIGH));
         PendingIntent found = PendingIntent.getBroadcast(ctx, 0, new Intent(ctx, FoundItReceiver.class),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification n = new Notification.Builder(ctx, CH)
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                .setContentTitle("Your watch is looking for this phone")
-                .setContentText("Tap to stop ringing")
+                .setContentTitle(ctx.getString(io.github.nicosp.watchbridge.R.string.fmp_title))
+                .setContentText(ctx.getString(io.github.nicosp.watchbridge.R.string.fmp_text))
                 .setContentIntent(found).setDeleteIntent(found).setOngoing(true)
-                .addAction(new Notification.Action.Builder(null, "Found it", found).build())
+                .addAction(new Notification.Action.Builder(null, ctx.getString(io.github.nicosp.watchbridge.R.string.fmp_found_it), found).build())
                 .build();
         nm.notify(NOTI_ID, n);
     }

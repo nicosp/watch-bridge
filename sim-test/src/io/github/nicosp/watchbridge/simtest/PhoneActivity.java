@@ -115,8 +115,11 @@ public class PhoneActivity extends Activity {
             for (int i = 0; i < 50 && !SimWatch.FACE_B.equals(f.current()); i++) Thread.sleep(100);
             Log.i(T, (SimWatch.FACE_B.equals(f.current()) ? "FACES_SET_OK" : "FACES_SET_FAIL") + " current=" + f.current());
             // move the preinstalled face up: [B, A, C] -> [A, B, C]
+            final java.util.concurrent.CountDownLatch checked = new java.util.concurrent.CountDownLatch(1); final boolean[] took = { false };
+            HM.orderAnswered = t -> { took[0] = t; checked.countDown(); };
             router(c).hostManagerSend(HM.setFaceOrder(f.moved(SimWatch.FACE_A, -1)));
-            Log.i(T, (f.list().get(0).packageName.equals(SimWatch.FACE_A) ? "FACES_ORDER_OK" : "FACES_ORDER_FAIL") + " list=" + f.list());
+            boolean confirmed = checked.await(5, java.util.concurrent.TimeUnit.SECONDS);
+            Log.i(T, (confirmed && took[0] && f.list().get(0).packageName.equals(SimWatch.FACE_A) ? "FACES_ORDER_OK" : "FACES_ORDER_FAIL") + " confirmed=" + (confirmed && took[0]) + " list=" + f.list());
             // remove: never the preinstalled face or the one showing; the installed one, once the watch agrees
             boolean refused = HM.removeFace(SimWatch.FACE_A).isEmpty() && HM.removeFace(SimWatch.FACE_B).isEmpty();
             final java.util.concurrent.CountDownLatch gone = new java.util.concurrent.CountDownLatch(1); final boolean[] okR = { false };

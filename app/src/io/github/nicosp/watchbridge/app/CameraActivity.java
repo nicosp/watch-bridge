@@ -98,11 +98,11 @@ public final class CameraActivity extends Activity {
         bar.setOrientation(LinearLayout.VERTICAL); bar.setGravity(Gravity.CENTER_HORIZONTAL);
         int pad = Ui.dp(this, 16); bar.setPadding(pad, pad, pad, pad);
         status = new TextView(this); status.setTextColor(Color.WHITE); status.setGravity(Gravity.CENTER);
-        status.setText("Camera remote: your watch controls this camera");
+        status.setText(io.github.nicosp.watchbridge.R.string.camera_status);
         bar.addView(status);
         LinearLayout buttons = new LinearLayout(this); buttons.setGravity(Gravity.CENTER);
-        Button shoot = new Button(this); shoot.setText("Take picture"); shoot.setOnClickListener(v -> takePicture());
-        Button close = new Button(this); close.setText("Close"); close.setOnClickListener(v -> finish());
+        Button shoot = new Button(this); shoot.setText(io.github.nicosp.watchbridge.R.string.camera_take_picture); shoot.setOnClickListener(v -> takePicture());
+        Button close = new Button(this); close.setText(io.github.nicosp.watchbridge.R.string.camera_close); close.setOnClickListener(v -> finish());
         buttons.addView(shoot); buttons.addView(close);
         bar.addView(buttons);
         root.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
@@ -201,7 +201,7 @@ public final class CameraActivity extends Activity {
                     double[] r = zoomRange();
                     zoom = Math.max(r[0], Math.min(r[1], 1));
                     CameraBridge.REMOTE.cameraOpened(front, r[0], r[1], hasAf(CaptureRequest.CONTROL_AF_MODE_AUTO));
-                    runOnUiThread(() -> status.setText("Camera remote: your watch controls this camera (" + (front ? "front" : "back") + ")"));
+                    runOnUiThread(() -> status.setText(front ? io.github.nicosp.watchbridge.R.string.camera_status_front : io.github.nicosp.watchbridge.R.string.camera_status_back));
                 }
                 @Override public void onConfigureFailed(CameraCaptureSession s) { fail("session-failed"); }
             }, bg);
@@ -321,7 +321,7 @@ public final class CameraActivity extends Activity {
         String name = "IMG_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(new Date()) + ".jpg";
         Uri saved = save(name, bytes);
         Log.i(TAG, "picture saved: " + (saved != null ? saved : "failed"));
-        runOnUiThread(() -> Ui.toast(this, saved != null ? "Picture saved to DCIM/Camera" : "Couldn't save the picture"));
+        runOnUiThread(() -> Ui.toast(this, getString(saved != null ? io.github.nicosp.watchbridge.R.string.camera_saved : io.github.nicosp.watchbridge.R.string.camera_not_saved)));
         File thumb = thumbnail(bytes);
         CameraBridge.REMOTE.pictureTaken();
         if (thumb == null) { CameraBridge.REMOTE.thumbnailFailed(io.github.nicosp.watchbridge.services.Saft.R_CHANNEL_IO); return; }

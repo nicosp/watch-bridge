@@ -21,7 +21,7 @@ public class ReportActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         Ui.applyTheme(this);
         super.onCreate(b);
-        setTitle("Send a report");
+        setTitle(io.github.nicosp.watchbridge.R.string.report_title);
         if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
         ScrollView scroll = new ScrollView(this);
         LinearLayout root = Ui.column(this);
@@ -30,11 +30,9 @@ public class ReportActivity extends Activity {
         setContentView(scroll);
 
         LinearLayout intro = Ui.card(this, root, Ui.NEUTRAL);
-        Ui.text(this, intro, "This report helps fix problems with your watch. Personal data is removed: "
-            + "no message or notification text, contact names, phone numbers, e-mail or Bluetooth addresses, "
-            + "and no health records. Check the preview below before you share it.");
-        TextView state = Ui.note(this, root, "Preparing the report…");
-        Button share = Ui.button(this, root, "Share…", v -> share());
+        Ui.text(this, intro, getString(io.github.nicosp.watchbridge.R.string.report_intro));
+        TextView state = Ui.note(this, root, getString(io.github.nicosp.watchbridge.R.string.report_preparing));
+        Button share = Ui.button(this, root, getString(io.github.nicosp.watchbridge.R.string.report_share), v -> share());
         share.setEnabled(false);
         TextView preview = Ui.text(this, root, "");
         preview.setTypeface(android.graphics.Typeface.MONOSPACE); preview.setTextSize(11); preview.setTextIsSelectable(true);
@@ -45,15 +43,14 @@ public class ReportActivity extends Activity {
                 runOnUiThread(() -> {
                     if (isFinishing()) return;
                     report = r;
-                    state.setText((r.recordings > 0 ? r.recordings + " connection recording(s) included, decoded without contents. "
-                        : r.recordingOn ? "No connection recorded yet: reconnect the watch and try again. "
-                        : "No connection recording: to include one, switch on recording in Developer options, reproduce the problem, then come back. ")
-                        + (r.zip.length() / 1024 + 1) + " KB.");
+                    String rec = r.recordings > 0 ? getResources().getQuantityString(io.github.nicosp.watchbridge.R.plurals.report_recordings, r.recordings, r.recordings)
+                        : getString(r.recordingOn ? io.github.nicosp.watchbridge.R.string.report_no_recording_yet : io.github.nicosp.watchbridge.R.string.report_no_recording);
+                    state.setText(getString(io.github.nicosp.watchbridge.R.string.report_size, rec, (int) (r.zip.length() / 1024 + 1)));
                     preview.setText(r.preview);
                     share.setEnabled(true);
                 });
             } catch (Exception e) {
-                runOnUiThread(() -> state.setText("Could not prepare the report: " + e));
+                runOnUiThread(() -> state.setText(getString(io.github.nicosp.watchbridge.R.string.report_failed, e.toString())));
             }
         }, "report").start();
     }
@@ -67,7 +64,7 @@ public class ReportActivity extends Activity {
             .putExtra(Intent.EXTRA_TEXT, "Watch Bridge report (personal data removed). What happened:\n\n")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         send.setClipData(ClipData.newRawUri("report", u));          // so the grant reaches the chosen app
-        startActivity(Intent.createChooser(send, "Share the report"));
+        startActivity(Intent.createChooser(send, getString(io.github.nicosp.watchbridge.R.string.report_share_chooser)));
     }
 
     @Override public boolean onNavigateUp() { finish(); return true; }

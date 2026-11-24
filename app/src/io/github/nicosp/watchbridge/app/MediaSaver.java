@@ -60,14 +60,14 @@ final class MediaSaver {
                 tf.delete();
             } catch (Exception e) { Log.w(TAG, "transcript: " + e); }
         }
-        if (u != null) Notify.post(ctx, "Voice memo saved", name + (t != null ? " (with transcript)" : ""));
+        if (u != null) Notify.post(ctx, ctx.getString(io.github.nicosp.watchbridge.R.string.voice_saved), t != null ? ctx.getString(io.github.nicosp.watchbridge.R.string.voice_saved_transcript, name) : name);
     }
     static void savePicture(Context ctx, File f) {
         String n = f.getName().toLowerCase(java.util.Locale.ROOT);
         String mime = n.endsWith(".png") ? "image/png" : n.endsWith(".gif") ? "image/gif" : n.endsWith(".mp4") ? "video/mp4" : n.endsWith(".webp") ? "image/webp" : "image/jpeg";
         Uri col = mime.startsWith("video") ? MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) : MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
         Uri u = insert(ctx, col, f, mime.startsWith("video") ? "Movies/Watch/" : "Pictures/Watch/", mime, false);
-        if (u != null) Notify.post(ctx, "Picture from the watch saved", f.getName());
+        if (u != null) Notify.post(ctx, ctx.getString(io.github.nicosp.watchbridge.R.string.picture_saved), f.getName());
     }
 
     /** Insert pending, copy, publish; replace a previous copy of ours with the same name. */

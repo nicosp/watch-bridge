@@ -86,7 +86,7 @@ final class WatchActions implements WatchRouter.Actions {
     @Override public void voiceMemoExpect(String path, long size, String transcript) { Log.i(TAG, "voice memo coming: " + path + " (" + size + " B)"); MediaSaver.expectVoice(path, transcript); }
     @Override public void voiceMemoEvent(String kind, String json) {
         Log.i(TAG, "voice memo: " + kind + " " + trim(json));
-        if (kind.equals(io.github.nicosp.watchbridge.services.VoiceMemoCodec.NO_FILES)) Notify.post(ctx, "No new voice memos on the watch", "");
+        if (kind.equals(io.github.nicosp.watchbridge.services.VoiceMemoCodec.NO_FILES)) Notify.post(ctx, ctx.getString(io.github.nicosp.watchbridge.R.string.voice_none), "");
     }
     @Override public void galleryIncoming(int count) { Log.i(TAG, "watch sends " + count + " picture(s)"); SaftHub.expectCount(io.github.nicosp.watchbridge.services.WatchRouter.P_GALLERY_RX, count); }
     @Override public void galleryIncomingDone(int reason) { SaftHub.expectCount(io.github.nicosp.watchbridge.services.WatchRouter.P_GALLERY_RX, 0); Log.i(TAG, "watch pictures done, reason " + reason); }
@@ -132,9 +132,9 @@ final class WatchActions implements WatchRouter.Actions {
         Log.e(TAG, "host manager stopped: " + reason);
         android.app.NotificationManager nm = ctx.getSystemService(android.app.NotificationManager.class);
         if (nm.getNotificationChannel("watch_compat") == null)
-            nm.createNotificationChannel(new android.app.NotificationChannel("watch_compat", "Watch compatibility", android.app.NotificationManager.IMPORTANCE_HIGH));
+            nm.createNotificationChannel(new android.app.NotificationChannel("watch_compat", ctx.getString(io.github.nicosp.watchbridge.R.string.channel_compat), android.app.NotificationManager.IMPORTANCE_HIGH));
         nm.notify(0x5E7, new android.app.Notification.Builder(ctx, "watch_compat").setSmallIcon(android.R.drawable.stat_notify_error)
-            .setContentTitle(reason.contains("Reactivation") || reason.contains("lock state") ? "Watch can't be set up" : "Watch was reset")
+            .setContentTitle(ctx.getString(reason.contains("Reactivation") || reason.contains("lock state") ? io.github.nicosp.watchbridge.R.string.oobe_cant_set_up : io.github.nicosp.watchbridge.R.string.oobe_reset))
             .setContentText(reason).setStyle(new android.app.Notification.BigTextStyle().bigText(reason)).build());
         if (reason.contains("Reactivation") || reason.contains("lock state")) WatchStore.setNewWatch(ctx, null);   // don't retry a locked watch
     }
@@ -142,7 +142,7 @@ final class WatchActions implements WatchRouter.Actions {
         WatchService.onSetupState(st);
         boolean done = st == io.github.nicosp.watchbridge.services.HostManagerSession.State.OOBE_DONE;
         android.app.PendingIntent pi = android.app.PendingIntent.getActivity(ctx, 0, new android.content.Intent(ctx, MainActivity.class), android.app.PendingIntent.FLAG_IMMUTABLE);
-        Notify.post(ctx, done ? "New watch set up" : "Your new watch is ready", done ? "Setup finished. It reconnects normally from now on." : "Open Watch Bridge and tap \"Finish setting up\".");
+        Notify.post(ctx, ctx.getString(done ? io.github.nicosp.watchbridge.R.string.oobe_done_title : io.github.nicosp.watchbridge.R.string.oobe_ready_title), ctx.getString(done ? io.github.nicosp.watchbridge.R.string.oobe_done_text : io.github.nicosp.watchbridge.R.string.oobe_ready_text));
         if (!done) try { ctx.startActivity(new android.content.Intent(ctx, MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) {}
     }
     @Override public void unhandled(String profile, String reason, byte[] payload) {

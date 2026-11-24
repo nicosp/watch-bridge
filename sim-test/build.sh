@@ -94,7 +94,7 @@ if [ "$MODE" != oobe ]; then
   need "FACE_SET_REQ_OK" "watch faces: plain mgr_clock_set_idle_req with the chosen face"
   need "FACES_SET_OK"    "watch faces: the watch's answer makes it the current face"
   need "FACE_ORDER_REQ_OK" "watch faces: the new order as Samsung's order file (plain mgr_clocks_order_res)"
-  need "FACES_ORDER_OK"    "watch faces: the phone's list follows the new order"
+  need "FACES_ORDER_OK"    "watch faces: the watch's order, asked again, confirms the new one"
   need "FACE_REMOVE_REQ_OK" "watch faces: plain mgr_wapps_uninstall_req for the installed face only"
   need "FACES_REMOVE_OK"   "watch faces: preinstalled/showing faces refused; removed after the watch's answer"
 fi
