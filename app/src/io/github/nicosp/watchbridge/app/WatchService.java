@@ -188,6 +188,7 @@ public class WatchService extends Service {
     /** RAW phase (peer description + auth), then framed phase. */
     private void runSession(SapConnection c, String watchAddr) throws Exception {
         String phoneAddr = BluetoothAdapter.getDefaultAdapter().getAddress();
+        wsmUsed = null;
         c.exchangePeerDescription();
         if (c.needsAuth()) {
             int v = c.authProtocolVersion();
@@ -222,6 +223,7 @@ public class WatchService extends Service {
             try {
                 if (stored != null) c.reauthenticate(crypto); else c.authenticate(crypto);
             } catch (Exception e) { crypto.close(); throw e; }
+            wsmUsed = "v" + c.authProtocolVersion() + " " + (useJava ? "open-source" : "Samsung's library") + (stored != null ? ", reconnected" : ", new pairing");
             if (stored == null) {
                 byte[] key = c.exportSessionKey();
                 if (key != null) WatchStore.saveSessionKey(this, watchAddr, key);
@@ -437,6 +439,8 @@ public class WatchService extends Service {
         if (c != null) new Thread(() -> { try { c.close(); } catch (Exception ignored) {} }, "reconnect").start();
     }
     private volatile boolean libraryMissing;
+    /** How the current connection authenticated, for the status text (Watch reports): null = no WSM. */
+    private volatile String wsmUsed;
     /** A watch asked to authenticate and Samsung's library isn't there (see WsmLibrary). */
     static boolean needsLibrary() { WatchService w = sInstance; return w != null && w.libraryMissing; }
     static String statusText() {
@@ -449,7 +453,9 @@ public class WatchService extends Service {
          .append(w.libraryMissing ? " (a watch asked for it)" : "").append('\n');
         SapConnection c = w.conn;
         if (c != null) b.append("Link: flavour ").append(c.peerFlavour()).append(", protocol ").append(c.negotiatedVersion())
-                        .append(", compression ").append(c.compressionEnabled() ? "on" : "off").append('\n');
+                        .append(" (watch ").append(c.peerVersion()).append(")")
+                        .append(", compression ").append(c.compressionEnabled() ? "on" : "off")
+                        .append(", WSM ").append(c.needsAuth() ? (w.wsmUsed != null ? w.wsmUsed : "pending") : "not used").append('\n');
         io.github.nicosp.watchbridge.services.HostManagerSession hm = w.hmSession;
         if (hm != null) {
             b.append("Setup handshake: ").append(hm.state).append(hm.watchModel != null ? " (" + hm.watchModel + (hm.watchSw != null ? " " + hm.watchSw : "") + ")" : "").append('\n');

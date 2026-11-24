@@ -114,7 +114,8 @@ one (a string, a version, a setting), they will ask for that detail.
 
 ## What we most want to learn
 
-Each of these is marked `TODO(capture)` or "unconfirmed" in the code and specs:
+Each of these is marked `TODO(capture)` or "unconfirmed" in the code and specs
+(`re/open-questions.sh` lists them all by file; `re/open-questions.sh health` for one area):
 
 - Whether the watch accepts Watch Bridge's WSM identity and authentication
   (log line `WSM auth complete`).
@@ -139,6 +140,9 @@ Each of these is marked `TODO(capture)` or "unconfirmed" in the code and specs:
   options, then pair the watch again): whether the watch pairs and reconnects
   (`WSM identities: ... (open-source WSM)`, then `WSM auth complete` and, on
   reconnects, `WSM re-auth complete`).
+- The watch's protocol version: the status screen's `Link:` line (`protocol … (watch N), WSM vN
+  …`). Nobody has seen a real watch's version yet, so this tells us which models use the older
+  WSM v1 (FINDINGS §65).
 - Other models. Watch Bridge was built against the Galaxy Watch3, and Samsung's
   plugins suggest the Galaxy Watch, Watch Active, Watch Active2 and Gear
   S2/S3/Sport speak the same protocol (README, "Supported watches"). A report
@@ -170,10 +174,43 @@ What needs what:
 |---|---|
 | Work on the codecs and transport, and run their tests | A JDK and the Android SDK (`./doctor.sh --fix`) |
 | Build the app | The Android NDK too. The APK has no Samsung code; add `libwsm2.so` in the app ([GET-SAMSUNG-LIBRARY.md](GET-SAMSUNG-LIBRARY.md)), or try the experimental open-source WSM (README, "Samsung libraries") |
-| Run the emulator tests (WSM, simulated watch) | The test emulator (README, "Test emulator") and Samsung's `libwsm2.so` saved as `private/libwsm2.so` (GET-SAMSUNG-LIBRARY.md, option 3), or the whole Samsung Accessory Service APK |
+| Run the simulated watch and the app's screens | An emulator (README, "Test emulator"); the simulated watch then uses the open-source WSM (`SIM_WSM=java`) |
+| Also run them with Samsung's library (WSM test, WSM v1 watch model) | Samsung's `libwsm2.so` saved as `private/libwsm2.so` (GET-SAMSUNG-LIBRARY.md, option 3), or the whole Samsung Accessory Service APK |
 
 To try a pull request on a phone without building it, download the APK from
 the **Artifacts** of its Tests run.
+
+### Testing without a watch
+
+Three layers, from fastest to closest to a real watch:
+
+- **Unit tests** next to each codec (`services/<name>/*Tests.java`) and in `sap/test/`. A new
+  codec is compiled by every build automatically; add one `codec_test <folder> <Class>` line to
+  `run-all-tests.sh` (its first step fails when a test file isn't run).
+- **The simulated watch** (`sim-test/`, emulator): a scripted watch talks to the real transport
+  and codecs. To check a new conversation, make `SimWatch.java` play the watch's side and log a
+  marker such as `FOO_OK`, then add `need "FOO_OK" "what it proves"` in `sim-test/build.sh`.
+  `SIM_PROFILES="watch3" sim-test/build.sh` runs one watch model, and `SIM_WSM=java` runs it
+  without Samsung's library; a failing run's full log is kept in `sim-test/out/failed/`.
+- **The app itself** on the emulator, driven by `adb`: the screens through
+  `app/test/ui-smoke.sh` (add `check "<what>" "<text on screen>"` lines), and watch messages through
+  `DebugInject`, a test receiver only the system and `adb shell` can call (it needs
+  `android.permission.DUMP`). Its log tag is `WBInject`.
+
+`DebugInject` hooks (`adb shell am broadcast -n io.github.nicosp.watchbridge/.app.DebugInject …`):
+
+| Extras | Does |
+|---|---|
+| `--es profile /system/calendar --es json '{"msgId":"…"}'` (or `--es hex …`) | Routes one message "from the watch" through the real router; replies are logged, not sent |
+| `--es feature <profile> --ez on true\|false` | Turns a feature switch on or off |
+| `--es faces '<ClockList>…' [--es current <pkg>]` | Saves a watch-face list as if the watch sent it (`""` clears it) |
+| `--es ecg <id> [--ei classification N]` | A synthetic 30 s ECG recording "from the watch" (stored only while ECG is on) |
+| `--es ecg_export <id>` | Writes that recording's PDF and CSV to the cache and logs their sizes |
+| `--es ecg_reset 1` | Withdraws ECG consent and deletes the recordings |
+| `--es calllog initial\|delta\|upload [--es json …]` | Runs the call-log sync (an upload takes the watch's JSON file) |
+| `--es contactsdump 1` | Logs the initial contacts file Watch Bridge would send |
+| `--es savetest voice\|picture` | Saves a test voice memo or picture through the real MediaStore code |
+| `--es crash main\|event\|show` | Crashes the app, records a test event, or logs the crash log |
 
 ### Good first tasks
 
@@ -181,7 +218,8 @@ the **Artifacts** of its Tests run.
   or [`good first issue`](https://github.com/nicosp/watch-bridge/labels/good%20first%20issue).**
   (`services/email` is specified but not planned: mail apps' notifications
   already reach the watch, and an inbox would need a mail client in the app.)
-- **Open questions** in the specs, marked `TODO(capture)` or "unconfirmed".
+- **Open questions** in the specs, marked `TODO(capture)` or "unconfirmed"
+  (`re/open-questions.sh`). Many can be settled from Samsung's decompiled apps without a watch.
 - **Translations.** The app's text is in
   [app/res/values/strings.xml](app/res/values/strings.xml). Copy it to
   `app/res/values-<language>/strings.xml` (for example `values-de`) and
@@ -195,7 +233,8 @@ the **Artifacts** of its Tests run.
   issues or pull requests.
 - Run `./run-all-tests.sh` before opening a pull request. CI runs the
   pure-Java tests and builds the app on every pull request, and runs the codec
-  tests and the app's screens on an emulator. The tests that need Samsung's library run only locally.
+  tests, the simulated watch (open-source WSM) and the app's screens on an emulator. The runs
+  with Samsung's library run only locally.
 - Keep Samsung material out of the repository: no APKs, `.so` files, decompiled
   sources or long code excerpts. Short excerpts quoted to explain a protocol
   detail, with a source reference, are fine in the specs.

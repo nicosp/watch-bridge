@@ -30,10 +30,8 @@ B="$HERE/build"; rm -rf "$B"; mkdir -p "$B/classes" "$B/lib/arm64-v8a"
 LIST="$B/sources.txt"; : > "$LIST"
 find "$HERE/wsm-min" -name '*.java' | sort >> "$LIST"                 # minimal com.sec.android.WSM (client only)
 find "$ROOT/sap/src" -name '*.java' ! -name '*Tests.java' | sort >> "$LIST"   # transport + transport.secure
-for c in notification/NotificationCodec hostmanager/HmJsonCodec call/SaCallCodec \
-         findphone/FmpCodec alarm/AlarmCodec music/MusicControlCodec weather/OpenMeteo weather/WeatherCodec calendar/CalendarCodec location/LbsCodec webproxy/WebProxy messages/MessagesCodec voicememo/VoiceMemoCodec filetransfer/Saft gallery/GalleryCodec musictransfer/MusicTransferCodec contacts/ContactsCodec health/HealthWireCodec health/ShealthSync hostmanager/HmFraming hostmanager/HostManagerSession hostmanager/WatchFaces router/WatchRouter diagnostics/FrameDecoder diagnostics/Redactor camera/CameraRemote packages/TizenPackage ecg/EcgProtocol; do
-  echo "$ROOT/services/$c.java" >> "$LIST"
-done
+# every codec (services/<name>/*.java, tests and build output excluded): new ones need no registration
+find "$ROOT/services" -name '*.java' ! -name '*Tests.java' ! -path '*/out*' | sort >> "$LIST"
 find "$HERE/src" -name '*.java' ! -name '*Tests.java' | sort >> "$LIST"       # app plumbing + secure + health(.java)
 # resources (app/res: the user-visible text, translatable): compiled, linked with the manifest; R.java for javac
 "$BT/aapt2" compile --dir "$HERE/res" -o "$B/res.zip"

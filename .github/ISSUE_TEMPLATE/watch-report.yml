@@ -75,7 +75,11 @@ body:
         - Health
         - Find my phone / alarms
         - New-watch setup (OOBE)
+        - Watch faces
         - Installing a watch face or app file (experimental)
+        - Camera remote
+        - ECG
+        - Open-source WSM (experimental, Developer options)
         - Other
     validations:
       required: true
@@ -90,7 +94,10 @@ body:
     id: status
     attributes:
       label: Status lines
-      description: The app's status text after "Refresh status" (Bluetooth addresses masked).
+      description: >-
+        The app's status text after "Refresh status" (Bluetooth addresses masked). Please include
+        the "Link:" line even if everything works: the watch's protocol version and the WSM version
+        it shows tell us which watch models use the older WSM v1 (FINDINGS.md §65).
       render: text
   - type: checkboxes
     id: privacy
