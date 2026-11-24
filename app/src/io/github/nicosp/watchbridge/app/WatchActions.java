@@ -58,6 +58,7 @@ final class WatchActions implements WatchRouter.Actions {
     @Override public io.github.nicosp.watchbridge.services.CalendarCodec.Sync calendarSync() { CalendarBridge.start(ctx, this); return CalendarBridge.SYNC; }
     @Override public java.util.List<io.github.nicosp.watchbridge.services.CalendarCodec.Instance> calendarInstances(long start, long end) { return CalendarBridge.instances(ctx, start, end); }
     @Override public void calendarUpdateAcked() { CalendarBridge.acked(); }
+    @Override public void camera(byte[] message) { CameraBridge.onMessage(ctx, this, message); }
     @Override public void calendarOpenEvent(long id, long start, long end) { CalendarBridge.open(ctx, id, start, end); }
     @Override public void messagesAttached(java.util.List<String> f) { SmsBridge.features.clear(); SmsBridge.features.addAll(f); Log.i(TAG, "messages: watch features " + f); }
     @Override public boolean messagesFeature(String f) { return SmsBridge.features.contains(f); }

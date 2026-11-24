@@ -90,6 +90,7 @@ public final class SapService {
         s.add(new SapService(componentId("/system/reminder", P, t), "/system/reminder", "reminder_provider", P, 103, REL, L, PL, BIN, SapProtocol.aspVersion(2, 0), 0));
         s.add(new SapService(componentId("/app/minimessage", P, t), "/app/minimessage", "MiniMessage", P, 674, REL, L, PL, BIN, SapProtocol.aspVersion(2, 0), 0));
         s.add(new SapService(componentId("/system/lbs-server", P, t), "/system/lbs-server", "lbsserver_provider", P, 169, REL, L, PH, BIN, SapProtocol.aspVersion(2, 0), 0));
+        s.add(new SapService(componentId("/wearable/cameracontrol", P, t), "/wearable/cameracontrol", "cameracontrol", P, 127, REL, L, PL, BIN, SapProtocol.aspVersion(1, 0), 0));
         // Samsung's choice per provider (plugin: count of send() vs secureSend()); hostmanager is per message.
         for (SapService x : s) x.secure = false;
         s.add(new SapService(componentId("/system/watch_pedometer", C, t), "/system/watch_pedometer", "pedometer", C, 999, NOREL, L, PL, BIN, SapProtocol.aspVersion(2, 0), 0));

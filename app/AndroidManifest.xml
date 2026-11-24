@@ -36,6 +36,9 @@
     <uses-permission android:name="android.permission.WRITE_CALENDAR"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <!-- camera remote from the watch (CameraActivity); asked for the first time the watch uses it -->
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera.any" android:required="false"/>
     <!-- Health Connect writes -->
     <uses-permission android:name="android.permission.health.WRITE_STEPS"/>
     <uses-permission android:name="android.permission.health.WRITE_HEART_RATE"/>
@@ -56,6 +59,8 @@
         <service android:name=".app.secure.WsmService" android:isolatedProcess="true" android:process=":wsm" android:exported="false"/>
         <activity android:name=".app.WsmLibraryActivity" android:exported="false" android:label="Samsung's security library"/>
         <activity android:name=".app.ReportActivity" android:exported="false" android:label="Send a report"/>
+        <activity android:name=".app.CameraActivity" android:exported="false" android:label="Camera remote"
+                  android:screenOrientation="portrait" android:excludeFromRecents="true" android:taskAffinity=".camera"/>
         <!-- The shareable report, read-only, to the app picked in the share sheet (URI grant only). -->
         <provider android:name=".app.ReportProvider" android:authorities="io.github.nicosp.watchbridge.reports"
             android:exported="false" android:grantUriPermissions="true"/>

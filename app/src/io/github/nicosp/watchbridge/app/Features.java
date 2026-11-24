@@ -29,6 +29,7 @@ final class Features {
         ALL.put("/app/minimessage", "Reply to SMS from the watch");
         ALL.put("/system/webproxy", "Internet for watch apps (through the phone)");
         ALL.put("/system/lbs-server", "Share the phone's location with the watch");
+        ALL.put("/wearable/cameracontrol", "Camera remote (the watch takes pictures with the phone's camera)");
     }
     static final String HEALTH_FULL = "health_full_sync";
     private Features() {}

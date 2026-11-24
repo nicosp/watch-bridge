@@ -1,5 +1,14 @@
 # Camera remote: `/wearable/cameracontrol` (ch 127), phone = provider
 
+> **Status: implemented without the live preview** (section 7's minimum set, plus touch
+> focus). Protocol and state: `CameraRemote.java` (tests: `CameraTests.java`). Phone side:
+> `app/.../CameraBridge.java` and `CameraActivity.java` (Camera2, no library), which opens
+> over the lock screen, saves to `DCIM/Camera` and sends the thumbnail over SAFT. Not
+> supported (logged as unhandled): the preview on the watch (section 6.2), video recording,
+> burst. Not yet confirmed on a real watch: everything section 8 lists as UNKNOWN, in
+> particular whether the watch allows shutter-only use without the Wi-Fi Display preview,
+> and the flash/timer value strings (`CameraRemote` echoes them and reads them leniently).
+
 Source: decompiled `gearnplugin.apk` (jadx). Paths are relative to
 `re/plugin-src/sources/com/samsung/accessory/saproviders/sacameracontrolprovider/`
 (abbreviated `CC/`), where `re/` is the session scratchpad `re/` directory. Line numbers

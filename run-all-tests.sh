@@ -166,6 +166,7 @@ if step "Dedicated codec tests (one per service folder)"; then
     mapfile -t ALL_CODECS < <(find "$S" -name '*.java' ! -name '*Tests.java' | sort; find "$HERE/sap/src" -name '*.java' ! -name 'SapConnection.java' ! -name 'SapListener.java' | grep -v '/secure/')
     if jc "$CODEC_OUT" "$JSON_JAR" "${ALL_CODECS[@]}"; then
   codec_test alarm AlarmTests
+  codec_test camera CameraTests
   codec_test calendar CalendarTests
   codec_test diagnostics RedactorTests
   codec_test findphone FmpTests

@@ -373,6 +373,11 @@ public class WatchRouterTests {
         ok("respond_message_status json", new String(MessagesCodec.status(12, 77, 2, "On my way", 301, 1700000000123L), java.nio.charset.StandardCharsets.UTF_8)
             .equals("{\"action\":\"respond_message_status\",\"id\":12,\"sendId\":77,\"status\":2,\"body\":\"On my way\",\"itemId\":301,\"application\":\"sms\",\"dateTime\":1700000000123}"));
 
+        // ---- camera remote: handed to the app as is (CameraRemote, tested in CameraTests)
+        Rec rc = new Rec();
+        new WatchRouter(rc, rc).route(WatchRouter.P_CAMERA, u("{\"msgId\":\"request-take-picture\"}"));
+        ok("camera: without the app's handler -> unhandled", rc.ev.size() == 1 && rc.ev.get(0).startsWith("unhandled:/wearable/cameracontrol:camera remote not available"));
+
         // ---- location (lbs-server)
         int n0 = r.replies.size();
         w.onServiceConnected(WatchRouter.P_LBS);

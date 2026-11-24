@@ -56,6 +56,7 @@ Watch4 and later) use a different system and are not supported.
 | Location | Phone GPS for the watch (opt-in) |
 | Internet | Web proxy through the phone (local-network destinations blocked) |
 | Health | Samsung Health data mapped to Health Connect (partial) |
+| Camera | Camera remote: the watch's Camera Controller takes pictures with the phone's camera (shutter, timer, zoom, flash, lens; thumbnail on the watch; no live preview on the watch) |
 | Other | Find my phone, alarms |
 
 [ARCHITECTURE.md](ARCHITECTURE.md) maps the code and explains the protocol terms.

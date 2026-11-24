@@ -63,7 +63,7 @@ Higher-bandwidth or streaming features have their own provider + wire format:
 | sareminder | reminders | JSON msgId | **implemented** as Samsung without its Reminder app: "not supported" |
 | SAFT | file transfer for all the above | JSON ch 100 + data ch 101 | **implemented** (filetransfer/SAFT-WIRE.md) |
 | sagallery / savoicerecorder | photos / voice memos | JSON + SAFT | **implemented** (gallery/, voicememo/) |
-| sacameracontrolprovider | remote shutter | JSON msgId (+ Wi-Fi Display preview) | spec only (camera/CAMERA.md) |
+| sacameracontrolprovider | remote shutter | JSON msgId (+ Wi-Fi Display preview) | implemented without the preview (camera/CameraRemote.java, CAMERA.md) |
 | savrcontroller / sabuddy / sasticker | misc | JSON msgId | not planned |
 
 ## What "support" takes per service (the template)
@@ -128,7 +128,7 @@ Channel/acceptor ids extracted from the providers' *_CHANNEL_ID constants:
 | saemail | 100 |
 | saweather | 109 |
 | salbsserver (location) | 169 |
-| sacameracontrolprovider | 4444 |
+| sacameracontrolprovider | 127 (not 4444: SAP-REGISTRY.md) |
 | savoicerecorder (voice memo) | 2738 |
 | voicetext | 3737 |
 | default SAP provider | 999 / 4562 |
@@ -145,8 +145,8 @@ SERVICE_CONNECTION_CREATION message, confirmed against a real session.
   Audio = Bluetooth HFP (Android), not this provider.
 - safindmyphone: host-manager bus (mgr_fmd_host_number_*, mgr_host_location_*);
   use HmJsonCodec. Channel 103. Ring = send mgr_fmd_* request.
-- camera (ch 4444), vr controller (ch 104): small JSON remote-control; same
-  pattern, spec when needed.
+- camera (ch 127, camera/CameraRemote.java), vr controller (ch 104): small JSON
+  remote-control.
 
 ## F. Medium tier — SAFT file-transfer engine DONE (codec + tests)
 
