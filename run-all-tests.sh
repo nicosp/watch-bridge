@@ -243,7 +243,8 @@ if step "Codec tests on Android's runtime (emulator)"; then
           java -cp "$AO/codecs:$AO/$tc" TizenPackageTests --make-certs "$AO/certs.txt" && "$ADB" push -q "$AO/certs.txt" /data/local/tmp/wb-certs.txt </dev/null
           arg=/data/local/tmp/wb-certs.txt
         fi
-        out="$("$ADB" shell "CLASSPATH=/data/local/tmp/wbtest-$tc.zip timeout 300 app_process /system/bin $tc $arg" </dev/null 2>&1)"
+        # java.io.tmpdir: app_process defaults to /tmp, which older Android versions (13) don't have
+        out="$("$ADB" shell "CLASSPATH=/data/local/tmp/wbtest-$tc.zip timeout 300 app_process -Djava.io.tmpdir=/data/local/tmp /system/bin $tc $arg" </dev/null 2>&1)"
         res="$(echo "$out" | grep -E '^RESULT' | tail -1)"
         if echo "$res" | grep -qE 'passed, 0 failed'; then total=$((total + 1))
         else echo "$out" | grep -E '^\s+FAIL|Exception' | head -10; fail "$tc on Android: ${res:-no result (crashed?)}"; fi
