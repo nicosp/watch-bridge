@@ -43,9 +43,11 @@ mapfile -t CLASSES < <(find "$B/classes" -name '*.class')
 "$BT/aapt2" link -I "$JAR" --manifest "$B/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 34 -o "$B/base.apk"
 cd "$B" || exit 1; cp base.apk u.apk
 if [ "$SIM_WSM" = java ]; then zip -q u.apk classes.dex; else zip -q u.apk classes.dex lib/arm64-v8a/libwsm2.so lib/arm64-v8a/libwsm2_jni.so; fi
-KS="$ROOT/app/debug.keystore"
+KS="$HERE/debug.keystore"                                              # a throwaway test key (gitignored), made once
+[ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -storepass android -keypass android -alias d \
+  -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Watch Bridge sim test" >/dev/null 2>&1
 "$BT/zipalign" -f 4 u.apk app.apk
-"$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android app.apk 2>/dev/null
+"$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android app.apk || { echo "SIGNING FAILED"; exit 1; }
 
 "$ADB" uninstall "$PKG" >/dev/null 2>&1
 "$ADB" install -r app.apk >/dev/null || { echo "INSTALL FAILED"; exit 1; }
