@@ -82,7 +82,7 @@ jobs:
       - name: Check prerequisites (fetches org.json)
         run: ./doctor.sh --fix
       - name: Run tests on an emulator
-        uses: reactivecircus/android-emulator-runner@v2.33.0
+        uses: reactivecircus/android-emulator-runner@62dbb605bba737720e10b196cb4220d374026a6d   # v2.33.0 (third-party: pinned to a commit, since a tag can be moved)
         with:
           api-level: 34
           arch: x86_64

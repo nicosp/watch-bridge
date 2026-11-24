@@ -1,5 +1,6 @@
-# Keeps the GitHub Actions in .github/workflows up to date: one grouped pull
-# request a month. The build itself has no package dependencies to update
+# Keeps the GitHub Actions in .github/workflows up to date (third-party ones are
+# pinned to a commit; Dependabot updates the pin and its version comment): one
+# grouped pull request a month. The build itself has no package dependencies to update
 # (org.json and the NDK are pinned in env.sh and the workflows).
 version: 2
 updates:
