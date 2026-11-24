@@ -7,9 +7,10 @@ compares every byte with what the library produced.
 
     .venv/bin/python re/wsm_model.py verify private/wsm-trace/<run>     # a handshake or encrypt run
 
-Covered: the v2 handshake (4 messages), the confirmation code, the session key, AppCipher keys
-and AppCipher v2 encryption. Not yet: protocol v1, AppCipher v1, re-authentication with a stored
-key, and what WSM_getESAPKey exports (white-box wrapped, see re/WSM-CALLSITES.md).
+Covered: protocol v2 completely (handshake, confirmation code, session key, AppCipher keys,
+AppCipher v2), and protocol v1 except the 16-byte values its two MAC keys mix in. Those come from a
+secret table inside the library, protected by its white-box AES (re/WSM-PROTOCOL.md), so the model
+takes the two keys from the trace instead. Not yet: re-authentication with a stored key.
 """
 import hashlib
 import hmac
@@ -67,7 +68,10 @@ def confirmation_code(z, s, c):
     """6 letters both sides show. The remainder's big-endian bytes are read back as a 64-bit
     little-endian number; then 6 base-52 digits, A-Z then a-z, where the next step subtracts
     the letter's ASCII offset (+6 for lowercase) rather than the digit: as the library does."""
-    r = int.from_bytes(k2(z, s, c), "big") % CODE_MOD
+    return _code(int.from_bytes(k2(z, s, c), "big") % CODE_MOD)
+
+
+def _code(r):
     x = int.from_bytes(r.to_bytes((r.bit_length() + 7) // 8 or 1, "big").ljust(8, b"\0"), "little")
     out = ""
     for _ in range(6):
@@ -96,6 +100,44 @@ def appcipher_v2(key, iv16, plaintext, counter4):
     return iv16 + body + counter4 + hmac.new(key, iv16 + body + counter4, hashlib.sha512).digest()
 
 
+# ---------------------------------------------------------------- protocol v1 (P-256, no commitment)
+# message 2 (server -> client): [0][0][70] Ps (65) | Ns (2 random bytes)
+# message 3 (client -> server): [0][1][102] Pc (65) | Nc (2) | HMAC-SHA-256(K1, Ns | Nc | S | C)
+# message 4 (server -> client): [0][2][35] HMAC-SHA-256(K2, Nc | Ns | C | S)
+# K1 = SHA-256(Z | T(Ns) | S | C), K2 = SHA-256(Z | T(Nc) | S | C), where T maps a 2-byte nonce to
+# 16 bytes through the library's secret table (not modelled: re/WSM-PROTOCOL.md).
+CURVE_V1 = ec.SECP256R1()       # NID 415
+
+
+def v1_m3(pc_pub, ns, nc, s, c, k1):
+    return bytes([0, 1, 102]) + pc_pub + nc + hmac.new(k1, ns + nc + s + c, hashlib.sha256).digest()
+
+
+def v1_m4(ns, nc, s, c, k2):
+    return bytes([0, 2, 35]) + hmac.new(k2, nc + ns + c + s, hashlib.sha256).digest()
+
+
+def v1_confirmation_code(z, ns, nc, s, c):
+    return _code(int.from_bytes(hashlib.sha256(z + ns + nc + s + c).digest(), "big") % CODE_MOD)
+
+
+def v1_session_key(z, ns, nc, s, c):
+    return hashlib.pbkdf2_hmac("sha256", z, nc + ns + c + s, 1000, 32)
+
+
+def v1_app_key(sk, provider, consumer):
+    return hashlib.sha256(sk + provider.to_bytes(4, "little") + consumer.to_bytes(4, "little")).digest()
+
+
+def appcipher_v1(app_key, plaintext):
+    """AES-128-CBC with an all-zero AES key and the IV = app_key[0:16], PKCS#7 padding; no MAC.
+    (As wsmcli's call sequence produces it: re/WSM-PROTOCOL.md, "AppCipher v1".)"""
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+    pad = 16 - len(plaintext) % 16
+    e = Cipher(algorithms.AES(bytes(16)), modes.CBC(app_key[:16])).encryptor()
+    return e.update(plaintext + bytes([pad]) * pad) + e.finalize()
+
+
 # ---------------------------------------------------------------- checking a traced run
 def _messages(out):
     msgs = {}
@@ -120,6 +162,26 @@ def verify(d):
         print(f"  {'MATCH' if cond else 'DIFFERENT'}  {what}")
 
     msgs = _messages(out)
+    if ids and msgs and "protocol v1" in out:
+        s, c = ids.group(1).encode(), ids.group(2).encode()
+        keys1 = [ec.derive_private_key(int(m, 16), CURVE_V1) for f in traces for m in re.findall(r"EC_KEY_generate_key \S+ r=1 priv=([0-9a-f]+)", f.read_text())]
+        client = next(k for k in keys1 if pub(k) == msgs[3][3:68])
+        server = next(k for k in keys1 if pub(k) == msgs[2][3:68])
+        z = client.exchange(ec.ECDH(), server.public_key())
+        ns, nc = msgs[2][68:70], msgs[3][68:70]
+        tr = traces[0].read_text()
+        hk = re.findall(r"HMAC md=sha256 key=([0-9a-f]+)", tr)        # K1, K2 (depend on the secret table)
+        check("message 2: [0][0][70] | server key | server nonce", msgs[2] == bytes([0, 0, 70]) + pub(server) + ns)
+        check("message 3 (MAC key K1 from the trace)", v1_m3(pub(client), ns, nc, s, c, bytes.fromhex(hk[0])) == msgs[3])
+        check("message 4 (MAC key K2 from the trace)", v1_m4(ns, nc, s, c, bytes.fromhex(hk[1])) == msgs[4])
+        seen = re.search(r"confirmation code: phone (\w+)", out)
+        if seen:
+            check(f"confirmation code {seen.group(1)}", v1_confirmation_code(z, ns, nc, s, c) == seen.group(1))
+        sk = v1_session_key(z, ns, nc, s, c)
+        app_in = re.search(r"SHA256 len=40 data=([0-9a-f]+)", tr)
+        check("session key (PBKDF2) and app key input", bool(app_in) and bytes.fromhex(app_in.group(1)) == sk + (1).to_bytes(4, "little") + (2).to_bytes(4, "little"))
+        print("RESULT:", "the model reproduces this run" if ok else "the model does NOT reproduce this run")
+        return 0 if ok else 1
     if ids and msgs:
         s, c = ids.group(1).encode(), ids.group(2).encode()
         client = next(k for k in keys if pub(k) == msgs[3][3:3 + POINT])
@@ -140,6 +202,13 @@ def verify(d):
             check("app key, provider 1 / consumer 2", logged[1] == app_key(sk, 1, 2).hex())
     ct = re.search(r"hex: ([0-9a-f]+)", out)
     pt = re.search(r"plaintext \((\d+) bytes\)", out)
+    cbc = re.search(r"AES_cbc_encrypt enc=1 \S+ iv=([0-9a-f]+) in=([0-9a-f]+)", "".join(f.read_text() for f in traces))
+    if ct and pt and cbc:                                               # AppCipher v1
+        app_in = re.search(r"SHA256 len=40 data=\S+ out=([0-9a-f]+)", "".join(f.read_text() for f in traces))
+        plain = bytes.fromhex(cbc.group(2)); plain = plain[:-plain[-1]]
+        check("AppCipher v1: IV = app key[0:16]", bool(app_in) and app_in.group(1)[:32] == cbc.group(1))
+        check(f"AppCipher v1 ciphertext ({len(bytes.fromhex(ct.group(1)))} bytes)", appcipher_v1(bytes.fromhex(app_in.group(1)), plain) == bytes.fromhex(ct.group(1)))
+        ct = None
     if ct and pt:
         ct = bytes.fromhex(ct.group(1)); n = int(pt.group(1))
         tr = "".join(f.read_text() for f in traces)

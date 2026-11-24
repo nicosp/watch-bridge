@@ -109,5 +109,7 @@ re/wsm-cli/trace.sh -n 1 encrypt -t 'hello'      # AppCipher
 .venv/bin/python re/wsm_model.py verify private/wsm-trace/<run>   # does the model reproduce it?
 ```
 
-The logs contain the keys of these made-up test sessions, and go to `private/`.
+The logs contain the keys of these made-up test sessions, and go to `private/`. They never
+contain Samsung's protocol v1 table (`re/WSM-PROTOCOL.md`): the tracer logs white-box calls
+without their data and masks the 16 table-derived bytes in v1 hashes.
 

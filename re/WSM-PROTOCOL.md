@@ -1,4 +1,4 @@
-# WSM protocol v2, reconstructed
+# WSM protocols v2 and v1, reconstructed
 
 How Samsung's WSM authenticates a phone and a watch and encrypts their messages (protocol
 version 2, used by watches with SAP version 773 and later). Reconstructed from what
@@ -82,11 +82,58 @@ comparison, it works only if the user compares it.
 - **Counter.** A message counter in the clear, counting each encryption with that key. The
   receiver doesn't check it, so replays are accepted (§65).
 
-## Still to do for an implementation of our own
+## Protocol v1 (watches below SAP version 773)
 
-- **Re-authentication with a stored key** (`WSM_Reauth_*`): what the watch stores after a
-  handshake and what the re-authentication messages contain. Watches reconnect this way, so it
-  must interoperate. Trace it in the simulated watch, which uses it.
-- **Protocol v1 and AppCipher v1**, for watches below SAP version 773 (`wsmcli -v 1`).
+Same shape as v2 on P-256 (NID 415), without the commitment, and with a 2-byte random nonce from
+each side. Headers `[0][type][length]`.
+
+| # | direction | type | content |
+|---|---|---|---|
+| 2 | server → client | 0 | `Ps` (65 bytes) ‖ `Ns` (2) |
+| 3 | client → server | 1 | `Pc` (65) ‖ `Nc` (2) ‖ `HMAC-SHA-256(K1, Ns ‖ Nc ‖ S ‖ C)` |
+| 4 | server → client | 2 | `HMAC-SHA-256(K2, Nc ‖ Ns ‖ C ‖ S)` |
+
+- `Z`: the 32-byte ECDH secret. `K1 = SHA-256(Z ‖ T(Ns) ‖ S ‖ C)`,
+  `K2 = SHA-256(Z ‖ T(Nc) ‖ S ‖ C)`.
+- **`T` is a secret of Samsung's.** `T(n)` turns a 2-byte nonce into 16 bytes, through a
+  function at `0x12c14`. Each nonce byte selects an entry in a 128 × 16-byte table inside the
+  library. The entry is decrypted with the library's white-box AES, in CBC with the previous
+  entry as the IV (`0x1fb50` → `cbc_wb_decrypt_nopadding`), and the byte's low bit picks one
+  8-byte half. So `T` is a hidden table of 256 eight-byte values. A run-time check confirmed the
+  v1 handshake calls the white-box decryption, once per nonce byte; v2's handshake never does.
+  The tracer masks these bytes, and the table was not and will not be recorded: see
+  "Implications" below.
+- **Confirmation code:** `SHA-256(Z ‖ Ns ‖ Nc ‖ S ‖ C)`, then as in v2. It doesn't use `T`.
+- **Session key:** `PBKDF2-HMAC-SHA-256(Z, salt Nc ‖ Ns ‖ C ‖ S, 1000 iterations, 32 bytes)`.
+- **AppCipher key:** `SHA-256(SK ‖ provider ‖ consumer)`, both ids 32-bit little-endian.
+
+### AppCipher v1
+
+`AES-128-CBC(key = 16 zero bytes, IV = AppCipher key[0:16])`, PKCS#7 padding, no MAC. This is
+the call sequence `wsmcli` produces (FINDINGS §68); it still needs confirming in the app's own
+flow (simulated watch). It matches what was measured before: deterministic, CBC, padding, no
+integrity (§65).
+
+**Weakness:** with a zero AES key, the only secret is the IV. Anyone who knows or guesses one
+16-byte plaintext block of one message on a channel recovers the IV (`IV = D0(C1) ⊕ P1`), and
+can then read and forge every message on that channel. v1 is used only with older watch
+firmware (SAP below 773); v2 doesn't have this weakness.
+
+## Implications for an implementation of our own
+
+- **v2:** everything is reconstructed and needs nothing from Samsung (`re/wsm_model.py`). A
+  pure Java implementation on Android's standard crypto API is possible.
+- **v1:** the handshake needs Samsung's secret table `T`. Getting it would mean using the
+  library's white-box to decrypt the table, then copying Samsung's secret into our code. That
+  is a different matter from reimplementing a protocol, and isn't done here. For v1 watches,
+  keep using Samsung's library. Everything else in v1, including AppCipher v1, is reproduced
+  and needs nothing secret.
+
+## Still to do
+
+- **Re-authentication with a stored key** (`WSM_Reauth_*`), for v2: what the watch stores after
+  a handshake and what the re-authentication messages contain. Watches reconnect this way.
+  Trace it in the simulated watch, which uses it.
+- **Confirm AppCipher v1's zero key** in the app's own flow.
 - **Interoperability tests.** Our implementation against Samsung's library in the simulated
   watch, in both roles. Then a real watch.

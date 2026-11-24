@@ -1571,4 +1571,12 @@ the confirmation code, the session key, AppCipher keys and AppCipher v2 cipherte
   tables): the white-box only wraps the exported key locally (section 67), and the protocol
   itself is standard. Left for our own implementation: re-authentication with a stored key,
   protocol v1 and AppCipher v1, and interoperability tests against the library and a watch.
+- Protocol v1 (added the same day): P-256, 2-byte nonces, HMAC-SHA-256 MACs keyed with
+  SHA-256(Z | T(nonce) | S | C), where T maps a nonce through a secret table decrypted by the
+  library's white-box AES (128 x 16 bytes, function 0x12c14). So v1, unlike v2, depends on an
+  embedded Samsung secret; it is not extracted. Confirmation code SHA-256(Z | Ns | Nc | S | C);
+  session key PBKDF2-HMAC-SHA-256(Z, Nc | Ns | C | S, 1000); AppCipher key SHA-256(SK | ids).
+- AppCipher v1 in wsmcli's flow: AES-128-CBC with an all-zero key and IV = AppCipher key[0:16].
+  One known plaintext block reveals the IV and with it the whole channel (re/WSM-PROTOCOL.md).
+  To confirm in the app's flow.
 

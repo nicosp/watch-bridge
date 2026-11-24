@@ -159,6 +159,7 @@ void RAND_bytes_with_additional_data(uint8_t *o, size_t n, const uint8_t user[32
 }
 
 // ---------------------------------------------------------------- elliptic curves
+static uint8_t last_z[32]; static int have_z;                            // the last v1 shared secret (SHA256 masking)
 EC_KEY *EC_KEY_new_by_curve_name(int nid) { ENTER(); EC_KEY *k = real_EC_KEY_new_by_curve_name(nid); LOG("EC_KEY_new_by_curve_name nid=%d -> %p", nid, k); return k; }
 int EC_KEY_generate_key(EC_KEY *k) {
     ENTER(); int r = real_EC_KEY_generate_key(k);
@@ -167,6 +168,7 @@ int EC_KEY_generate_key(EC_KEY *k) {
 }
 int ECDH_compute_key(void *o, size_t outlen, const EC_POINT *pub, const EC_KEY *priv, void *(*kdf)(const void *, size_t, void *, size_t *)) {
     ENTER(); int r = real_ECDH_compute_key(o, outlen, pub, priv, kdf);
+    if (r == 32) { memcpy(last_z, o, 32); have_z = 1; }                // protocol v1 (P-256): see SHA256 below
     LOG("ECDH_compute_key priv-key=%p peer=%s kdf=%s outlen=%zu r=%d out=%s", priv, pointhex(real_EC_KEY_get0_group(priv), pub),
         kdf ? "custom" : "none", outlen, r, r > 0 ? hex(o, (size_t) r) : "-");
     return r;
@@ -184,7 +186,17 @@ int EC_POINT_oct2point(const EC_GROUP *g, EC_POINT *p, const uint8_t *buf, size_
 int SHA256_Init(void *c) { ENTER(); LOG("SHA256_Init ctx=%p", c); return real_SHA256_Init(c); }
 int SHA256_Update(void *c, const void *d, size_t n) { ENTER(); LOG("SHA256_Update ctx=%p len=%zu data=%s", c, n, hex(d, n)); return real_SHA256_Update(c, d, n); }
 int SHA256_Final(uint8_t o[32], void *c) { ENTER(); int r = real_SHA256_Final(o, c); LOG("SHA256_Final ctx=%p out=%s", c, hex(o, 32)); return r; }
-uint8_t *SHA256(const uint8_t *d, size_t n, uint8_t o[32]) { ENTER(); uint8_t *r = real_SHA256(d, n, o); LOG("SHA256 len=%zu data=%s out=%s", n, hex(d, n), hex(r, 32)); return r; }
+// Protocol v1 hashes the 32-byte shared secret followed by 16 bytes from Samsung's white-box-protected
+// table (re/WSM-PROTOCOL.md, "Protocol v1"). Those 16 bytes are masked (xx) so traces never hold the
+// table: any SHA-256 input that starts with the last 32-byte ECDH result has bytes 32..48 masked.
+uint8_t *SHA256(const uint8_t *d, size_t n, uint8_t o[32]) {
+    ENTER(); uint8_t *r = real_SHA256(d, n, o);
+    if (have_z && n >= 48 && memcmp(d, last_z, 32) == 0) {
+        char m[8200]; snprintf(m, sizeof m, "%s", hex(d, n)); memset(m + 64, 'x', 32);
+        LOG("SHA256 len=%zu data=%s out=(masked: depends on the table)", n, m);
+    } else LOG("SHA256 len=%zu data=%s out=%s", n, hex(d, n), hex(r, 32));
+    return r;
+}
 uint8_t *SHA512(const uint8_t *d, size_t n, uint8_t o[64]) { ENTER(); uint8_t *r = real_SHA512(d, n, o); LOG("SHA512 len=%zu data=%s out=%s", n, hex(d, n), hex(r, 64)); return r; }
 uint8_t *HMAC(const EVP_MD *md, const void *key, size_t kl, const uint8_t *d, size_t dl, uint8_t *o, unsigned *ol) {
     ENTER(); unsigned l = 0; uint8_t *r = real_HMAC(md, key, kl, d, dl, o, ol ? ol : &l);
@@ -252,6 +264,24 @@ void AES_cbc_encrypt(const uint8_t *in, uint8_t *o, size_t n, const AES_KEY_ *s,
     ENTER(); char i[8200], v[40]; snprintf(i, sizeof i, "%s", hex(in, n)); snprintf(v, sizeof v, "%s", hex(iv, 16));
     real_AES_cbc_encrypt(in, o, n, s, iv, enc);
     LOG("AES_cbc_encrypt enc=%d ks=%p iv=%s in=%s out=%s", enc, s, v, i, hex(o, n));
+}
+
+// ---------------------------------------------------------------- white-box (calls only)
+// Logged without any data: what these return in protocol v1 is Samsung's embedded secret table
+// (re/WSM-PROTOCOL.md, "Protocol v1"), which this tool must not record. Forwarded unchanged.
+typedef long (*wb_fn)(long, long, long, long, long, long, long, long);
+static long wb_forward(const char *name, wb_fn *real, void *ra, long a0, long a1, long a2, long a3, long a4, long a5, long a6, long a7) {
+    ENTER();
+    if (!*real) *real = (wb_fn) dlsym(RTLD_NEXT, name);
+    if (wanted(ra)) out("%d @%05lx %s called (contents not logged)", (int) getpid(), (unsigned long) site(ra), name);
+    return (*real)(a0, a1, a2, a3, a4, a5, a6, a7);
+}
+static wb_fn real_wb_dec, real_wb_enc;
+long cbc_wb_decrypt_nopadding(long a0, long a1, long a2, long a3, long a4, long a5, long a6, long a7) {
+    return wb_forward("cbc_wb_decrypt_nopadding", &real_wb_dec, __builtin_return_address(0), a0, a1, a2, a3, a4, a5, a6, a7);
+}
+long cbc_wb_encrypt_nopadding(long a0, long a1, long a2, long a3, long a4, long a5, long a6, long a7) {
+    return wb_forward("cbc_wb_encrypt_nopadding", &real_wb_enc, __builtin_return_address(0), a0, a1, a2, a3, a4, a5, a6, a7);
 }
 
 // ---------------------------------------------------------------- big numbers
