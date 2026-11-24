@@ -162,8 +162,10 @@ the **Artifacts** of its Tests run.
 
 ### Good first tasks
 
-- **Unimplemented services.** `services/camera`, `email`, `media` and
-  `reminder` have a protocol spec but no code yet.
+- **Unimplemented services.** `services/email` (email notifications) and
+  `services/camera` (camera remote) have a protocol spec but no code yet; each
+  spec ends with a "minimum useful" section. They are tracked as
+  [issues labelled `help wanted`](https://github.com/nicosp/watch-bridge/labels/help%20wanted).
 - **Open questions** in the specs, marked `TODO(capture)` or "unconfirmed".
 
 ### Rules
