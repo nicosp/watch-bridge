@@ -144,13 +144,21 @@ Start with [ARCHITECTURE.md](ARCHITECTURE.md): a one-page map of the layers,
 how a message travels, and a glossary of the protocol terms.
 
 ```sh
-./doctor.sh --fix      # checks the JDK, Android SDK, test dependency, emulator
-./run-all-tests.sh     # pure-Java tests need no device and no Samsung files
+./doctor.sh --fix          # checks the JDK, Android SDK, NDK, test dependency, emulator
+./run-all-tests.sh         # pure-Java tests need no device and no Samsung files
+./run-all-tests.sh --list  # the steps; ./run-all-tests.sh <name part or number>... runs some
 ```
 
-You can work on the codecs and their tests without Samsung's APK. Building the
-app needs it (README, "Samsung libraries"), and so do the emulator tests
-(README, "Test emulator").
+What needs what:
+
+| To | You need |
+|---|---|
+| Work on the codecs and transport, and run their tests | A JDK and the Android SDK (`./doctor.sh --fix`) |
+| Build the app | The Android NDK too. The APK has no Samsung code; add `libwsm2.so` in the app ([GET-SAMSUNG-LIBRARY.md](GET-SAMSUNG-LIBRARY.md)) |
+| Run the emulator tests (WSM, simulated watch) | The test emulator (README, "Test emulator") and Samsung's `libwsm2.so` saved as `private/libwsm2.so` (GET-SAMSUNG-LIBRARY.md, option 3), or the whole Samsung Accessory Service APK |
+
+To try a pull request on a phone without building it, download the APK from
+the **Artifacts** of its Tests run.
 
 ### Good first tasks
 
@@ -163,7 +171,8 @@ app needs it (README, "Samsung libraries"), and so do the emulator tests
 - Security vulnerabilities go through [SECURITY.md](SECURITY.md), not public
   issues or pull requests.
 - Run `./run-all-tests.sh` before opening a pull request. CI runs the
-  pure-Java tests on every pull request. The emulator tests run only locally.
+  pure-Java tests and builds the app on every pull request, and runs the codec
+  tests on an emulator. The tests that need Samsung's library run only locally.
 - Keep Samsung material out of the repository: no APKs, `.so` files, decompiled
   sources or long code excerpts. Short excerpts quoted to explain a protocol
   detail, with a source reference, are fine in the specs.

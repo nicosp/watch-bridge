@@ -14,8 +14,8 @@ flowchart TB
         conn["SapConnection<br/>frames, sessions, acks,<br/>fragments, compression"]
         peer["PeerHandshake<br/>peer description"]
     end
-    subgraph crypto["WSM (Samsung's libwsm2.so)"]
-        wsm["WsmBlobCrypto<br/>handshake + AppCipher"]
+    subgraph crypto["Isolated process :wsm (WsmService)"]
+        wsm["WsmBlobCrypto + Samsung's libwsm2.so<br/>handshake + AppCipher"]
     end
     subgraph app["app/ — Android app"]
         svc["WatchService<br/>owns the connection"]
@@ -31,7 +31,7 @@ flowchart TB
 
     watch <-->|Bluetooth RFCOMM| conn
     peer --- conn
-    conn <-->|"auth; encrypt / decrypt"| wsm
+    conn <-->|"auth; encrypt / decrypt<br/>(RemoteWsmCrypto, Binder calls)"| wsm
     conn -->|complete message| svc
     svc -->|/system/filetransfer| saft
     svc --> router
@@ -44,7 +44,12 @@ flowchart TB
 
 `sap/` and `services/` are plain Java with no Android dependency, so they run
 in unit tests on a desktop JVM. `app/` adds the Android side. Only
-`WsmBlobCrypto` touches Samsung's library, through the `WsmCrypto` interface.
+`WsmBlobCrypto` touches Samsung's library, and it runs only in `WsmService`, an
+isolated process with no permissions and no access to the app's files. The
+connection reaches it through the `WsmCrypto` interface: `RemoteWsmCrypto`
+turns each call into a Binder call to that process, and `WsmHost` starts the
+process for the first watch connection and ends it after the last, which
+unloads the library.
 
 ## Connecting to a watch
 
@@ -54,7 +59,7 @@ in unit tests on a desktop JVM. `app/` adds the Android side. Only
    (versions, buffer sizes, transport modes, compression) in one of several
    formats, chosen by the watch's first byte. This is the "raw phase": frames
    are just `[length][body]`.
-3. **WSM authentication** (`SapConnection.authenticate`, `WsmBlobCrypto`). A
+3. **WSM authentication** (`SapConnection.authenticate`, `RemoteWsmCrypto`). A
    four-message handshake inside Samsung's library proves both sides and sets
    up the session. Watches with SAP version 773 or later use protocol v2, older
    ones v1. A remembered watch re-authenticates from the stored session key

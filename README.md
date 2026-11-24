@@ -287,14 +287,20 @@ There is no Gradle build. The scripts call `javac`, `d8`, `aapt2` and
 ## Testing
 
 ```sh
-./doctor.sh --fix      # once: checks prerequisites, fetches org.json
-./run-all-tests.sh     # about 30 seconds without an emulator
+./doctor.sh --fix          # once: checks prerequisites, fetches org.json
+./run-all-tests.sh         # about 30 seconds without an emulator
+./run-all-tests.sh --list  # the steps, numbered
+./run-all-tests.sh weather 20   # only steps whose name contains "weather", and step 20
 ```
 
 - **Pure-Java unit tests** for the transport and every codec. These need no
   device, only a JDK, `android.jar` and `org.json`.
 - **WSM crypto test and simulated watch**: these run only when the test
-  emulator is attached (below). The simulated watch exercises pairing,
+  emulator is attached (below) and Samsung's `libwsm2.so` is available: the
+  same single file app users add, saved as `private/libwsm2.so`
+  ([GET-SAMSUNG-LIBRARY.md](GET-SAMSUNG-LIBRARY.md), option 3), or the whole
+  Samsung Accessory Service APK. With only the file they use our open-source
+  bridge, which needs the Android NDK. The simulated watch exercises pairing,
   notifications, calls, file transfer and first-time setup against the real
   app, once per watch model (Watch3, Active2, Watch Active, Galaxy Watch,
   Gear Sport, Gear S3, Gear S2; `sim-test/.../WatchProfile.java`), so older
@@ -311,13 +317,18 @@ There is no Gradle build. The scripts call `javac`, `d8`, `aapt2` and
 - **Codec tests on Android's runtime**: with the emulator attached, the same
   test classes also run under Android's own runtime (`app_process`), whose
   `org.json`, regex and networking differ slightly from the desktop JVM's.
-- **Full app build**: skipped when the Samsung APK is missing.
+- **App builds**: the shareable APK (`WSM_LIBS=none`) needs the Android NDK;
+  the build with Samsung's libraries bundled needs the Samsung APK.
 
 A compile error fails the run and is printed. A step is skipped only when a
 prerequisite is missing, and the summary lists every skipped step with the
 reason. `STRICT=1 ./run-all-tests.sh` also fails when a pure-Java step is
-skipped. GitHub Actions runs the pure-Java tests that way on every push and
-pull request (`.github/workflows/tests.yml`).
+skipped. GitHub Actions runs the suite that way on every push and pull request
+(`.github/workflows/tests.yml`): the pure-Java tests and the shareable APK
+build. It keeps that APK for 30 days as a download on the run's page
+(**Artifacts**), so a pull request can be tried on a phone without building it.
+It is signed with a throwaway key, so uninstall any other Watch Bridge build
+first.
 
 ### Test emulator
 
