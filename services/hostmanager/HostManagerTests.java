@@ -311,7 +311,7 @@ public class HostManagerTests {
             List<HostManagerSession.Out> rf = wfR.hm.refreshFaces();
             ok("refresh: clockslist_req, clocks_order_req, apps_icon_req all (plain)", rf.size() == 3 && rf.get(0).json.contains("\"msgId\":\"mgr_clockslist_req\"")
                 && rf.get(1).json.contains("mgr_clocks_order_req") && rf.get(2).json.contains("\"sync\":\"all\"") && !rf.get(0).secure && !rf.get(2).secure);
-            String list = "<ClockList><item><AppName>A</AppName><PackageName>com.a</PackageName><ImageFileName>a.png</ImageFileName></item>"
+            String list = "<ClockList><item><AppName>A</AppName><PackageName>com.a</PackageName><ImageFileName>a.png</ImageFileName><PreLoad>true</PreLoad></item>"
                 + "<item><AppName>B</AppName><PackageName>com.b</PackageName><ImageFileName>b.png</ImageFileName></item></ClockList>";
             wfW.route(WatchRouter.P_HOSTMANAGER, hm(new org.json.JSONObject().put("msgId", "mgr_clockslist_res").put("clocklistname", "clocklist.xml").put("clocklist", list).toString()));
             ok("clockslist_res -> faces + changed", wfR.hm.faces.list().size() == 2 && changed[0] == 1);
@@ -328,6 +328,35 @@ public class HostManagerTests {
             wfW.route(WatchRouter.P_HOSTMANAGER, hm(new org.json.JSONObject().put("msgId", "mgr_clocks_list_req").put("clocklist", list.replace("<AppName>B</AppName>", "<AppName>B2</AppName>")).toString()));
             ok("the watch's clocks_list_req -> list updated + success reply", wfR.hm.faces.list().get(0).name.equals("B2") && wfR.sent.size() == fn0 + 1
                 && wfR.last().contains("mgr_clocks_list_res") && wfR.last().contains("\"result\":\"success\""));
+
+            // reorder and remove (list: com.b "B2" installed, com.a; current com.b)
+            List<HostManagerSession.Out> ord = wfR.hm.setFaceOrder(List.of("com.a", "com.b"));
+            ok("setFaceOrder: plain mgr_clocks_order_res with the order file", ord.size() == 1 && !ord.get(0).secure && ord.get(0).json.contains("\"msgId\":\"mgr_clocks_order_res\"")
+                && ord.get(0).json.contains("<Items><PackageName>com.a<\\/PackageName><PackageName>com.b<\\/PackageName><\\/Items>") && wfR.hm.faces.list().get(0).packageName.equals("com.a"));
+            ok("setFaceOrder refuses a wrong list", wfR.hm.setFaceOrder(List.of("com.a")).isEmpty());
+            ok("removeFace refuses the face showing, a preinstalled or unknown one", wfR.hm.removeFace("com.b").isEmpty() && wfR.hm.removeFace("com.a").isEmpty() && wfR.hm.removeFace("x").isEmpty());
+            boolean genericBlocked; try { HostManagerSession.guard("mgr_wapps_uninstall_req"); genericBlocked = false; } catch (SecurityException e) { genericBlocked = true; }
+            ok("mgr_wapps_uninstall_req stays forbidden for everything else", genericBlocked);
+            wfW.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_clock_set_idle_res\",\"pkgName\":\"com.a\"}"));
+            ok("com.b removable once another face shows", wfR.hm.faces.removable("com.b"));
+            final String[] removed = { null }; final boolean[] removedOk = { false };
+            wfR.hm.faceRemoved = (p, okk) -> { removed[0] = p; removedOk[0] = okk; };
+            List<HostManagerSession.Out> rm = wfR.hm.removeFace("com.b");
+            ok("removeFace: plain mgr_wapps_uninstall_req with the package", rm.size() == 1 && !rm.get(0).secure && rm.get(0).json.contains("\"msgId\":\"mgr_wapps_uninstall_req\"")
+                && rm.get(0).json.contains("\"packageName\":\"com.b\"") && rm.get(0).json.contains("\"companion_packageName\":\"null\""));
+            boolean through; try { wfR.hm.checkOutgoing("mgr_wapps_uninstall_req"); through = true; } catch (SecurityException e) { through = false; }
+            boolean twice; try { wfR.hm.checkOutgoing("mgr_wapps_uninstall_req"); twice = true; } catch (SecurityException e) { twice = false; }
+            ok("the send point lets that one request through, once", through && !twice);
+            int rn0 = wfR.sent.size();
+            wfW.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_wapps_uninstall_res\",\"result\":\"com.other\",\"reason\":1}"));
+            ok("an uninstall answer for another package is ignored", removed[0] == null && wfR.hm.faces.list().size() == 2);
+            wfW.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_wapps_uninstall_res\",\"result\":\"com.b\",\"reason\":1,\"errorcode\":0}"));
+            ok("uninstall_res reason 1 -> removed, listener told, list asked again", "com.b".equals(removed[0]) && removedOk[0] && wfR.hm.faces.list().size() == 1
+                && wfR.sent.size() == rn0 + 1 && wfR.last().contains("mgr_clockslist_req"));
+            wfW.route(WatchRouter.P_HOSTMANAGER, hm(new org.json.JSONObject().put("msgId", "mgr_clockslist_res").put("clocklist", list).toString()));
+            removed[0] = null; wfR.hm.removeFace("com.b");
+            wfW.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_wapps_uninstall_res\",\"result\":\"com.b\",\"reason\":2,\"errorcode\":5}"));
+            ok("uninstall_res failure -> kept, listener told", "com.b".equals(removed[0]) && !removedOk[0] && wfR.hm.faces.removable("com.b"));
         }
         System.out.println(); System.out.println("RESULT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);

@@ -86,6 +86,68 @@ public final class WatchFaces {
         return n;
     }
 
+    // ---- changes the phone makes ----
+    /** Whether the user may remove this face: one the watch lists, not preinstalled, not the one showing. */
+    public synchronized boolean removable(String pkg) {
+        Face f = pkg == null ? null : faces.get(pkg);
+        return f != null && !f.preloaded && !pkg.equals(current);
+    }
+    /** The face is gone from the watch. */
+    public synchronized void remove(String pkg) {
+        Face f = faces.remove(pkg); order.remove(pkg); hidden.remove(pkg);
+        if (f != null && f.imageFile != null) {
+            boolean shared = false; for (Face o : faces.values()) shared |= f.imageFile.equals(o.imageFile);
+            if (!shared) icons.remove(f.imageFile);
+        }
+    }
+    /** The listed order with pkg moved by delta places (-1 up, +1 down), or null if it can't move. */
+    public synchronized List<String> moved(String pkg, int delta) {
+        List<String> l = new ArrayList<>(); for (Face f : list()) l.add(f.packageName);
+        int i = l.indexOf(pkg), j = i + delta;
+        if (i < 0 || j < 0 || j >= l.size() || delta == 0) return null;
+        l.remove(i); l.add(j, pkg);
+        return l;
+    }
+    /** Makes newOrder (every listed face, once) the order; hidden faces stay hidden. Returns the order
+     *  XML to send, as Samsung writes it (DataFileManager.writeWatchFaceOrderListXML), or null if
+     *  newOrder isn't exactly the listed faces. */
+    public synchronized String applyOrder(List<String> newOrder) {
+        List<String> now = new ArrayList<>(); for (Face f : list()) now.add(f.packageName);
+        if (newOrder == null || newOrder.size() != now.size() || !new java.util.HashSet<>(newOrder).equals(new java.util.HashSet<>(now))) return null;
+        order.clear(); order.addAll(newOrder);
+        return orderXml();
+    }
+
+    // ---- saving and restoring (the phone keeps the last list it saw) ----
+    /** The faces as a clocklist (the fields this class reads). */
+    public synchronized String listXml() {
+        StringBuilder b = new StringBuilder("<ClockList>");
+        for (Face f : faces.values()) {
+            b.append("<item>"); el(b, "AppName", f.name); el(b, "PackageName", f.packageName); el(b, "ClassName", f.className);
+            el(b, "ImageFileName", f.imageFile); el(b, "PreLoad", f.preloaded ? "true" : "false"); el(b, "ClockType", f.type); b.append("</item>");
+        }
+        return b.append("</ClockList>").toString();
+    }
+    /** The order, as Samsung's clocklist_order.xml. */
+    public synchronized String orderXml() {
+        StringBuilder b = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?><Order>");
+        el(b, "TotalCount", Integer.toString(order.size() + hidden.size()));
+        b.append("<Items>"); for (String p : order) el(b, "PackageName", p); b.append("</Items>");
+        b.append("<HiddenItems>"); for (String p : hidden) el(b, "PackageName", p); b.append("</HiddenItems>");
+        return b.append("</Order>").toString();
+    }
+    /** A copy of the icons by file name. */
+    public synchronized Map<String, byte[]> icons() { return new HashMap<>(icons); }
+    /** Restores what listXml/orderXml/icons() saved. */
+    public synchronized void restore(String listXml, String orderXml, String cur, Map<String, byte[]> savedIcons) {
+        setList(listXml); setOrder(orderXml); setCurrent(cur);
+        if (savedIcons != null) icons.putAll(savedIcons);
+    }
+    private static void el(StringBuilder b, String name, String v) {
+        if (v == null) return;
+        b.append('<').append(name).append('>').append(v.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")).append("</").append(name).append('>');
+    }
+
     // ---- small XML helpers (these lists are flat, written by the watch) ----
     private static String tag(String xml, String name) {
         Matcher m = Pattern.compile("<" + name + "(?:\\s[^>]*)?>(.*?)</" + name + ">", Pattern.DOTALL).matcher(xml);

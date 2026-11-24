@@ -34,6 +34,13 @@ for c in notification/NotificationCodec hostmanager/HmJsonCodec call/SaCallCodec
   echo "$ROOT/services/$c.java" >> "$LIST"
 done
 find "$HERE/src" -name '*.java' ! -name '*Tests.java' | sort >> "$LIST"       # app plumbing + secure + health(.java)
+# resources (app/res: the user-visible text, translatable): compiled, linked with the manifest; R.java for javac
+"$BT/aapt2" compile --dir "$HERE/res" -o "$B/res.zip"
+mkdir -p "$B/gen"
+"$BT/aapt2" link -I "$JAR" --manifest "$HERE/AndroidManifest.xml" "$B/res.zip" --java "$B/gen" \
+  --min-sdk-version 33 --target-sdk-version 34 -o "$B/base.apk" \
+  ${VERSION_NAME:+--version-name "$VERSION_NAME"} ${VERSION_CODE:+--version-code "$VERSION_CODE"} --replace-version
+find "$B/gen" -name '*.java' | sort >> "$LIST"
 echo "compiling $(wc -l < "$LIST") java files (minimal WSM surface)"
 javac -d "$B/classes" -classpath "$JAR" -source 17 -target 17 @"$LIST"
 
@@ -48,9 +55,6 @@ fi
 # 3. dex + package + sign
 mapfile -t CLASSES < <(find "$B/classes" -name '*.class' | LC_ALL=C sort)
 "$BT/d8" --min-api 33 --output "$B" "${CLASSES[@]}" --lib "$JAR"
-"$BT/aapt2" link -I "$JAR" --manifest "$HERE/AndroidManifest.xml" \
-  --min-sdk-version 33 --target-sdk-version 34 -o "$B/base.apk" \
-  ${VERSION_NAME:+--version-name "$VERSION_NAME"} ${VERSION_CODE:+--version-code "$VERSION_CODE"} --replace-version
 cd "$B"; cp base.apk app-unsigned.apk
 # Same bytes on every machine: fixed timestamps (in UTC), no extra file attributes, fixed order.
 if [ "$WSM_LIBS" = bundle ]; then ADD=(classes.dex lib/arm64-v8a/libwsm2.so lib/arm64-v8a/libwsm2_jni.so)

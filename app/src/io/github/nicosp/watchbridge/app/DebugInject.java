@@ -27,6 +27,13 @@ public final class DebugInject extends BroadcastReceiver {
             else new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> { throw new IllegalStateException("test crash from DebugInject"); });
             return;
         }
+        if (i.hasExtra("faces")) {                                       // --es faces '<ClockList>...' [--es current pkg]: the saved list; "" clears it
+            String xml = i.getStringExtra("faces");
+            if (xml == null || xml.isEmpty()) { FaceCache.forget(ctx, "debug"); Log.i(TAG, "faces cleared"); return; }
+            io.github.nicosp.watchbridge.services.WatchFaces f = new io.github.nicosp.watchbridge.services.WatchFaces();
+            f.setList(xml); f.setCurrent(i.getStringExtra("current"));
+            FaceCache.saveLater(ctx, "debug", f); Log.i(TAG, "faces saved: " + f.list().size()); return;
+        }
         if (i.hasExtra("feature")) {                                     // --es feature <profile> --ez on true|false
             Features.set(ctx, i.getStringExtra("feature"), i.getBooleanExtra("on", true));
             Log.i(TAG, "feature " + i.getStringExtra("feature") + " = " + Features.enabled(ctx, i.getStringExtra("feature"))); return;

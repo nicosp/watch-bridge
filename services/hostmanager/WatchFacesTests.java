@@ -47,6 +47,31 @@ public class WatchFacesTests {
         w.setCurrent(""); w.setCurrent(null);
         ok("empty current ignored", "org.example.tj".equals(w.current()));
 
+        // changes from the phone: remove, reorder
+        ok("removable: installed, not showing; not preinstalled, showing or unknown", w.removable("com.example.noname")
+            && !w.removable("com.samsung.watchface.info") && !w.removable("org.example.tj") && !w.removable("nope") && !w.removable(null));
+        List<String> mv = w.moved("com.example.noname", -1);
+        ok("moved up one", mv != null && mv.equals(List.of("com.samsung.watchface.info", "com.example.noname", "org.example.tj")));
+        ok("can't move past either end, or an unknown face", w.moved("com.samsung.watchface.info", -1) == null && w.moved("com.example.noname", 1) == null && w.moved("x", 1) == null);
+        String ox = w.applyOrder(mv);
+        ok("applyOrder: Samsung's order file", ox != null && ox.contains("<Order><TotalCount>3</TotalCount><Items><PackageName>com.samsung.watchface.info</PackageName><PackageName>com.example.noname</PackageName>")
+            && ox.contains("<HiddenItems></HiddenItems></Order>"));
+        ok("applyOrder: the list follows", w.list().get(1).packageName.equals("com.example.noname"));
+        ok("applyOrder refuses a list that isn't the faces", w.applyOrder(List.of("com.example.noname")) == null && w.applyOrder(List.of("a", "b", "c")) == null && w.applyOrder(null) == null);
+        WatchFaces h = new WatchFaces(); h.setList(LIST);
+        h.setOrder("<Items><PackageName>org.example.tj</PackageName><PackageName>com.samsung.watchface.info</PackageName></Items><HiddenItems><PackageName>com.example.noname</PackageName></HiddenItems>");
+        String hx = h.applyOrder(List.of("com.samsung.watchface.info", "org.example.tj"));
+        ok("applyOrder keeps hidden faces hidden", hx != null && hx.contains("<TotalCount>3</TotalCount>") && hx.contains("<HiddenItems><PackageName>com.example.noname</PackageName></HiddenItems>") && h.list().size() == 2);
+
+        // save and restore
+        WatchFaces r = new WatchFaces();
+        r.restore(w.listXml(), w.orderXml(), w.current(), w.icons());
+        ok("restore: same faces, order, current, icons", r.list().toString().equals(w.list().toString()) && "org.example.tj".equals(r.current())
+            && java.util.Arrays.equals(r.icon(r.list().get(0)), png) && r.list().get(2).name.equals("Tom & Jerry") && r.list().get(0).preloaded && "digital".equals(r.list().get(0).type));
+
+        w.remove("com.example.noname");
+        ok("remove: gone from the list and the order", w.list().size() == 2 && !w.removable("com.example.noname") && !w.orderXml().contains("noname"));
+
         System.out.println("RESULT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
     }

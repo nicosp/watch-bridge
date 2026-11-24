@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Watch faces screen -->
+    <string name="faces_intro">The faces installed on your watch. Tap one to show it on the watch. Touch and hold one to move it in the watch\'s list or remove it. To add faces, see Developer options (experimental).</string>
+    <string name="faces_refresh">Refresh from the watch</string>
+    <string name="faces_connect_first">Connect the watch first.</string>
+    <string name="faces_asking">Asking the watch for its faces…</string>
+    <string name="faces_no_list_yet">No list from the watch yet.</string>
+    <string name="faces_offline">Not connected: this is the last list the watch sent.</string>
+    <string name="faces_on_watch_now">On the watch now</string>
+    <string name="faces_working">Waiting for the watch…</string>
+    <string name="faces_show">Show on the watch</string>
+    <string name="faces_already_showing_short">Already on the watch</string>
+    <string name="faces_already_showing">%1$s is already on the watch.</string>
+    <string name="faces_showing">Showing %1$s on the watch…</string>
+    <string name="faces_shown">%1$s is on the watch now.</string>
+    <string name="faces_move_up">Move up</string>
+    <string name="faces_move_down">Move down</string>
+    <string name="faces_moved_up">Moved %1$s up.</string>
+    <string name="faces_moved_down">Moved %1$s down.</string>
+    <string name="faces_remove">Remove from the watch</string>
+    <string name="faces_remove_title">Remove %1$s?</string>
+    <string name="faces_remove_message">It will be uninstalled from the watch. To use it again you will need to install it again. Preinstalled faces and the one showing can\'t be removed.</string>
+    <string name="faces_remove_confirm">Remove</string>
+    <string name="faces_removing">Removing %1$s from the watch…</string>
+    <string name="faces_removed">%1$s was removed from the watch.</string>
+    <string name="faces_remove_failed">The watch didn\'t remove %1$s.</string>
+</resources>

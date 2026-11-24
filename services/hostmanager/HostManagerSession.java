@@ -67,6 +67,9 @@ public final class HostManagerSession {
     /** The watch's faces (WatchFaces); facesChanged runs (router thread) whenever they change. */
     public final WatchFaces faces = new WatchFaces();
     public volatile Runnable facesChanged;
+    /** Runs (router thread) when the watch answers a removeFace: the package, and whether it was removed. */
+    public volatile java.util.function.BiConsumer<String, Boolean> faceRemoved;
+    private final Set<String> pendingRemovals = new HashSet<>();
     private void facesChanged() { Runnable r = facesChanged; if (r != null) r.run(); }
     private final Set<String> pendingInstalls = Collections.synchronizedSet(new HashSet<>());
     /** from_where: 1 = Galaxy Store (also Samsung's own install-from-file path), 2 = another source. */
@@ -215,6 +218,16 @@ public final class HostManagerSession {
             case "mgr_clockslist_res": if (faces.setList(o.optString("clocklist", null)) > 0) facesChanged(); break;
             case "mgr_clocks_order_res": if (faces.setOrder(o.optString("data", null)) > 0) facesChanged(); break;
             case "mgr_clock_set_idle_res": faces.setCurrent(o.optString("pkgName", null)); facesChanged(); break;
+            case "mgr_wapps_uninstall_res": {                            // ours only (PMJSONReceiver.HandleWappsUninstallResultResponse)
+                String pkg = o.optString("result", "");                  // the package, or "failure"
+                if (!pendingRemovals.remove(pkg)) break;
+                int reason = o.optInt("reason", 0), err = o.optInt("errorcode", 0);
+                boolean ok = reason == 1 || reason == 3 || err == 3;     // Samsung: anything else is a failure
+                if (ok) { faces.remove(pkg); facesChanged(); out.add(msg(false, "mgr_clockslist_req")); }
+                java.util.function.BiConsumer<String, Boolean> l = faceRemoved;
+                if (l != null) l.accept(pkg, ok);
+                break;
+            }
             case "mgr_update_appinfo_after_sync_locale_req": out.add(msg(false, "mgr_update_appinfo_after_sync_locale_res", "locale", host.locale())); break;
             case "mgr_wapps_install_data_req": {                         // the watch wants the file of our request
                 String r = o.optString("result", "");                     // (Samsung reads the request id from "result")
@@ -334,6 +347,28 @@ public final class HostManagerSession {
     public synchronized List<Out> setFace(String packageName) {
         if (!isUp() || packageName == null || packageName.isEmpty()) return new ArrayList<>();
         return List.of(msg(false, "mgr_clock_set_idle_req", "pkgName", packageName));
+    }
+    /** Removes a face the user installed (PMJSONSender.requestUninstallAppToWearable), after the user
+     *  confirmed it on the phone. mgr_wapps_uninstall_req stays in FORBIDDEN: only this path releases
+     *  it, once, and only for a face the watch lists that isn't preinstalled or showing. */
+    public synchronized List<Out> removeFace(String packageName) {
+        if (!isUp() || !faces.removable(packageName)) return new ArrayList<>();
+        pendingRemovals.add(packageName);
+        released.add("mgr_wapps_uninstall_req");                         // one-shot, consumed at the send point
+        try {
+            JSONObject o = new JSONObject().put("msgId", "mgr_wapps_uninstall_req").put("deviceid", watchMac)
+                .put("packageName", packageName).put("companion_packageName", "null");
+            return List.of(new Out(o.toString(), false));
+        } catch (Exception e) { throw new RuntimeException(e); }
+    }
+    /** Sets the faces' order (every listed face, once): the phone sends its order file as
+     *  mgr_clocks_order_res, as Samsung's sendClockOrderXml. */
+    public synchronized List<Out> setFaceOrder(List<String> packageNames) {
+        if (!isUp()) return new ArrayList<>();
+        String xml = faces.applyOrder(packageNames);
+        if (xml == null) return new ArrayList<>();
+        facesChanged();
+        return List.of(msg(false, "mgr_clocks_order_res", "data", xml));
     }
     private static List<String> strings(org.json.JSONArray a) {
         List<String> out = new ArrayList<>(); if (a == null) return out;

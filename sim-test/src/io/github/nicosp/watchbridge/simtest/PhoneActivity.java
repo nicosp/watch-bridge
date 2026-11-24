@@ -106,14 +106,26 @@ public class PhoneActivity extends Activity {
             io.github.nicosp.watchbridge.services.WatchFaces f = HM.faces;
             boolean current = SimWatch.FACE_A.equals(f.current());                 // from mgr_watch_info_res
             router(c).hostManagerSend(HM.refreshFaces());
-            for (int i = 0; i < 50 && !(f.list().size() == 2 && f.icon(f.list().get(1)) != null); i++) Thread.sleep(100);
+            for (int i = 0; i < 50 && !(f.list().size() == 3 && f.icon(f.list().get(1)) != null); i++) Thread.sleep(100);
             java.util.List<io.github.nicosp.watchbridge.services.WatchFaces.Face> l = f.list();
-            boolean listed = l.size() == 2 && SimWatch.FACE_B.equals(l.get(0).packageName) && "Tom & Jerry".equals(l.get(0).name)
+            boolean listed = l.size() == 3 && SimWatch.FACE_B.equals(l.get(0).packageName) && "Tom & Jerry".equals(l.get(0).name)
                 && f.icon(l.get(1)) != null && java.util.Arrays.equals(f.icon(l.get(1)), SimWatch.saftPayload("icon", 300));
             Log.i(T, (current && listed ? "FACES_LIST_OK" : "FACES_LIST_FAIL") + " current=" + f.current() + " list=" + l);
             router(c).hostManagerSend(HM.setFace(SimWatch.FACE_B));
             for (int i = 0; i < 50 && !SimWatch.FACE_B.equals(f.current()); i++) Thread.sleep(100);
             Log.i(T, (SimWatch.FACE_B.equals(f.current()) ? "FACES_SET_OK" : "FACES_SET_FAIL") + " current=" + f.current());
+            // move the preinstalled face up: [B, A, C] -> [A, B, C]
+            router(c).hostManagerSend(HM.setFaceOrder(f.moved(SimWatch.FACE_A, -1)));
+            Log.i(T, (f.list().get(0).packageName.equals(SimWatch.FACE_A) ? "FACES_ORDER_OK" : "FACES_ORDER_FAIL") + " list=" + f.list());
+            // remove: never the preinstalled face or the one showing; the installed one, once the watch agrees
+            boolean refused = HM.removeFace(SimWatch.FACE_A).isEmpty() && HM.removeFace(SimWatch.FACE_B).isEmpty();
+            final java.util.concurrent.CountDownLatch gone = new java.util.concurrent.CountDownLatch(1); final boolean[] okR = { false };
+            HM.faceRemoved = (p, ok) -> { okR[0] = ok && SimWatch.FACE_C.equals(p); gone.countDown(); };
+            router(c).hostManagerSend(HM.removeFace(SimWatch.FACE_C));
+            boolean answered = gone.await(5, java.util.concurrent.TimeUnit.SECONDS);
+            Thread.sleep(500);                                                     // the list the phone asks for again
+            Log.i(T, (refused && answered && okR[0] && f.list().size() == 2 && !f.removable(SimWatch.FACE_C) ? "FACES_REMOVE_OK" : "FACES_REMOVE_FAIL")
+                + " refused=" + refused + " answered=" + answered + " list=" + f.list());
         } catch (Exception e) { Log.e(T, "FACES_FAIL " + e, e); }
     }
 

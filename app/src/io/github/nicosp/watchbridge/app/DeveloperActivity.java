@@ -82,7 +82,7 @@ public class DeveloperActivity extends Activity {
         Ui.header(this, root, "Install a watch face or app file (experimental)");
         Ui.note(this, root, "Sends a .tpk or .wgt file you already have to the watch, as Galaxy Wearable installed Galaxy Store downloads. "
             + "The watch checks the file's signature: files with their original Galaxy Store signature should install; files signed for other "
-            + "watches, or built yourself, are refused. Watch Bridge never uninstalls anything: remove apps on the watch itself.");
+            + "watches, or built yourself, are refused. Faces you install can be removed from the Watch faces screen; remove apps on the watch itself.");
         Ui.button(this, root, "Choose a .tpk or .wgt file…", v -> {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
             startActivityForResult(i, REQ_PACKAGE);

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- accessibility actions on a row of the Watch faces screen -->
+    <item type="id" name="face_action_up"/>
+    <item type="id" name="face_action_down"/>
+    <item type="id" name="face_action_remove"/>
+</resources>

@@ -493,7 +493,7 @@ Whether the watch needs all of these, or only steps 1–9, is **U1/U2**. Confirm
 | CMC (call & message continuity) | `mgr_watch_cmc_*` (`:368-370`) | SRV |
 | SmartThings / Tracker | `iot-gearAsThing-req`, `geofinder-activate-req` (`:354-358`) | SRV |
 | Weather / news | `mgr-weather-res`, `mgr-news-req/res` (`:118-120`) | separate providers |
-| Package manager (install/uninstall watch apps) | `PMMessage.MGR_WAPPS_INSTALL_*`, `MGR_WAPPS_UNINSTALL_*` (PMJSONReceiver) | Store downloads: SRV. Installing a file the user has: implemented, experimental (../packages/INSTALL.md). Uninstall is RISK. |
+| Package manager (install/uninstall watch apps) | `PMMessage.MGR_WAPPS_INSTALL_*`, `MGR_WAPPS_UNINSTALL_*` (PMJSONReceiver) | Store downloads: SRV. Installing a file the user has: implemented, experimental (../packages/INSTALL.md). Uninstall is RISK: forbidden, except removing a watch face the user installed, after a confirmation (WATCHFACES.md). |
 
 **The catalog in `../hostmanager-messages.txt` is incomplete.** It is missing the
 `Watchfaces` module ids (`P:message/modules/Watchfaces.java`), the `PMMessage` ids,
@@ -519,7 +519,7 @@ Whether the watch needs all of these, or only steps 1–9, is **U1/U2**. Confirm
 | `mgr_esim2ModifyProfile_req`, `mgr_esim2ActivateProfile_req`, `mgr_esim2ProfileDownload_req` | eSIM profile changes or deletion | `JSONUtil.java:335,339,345` |
 | `mgr_wearable_auto_pairing_req` | asks the watch to BT-pair with a headset ("Gear Circle") | `CircleJSONReceiver.java:127-131` |
 | `mgr_silent_disconnect_req` | silent disconnect for a background update | `P:service/SAPHolder.java:197-199` |
-| PM uninstall (`MGR_WAPPS_UNINSTALL_REQ`) | removes watch apps | PMJSONReceiver |
+| PM uninstall (`MGR_WAPPS_UNINSTALL_REQ`) | removes watch apps | PMJSONReceiver. One exception, released once per request by `removeFace`: a watch face the user installed (not preinstalled, not showing), after confirming (WATCHFACES.md) |
 
 Also never copy these **phone-side** behaviours:
 

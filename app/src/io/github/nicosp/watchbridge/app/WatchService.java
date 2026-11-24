@@ -55,6 +55,9 @@ public class WatchService extends Service {
     private volatile io.github.nicosp.watchbridge.services.HostManagerSession hmSession;
     private volatile io.github.nicosp.watchbridge.services.HmFraming.Reader hmReader;
     static io.github.nicosp.watchbridge.services.HostManagerSession hostManagerSession() { return sInstance != null ? sInstance.hmSession : null; }
+    /** The Watch faces screen, while it shows (router thread). */
+    static volatile Runnable facesUi;
+    static volatile java.util.function.BiConsumer<String, Boolean> faceRemovedUi;
     static io.github.nicosp.watchbridge.services.HmFraming.Reader hostManagerReader() { return sInstance != null ? sInstance.hmReader : null; }
     private BroadcastReceiver aclReceiver;
     private final SapListener listener = new SapListener();
@@ -206,6 +209,12 @@ public class WatchService extends Service {
         boolean setup = watchAddr.equalsIgnoreCase(WatchStore.newWatchAddress(this));            // only the watch the user chose to set up
         hmSession = new io.github.nicosp.watchbridge.services.HostManagerSession(watchAddr, new AndroidHost(this, phoneAddr), setup, Compat.oobeAllowUnknownLock(this));
         if (setup) { Log.i(TAG, "connecting " + watchAddr + " in NEW-WATCH SETUP mode"); scheduleOobeIconTimeout(); }
+        final io.github.nicosp.watchbridge.services.HostManagerSession hm0 = hmSession;
+        hm0.facesChanged = () -> {                                     // keep the last list (FaceCache), then tell the screen
+            FaceCache.saveLater(this, watchAddr, hm0.faces);
+            Runnable ui = facesUi; if (ui != null) ui.run();
+        };
+        hm0.faceRemoved = (pkg, ok) -> { java.util.function.BiConsumer<String, Boolean> ui = faceRemovedUi; if (ui != null) ui.accept(pkg, ok); };
         hmReader = new io.github.nicosp.watchbridge.services.HmFraming.Reader();
         c.start();
         conn = c;

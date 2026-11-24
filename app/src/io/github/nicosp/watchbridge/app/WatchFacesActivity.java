@@ -1,22 +1,37 @@
 package io.github.nicosp.watchbridge.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.os.Bundle;
+import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.Menu;
+import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import io.github.nicosp.watchbridge.R;
 import io.github.nicosp.watchbridge.services.HostManagerSession;
 import io.github.nicosp.watchbridge.services.WatchFaces;
 
-/** The watch faces on the watch: tap one to show it (mgr_clock_set_idle_req). Lists what the watch reports. */
+import java.util.List;
+
+/**
+ * The watch faces on the watch: tap one to show it (mgr_clock_set_idle_req); touch and hold (or the
+ * accessibility actions) to move it in the watch's list or remove it. Without a connection it shows
+ * the last list the watch sent (FaceCache), read-only.
+ */
 public final class WatchFacesActivity extends Activity {
+    private static final int ACT_UP = 1, ACT_DOWN = 2, ACT_REMOVE = 3, ACT_SHOW = 4;
     private LinearLayout list;
     private TextView status;
+    private String pending;                                            // the face being shown or removed
 
     @Override protected void onCreate(Bundle b) {
         Ui.applyTheme(this);
@@ -24,63 +39,160 @@ public final class WatchFacesActivity extends Activity {
         if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
         ScrollView scroll = new ScrollView(this);
         LinearLayout root = Ui.column(this); scroll.addView(root);
-        Ui.note(this, root, "The faces installed on your watch. Tap one to show it on the watch. To add faces, see Developer options (experimental).");
-        Ui.button(this, root, "Refresh from the watch", v -> refresh());
+        int p = Ui.dp(this, 16); root.setPadding(p, p, p, p);
+        Ui.note(this, root, getString(R.string.faces_intro));
+        Ui.button(this, root, getString(R.string.faces_refresh), v -> refresh());
         status = Ui.note(this, root, "");
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);   // TalkBack reads progress and results
         list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL); root.addView(list);
         setContentView(scroll);
     }
 
     @Override protected void onResume() {
         super.onResume();
+        WatchService.facesUi = () -> runOnUiThread(this::render);
+        WatchService.faceRemovedUi = (pkg, ok) -> runOnUiThread(() -> {
+            pending = null;
+            String name = nameOf(pkg);
+            status.setText(getString(ok ? R.string.faces_removed : R.string.faces_remove_failed, name));
+            render();
+        });
         HostManagerSession hm = WatchService.hostManagerSession();
-        if (hm != null) {
-            hm.facesChanged = () -> runOnUiThread(this::render);
-            if (!hm.faces.known() && hm.connected()) refresh();
-        }
+        if (hm != null && !hm.faces.known() && hm.connected()) refresh();
         render();
     }
     @Override protected void onPause() {
         super.onPause();
-        HostManagerSession hm = WatchService.hostManagerSession();
-        if (hm != null) hm.facesChanged = null;
+        WatchService.facesUi = null; WatchService.faceRemovedUi = null;
     }
     @Override public boolean onNavigateUp() { finish(); return true; }
 
-    private void refresh() {
+    /** The live list when connected and known, else the saved one. */
+    private WatchFaces faces() {
         HostManagerSession hm = WatchService.hostManagerSession();
-        if (hm == null || !hm.connected() || !WatchService.sendHostManager(hm.refreshFaces())) { status.setText("Connect the watch first."); return; }
-        status.setText("Asking the watch for its faces…");
+        if (hm != null && hm.faces.known()) return hm.faces;
+        return FaceCache.load(this);
+    }
+    private HostManagerSession live() {
+        HostManagerSession hm = WatchService.hostManagerSession();
+        return hm != null && hm.connected() ? hm : null;
+    }
+    private String nameOf(String pkg) {
+        for (WatchFaces.Face f : faces().list()) if (f.packageName.equals(pkg)) return f.name;
+        return pkg;
+    }
+
+    private void refresh() {
+        HostManagerSession hm = live();
+        if (hm == null || !WatchService.sendHostManager(hm.refreshFaces())) { status.setText(R.string.faces_connect_first); return; }
+        status.setText(R.string.faces_asking);
     }
 
     private void render() {
         list.removeAllViews();
-        HostManagerSession hm = WatchService.hostManagerSession();
-        if (hm == null) { status.setText("Connect the watch first."); return; }
-        WatchFaces faces = hm.faces;
-        if (!faces.known()) { if (status.getText().length() == 0) status.setText(hm.connected() ? "No list from the watch yet." : "Connect the watch first."); return; }
-        status.setText(hm.connected() ? "" : "Not connected: this is the last list the watch sent.");
+        WatchFaces faces = faces();
+        HostManagerSession hm = live();
+        if (!faces.known()) {
+            if (status.getText().length() == 0) status.setText(hm != null ? R.string.faces_no_list_yet : R.string.faces_connect_first);
+            return;
+        }
+        if (pending != null && pending.equals(faces.current())) {      // the watch switched
+            status.setText(getString(R.string.faces_shown, nameOf(pending))); pending = null;
+        }
+        if (hm == null) status.setText(R.string.faces_offline);
+        else if (status.getText().toString().equals(getString(R.string.faces_offline))) status.setText("");
         int size = Ui.dp(this, 56), pad = Ui.dp(this, 8);
-        for (WatchFaces.Face f : faces.list()) {
-            boolean current = f.packageName.equals(faces.current());
+        TypedValue ripple = new TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true);
+        List<WatchFaces.Face> all = faces.list();
+        for (int i = 0; i < all.size(); i++) {
+            WatchFaces.Face f = all.get(i);
+            boolean current = f.packageName.equals(faces.current()), busy = f.packageName.equals(pending);
+            boolean first = i == 0, last = i == all.size() - 1, removable = faces.removable(f.packageName);
             LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(0, pad, 0, pad);
+            row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(pad, pad, pad, pad);
+            row.setBackgroundResource(ripple.resourceId);                  // touch feedback
+            row.setMinimumHeight(Ui.dp(this, 48));
             ImageView icon = new ImageView(this);
             byte[] png = faces.icon(f);
             Bitmap bm = png == null ? null : BitmapFactory.decodeByteArray(png, 0, png.length);
             if (bm != null) icon.setImageBitmap(bm); else icon.setImageResource(android.R.drawable.ic_menu_recent_history);
-            icon.setContentDescription(f.name);
+            icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);   // the row speaks for it
             row.addView(icon, new LinearLayout.LayoutParams(size, size));
             TextView t = new TextView(this);
-            t.setText(f.name + (current ? "\nOn the watch now" : ""));
-            t.setTextSize(16); t.setPadding(pad * 2, 0, 0, 0);
+            String state = busy ? getString(R.string.faces_working) : current ? getString(R.string.faces_on_watch_now) : null;
+            t.setText(state == null ? f.name : f.name + "\n" + state);
+            t.setTextSize(16); t.setTextColor(Ui.primary(this)); t.setPadding(pad * 2, 0, 0, 0);
             row.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
-            row.setOnClickListener(v -> {
-                if (current) return;
-                if (!hm.connected() || !WatchService.sendHostManager(hm.setFace(f.packageName))) { status.setText("Connect the watch first."); return; }
-                status.setText("Showing " + f.name + " on the watch…");
+            row.setContentDescription(state == null ? f.name : f.name + ", " + state);
+            row.setOnClickListener(v -> act(f, ACT_SHOW));
+            row.setOnLongClickListener(v -> { menu(v, f, first, last, removable); return true; });
+            row.setAccessibilityDelegate(new View.AccessibilityDelegate() {    // the same actions for TalkBack and switch access
+                @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+                    super.onInitializeAccessibilityNodeInfo(host, info);
+                    info.addAction(new AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK,
+                        getString(current ? R.string.faces_already_showing_short : R.string.faces_show)));
+                    info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_LONG_CLICK);
+                    if (!first) info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.face_action_up, getString(R.string.faces_move_up)));
+                    if (!last) info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.face_action_down, getString(R.string.faces_move_down)));
+                    if (removable) info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.face_action_remove, getString(R.string.faces_remove)));
+                }
+                @Override public boolean performAccessibilityAction(View host, int action, Bundle args) {
+                    if (action == R.id.face_action_up) { act(f, ACT_UP); return true; }
+                    if (action == R.id.face_action_down) { act(f, ACT_DOWN); return true; }
+                    if (action == R.id.face_action_remove) { act(f, ACT_REMOVE); return true; }
+                    return super.performAccessibilityAction(host, action, args);
+                }
             });
             list.addView(row);
+        }
+    }
+
+    private void menu(View anchor, WatchFaces.Face f, boolean first, boolean last, boolean removable) {
+        PopupMenu m = new PopupMenu(this, anchor);
+        Menu mm = m.getMenu();
+        mm.add(0, ACT_SHOW, 0, R.string.faces_show);
+        if (!first) mm.add(0, ACT_UP, 1, R.string.faces_move_up);
+        if (!last) mm.add(0, ACT_DOWN, 2, R.string.faces_move_down);
+        if (removable) mm.add(0, ACT_REMOVE, 3, R.string.faces_remove);
+        m.setOnMenuItemClickListener(it -> { act(f, it.getItemId()); return true; });
+        m.show();
+    }
+
+    private void act(WatchFaces.Face f, int what) {
+        HostManagerSession hm = live();
+        if (hm == null) { status.setText(R.string.faces_connect_first); return; }
+        switch (what) {
+            case ACT_SHOW:
+                if (f.packageName.equals(hm.faces.current())) { status.setText(getString(R.string.faces_already_showing, f.name)); return; }
+                if (!WatchService.sendHostManager(hm.setFace(f.packageName))) { status.setText(R.string.faces_connect_first); return; }
+                pending = f.packageName;
+                status.setText(getString(R.string.faces_showing, f.name));
+                render();
+                return;
+            case ACT_UP: case ACT_DOWN: {
+                List<String> order = hm.faces.moved(f.packageName, what == ACT_UP ? -1 : 1);
+                if (order == null || !WatchService.sendHostManager(hm.setFaceOrder(order))) return;
+                status.setText(getString(what == ACT_UP ? R.string.faces_moved_up : R.string.faces_moved_down, f.name));
+                render();
+                return;
+            }
+            case ACT_REMOVE:
+                if (!hm.faces.removable(f.packageName)) return;
+                new AlertDialog.Builder(this)
+                    .setTitle(getString(R.string.faces_remove_title, f.name))
+                    .setMessage(R.string.faces_remove_message)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.faces_remove_confirm, (d, w) -> {
+                        HostManagerSession h = live();
+                        if (h == null || !WatchService.sendHostManager(h.removeFace(f.packageName))) { status.setText(R.string.faces_connect_first); return; }
+                        pending = f.packageName;
+                        status.setText(getString(R.string.faces_removing, f.name));
+                        render();
+                    })
+                    .show();
+                return;
+            default:
         }
     }
 }

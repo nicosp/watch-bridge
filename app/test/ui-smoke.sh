@@ -54,6 +54,24 @@ check "main screen: Watch faces button" 'Watch faces"'
 # 2. Watch faces (no watch connected)
 home; find_ 'Watch faces"' >/dev/null; tap "Watch faces"; sleep 2
 check "Watch faces screen opens and says the watch isn't connected" "Connect the watch first"
+# the last list the watch sent (seeded through DebugInject), read-only without the watch
+FACES='<ClockList><item><AppName>Info Board</AppName><PackageName>com.samsung.watchface.info</PackageName><PreLoad>true</PreLoad></item><item><AppName>Tom Face</AppName><PackageName>org.example.tj</PackageName><PreLoad>false</PreLoad></item></ClockList>'
+adb_ shell "am broadcast -n $PKG/.app.DebugInject --es faces '$FACES' --es current com.samsung.watchface.info" >/dev/null; sleep 1
+home; find_ 'Watch faces"' >/dev/null; tap "Watch faces"; sleep 2
+check "Watch faces: the saved list shows while not connected" "last list the watch sent"
+check "Watch faces: the face showing is marked" "Info Board.On the watch now"
+dump
+b="$(grep -oE "text=\"Tom Face\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]" "$WORK/ui.xml" | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]$')"
+if [ -n "$b" ]; then
+  IFS='[],' read -r _ x1 y1 _ x2 y2 _ <<<"$b"; X=$(( (x1 + x2) / 2 )); Y=$(( (y1 + y2) / 2 ))
+  adb_ shell input swipe $X $Y $X $Y 1200; sleep 1.5                 # touch and hold
+  check "Watch faces: touch and hold offers move and remove for an installed face" "Remove from the watch" 1
+  check "Watch faces: ... and Move up (not Move down: it's last)" "Move up" 1
+  if has "Move down"; then failm "Watch faces: Move down offered for the last face"; fi
+  tap "Remove from the watch"; sleep 1.5
+  check "Watch faces: nothing is removed without the watch" "Connect the watch first" 1
+else failm "Watch faces: the saved face isn't listed"; fi
+adb_ shell "am broadcast -n $PKG/.app.DebugInject --es faces ''" >/dev/null
 
 # 3. Developer options and the install dialog with a test watch face
 home; menu "Developer options"

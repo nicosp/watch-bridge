@@ -35,6 +35,7 @@ final class WatchStore {
         Set<String> s = new HashSet<>(remembered(c)); s.remove(addr);
         p(c, REMEMBERED_PREF).edit().putStringSet("addrs", s).apply();
         p(c, KEYS_PREF).edit().remove(addr).apply();
+        FaceCache.forget(c, addr);
     }
 
     // ---- WSM session keys: the ESAP key re-establishes the secure session, so it is wrapped with a
