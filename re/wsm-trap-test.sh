@@ -67,7 +67,7 @@ if [ -x "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-
   run "simulated watch, our bridge" "$TRAPS" env WSM_JNI=open bash "$ROOT/sim-test/build.sh"; [ $PASSED = 1 ] && [ -z "$FIRED" ] || bad=1
 else echo "== simulated watch, our bridge: skipped (needs the NDK)" | tee -a "$LOG"; fi
 
-lib="$(mktemp -d)"; WSM_TRAP= wsm_libs "$lib" >/dev/null 2>&1
+lib="$(mktemp -d)"; WSM_TRAP='' wsm_libs "$lib" >/dev/null 2>&1
 { echo; echo "library: libwsm2.so $(sha256sum "$lib/libwsm2.so" | cut -d' ' -f1)"; echo "date: $(date -u +%Y-%m-%dT%H:%MZ)"
   echo "device: $("$ADB" shell getprop ro.build.fingerprint </dev/null | tr -d '\r')"; } | tee -a "$LOG"
 rm -rf "$lib"

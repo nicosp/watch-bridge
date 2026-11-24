@@ -56,6 +56,31 @@ be reached through an address computed some other way, which is what the traps c
 - **Conclusion.** They can't affect the library's results: nothing inside the library calls
   them, and they're constant if anything did.
 
+## Where the white-box AES is used: wrapping the session key, not the handshake
+
+- **Static.** `encBlock` and `decBlock` are reached only from the `cbc_wb_*` and `ecb_wb_*`
+  wrappers (5 PLT sites each). The only wrappers anything calls are
+  `cbc_wb_encrypt_nopadding` (from unexported code at `0x1f9d8`) and
+  `cbc_wb_decrypt_nopadding` (from `0x1fb94`).
+- **Run time** (`wsm-test` with traps on these functions, 2026-11-24):
+  - The whole handshake ran with all four trapped: commitment, both challenges and
+    responses, mutual authentication, matching confirmation codes.
+  - White-box encryption first fires in `WSM_getESAPKey` (client and server), through
+    `0x19a70` → `0x1992c` → `0x1f9d8`.
+  - White-box decryption fires only in `createAppKey` (JNI), through `0x1b4f8` → `0x1fb94`.
+- **Meaning.** The white-box wraps the session key the library hands out (`getESAPKey`), and
+  unwraps it when that key comes back (`createAppKey`). The wrapped key stays on the device
+  (the app stores it and passes it back), so this is a local key-hiding layer. The handshake
+  and its secrets don't depend on it, and a reimplementation wouldn't need it. That also
+  answers FINDINGS §8's "master secret in the white-box tables": whatever the tables hold,
+  the handshake doesn't use them.
+- **What the WSM code calls instead.** Through the PLT, from the WSM code (`0xe2ac`–`0x22fe0`),
+  it calls 50 functions. Elliptic curves: `EC_KEY_new_by_curve_name`, `EC_KEY_generate_key`,
+  `ECDH_compute_key`, `EC_POINT_point2oct`/`oct2point`. Hashing: `SHA256*`, `SHA512`,
+  one-shot `HMAC`. Encryption: AES-GCM through `EVP_*` (128- and 256-bit keys),
+  `EVP_aes_256_ctr`, `AES_cbc_encrypt`. Other: `RAND_bytes`, `BN_dec2bn`, `BN_div`,
+  `BN_bin2bn`/`bn2bin`. These are what a trace of the protocol has to log.
+
 ## `set_test_suite_identity`: an unused test hook
 
 - **Setter** (export, `0x73a10`, 72 bytes): stores its two 32-bit arguments in two globals in

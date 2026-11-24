@@ -1545,6 +1545,11 @@ functions, a control run, then wsm-test and the simulated watch with both bridge
   bridge's isDaemonReachable (unused by Samsung's app and ours). They can't affect results.
 - 418 exports have no static site at all (including WSM_encrypt/decrypt[_V3] and the exported
   white-box entry points); all trapped, the tests ran clean.
+- White-box AES is used only to wrap the exported session key (WSM_getESAPKey) and unwrap it
+  in createAppKey; the whole handshake runs with every white-box function trapped. The WSM
+  code's own crypto is BoringSSL through the PLT (EC keys and ECDH, SHA-256/512, HMAC,
+  AES-GCM/CTR/CBC, RAND_bytes, BN_div/dec2bn), so it can be traced by interposing those
+  functions.
 - set_test_suite_identity: a setter for two globals (built-in -1, -2) whose only reader is an
   unexported getter that nothing calls: an unused test hook, no effect on keys. The
   c./s.identity.%08x log lines are crc32-style fingerprints from other code (around 0x17730).

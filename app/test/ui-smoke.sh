@@ -16,7 +16,17 @@ failm() { echo "  FAIL $1"; fails=1; }
 adb_() { "$ADB" "$@" </dev/null; }
 
 # ---- uiautomator helpers ----
-dump() { adb_ shell uiautomator dump /sdcard/wb-ui.xml >/dev/null 2>&1; adb_ shell cat /sdcard/wb-ui.xml > "$WORK/ui.xml" 2>/dev/null; }
+dump_raw() { adb_ shell uiautomator dump /sdcard/wb-ui.xml >/dev/null 2>&1; adb_ shell cat /sdcard/wb-ui.xml > "$WORK/ui.xml" 2>/dev/null; }
+# dump the screen; a slow emulator (CI) can show "<app> isn't responding" over everything: wait it out
+dump() {
+  local _
+  dump_raw
+  for _ in 1 2 3; do
+    grep -q "isn&apos;t responding\|isn't responding" "$WORK/ui.xml" || return 0
+    echo "  (dismissing an \"isn't responding\" dialog: $(grep -oE 'text="[^"]*responding"' "$WORK/ui.xml" | head -1))"
+    tap "Wait" || adb_ shell input keyevent KEYCODE_BACK; sleep 3; dump_raw
+  done
+}
 # has <text regex>: some node's text matches (entities decoded)
 has() { sed -e 's/&amp;/\&/g; s/&#10;/ /g; s/&quot;/"/g' "$WORK/ui.xml" | grep -qE "text=\"[^\"]*($1)"; }
 # find <text regex> [tries]: dump, scrolling down, until the text shows
