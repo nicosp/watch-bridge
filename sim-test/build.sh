@@ -12,6 +12,7 @@ B="$HERE/build"; rm -rf "$B"; mkdir -p "$B/classes" "$B/lib/arm64-v8a"
 cat > "$B/AndroidManifest.xml" <<X
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$PKG">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
   <application android:label="WB SimTest" android:extractNativeLibs="true" android:hasCode="true">
     <activity android:name=".PhoneActivity" android:exported="true">
       <intent-filter><action android:name="android.intent.action.MAIN"/>
@@ -21,7 +22,6 @@ cat > "$B/AndroidManifest.xml" <<X
     <!-- the phone side uses Samsung's library through the app's isolated WSM process, as the app does -->
     <service android:name="io.github.nicosp.watchbridge.app.secure.WsmService" android:isolatedProcess="true" android:process=":wsm" android:exported="false"/>
   </application>
-  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
 </manifest>
 X
 

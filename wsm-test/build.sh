@@ -26,6 +26,7 @@ echo "libs: $(ls -1 "$LIB" | tr '\n' ' ')"
 cat > "$HERE/build/AndroidManifest.xml" <<X
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$PKG">
+  <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34"/>
   <application android:label="WSMTest" android:extractNativeLibs="true" android:hasCode="true">
     <activity android:name=".MainActivity" android:exported="true">
       <intent-filter><action android:name="android.intent.action.MAIN"/>
@@ -33,7 +34,6 @@ cat > "$HERE/build/AndroidManifest.xml" <<X
     </activity>
     <service android:name=".ServerService" android:process=":srv" android:exported="false"/>
   </application>
-  <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34"/>
 </manifest>
 X
 

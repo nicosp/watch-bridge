@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
           package="io.github.nicosp.watchbridge"
           android:versionCode="1" android:versionName="0.1">
+    <!-- before <application>: Android reads the target SDK in order, and the application's defaults
+         (hardware acceleration, legacy storage, cleartext traffic) depend on it -->
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
 
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN"/>
@@ -114,5 +117,4 @@
         </receiver>
     </application>
 
-    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
 </manifest>
