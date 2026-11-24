@@ -56,13 +56,16 @@ LOG="$("$ADB" logcat -d -s WBSIM:* SAP:* WsmService:*)"; mkdir -p "$HERE/out"; e
 echo "=== sim watch: $MODE, profile $PROF"
 echo "$LOG" | sed -E 's/^[0-9-]+ [0-9:.]+ +[0-9]+ +[0-9]+ //' | grep -vE "^-----" | sed 's/^/    /'
 echo "----"
-need(){ echo "$LOG" | grep -q "$1" && echo "  PASS [$TAG] $2" || { echo "  FAIL [$TAG] $2"; fails=1; }; }
+# a failing run's log is kept (the next run overwrites out/sim-$TAG.log), with the path printed once
+FAILLOG="$HERE/out/failed/sim-$TAG-$(date +%Y%m%d-%H%M%S).log"
+keep_fail(){ [ -f "$FAILLOG" ] && return; mkdir -p "$HERE/out/failed"; "$ADB" logcat -d > "$FAILLOG" 2>/dev/null; echo "  (full log of this failing run kept: $FAILLOG)"; }
+need(){ echo "$LOG" | grep -q "$1" && echo "  PASS [$TAG] $2" || { echo "  FAIL [$TAG] $2"; fails=1; keep_fail; }; }
 need "PEER_OK"         "peer description handshake ($MODE), Samsung layout both ways, negotiated version"
 need "needsAuth=true"  "phone negotiated version and chose WSM auth"
 need "WSM library loaded in the isolated process" "phone runs Samsung's library in the isolated WSM process"
 wc=$(echo "$LOG" | grep -oE "WATCH_CONFIRM=[A-Za-z0-9]+" | cut -d= -f2); pc=$(echo "$LOG" | grep -oE "PHONE_CONFIRM=[A-Za-z0-9]+" | cut -d= -f2)
 wv=$(echo "$LOG" | grep -oE "SIM WSM v[12]" | grep -oE "[12]$")
-[ -n "$wc" ] && [ "$wc" = "$pc" ] && echo "  PASS [$TAG] raw-framed WSM auth v$wv, confirm codes equal ($wc)" || { echo "  FAIL [$TAG] auth confirm (watch=$wc phone=$pc)"; fails=1; }
+[ -n "$wc" ] && [ "$wc" = "$pc" ] && echo "  PASS [$TAG] raw-framed WSM auth v$wv, confirm codes equal ($wc)" || { echo "  FAIL [$TAG] auth confirm (watch=$wc phone=$pc)"; fails=1; keep_fail; }
 need "CAP_OK"          "capability discovery: watch learned phone's NotificationService agent"
 need "watch providers: .*watch_pedometer" "capability discovery: phone learned watch's providers"
 need "SVC_CONNECTED /system/NotificationService" "watch-opened service connection accepted by phone"
@@ -81,7 +84,7 @@ need "SAFT_P2W_OK"     "SAFT phone->watch: watch received identical bytes, phone
 need "SAFT_TX_DONE_OK" "SAFT phone->watch: sender reported success"
 need "SAFT_TERM_RSP status=0" "watch terminated its SAFT connection: phone answered"
 need "SVC_DISCONNECTED /system/filetransfer role=consumer" "terminate closed only the watch's connection (our receiver side)"
-nope(){ echo "$LOG" | grep -q "$1" && { echo "  FAIL [$TAG] $2"; fails=1; } || echo "  PASS [$TAG] $2"; }
+nope(){ echo "$LOG" | grep -q "$1" && { echo "  FAIL [$TAG] $2"; fails=1; keep_fail; } || echo "  PASS [$TAG] $2"; }
 nope "SVC_DISCONNECTED /system/filetransfer role=provider" "terminate did NOT close the phone's own SAFT connection"
 need "TAP_OK"          "raw frame tap sees both directions from the first handshake frame"
 need "SAFT_JPG_UNCOMPRESSED_OK" "SAFT phone->watch: .jpg data sent uncompressed (Samsung sendUncompressed)"
@@ -99,12 +102,13 @@ if [ "$MODE" != oobe ]; then
   need "FACES_REMOVE_OK"   "watch faces: preinstalled/showing faces refused; removed after the watch's answer"
 fi
 need "CAM_OK"          "camera remote: the watch opened ch127, launched the camera and pressed the shutter; the phone replied in Samsung's order, plain"
+need "ECG_CONN_OK"     "ECG: after the watch rejected its first request (a session clash), the phone opened the ECG service again"
 need "ECG_OK"          "ECG: the phone opened the ECG app's service (ch 992), answered information, sent terms/profile/wrist, and acknowledged a 30 s recording, all encrypted"
 need "FMP_OK"          "WatchRouter reply fmp-startalert-rsp sent back plain (as Samsung) + sequenced on ch103"
 need "SIM dropping frame seq=2" "simulated lost frame"
 need "SIM NAK sent" "watch NAKed the missing frame"
 need "watch NAK on session" "phone resent the NAKed frame (SASmartRetransmitter)"
-[ "$(echo "$LOG" | grep -c "DATA_W2P_OK")" = 1 ] && echo "  PASS [$TAG] duplicate frame delivered exactly once" || { echo "  FAIL [$TAG] duplicate delivered $(echo "$LOG" | grep -c DATA_W2P_OK) times"; fails=1; }
+[ "$(echo "$LOG" | grep -c "DATA_W2P_OK")" = 1 ] && echo "  PASS [$TAG] duplicate frame delivered exactly once" || { echo "  FAIL [$TAG] duplicate delivered $(echo "$LOG" | grep -c DATA_W2P_OK) times"; fails=1; keep_fail; }
 need "PHONE_OPENED_ALARM acceptor" "phone opened /system/alarm itself, addressed to the watch consumer from discovery"
 need "ALARM_PUSH_OK"   "push on the phone-opened alarm session received (plain, as Samsung)"
 need "HEALTH_CAP_OK"   "health: watch capability -> our Samsung Health RESPONSE_CAPABILITY over ch999"
@@ -120,7 +124,7 @@ DEC="$("$ROOT/capture/decode-frames.sh" "$HERE/out/frames-$TAG.txt" 2>&1)"; echo
 echo "$DEC" | grep -q "^Peer handshake (" && echo "$DEC" | grep -q "WSM authentication (protocol v" \
   && echo "$DEC" | grep -q "data on unknown sessions 0, decode errors 0" && echo "$DEC" | grep -q "/system/alarm" \
   && echo "  PASS [$TAG] frame recording decodes offline (capture/decode-frames.sh)" \
-  || { echo "  FAIL [$TAG] frame recording decode (see sim-test/out/frames-$TAG.decoded.txt)"; fails=1; }
+  || { echo "  FAIL [$TAG] frame recording decode (see sim-test/out/frames-$TAG.decoded.txt)"; fails=1; keep_fail; }
 if echo "$LOG" | grep -q "FAIL"; then echo "  [$TAG] (a stage logged FAIL)"; fails=1; fi
 }
 fails=0
@@ -132,7 +136,7 @@ PROFILES="${SIM_PROFILES:-watch3 active2 watchactive galaxywatch gearsport gears
 for p in $PROFILES; do
   run_mode classic "$p"
   if [ "$p" = watch3 ]; then
-    echo "$LOG" | grep -q "watch confirmed peer description (9)" && echo "  PASS [$TAG] success confirmation (9) consumed before auth" || { echo "  FAIL [$TAG] 9 not consumed"; fails=1; }
+    echo "$LOG" | grep -q "watch confirmed peer description (9)" && echo "  PASS [$TAG] success confirmation (9) consumed before auth" || { echo "  FAIL [$TAG] 9 not consumed"; fails=1; keep_fail; }
   fi
 done
 run_mode tlv33 watch3

@@ -386,6 +386,11 @@ public class SapConnection {
             for (Session s : mine) closeSession(s, false);
             if (asked != null) for (int sid : asked) { Session s = sessions.get(sid); if (s != null && !s.active) closeSession(s, false); }
             if (waiting != null) waiting.completeExceptionally(new java.io.IOException("watch rejected " + r.profile + " (status " + r.status + ")"));
+            if (initiator != null && initiator.role == SapProtocol.ROLE_CONSUMER && initiator.initiate
+                    && consumerRetries.merge(initiator.profile, 1, Integer::sum) <= CONSUMER_RETRIES) {
+                Log.i(T, "opening " + r.profile + " again with new session numbers");
+                try { openConsumer(initiator); } catch (Exception e) { Log.w(T, "reopen " + r.profile + ": " + e); }
+            }
             return;
         }
         for (Session s : mine) s.active = true;                         // active BEFORE the opener is woken (it sends at once)
@@ -441,14 +446,22 @@ public class SapConnection {
     private void connectConsumerServices() throws Exception {
         for (SapService svc : services) {
             if (svc.role != SapProtocol.ROLE_CONSUMER || !svc.initiate) continue;
-            Integer remote = remoteProviders.get(svc.profile);
-            if (remote == null) continue;
-            ConnRequest q = new ConnRequest();
-            q.acceptorId = remote; q.initiatorId = svc.agentId; q.profile = svc.profile;
-            addChannels(q, svc, remote, svc.agentId);
-            sendData(SapProtocol.DEFAULT_SESSION, q.toBytes());
+            openConsumer(svc);
         }
     }
+    private void openConsumer(SapService svc) throws Exception {
+        Integer remote = remoteProviders.get(svc.profile);
+        if (remote == null) return;
+        ConnRequest q = new ConnRequest();
+        q.acceptorId = remote; q.initiatorId = svc.agentId; q.profile = svc.profile;
+        addChannels(q, svc, remote, svc.agentId);
+        sendData(SapProtocol.DEFAULT_SESSION, q.toBytes());
+    }
+    /** Consumer services opened at connect, retried when the watch rejects them: both sides pick session
+     *  numbers at random from the same space, and Samsung rejects a "Session ID collision" (SASessionManager),
+     *  so a clash is possible; nothing else would open these again until the next connection. */
+    private final java.util.Map<String, Integer> consumerRetries = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final int CONSUMER_RETRIES = 2;
 
     /** One session per channel (main + extras), registered before the request goes out. */
     private synchronized void addChannels(ConnRequest q, SapService svc, int prov, int cons) throws Exception {

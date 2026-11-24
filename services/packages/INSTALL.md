@@ -80,6 +80,10 @@ watch checks the distributor certificate chain against its trust store.
 | Tizen Studio's default distributor; `VD DEVELOPER Public` (what Samsung's certificate service has issued since 2025) | refused: `Check certificate error [-12]`, `Non trusted certificate <-32>` [S3][S4] | `REFUSED` |
 | none | refused | `UNSIGNED` |
 
+Open question: certificate dates. `TizenPackage` ignores them. Old store packages carry chains
+that have expired (e.g. `GEAR2 PROD Public CA Class`, valid 2013-2020; FINDINGS.md §69), and it
+is not yet known whether watches still accept them.
+
 Samsung's certificate service no longer issues certificates the watches accept [S4][S6], so
 self-made faces can't be signed for a watch any more. Packages from the store keep their
 store signature, and archives of them exist [S5][S12].

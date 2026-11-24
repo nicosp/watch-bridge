@@ -1586,3 +1586,55 @@ the confirmation code, the session key, AppCipher keys and AppCipher v2 cipherte
   recover SK, which equals the SK from first pairing. So pure-Java v2 (including reconnect) is
   feasible; traced with wsmcli's new "reauth" command, modelled and verified in wsm_model.py.
 
+
+## 69. Two third-party tools: TizenInstaller and WatcherManager++ (2026-11-24)
+
+Read statically (unpacked, not run); neither touches pairing or WSM.
+
+- **TizenInstaller 1.0** (Windows, by Vilementar; a PyInstaller bundle of a Python 3.13 script
+  and Samsung's `sdb.exe`). Over Wi-Fi debugging it pushes the package to
+  `/opt/usr/apps/tmp/` and runs `pkgcmd -i -t tpk|wgt -p <file> -w` ("mount install"), falling
+  back to `pkgcmd -i`, `pkgcmd -i -G` and uninstall + reinstall. Nothing bypasses signatures:
+  its own messages map -32 to "Certificate not registered for this watch DUID" and -3 to
+  "Invalid Root CA chain". So it installs store-signed packages only, as our host-manager
+  install does over Bluetooth (services/packages/INSTALL.md). It shows a face with
+  `launch_app com.samsung.w-home watchface wf_set wf_id "<id>"`.
+- **WatcherManager++ 1.5.1** (`fi.fluid.watchermanager`): Fluid's "Watcher" phone companion
+  re-signed by a third party (`CN=matias, L=montevideo`). It provides calendar, weather
+  (forecast.io, long dead) and location to a watch face over SAP `/system/watcher`, channel 131,
+  through Samsung's Accessory SDK, and carries a different watch app in `assets/watcher.wgt`
+  ("classy_watch", 2014, Tizen 2.1).
+  - **Third-party companions need Samsung's framework interface.** The SDK binds to Samsung
+    Accessory Service (`com.samsung.accessory.api.ISAFrameworkManager`: makeFrameworkConnection,
+    registerComponent(Ext), createServiceConnection, serviceConnectionResponse, write,
+    sendAppAuthenticateRequest and others; `ISAFTManager` for file transfer). With only Watch
+    Bridge installed such apps find no framework. Hosting them would mean implementing that
+    binder interface (service side decompiled in private/re/accessory-src). In this 2014 SDK
+    `write()` has no secure flag: apps of that era send in the clear.
+  - **Watch apps bundled in phone apps.** Galaxy Wearable installs `assets/*.wgt` from phone
+    apps that declare `com.samsung.WATCH_APP_TYPE.Integrated`; Watch Bridge could offer the same
+    through its install path (store-signed packages only).
+  - **Expired store signatures.** The bundled watch app's distributor chain is `GEAR2 PROD
+    Public Signer Class` / `GEAR2 PROD Public CA Class`, both valid 2013-2020. TizenPackage
+    classifies it STORE ("should install on any watch") without looking at dates. Whether
+    watches accept an expired store chain is not known yet (to try on a watch).
+
+## 70. Session number clashes (2026-11-24)
+
+Both sides of a SAP link pick session numbers for the connections they open at random from the
+same space (Samsung's `SASession.generateUniqueId`: 1..limit, checked only against its own
+sessions), and a request reusing a number the receiver holds is refused
+(`SASessionManager`: "Session ID collision detected. Rejecting the service connection
+request!"). So when both open connections at the same moment, as just after the capability
+exchange, a clash is possible and the opener has to try again.
+
+- Found as an intermittent simulated-watch failure: the phone had just picked 15 for the ECG
+  connection when the simulated watch asked for 14/15 for a file transfer, and the phone
+  (correctly) refused. The simulated watch used fixed numbers; it now avoids numbers in use and
+  reopens with new ones after a refusal, and it refuses clashes itself, as Samsung does.
+- The phone already retried connections it opens on demand (at the next send). The consumer
+  services it opens once at connect (health sync, ECG) were never opened again after a refusal;
+  they now are (twice at most). The simulated watch refuses the first ECG request on every run
+  to exercise this (ECG_CONN_OK).
+- The runner (sim-test/build.sh) keeps the full log of a failing run in sim-test/out/failed/,
+  which is how this was found.

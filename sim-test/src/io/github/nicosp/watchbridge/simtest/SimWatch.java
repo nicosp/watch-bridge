@@ -25,15 +25,22 @@ public class SimWatch implements Runnable {
     public static final String WATCH = "34:14:5F:00:11:22", PHONE = "AA:BB:CC:DD:EE:FF", PEER_ID = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0";
     static final int VERSION = 1544, CLMODE = 1, SSDU = 1024;   // SSDU small enough to force fragmentation
     static final int WATCH_NOTIF_CONSUMER = 31337, WATCH_PEDO_PROVIDER = 4242;   // Samsung range 256..65279
-    static final int HM_SID = 13, WATCH_HM_CONSUMER = 31340;
-    static final int CAP_SID = 10, NOTIF_SID = 11, FMP_SID = 12, WATCH_FMP_CONSUMER = 31338, WATCH_ALARM_CONSUMER = 31339;
+    static final int WATCH_HM_CONSUMER = 31340;
+    static final int CAP_SID = 10, WATCH_FMP_CONSUMER = 31338, WATCH_ALARM_CONSUMER = 31339;
+    /** Session numbers the watch opens with: these defaults unless the phone already uses one (pick());
+     *  a request the phone rejects for a clash is sent again with new ones (reopen()), as both sides
+     *  choose from the same space (Samsung's SASession.generateUniqueId; SASessionManager rejects a
+     *  "Session ID collision"). */
+    private int NOTIF_SID = 11, FMP_SID = 12, HM_SID = 13, FT_CTRL_SID = 14, FT_DATA_SID = 15, CAM_SID = 16;
+    private int notifAgent = -1, ftConsumer = -1;
+    private final java.util.Map<String, Integer> reopened = new java.util.HashMap<>();
     /** Camera remote: the watch's Camera Controller is the consumer of the phone's /wearable/cameracontrol (ch 127). */
-    static final int CAM_SID = 16, WATCH_CAM_CONSUMER = 31341;
+    static final int WATCH_CAM_CONSUMER = 31341;
     /** ECG: the watch's ECG app provides /app/health/samd/ecg (ch 992); the phone consumes and opens it (services/ecg/ECG.md). */
     static final int WATCH_ECG_PROVIDER = 4343;
-    private int ecgSid = -1; private boolean ecgOk, ecgSyncSent; private final java.util.Set<String> ecgSeen = new java.util.LinkedHashSet<>();   // 13-15: host manager, SAFT
+    private int ecgSid = -1; private boolean ecgOk, ecgSyncSent, ecgRejectedOnce; private final java.util.Set<String> ecgSeen = new java.util.LinkedHashSet<>();   // 13-15: host manager, SAFT
     /** SAFT: the watch sends (its provider opens our consumer, sids 14/15 = ch 100/101) and receives (its consumer). */
-    static final int FT_CTRL_SID = 14, FT_DATA_SID = 15, WATCH_FT_PROVIDER = 31341, WATCH_FT_CONSUMER = 31342;
+    static final int WATCH_FT_PROVIDER = 31341, WATCH_FT_CONSUMER = 31342;
     public static final String SAFT_W2P_NAME = "Voice 001.m4a", SAFT_P2W_NAME = "phone.jpg";
     /** Deterministic file content for the SAFT stages. */
     public static byte[] saftPayload(String tag, int n) { byte[] b = new byte[n]; for (int i = 0; i < n; i++) b[i] = (byte) (tag.hashCode() * 31 + i * 7); return b; }
@@ -484,6 +491,14 @@ public class SimWatch implements Runnable {
         if (type == SapProtocol.MSG_SERVICE_CONN_CREATE_REQ) {           // phone -> watch
             ConnRequest q = ConnRequest.parse(m);
             ConnResponse r = new ConnResponse(); r.acceptorId = q.acceptorId; r.initiatorId = q.initiatorId; r.profile = q.profile; r.status = 0;
+            boolean clash = false; for (ChannelReq c : q.channels) clash |= sessions.containsKey(c.sessionId);
+            boolean firstEcg = "/app/health/samd/ecg".equals(q.profile) && !ecgRejectedOnce;
+            if (clash || firstEcg) {                                      // as Samsung: "Session ID collision ... Rejecting"
+                if (firstEcg) ecgRejectedOnce = true;                     // once per run, so the phone's retry is always tested
+                r.status = 1; framed(0, SapProtocol.DEFAULT_SESSION, r.toBytes());
+                Log.i(T, "SIM rejected the phone's " + q.profile + (clash ? " (session number clash)" : " (simulated session clash, once)"));
+                return;
+            }
             for (ChannelReq c : q.channels) {
                 boolean phoneProvides = !"/system/watch_pedometer".equals(q.profile) && !"/app/health/samd/ecg".equals(q.profile);   // phone opened one of ITS providers
                 CipherChannel cc = SapProtocol.CAP_PROFILE.equals(q.profile) ? null
@@ -535,6 +550,7 @@ public class SimWatch implements Runnable {
         } else if (type == SapProtocol.MSG_SERVICE_CONN_CREATE_RSP) {    // reply to our requests
             ConnResponse r = ConnResponse.parse(m);
             Log.i(T, "phone answered " + r.profile + " status=" + r.status);
+            if (r.status != 0 && reopen(r.profile)) return;
             if (r.status == 0 && SapProtocol.CAP_PROFILE.equals(r.profile))
                 framed(0, CAP_SID, SapMessages.capQuery(2, 1, List.of("/system/NotificationService")));
             if (r.status == 0 && "/system/NotificationService".equals(r.profile))
@@ -567,7 +583,7 @@ public class SimWatch implements Runnable {
             cons.services.add(new CapService(WATCH_FT_CONSUMER, "/system/filetransfer", SapProtocol.aspVersion(2, 0), SapProtocol.ROLE_CONSUMER, 0));
             framed(0, sid, SapMessages.capResponse(3, 1, List.of(p, cons)));
         } else if (type == SapProtocol.CAP_RESPONSE) {                     // phone's services
-            int notifAgent = -1, ftConsumer = -1; fmpAgent = -1; hmAgent = -1; camAgent = -1;
+            notifAgent = -1; ftConsumer = -1; fmpAgent = -1; hmAgent = -1; camAgent = -1;
             for (CapProvider p : SapMessages.parseCapResponse(m))
                 for (CapService s : p.services)
                     if (s.profile.equals("/system/NotificationService") && s.role == SapProtocol.ROLE_PROVIDER) notifAgent = s.componentId;
@@ -579,39 +595,77 @@ public class SimWatch implements Runnable {
             if (notifAgent >= 0 && (notifAgent < 256 || notifAgent > 65279)) { Log.e(T, "CAP_FAIL component id out of Samsung range: " + notifAgent); return; }
             Log.i(T, (notifAgent > 0 ? "CAP_OK" : "CAP_FAIL") + " phone NotificationService agent=" + notifAgent);
             if (notifAgent <= 0) return;
-            // watch (consumer) opens the notification service on the phone
-            sessions.put(NOTIF_SID, new Sess("/system/NotificationService", SapProtocol.QOS_RELIABILITY_ENABLE,
-                    wsm.openChannel(notifAgent, WATCH_NOTIF_CONSUMER)));
-            ConnRequest q = new ConnRequest(); q.acceptorId = notifAgent; q.initiatorId = WATCH_NOTIF_CONSUMER; q.profile = "/system/NotificationService";
-            q.channels.add(new ChannelReq(NOTIF_SID, 104, SapProtocol.QOS_RELIABILITY_ENABLE, 0, 0, 1));
-            framed(0, SapProtocol.DEFAULT_SESSION, q.toBytes());
-            if (hmAgent > 0) {                                           // open the host manager (QoS 4, ch 103)
-                sessions.put(HM_SID, new Sess("/system/hostmanager", SapProtocol.QOS_RELIABILITY_DISABLE, wsm.openChannel(hmAgent, WATCH_HM_CONSUMER)));
-                ConnRequest h = new ConnRequest(); h.acceptorId = hmAgent; h.initiatorId = WATCH_HM_CONSUMER; h.profile = "/system/hostmanager";
-                h.channels.add(new ChannelReq(HM_SID, 103, SapProtocol.QOS_RELIABILITY_DISABLE, 0, 1, 2));
-                framed(0, SapProtocol.DEFAULT_SESSION, h.toBytes());
-            }
-            if (ftConsumer > 0) {                                        // watch sends a file: open the phone's SAFT consumer, ch 100 + 101
-                Sess c1 = new Sess("/system/filetransfer", SapProtocol.QOS_RELIABILITY_ENABLE, wsm.openChannel(WATCH_FT_PROVIDER, ftConsumer)); c1.ch = 100;
-                Sess c2 = new Sess("/system/filetransfer", SapProtocol.QOS_RELIABILITY_ENABLE, wsm.openChannel(WATCH_FT_PROVIDER, ftConsumer)); c2.ch = 101;
-                sessions.put(FT_CTRL_SID, c1); sessions.put(FT_DATA_SID, c2);
-                ConnRequest f = new ConnRequest(); f.acceptorId = ftConsumer; f.initiatorId = WATCH_FT_PROVIDER; f.profile = "/system/filetransfer";
-                f.channels.add(new ChannelReq(FT_CTRL_SID, 100, SapProtocol.QOS_RELIABILITY_ENABLE, 0, 1, 1));
-                f.channels.add(new ChannelReq(FT_DATA_SID, 101, SapProtocol.QOS_RELIABILITY_ENABLE, 0, 0, 1));
-                framed(0, SapProtocol.DEFAULT_SESSION, f.toBytes());
-            } else Log.e(T, "SAFT_FAIL phone advertised no /system/filetransfer consumer");
-            if (camAgent > 0) {                                          // the camera remote, as the watch's Camera Controller
-                sessions.put(CAM_SID, new Sess("/wearable/cameracontrol", SapProtocol.QOS_RELIABILITY_ENABLE, wsm.openChannel(camAgent, WATCH_CAM_CONSUMER)));
-                ConnRequest k = new ConnRequest(); k.acceptorId = camAgent; k.initiatorId = WATCH_CAM_CONSUMER; k.profile = "/wearable/cameracontrol";
-                k.channels.add(new ChannelReq(CAM_SID, 127, SapProtocol.QOS_RELIABILITY_ENABLE, 0, 0, 1));
-                framed(0, SapProtocol.DEFAULT_SESSION, k.toBytes());
-            } else Log.e(T, "CAM_FAIL phone advertised no /wearable/cameracontrol provider");
-            if (fmpAgent > 0) {                                          // also open find-my-phone
-                sessions.put(FMP_SID, new Sess("/system/fmp", SapProtocol.QOS_RELIABILITY_ENABLE, wsm.openChannel(fmpAgent, WATCH_FMP_CONSUMER)));
-                ConnRequest f = new ConnRequest(); f.acceptorId = fmpAgent; f.initiatorId = WATCH_FMP_CONSUMER; f.profile = "/system/fmp";
-                f.channels.add(new ChannelReq(FMP_SID, 103, SapProtocol.QOS_RELIABILITY_ENABLE, 0, 0, 1));
-                framed(0, SapProtocol.DEFAULT_SESSION, f.toBytes());
-            }
+            // the watch opens its connections on the phone
+            openNotif(); openHm(); openSaft(); openCam(); openFmp();
+        }
+    }
+
+    /** A session number free on this connection: the preferred one, else a random one (as Samsung). */
+    private int pick(int preferred, int... notThese) {
+        java.util.Set<Integer> no = new java.util.HashSet<>(); for (int x : notThese) no.add(x);
+        int id = preferred; java.util.Random rng = new java.util.Random();
+        while (sessions.containsKey(id) || no.contains(id) || id == CAP_SID) id = rng.nextInt(990) + 17;
+        return id;
+    }
+    /** The phone rejected one of our requests: if it was a session clash, open again with new numbers (twice at most). */
+    private boolean reopen(String profile) throws Exception {
+        int n = reopened.merge(profile, 1, Integer::sum);
+        if (n > 2) return false;
+        Log.i(T, "SIM reopening " + profile + " (the phone rejected it: a session number clash), attempt " + (n + 1));
+        switch (profile) {
+            case "/system/NotificationService": sessions.remove(NOTIF_SID); openNotif(); return true;
+            case "/system/hostmanager": sessions.remove(HM_SID); openHm(); return true;
+            case "/system/filetransfer": sessions.remove(FT_CTRL_SID); sessions.remove(FT_DATA_SID); openSaft(); return true;
+            case "/wearable/cameracontrol": sessions.remove(CAM_SID); openCam(); return true;
+            case "/system/fmp": sessions.remove(FMP_SID); openFmp(); return true;
+            default: return false;
+        }
+    }
+    private void openNotif() throws Exception {
+        NOTIF_SID = pick(NOTIF_SID);
+        sessions.put(NOTIF_SID, new Sess("/system/NotificationService", SapProtocol.QOS_RELIABILITY_ENABLE,
+                wsm.openChannel(notifAgent, WATCH_NOTIF_CONSUMER)));
+        ConnRequest q = new ConnRequest(); q.acceptorId = notifAgent; q.initiatorId = WATCH_NOTIF_CONSUMER; q.profile = "/system/NotificationService";
+        q.channels.add(new ChannelReq(NOTIF_SID, 104, SapProtocol.QOS_RELIABILITY_ENABLE, 0, 0, 1));
+        framed(0, SapProtocol.DEFAULT_SESSION, q.toBytes());
+    }
+    private void openHm() throws Exception {
+        if (hmAgent > 0) {                                           // open the host manager (QoS 4, ch 103)
+            HM_SID = pick(HM_SID);
+            sessions.put(HM_SID, new Sess("/system/hostmanager", SapProtocol.QOS_RELIABILITY_DISABLE, wsm.openChannel(hmAgent, WATCH_HM_CONSUMER)));
+            ConnRequest h = new ConnRequest(); h.acceptorId = hmAgent; h.initiatorId = WATCH_HM_CONSUMER; h.profile = "/system/hostmanager";
+            h.channels.add(new ChannelReq(HM_SID, 103, SapProtocol.QOS_RELIABILITY_DISABLE, 0, 1, 2));
+            framed(0, SapProtocol.DEFAULT_SESSION, h.toBytes());
+        }
+    }
+    private void openSaft() throws Exception {
+        if (ftConsumer > 0) {                                        // watch sends a file: open the phone's SAFT consumer, ch 100 + 101
+            FT_CTRL_SID = pick(FT_CTRL_SID); FT_DATA_SID = pick(FT_DATA_SID, FT_CTRL_SID);
+            Sess c1 = new Sess("/system/filetransfer", SapProtocol.QOS_RELIABILITY_ENABLE, wsm.openChannel(WATCH_FT_PROVIDER, ftConsumer)); c1.ch = 100;
+            Sess c2 = new Sess("/system/filetransfer", SapProtocol.QOS_RELIABILITY_ENABLE, wsm.openChannel(WATCH_FT_PROVIDER, ftConsumer)); c2.ch = 101;
+            sessions.put(FT_CTRL_SID, c1); sessions.put(FT_DATA_SID, c2);
+            ConnRequest f = new ConnRequest(); f.acceptorId = ftConsumer; f.initiatorId = WATCH_FT_PROVIDER; f.profile = "/system/filetransfer";
+            f.channels.add(new ChannelReq(FT_CTRL_SID, 100, SapProtocol.QOS_RELIABILITY_ENABLE, 0, 1, 1));
+            f.channels.add(new ChannelReq(FT_DATA_SID, 101, SapProtocol.QOS_RELIABILITY_ENABLE, 0, 0, 1));
+            framed(0, SapProtocol.DEFAULT_SESSION, f.toBytes());
+        } else Log.e(T, "SAFT_FAIL phone advertised no /system/filetransfer consumer");
+    }
+    private void openCam() throws Exception {
+        if (camAgent > 0) {                                          // the camera remote, as the watch's Camera Controller
+            CAM_SID = pick(CAM_SID);
+            sessions.put(CAM_SID, new Sess("/wearable/cameracontrol", SapProtocol.QOS_RELIABILITY_ENABLE, wsm.openChannel(camAgent, WATCH_CAM_CONSUMER)));
+            ConnRequest k = new ConnRequest(); k.acceptorId = camAgent; k.initiatorId = WATCH_CAM_CONSUMER; k.profile = "/wearable/cameracontrol";
+            k.channels.add(new ChannelReq(CAM_SID, 127, SapProtocol.QOS_RELIABILITY_ENABLE, 0, 0, 1));
+            framed(0, SapProtocol.DEFAULT_SESSION, k.toBytes());
+        } else Log.e(T, "CAM_FAIL phone advertised no /wearable/cameracontrol provider");
+    }
+    private void openFmp() throws Exception {
+        if (fmpAgent > 0) {                                          // also open find-my-phone
+            FMP_SID = pick(FMP_SID);
+            sessions.put(FMP_SID, new Sess("/system/fmp", SapProtocol.QOS_RELIABILITY_ENABLE, wsm.openChannel(fmpAgent, WATCH_FMP_CONSUMER)));
+            ConnRequest f = new ConnRequest(); f.acceptorId = fmpAgent; f.initiatorId = WATCH_FMP_CONSUMER; f.profile = "/system/fmp";
+            f.channels.add(new ChannelReq(FMP_SID, 103, SapProtocol.QOS_RELIABILITY_ENABLE, 0, 0, 1));
+            framed(0, SapProtocol.DEFAULT_SESSION, f.toBytes());
         }
     }
 
