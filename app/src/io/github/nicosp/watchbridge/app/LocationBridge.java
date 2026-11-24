@@ -32,7 +32,7 @@ final class LocationBridge {
         List<String> all = lm.getAllProviders();
         if (method == LbsCodec.GPS) return all.contains(LocationManager.GPS_PROVIDER) ? LocationManager.GPS_PROVIDER : null;
         if (all.contains(LocationManager.NETWORK_PROVIDER)) return LocationManager.NETWORK_PROVIDER;
-        return android.os.Build.VERSION.SDK_INT >= 31 && all.contains(LocationManager.FUSED_PROVIDER) ? LocationManager.FUSED_PROVIDER : null;
+        return all.contains(LocationManager.FUSED_PROVIDER) ? LocationManager.FUSED_PROVIDER : null;
     }
     /** checkPreCondition: 4 no provider, 2 disabled (also: sharing switched off), 3 enabled. */
     static int state(Context ctx, int method) {

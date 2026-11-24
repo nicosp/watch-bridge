@@ -38,11 +38,11 @@ final class Features {
     /** Opt-in features (privacy): default off. */
     private static final java.util.Set<String> OPT_IN = new java.util.HashSet<>(java.util.Arrays.asList("/system/lbs-server"));
     static final String HEALTH = "/system/watch_pedometer";
-    /** Whether this phone can do the feature at all. Health sync writes to Health Connect, part of
-     *  Android from 14: on 13 it is off, so the watch's health data isn't even requested. */
-    static boolean available(String profile) { return !HEALTH.equals(profile) || HealthBridge.available(); }
+    /** Whether this phone can do the feature at all. Health sync writes to Android's Health Connect
+     *  API: without it the sync is off, so the watch's health data isn't even requested. */
+    static boolean available(Context c, String profile) { return !HEALTH.equals(profile) || HealthBridge.available(c); }
     static boolean enabled(Context c, String profile) {
-        if (!available(profile)) return false;
+        if (!available(c, profile)) return false;
         return c == null ? !OPT_IN.contains(profile) : p(c).getBoolean(profile, !OPT_IN.contains(profile));
     }
     static void set(Context c, String key, boolean on) {
@@ -50,11 +50,11 @@ final class Features {
         if (!on && key.equals("/system/lbs-server")) LocationBridge.stopAll(c);   // stop GPS right away
     }
     /** Play Samsung Health (full history) vs daily summary only. Default: full. */
-    static boolean healthFull(Context c) { if (!HealthBridge.available()) return false; return c == null ? CaptureConfig.HEALTH_REPORT_SHEALTH_INSTALLED : p(c).getBoolean(HEALTH_FULL, CaptureConfig.HEALTH_REPORT_SHEALTH_INSTALLED); }
+    static boolean healthFull(Context c) { if (!HealthBridge.available(c)) return false; return c == null ? CaptureConfig.HEALTH_REPORT_SHEALTH_INSTALLED : p(c).getBoolean(HEALTH_FULL, CaptureConfig.HEALTH_REPORT_SHEALTH_INSTALLED); }
     static String summary(Context c) {
         StringBuilder b = new StringBuilder();
         for (Map.Entry<String, String> e : ALL.entrySet())
-            b.append(enabled(c, e.getKey()) ? "on  " : "OFF ").append(e.getValue()).append(available(e.getKey()) ? "" : " (needs Android 14)").append('\n');
+            b.append(enabled(c, e.getKey()) ? "on  " : "OFF ").append(e.getValue()).append(available(c, e.getKey()) ? "" : " (no Health Connect on this phone)").append('\n');
         b.append(healthFull(c) ? "on  " : "OFF ").append("Health: full history (we act as Samsung Health)\n");
         return b.toString();
     }

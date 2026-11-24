@@ -39,12 +39,13 @@ public class MainActivity extends Activity {
         Ui.header(this, root, "On your watch");
         for (java.util.Map.Entry<String, String> e : Features.ALL.entrySet()) {
             if (e.getKey().equals("/system/hostmanager")) continue;          // a developer switch (Developer options)
-            if (!Features.available(e.getKey())) continue;
-            Ui.switchRow(this, root, e.getValue(), Features.enabled(this, e.getKey()), on -> { Features.set(this, e.getKey(), on); renderChecklist(); });
+            Ui.switchRow(this, root, e.getValue(), Features.enabled(this, e.getKey()), on -> { Features.set(this, e.getKey(), on); renderChecklist(); })
+                .setEnabled(Features.available(this, e.getKey()));          // off and greyed out if the phone can't do it
         }
-        if (HealthBridge.available())
-            Ui.switchRow(this, root, "Health: sync the full history (off: today's summary only)", Features.healthFull(this), on -> Features.set(this, Features.HEALTH_FULL, on));
-        else Ui.note(this, root, "Health sync needs Android 14 or later (Health Connect), so it's off: your watch's health data stays on the watch.");
+        Ui.switchRow(this, root, "Health: sync the full history (off: today's summary only)", Features.healthFull(this), on -> Features.set(this, Features.HEALTH_FULL, on))
+            .setEnabled(HealthBridge.available(this));
+        if (!HealthBridge.available(this))
+            Ui.note(this, root, "Health sync is off: this phone doesn't have Android's Health Connect (built into Android 14 and later), so your watch's health data stays on the watch.");
         Ui.note(this, root, "Changes apply right away. Health mode changes apply the next time the watch connects.");
 
         Ui.header(this, root, "Send to your watch");
@@ -141,7 +142,7 @@ public class MainActivity extends Activity {
         if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName()))
             rows.add(() -> item("Android may stop Watch Bridge in the background", "Allow running in the background",
                 v -> startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + getPackageName())))));
-        if (Features.enabled(this, "/system/watch_pedometer") && HealthBridge.available() && checkSelfPermission("android.permission.health.WRITE_STEPS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
+        if (Features.enabled(this, "/system/watch_pedometer") && HealthBridge.available(this) && checkSelfPermission("android.permission.health.WRITE_STEPS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
             rows.add(() -> item("Health data from the watch has nowhere to go", "Allow Health Connect", v -> {
                 try { startActivity(new Intent(android.health.connect.HealthConnectManager.ACTION_MANAGE_HEALTH_PERMISSIONS).putExtra(Intent.EXTRA_PACKAGE_NAME, getPackageName())); }
                 catch (Exception e) { Ui.toast(this, "Health Connect not available: " + e.getMessage()); }

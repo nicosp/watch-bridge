@@ -229,7 +229,7 @@ public class WatchService extends Service {
             localNetworkGuard(io.github.nicosp.watchbridge.services.WebProxy.publicOnly()), m -> Log.i("WebProxy", m));
         startWeatherPush();
         healthCh       = new ServiceChannel(c, service("/system/watch_pedometer"), 999);
-        if (Features.available(Features.HEALTH)) startHealthPoll();   // Android 13: no health sync at all
+        if (Features.available(this, Features.HEALTH)) startHealthPoll();   // no Health Connect: no health sync at all
     }
 
     private final java.util.concurrent.ExecutorService router = java.util.concurrent.Executors.newSingleThreadExecutor();
@@ -332,7 +332,7 @@ public class WatchService extends Service {
     /** Shows the ongoing notice; false (and stops the service) when Android refuses it. */
     private boolean startForegroundNotice() {
         NotificationManager nm = getSystemService(NotificationManager.class);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(FGS_CHANNEL) == null)
+        if (nm.getNotificationChannel(FGS_CHANNEL) == null)
             nm.createNotificationChannel(new NotificationChannel(FGS_CHANNEL, "Watch connection", NotificationManager.IMPORTANCE_LOW));
         Notification n = new Notification.Builder(this, FGS_CHANNEL)
             .setContentTitle("Watch Bridge")
@@ -359,7 +359,7 @@ public class WatchService extends Service {
     private void notifyUnsupported(String addr, String reason) {
         if (!notifiedUnsupported.add(addr + "|" + reason)) return;
         NotificationManager nm = getSystemService(NotificationManager.class);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(ALERT_CHANNEL) == null)
+        if (nm.getNotificationChannel(ALERT_CHANNEL) == null)
             nm.createNotificationChannel(new NotificationChannel(ALERT_CHANNEL, "Watch compatibility", NotificationManager.IMPORTANCE_DEFAULT));
         Notification n = new Notification.Builder(this, ALERT_CHANNEL)
             .setContentTitle("Watch not supported")

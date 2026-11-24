@@ -85,7 +85,7 @@ public final class CameraActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         super.onCreate(b);
-        if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true); }
+        setShowWhenLocked(true); setTurnScreenOn(true);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         front = getIntent().getBooleanExtra(EXTRA_FRONT, false);
         manager = getSystemService(CameraManager.class);
@@ -228,15 +228,13 @@ public final class CameraActivity extends Activity {
     }
     private boolean hasFlash() { Boolean f = chars == null ? null : chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE); return Boolean.TRUE.equals(f); }
     private double[] zoomRange() {
-        if (Build.VERSION.SDK_INT >= 30) {
-            Range<Float> r = chars.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
-            if (r != null) return new double[]{ Math.max(1, r.getLower()), r.getUpper() };
-        }
+        Range<Float> r = chars.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);   // cameras without it: crop-based zoom
+        if (r != null) return new double[]{ Math.max(1, r.getLower()), r.getUpper() };
         Float max = chars.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM);
         return new double[]{ 1, max != null ? max : 1 };
     }
     private void applyZoom(CaptureRequest.Builder r) {
-        if (Build.VERSION.SDK_INT >= 30 && chars.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE) != null) {
+        if (chars.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE) != null) {
             r.set(CaptureRequest.CONTROL_ZOOM_RATIO, (float) zoom); return;
         }
         Rect a = chars.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
@@ -332,25 +330,20 @@ public final class CameraActivity extends Activity {
             if (!thumb.delete()) Log.w(TAG, "couldn't delete " + thumb);
         });
     }
-    /** To DCIM/Camera, like the phone's camera app (Android 10+; earlier: the app's own Pictures folder). */
+    /** To DCIM/Camera, like the phone's camera app. */
     private Uri save(String name, byte[] jpegBytes) {
         try {
-            if (Build.VERSION.SDK_INT >= 29) {
-                ContentValues v = new ContentValues();
-                v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
-                v.put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg");
-                v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DCIM + "/Camera/");
-                v.put(MediaStore.MediaColumns.IS_PENDING, 1);
-                Uri u = getContentResolver().insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), v);
-                if (u == null) return null;
-                try (OutputStream o = getContentResolver().openOutputStream(u)) { o.write(jpegBytes); }
-                v.clear(); v.put(MediaStore.MediaColumns.IS_PENDING, 0);
-                getContentResolver().update(u, v, null, null);
-                return u;
-            }
-            File f = new File(getExternalFilesDir(Environment.DIRECTORY_PICTURES), name);
-            try (FileOutputStream o = new FileOutputStream(f)) { o.write(jpegBytes); }
-            return Uri.fromFile(f);
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+            v.put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg");
+            v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DCIM + "/Camera/");
+            v.put(MediaStore.MediaColumns.IS_PENDING, 1);
+            Uri u = getContentResolver().insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), v);
+            if (u == null) return null;
+            try (OutputStream o = getContentResolver().openOutputStream(u)) { o.write(jpegBytes); }
+            v.clear(); v.put(MediaStore.MediaColumns.IS_PENDING, 0);
+            getContentResolver().update(u, v, null, null);
+            return u;
         } catch (Exception e) { Log.w(TAG, "save: " + e); return null; }
     }
     /** A small upright JPEG for the watch (Samsung: half the camera's thumbnail, upright, q100). */

@@ -28,11 +28,25 @@ final class HealthBridge {
     static final ShealthSync SYNC = new ShealthSync();
     private HealthBridge() {}
 
-    /** Health Connect is part of Android from 14 (API 34); on 13 it's a separate app with another API. */
-    static boolean available() { return android.os.Build.VERSION.SDK_INT >= 34; }
+    private static volatile Boolean present;
+    /**
+     * Whether Android's own Health Connect API is on this phone (the "healthconnect" system service).
+     * Where it isn't (e.g. Android 13, where Health Connect is a separate app with another API) the
+     * watch's health data has nowhere to go, so health sync is off.
+     */
+    static boolean available(Context c) {
+        Boolean p = present; if (p != null) return p;
+        if (c == null) c = WatchService.appContext();
+        if (c == null) return false;
+        boolean has;
+        try { has = c.getSystemService("healthconnect") != null; } catch (Throwable t) { has = false; }   // Context.HEALTHCONNECT_SERVICE
+        present = has;
+        if (!has) Log.i(TAG, "no Health Connect system service on this phone: health sync is off");
+        return has;
+    }
 
     static synchronized void onSyncRecords(Context ctx, List<ShealthSync.Rec> recs) {
-        if (!available()) { Log.i(TAG, "watch history: " + recs.size() + " records, not saved (Health Connect needs Android 14)"); return; }
+        if (!available(ctx)) { Log.i(TAG, "watch history: " + recs.size() + " records, not saved (no Health Connect)"); return; }
         SharedPreferences p = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE);
         Set<String> days = new HashSet<>(p.getStringSet("bin_days", new HashSet<>()));
         int n = 0;
@@ -48,7 +62,7 @@ final class HealthBridge {
     }
 
     static synchronized void onSummary(Context ctx, HealthWireCodec.Summary s) {
-        if (s == null || s.timeMs <= 0 || !available()) return;
+        if (s == null || s.timeMs <= 0 || !available(ctx)) return;
         SharedPreferences p = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE);
         Log.i(TAG, "watch summary: " + s.steps + " steps, HR " + s.lastHeartRate + ", sleep " + (s.sleepMs / 60000) + " min, " + s.calories + " kcal");
         if (p.getBoolean("full_sync_seen", false)) return;            // full history works: the summary would double count

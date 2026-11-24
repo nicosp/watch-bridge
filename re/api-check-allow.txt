@@ -4,6 +4,6 @@
 # Always say where the check is.
 
 # Health Connect in Android 14 (API 34): only reached through HealthBridge, which returns early
-# below 14 (HealthBridge.available()).
+# when the phone has no Health Connect system service (HealthBridge.available()).
 HealthWriter *
 HealthSample *
