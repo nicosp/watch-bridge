@@ -74,9 +74,9 @@ public class DeveloperActivity extends Activity {
             }
         } catch (SecurityException e) { Ui.note(this, root, "Allow the nearby-devices permission to list paired watches."); any = true; }
         if (!any) Ui.note(this, root, "No paired Galaxy watch.");
-        if (WatchService.newWatchAddress(this) != null)
-            Ui.button(this, root, "Cancel new-watch setup (" + WatchService.newWatchAddress(this) + ")", v -> {
-                WatchService.setNewWatch(this, null); Ui.toast(this, "Cancelled"); recreate();
+        if (WatchStore.newWatchAddress(this) != null)
+            Ui.button(this, root, "Cancel new-watch setup (" + WatchStore.newWatchAddress(this) + ")", v -> {
+                WatchStore.setNewWatch(this, null); Ui.toast(this, "Cancelled"); recreate();
             });
 
         Ui.header(this, root, "Install a watch face or app file (experimental)");

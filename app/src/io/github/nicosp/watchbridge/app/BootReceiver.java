@@ -16,7 +16,7 @@ public class BootReceiver extends BroadcastReceiver {
         if (Intent.ACTION_BOOT_COMPLETED.equals(a)
             || Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(a)
             || "android.intent.action.MY_PACKAGE_REPLACED".equals(a)) {
-            if (!WatchService.hasRememberedWatch(ctx)) return;
+            if (!WatchStore.hasRemembered(ctx)) return;
             ctx.startForegroundService(new Intent(ctx, WatchService.class));
         }
     }

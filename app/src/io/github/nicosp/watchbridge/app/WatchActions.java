@@ -136,7 +136,7 @@ final class WatchActions implements WatchRouter.Actions {
         nm.notify(0x5E7, new android.app.Notification.Builder(ctx, "watch_compat").setSmallIcon(android.R.drawable.stat_notify_error)
             .setContentTitle(reason.contains("Reactivation") || reason.contains("lock state") ? "Watch can't be set up" : "Watch was reset")
             .setContentText(reason).setStyle(new android.app.Notification.BigTextStyle().bigText(reason)).build());
-        if (reason.contains("Reactivation") || reason.contains("lock state")) WatchService.setNewWatch(ctx, null);   // don't retry a locked watch
+        if (reason.contains("Reactivation") || reason.contains("lock state")) WatchStore.setNewWatch(ctx, null);   // don't retry a locked watch
     }
     @Override public void hostManagerSetupState(io.github.nicosp.watchbridge.services.HostManagerSession.State st) {
         WatchService.onSetupState(st);

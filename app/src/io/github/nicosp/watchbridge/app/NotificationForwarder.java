@@ -9,12 +9,8 @@ import android.app.RemoteInput;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
-import android.graphics.Canvas;
-import android.graphics.drawable.BitmapDrawable;
-import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
 import android.os.Bundle;
-import android.os.Parcelable;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.util.Log;
@@ -22,7 +18,6 @@ import android.util.Log;
 import io.github.nicosp.watchbridge.services.NotificationCodec;
 import io.github.nicosp.watchbridge.services.WatchRouter;
 
-import java.io.ByteArrayOutputStream;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -48,11 +43,9 @@ final class NotificationForwarder {
     // per connection
     private static boolean initDone;
     private static final Set<Integer> appDataSent = new HashSet<>();
-    private static final Map<String, String> imageUris = new HashMap<>();   // png hash -> uri cached on the watch
-    private static int imageCounter = 0;
     private NotificationForwarder() {}
 
-    static void onConnected() { EX.execute(() -> { initDone = false; appDataSent.clear(); imageUris.clear(); }); }
+    static void onConnected() { EX.execute(() -> { initDone = false; appDataSent.clear(); NotificationImages.reset(); }); }
     static void onDisconnected() { EX.execute(() -> initDone = false); }
 
     // ------------------------------------------------------------------ phone -> watch
@@ -112,7 +105,7 @@ final class NotificationForwarder {
         m.hasContentIntent = n.contentIntent != null;
         if (full) appDataSent.remove(m.appId);
         android.content.pm.ApplicationInfo ai = x.getParcelable("android.appInfo", android.content.pm.ApplicationInfo.class);   // Notification.EXTRA_BUILDER_APPLICATION_INFO
-        if (!appDataSent.contains(m.appId)) { m.includeAppData = true; m.appName = appName(ctx, pkg, ai); m.thumbnail = png(appIcon(ctx, pkg, ai), 144, 144); appDataSent.add(m.appId); }
+        if (!appDataSent.contains(m.appId)) { m.includeAppData = true; m.appName = NotificationImages.appName(ctx, pkg, ai); m.thumbnail = NotificationImages.png(NotificationImages.appIcon(ctx, pkg, ai), 144, 144); appDataSent.add(m.appId); }
 
         // alert / popup (IsPopUp = alertType > 0; re-sync: no popup, no alert)
         int alert = resync ? 0 : alertType(ctx, n, rk);
@@ -122,18 +115,18 @@ final class NotificationForwarder {
                                              : n.getGroupAlertBehavior() == Notification.GROUP_ALERT_SUMMARY)) alert = 0;
         m.alertType = alert; m.popup = alert > 0;
 
-        m.title = text(n.tickerText); m.body = "";                       // RemoteViews line1/line2: empty on modern Android
-        if (Compat.notiFillTitleBody(ctx)) { m.title = text(x.getCharSequence(Notification.EXTRA_TITLE)); m.body = text(x.getCharSequence(Notification.EXTRA_TEXT)); }
+        m.title = NotificationText.text(n.tickerText); m.body = "";                       // RemoteViews line1/line2: empty on modern Android
+        if (Compat.notiFillTitleBody(ctx)) { m.title = NotificationText.text(x.getCharSequence(Notification.EXTRA_TITLE)); m.body = NotificationText.text(x.getCharSequence(Notification.EXTRA_TEXT)); }
         if (m.title == null) m.title = ""; if (m.body == null) m.body = "";
-        m.contentTitle = text(x.getCharSequence(Notification.EXTRA_TITLE));
-        m.contentText = text(x.getCharSequence(Notification.EXTRA_TEXT));
+        m.contentTitle = NotificationText.text(x.getCharSequence(Notification.EXTRA_TITLE));
+        m.contentText = NotificationText.text(x.getCharSequence(Notification.EXTRA_TEXT));
         CharSequence[] lines = x.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
-        m.addLine = textLines(lines, m.contentText);
-        m.summary = text(x.getCharSequence(Notification.EXTRA_SUMMARY_TEXT));
-        m.bigText = text(x.getCharSequence(Notification.EXTRA_BIG_TEXT));
-        m.bigTitle = text(x.getCharSequence(Notification.EXTRA_TITLE_BIG));
-        m.infoText = text(x.getCharSequence(Notification.EXTRA_INFO_TEXT));
-        m.subText = text(x.getCharSequence(Notification.EXTRA_SUB_TEXT));
+        m.addLine = NotificationText.textLines(lines, m.contentText);
+        m.summary = NotificationText.text(x.getCharSequence(Notification.EXTRA_SUMMARY_TEXT));
+        m.bigText = NotificationText.text(x.getCharSequence(Notification.EXTRA_BIG_TEXT));
+        m.bigTitle = NotificationText.text(x.getCharSequence(Notification.EXTRA_TITLE_BIG));
+        m.infoText = NotificationText.text(x.getCharSequence(Notification.EXTRA_INFO_TEXT));
+        m.subText = NotificationText.text(x.getCharSequence(Notification.EXTRA_SUB_TEXT));
         m.groupKey = n.getGroup(); m.flags = n.flags; m.color = n.color;
         m.priority = n.priority; m.visibility = n.visibility;
         String tpl = x.getString(Notification.EXTRA_TEMPLATE);
@@ -142,32 +135,32 @@ final class NotificationForwarder {
         if (Notification.CATEGORY_CALL.equals(m.category) && !isVoipIncoming(ctx, sbn)) m.category = "call_warning";
 
         // icons and pictures (cached on the watch by URI)
-        Context pc = packageContext(ctx, pkg, ai);
-        if (n.getSmallIcon() != null) m.smallIcon = image(capSize(drawableBitmap(n.getSmallIcon().loadDrawable(pc), 0), 192), full);
+        Context pc = NotificationImages.packageContext(ctx, pkg, ai);
+        if (n.getSmallIcon() != null) m.smallIcon = NotificationImages.image(NotificationImages.capSize(NotificationImages.drawableBitmap(n.getSmallIcon().loadDrawable(pc), 0), 192), full);
         Icon li = n.getLargeIcon();
-        if (li != null) m.largeIcon = image(scaleWidth(drawableBitmap(li.loadDrawable(pc), 0), 360), full);
+        if (li != null) m.largeIcon = NotificationImages.image(NotificationImages.scaleWidth(NotificationImages.drawableBitmap(li.loadDrawable(pc), 0), 360), full);
         Bitmap pic = x.getParcelable(Notification.EXTRA_PICTURE, Bitmap.class);
-        if (pic == null) { Icon pi = x.getParcelable(Notification.EXTRA_PICTURE_ICON, Icon.class); if (pi != null) pic = drawableBitmap(pi.loadDrawable(pc), 0); }
-        if (pic != null) m.bigPicture = png(scaleWidth(pic, 360));
+        if (pic == null) { Icon pi = x.getParcelable(Notification.EXTRA_PICTURE_ICON, Icon.class); if (pi != null) pic = NotificationImages.drawableBitmap(pi.loadDrawable(pc), 0); }
+        if (pic != null) m.bigPicture = NotificationImages.png(NotificationImages.scaleWidth(pic, 360));
         Icon bli = x.getParcelable(Notification.EXTRA_LARGE_ICON_BIG, Icon.class);
-        if (bli != null) m.bigLargeIcon = image(scaleWidth(drawableBitmap(bli.loadDrawable(pc), 0), 360), full);
+        if (bli != null) m.bigLargeIcon = NotificationImages.image(NotificationImages.scaleWidth(NotificationImages.drawableBitmap(bli.loadDrawable(pc), 0), 360), full);
 
         // actions (max 3, duplicate titles skipped, ids 0..2)
         List<Notification.Action> acts = new ArrayList<>(); Set<String> titles = new HashSet<>();
         if (n.actions != null) for (Notification.Action a : n.actions) {
             if (acts.size() == 3) break;
-            String t = plain(a.title); if (t == null || !titles.add(t)) continue;
+            String t = NotificationText.plain(a.title); if (t == null || !titles.add(t)) continue;
             acts.add(a);
             NotificationCodec.Action w = new NotificationCodec.Action(t);
             RemoteInput[] ri = a.getRemoteInputs();
             if (ri != null) for (RemoteInput r : ri) {
-                w.remoteKey = r.getResultKey(); w.remoteLabel = plain(r.getLabel()); w.allowFreeInput = r.getAllowFreeFormInput();
-                if (r.getChoices() != null) for (CharSequence c : r.getChoices()) if (c != null) w.choices.add(plain(c));
+                w.remoteKey = r.getResultKey(); w.remoteLabel = NotificationText.plain(r.getLabel()); w.allowFreeInput = r.getAllowFreeFormInput();
+                if (r.getChoices() != null) for (CharSequence c : r.getChoices()) if (c != null) w.choices.add(NotificationText.plain(c));
                 break;
             }
             m.actions.add(w);
         }
-        m.messagingStyle = messagingStyle(x);
+        m.messagingStyle = NotificationText.messagingStyle(x);
 
         byte[] pkt = NotificationCodec.newNotification(m);
         if (old != null) { seqToKey.remove(old); sentActions.remove(old); }   // no READ for the old seq (Samsung)
@@ -326,101 +319,6 @@ final class NotificationForwarder {
         Set<String> s = new HashSet<>(ctx.getSharedPreferences("noti", Context.MODE_PRIVATE).getStringSet("blocked", Collections.emptySet()));
         if (on) s.add(Integer.toString(appId)); else s.remove(Integer.toString(appId));
         ctx.getSharedPreferences("noti", Context.MODE_PRIVATE).edit().putStringSet("blocked", s).apply();
-    }
-    /** CommonUtil text conversion: exact SpannableString -> marker + HTML; else toString; cap 2048. */
-    /** CommonUtil.makeHtmlString(obj, true): SpannableString -> cut to 2047 chars, Html.toHtml, marker unless empty; else toString, cap. */
-    static String text(CharSequence c) {
-        if (c == null) return null;
-        if (c.getClass().getSimpleName().equals("SpannableString")) {
-            android.text.SpannableString sp = new android.text.SpannableString(c.length() > NotificationCodec.TEXT_CAP ? c.subSequence(0, NotificationCodec.TEXT_CAP - 1) : c);
-            String html = android.text.Html.toHtml(sp, android.text.Html.TO_HTML_PARAGRAPH_LINES_CONSECUTIVE);
-            return sp.length() > 0 ? "<*#samsung.v1.span#>" + html : html;
-        }
-        return NotificationCodec.cap(c.toString());
-    }
-    /** Plain toString (Samsung: action titles, choices, labels, MessagingStyle text). */
-    static String plain(CharSequence c) { return c == null ? null : NotificationCodec.cap(c.toString()); }
-    /** NotificationUnitBuilder case 3 (EXTRA_TEXT_LINES): spans -> HTML per line, <span> stripped, marker on line 0 only, no separator;
-     *  plain -> each line + "\n", cap 2047, dropped if equal to the content text. */
-    static String textLines(CharSequence[] lines, String contentText) {
-        if (lines == null || lines.length == 0) return null;
-        StringBuilder b = new StringBuilder();
-        if (lines[0] != null && lines[0].getClass().getSimpleName().equals("SpannableString")) {
-            for (int i = 0; i < lines.length; i++) {
-                CharSequence l = lines[i]; if (l == null) continue;
-                String h;
-                if (l.getClass().getSimpleName().equals("SpannableString")) {
-                    android.text.SpannableString sp = new android.text.SpannableString(l.length() > NotificationCodec.TEXT_CAP ? l.subSequence(0, NotificationCodec.TEXT_CAP - 1) : l);
-                    h = android.text.Html.toHtml(sp).replaceAll("(?i)<span[^>]*>", "").replaceAll("(?i)</span>", "");
-                    if (i == 0) h = "<*#samsung.v1.span#>" + h;
-                } else h = l.length() > NotificationCodec.TEXT_CAP ? l.toString().substring(0, NotificationCodec.TEXT_CAP - 1) : l.toString();
-                b.append(h);
-            }
-            return b.toString();
-        }
-        for (CharSequence l : lines) b.append(l).append('\n');
-        String str = b.length() > NotificationCodec.TEXT_CAP ? b.substring(0, NotificationCodec.TEXT_CAP - 1) : b.toString();
-        return contentText != null && str.length() > 0 && contentText.equals(str.substring(0, str.length() - 1)) ? null : str;
-    }
-    private static String messagingStyle(Bundle x) {
-        Parcelable[] msgs = x.getParcelableArray(Notification.EXTRA_MESSAGES, Parcelable.class);
-        if (msgs == null || msgs.length == 0) return null;
-        List<Object[]> out = new ArrayList<>();
-        for (Parcelable p : msgs) {
-            if (!(p instanceof Bundle)) continue; Bundle b = (Bundle) p;
-            android.app.Person person = b.getParcelable("sender_person", android.app.Person.class);
-            CharSequence sender = person != null ? person.getName() : b.getCharSequence("sender");
-            out.add(new Object[]{ sender == null ? null : plain(sender), b.getLong("time"), plain(b.getCharSequence("text")) });
-        }
-        android.app.Person me = x.getParcelable(Notification.EXTRA_MESSAGING_PERSON, android.app.Person.class);
-        CharSequence self = me != null ? me.getName() : x.getCharSequence(Notification.EXTRA_SELF_DISPLAY_NAME);
-        return NotificationCodec.messagingStyleJson(self == null ? null : self.toString(), text(x.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)), out);
-    }
-
-    private static NotificationCodec.Image image(Bitmap b, boolean forceBytes) {
-        byte[] p = png(b); if (p == null) return null;
-        String h = Integer.toHexString(Arrays.hashCode(p)) + ":" + p.length;
-        String uri = imageUris.get(h);
-        if (uri != null && !forceBytes) return new NotificationCodec.Image(uri, null);   // the watch has it
-        if (uri == null) { uri = NotificationCodec.URI_PREFIX + (++imageCounter); imageUris.put(h, uri); }
-        return new NotificationCodec.Image(uri, p);
-    }
-    private static Context packageContext(Context ctx, String pkg, android.content.pm.ApplicationInfo ai) {
-        try { return ctx.createPackageContext(pkg, 0); } catch (Exception e) { return ctx; }   // Icon.loadDrawable resolves other apps itself
-    }
-    private static String appName(Context ctx, String pkg, android.content.pm.ApplicationInfo ai) {
-        if (ai != null) try { return ctx.getPackageManager().getApplicationLabel(ai).toString(); } catch (Exception ignored) {}
-        return appName(ctx, pkg);
-    }
-    private static Bitmap appIcon(Context ctx, String pkg, android.content.pm.ApplicationInfo ai) {
-        if (ai != null) try { return drawableBitmap(ctx.getPackageManager().getApplicationIcon(ai), 144); } catch (Exception ignored) {}
-        return appIcon(ctx, pkg);
-    }
-    private static Bitmap capSize(Bitmap b, int max) {
-        if (b == null || Math.max(b.getWidth(), b.getHeight()) <= max) return b;
-        float k = (float) max / Math.max(b.getWidth(), b.getHeight());
-        return Bitmap.createScaledBitmap(b, Math.max(1, Math.round(b.getWidth() * k)), Math.max(1, Math.round(b.getHeight() * k)), true);
-    }
-    private static String appName(Context ctx, String pkg) {
-        try { return ctx.getPackageManager().getApplicationLabel(ctx.getPackageManager().getApplicationInfo(pkg, 0)).toString(); } catch (Exception e) { return pkg; }
-    }
-    private static Bitmap appIcon(Context ctx, String pkg) { try { return drawableBitmap(ctx.getPackageManager().getApplicationIcon(pkg), 144); } catch (Exception e) { return null; } }
-    private static Bitmap drawableBitmap(Drawable d, int size) {
-        if (d == null) return null;
-        if (d instanceof BitmapDrawable && size == 0 && ((BitmapDrawable) d).getBitmap() != null) return ((BitmapDrawable) d).getBitmap();
-        int w = size > 0 ? size : Math.max(1, Math.min(d.getIntrinsicWidth() > 0 ? d.getIntrinsicWidth() : 96, 512));
-        int h = size > 0 ? size : Math.max(1, Math.min(d.getIntrinsicHeight() > 0 ? d.getIntrinsicHeight() : 96, 512));
-        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); Canvas c = new Canvas(b);
-        d.setBounds(0, 0, w, h); d.draw(c); return b;
-    }
-    private static Bitmap scaleWidth(Bitmap b, int max) {
-        if (b == null || b.getWidth() <= max) return b;
-        return Bitmap.createScaledBitmap(b, max, Math.max(1, b.getHeight() * max / b.getWidth()), true);
-    }
-    private static byte[] png(Bitmap b, int w, int h) { return b == null ? null : png(b.getWidth() == w && b.getHeight() == h ? b : Bitmap.createScaledBitmap(b, w, h, true)); }
-    private static byte[] png(Bitmap b) {
-        if (b == null) return null;
-        ByteArrayOutputStream o = new ByteArrayOutputStream(); b.compress(Bitmap.CompressFormat.PNG, 100, o); return o.toByteArray();
     }
     /** PendingIntent from the background: companion apps may start activities (opt in explicitly, API 34+). */
     private static void sendIntent(PendingIntent pi, Intent fill) throws Exception {

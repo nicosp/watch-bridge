@@ -15,7 +15,6 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.util.Log;
 
-import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -43,7 +42,6 @@ import io.github.nicosp.watchbridge.services.WatchRouter;
 public class WatchService extends Service {
     private static final String TAG = "WatchSvc";
     private static final String FGS_CHANNEL = "watchbridge.fgs";
-    private static final String REMEMBERED_PREF = "remembered_watches";
     private static final long BACKOFF_MIN_MS = 3_000, BACKOFF_MAX_MS = 60_000, POLL_MS = 15_000;
     private static final long UNSUPPORTED_RETRY_MS = 30 * 60_000;   // a permanent rejection: try again rarely
 
@@ -76,9 +74,9 @@ public class WatchService extends Service {
         if (refused) { stopSelf(); return START_NOT_STICKY; }
         // explicit pick from MainActivity -> remember it so future connects are silent
         String picked = intent != null ? intent.getStringExtra("watch_addr") : null;
-        if (picked != null) rememberWatch(picked);
+        if (picked != null) WatchStore.remember(this, picked);
         // (re)start a connect loop for every remembered watch
-        for (String addr : rememberedWatches()) startWorker(addr);
+        for (String addr : WatchStore.remembered(this)) startWorker(addr);
         return START_STICKY;   // revived by the OS if killed; BootReceiver also restarts it
     }
 
@@ -96,7 +94,7 @@ public class WatchService extends Service {
                         Log.i(TAG, "silent-connected " + addr);
                     } catch (PeerHandshake.Rejected r) {
                         Log.w(TAG, "watch " + addr + " handshake rejected (" + (r.permanent ? "permanent" : "transient") + "): " + r.getMessage());
-                        if (r.permanent) { notifyUnsupported(addr, r.getMessage()); sleep(UNSUPPORTED_RETRY_MS); }
+                        if (r.permanent) { Notify.watchUnsupported(this, addr, r.getMessage()); sleep(UNSUPPORTED_RETRY_MS); }
                         else { sleep(backoff); backoff = Math.min(backoff * 2, BACKOFF_MAX_MS); }
                         continue;
                     } catch (Exception e) {
@@ -124,7 +122,7 @@ public class WatchService extends Service {
     /** Watch-initiated connect (it opened our SAP_DATA_UUID listener). */
     private void onIncomingSocket(BluetoothSocket s) {
         String addr = s.getRemoteDevice().getAddress();
-        if (!rememberedWatches().contains(addr)) {
+        if (!WatchStore.remembered(this).contains(addr)) {
             Log.w(TAG, "ignoring SAP connection from unknown device " + addr);
             try { s.close(); } catch (Exception ignored) {}
             return;
@@ -139,7 +137,7 @@ public class WatchService extends Service {
                 Log.i(TAG, "watch connected in " + addr);
             } catch (PeerHandshake.Rejected r) {
                 Log.w(TAG, "incoming watch " + addr + " rejected: " + r.getMessage());
-                if (r.permanent) notifyUnsupported(addr, r.getMessage());
+                if (r.permanent) Notify.watchUnsupported(this, addr, r.getMessage());
                 try { s.close(); } catch (Exception ignored) {}
             } catch (Exception e) { Log.w(TAG, "incoming session failed: " + e); }
         }, "incoming-" + addr).start();
@@ -191,7 +189,7 @@ public class WatchService extends Service {
             }
             libraryMissing = false;
             int v = c.authProtocolVersion();
-            byte[] stored = loadSessionKey(watchAddr);
+            byte[] stored = WatchStore.loadSessionKey(this, watchAddr);
             String remoteId = Compat.wsmUseMac(this) ? watchAddr : c.wsmRemoteIdentity();   // watch peer id (v>=770), as Samsung; option: BT address
             Log.i(TAG, "WSM identities: remote=" + remoteId + " local=" + phoneAddr);
             // Samsung's library runs in an isolated process for this connection (secure/WsmService);
@@ -202,10 +200,10 @@ public class WatchService extends Service {
             } catch (Exception e) { crypto.close(); throw e; }
             if (stored == null) {
                 byte[] key = c.exportSessionKey();
-                if (key != null) saveSessionKey(watchAddr, key);
+                if (key != null) WatchStore.saveSessionKey(this, watchAddr, key);
             }
         }
-        boolean setup = watchAddr.equalsIgnoreCase(newWatchAddress(this));            // only the watch the user chose to set up
+        boolean setup = watchAddr.equalsIgnoreCase(WatchStore.newWatchAddress(this));            // only the watch the user chose to set up
         hmSession = new io.github.nicosp.watchbridge.services.HostManagerSession(watchAddr, new AndroidHost(this, phoneAddr), setup, Compat.oobeAllowUnknownLock(this));
         if (setup) { Log.i(TAG, "connecting " + watchAddr + " in NEW-WATCH SETUP mode"); scheduleOobeIconTimeout(); }
         hmReader = new io.github.nicosp.watchbridge.services.HmFraming.Reader();
@@ -226,10 +224,9 @@ public class WatchService extends Service {
         if (webProxy != null) webProxy.closeAll();
         webProxy = new io.github.nicosp.watchbridge.services.WebProxy(
             frame -> c.send(wpSvc, 502, frame),                        // direct + blocking = back-pressure
-            localNetworkGuard(io.github.nicosp.watchbridge.services.WebProxy.publicOnly()), m -> Log.i("WebProxy", m));
-        startWeatherPush();
+            LocalNetworkGuard.wrap(this, io.github.nicosp.watchbridge.services.WebProxy.publicOnly()), m -> Log.i("WebProxy", m));
         healthCh       = new ServiceChannel(c, service("/system/watch_pedometer"), 999);
-        if (Features.available(this, Features.HEALTH)) startHealthPoll();   // no Health Connect: no health sync at all
+        pushes.start(weatherCh, healthCh, Features.available(this, Features.HEALTH));
     }
 
     private final java.util.concurrent.ExecutorService router = java.util.concurrent.Executors.newSingleThreadExecutor();
@@ -244,32 +241,8 @@ public class WatchService extends Service {
         });
     }
 
-    /** Hourly weather push while connected; opens the service itself if needed (as the stock phone after each refresh). */
-    private java.util.concurrent.ScheduledFuture<?> weatherPush;
-    private final java.util.concurrent.ScheduledExecutorService weatherTimer = java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
-    private void startWeatherPush() {
-        if (weatherPush != null) weatherPush.cancel(false);
-        weatherPush = weatherTimer.scheduleWithFixedDelay(() -> {
-            ServiceChannel ch = weatherCh;
-            if (ch == null || connectedAddr == null) return;
-            byte[] d = WeatherSource.data(this, true);
-            if (d != null) ch.send(d);                                  // opens /system/weather2 if the watch hasn't
-        }, 60, 60, java.util.concurrent.TimeUnit.MINUTES);
-    }
-
-    /** Every 30 min while connected: today's summary (fallback) and, as Samsung Health, a history sync. */
-    private java.util.concurrent.ScheduledFuture<?> healthPoll;
-    private void startHealthPoll() {
-        if (healthPoll != null) healthPoll.cancel(false);
-        healthPoll = weatherTimer.scheduleWithFixedDelay(() -> {
-            ServiceChannel ch = healthCh;
-            if (ch == null || connectedAddr == null) return;
-            ch.send(io.github.nicosp.watchbridge.services.HealthWireCodec.tileRequest().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            io.github.nicosp.watchbridge.services.ShealthSync sh = HealthBridge.SYNC;
-            if (Features.healthFull(this) && sh.capabilityReceived)   // ask for history, as Samsung Health's periodic job
-                ch.send(sh.request(sh.requestDataBody(android.os.Build.MODEL)).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        }, 1, 30, java.util.concurrent.TimeUnit.MINUTES);
-    }
+    /** Weather and health on a schedule while connected. */
+    private final PeriodicPushes pushes = new PeriodicPushes(this, () -> connectedAddr != null);
 
     private static SapService service(String profile) {
         for (SapService s : SapService.defaults()) if (s.profile.equals(profile)) return s;
@@ -297,7 +270,7 @@ public class WatchService extends Service {
         aclReceiver = new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) {
                 BluetoothDevice d = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
-                if (d == null || !rememberedWatches().contains(d.getAddress())) return;
+                if (d == null || !WatchStore.remembered(c).contains(d.getAddress())) return;
                 if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(i.getAction())) startWorker(d.getAddress());
                 else if (BluetoothDevice.ACTION_ACL_DISCONNECTED.equals(i.getAction())) onDisconnected(d.getAddress());
             }
@@ -354,69 +327,7 @@ public class WatchService extends Service {
         }
     }
 
-    /** Tell the user, once per reason, that this watch can't be served (instead of silent retries). */
-    private final java.util.Set<String> notifiedUnsupported = java.util.concurrent.ConcurrentHashMap.newKeySet();
-    private void notifyUnsupported(String addr, String reason) {
-        if (!notifiedUnsupported.add(addr + "|" + reason)) return;
-        NotificationManager nm = getSystemService(NotificationManager.class);
-        if (nm.getNotificationChannel(ALERT_CHANNEL) == null)
-            nm.createNotificationChannel(new NotificationChannel(ALERT_CHANNEL, "Watch compatibility", NotificationManager.IMPORTANCE_DEFAULT));
-        Notification n = new Notification.Builder(this, ALERT_CHANNEL)
-            .setContentTitle("Watch not supported")
-            .setContentText(reason)
-            .setStyle(new Notification.BigTextStyle().bigText("Watch " + addr + ": " + reason
-                    + "\nWatch Bridge will try again occasionally."))
-            .setSmallIcon(android.R.drawable.stat_notify_error)
-            .build();
-        nm.notify(("unsupported:" + addr).hashCode(), n);
-    }
-    private static final String ALERT_CHANNEL = "watch_compat";
-
     private static void sleep(long ms) { try { Thread.sleep(ms); } catch (InterruptedException ignored) {} }
-
-    // ---- remembered watches ----
-    private void rememberWatch(String addr) {
-        Set<String> s = new HashSet<>(rememberedWatches()); s.add(addr);
-        getSharedPreferences(REMEMBERED_PREF, MODE_PRIVATE).edit().putStringSet("addrs", s).apply();
-    }
-    private Set<String> rememberedWatches() { return rememberedWatches(this); }
-    private static Set<String> rememberedWatches(android.content.Context ctx) {
-        return ctx.getSharedPreferences(REMEMBERED_PREF, MODE_PRIVATE).getStringSet("addrs", new HashSet<>());
-    }
-    /** Whether a watch has been set up, so there is something to reconnect to (BootReceiver). */
-    static boolean hasRememberedWatch(android.content.Context ctx) {
-        try { return !rememberedWatches(ctx).isEmpty(); }
-        catch (IllegalStateException locked) { return false; }               // storage still locked after boot
-    }
-
-    // ---- stored session keys (fast re-auth), encrypted at rest via KeyVault ----
-    // The ESAP key re-establishes the secure session, so it is wrapped with a
-    // hardware-backed AndroidKeyStore key (AES-256-GCM) before touching disk.
-    private static final String KEYS_PREF = "wsm_session_keys";
-    private void saveSessionKey(String addr, byte[] key) {
-        try {
-            byte[] enc = KeyVault.encrypt(key);
-            getSharedPreferences(KEYS_PREF, MODE_PRIVATE).edit()
-                .putString(addr, android.util.Base64.encodeToString(enc, android.util.Base64.NO_WRAP)).apply();
-        } catch (Exception e) { Log.e(TAG, "saveSessionKey (not stored)", e); }
-    }
-    private byte[] loadSessionKey(String addr) {
-        String s = getSharedPreferences(KEYS_PREF, MODE_PRIVATE).getString(addr, null);
-        if (s == null) return null;
-        try {
-            return KeyVault.decrypt(android.util.Base64.decode(s, android.util.Base64.NO_WRAP));
-        } catch (Exception e) {
-            Log.w(TAG, "stored key unreadable (will re-pair): " + e);
-            getSharedPreferences(KEYS_PREF, MODE_PRIVATE).edit().remove(addr).apply();
-            return null;
-        }
-    }
-    public void forgetWatch(String addr) {
-        Set<String> s = new HashSet<>(rememberedWatches()); s.remove(addr);
-        getSharedPreferences(REMEMBERED_PREF, MODE_PRIVATE).edit().putStringSet("addrs", s).apply();
-        getSharedPreferences(KEYS_PREF, MODE_PRIVATE).edit().remove(addr).apply();
-    }
-
 
     public static ServiceChannel notificationChannel() { return sInstance != null ? sInstance.notificationCh : null; }
     public static ServiceChannel callChannel()         { return sInstance != null ? sInstance.callCh : null; }
@@ -425,21 +336,6 @@ public class WatchService extends Service {
     public static ServiceChannel musicChannel()        { return sInstance != null ? sInstance.musicCh : null; }
     public static ServiceChannel calendarChannel()     { return sInstance != null ? sInstance.calendarCh : null; }
     private volatile io.github.nicosp.watchbridge.services.WebProxy webProxy;
-    /** Also refuse anything on the phone's own networks: on-link routes (e.g. IPv6 home LAN) and the phone's addresses. */
-    private io.github.nicosp.watchbridge.services.WebProxy.Policy localNetworkGuard(io.github.nicosp.watchbridge.services.WebProxy.Policy base) {
-        android.net.ConnectivityManager cm = getSystemService(android.net.ConnectivityManager.class);
-        return (a, port) -> {
-            if (!base.allowed(a, port)) return false;
-            try {
-                for (android.net.Network n : cm.getAllNetworks()) {
-                    android.net.LinkProperties lp = cm.getLinkProperties(n); if (lp == null) continue;
-                    for (android.net.RouteInfo r : lp.getRoutes()) if (!r.hasGateway() && r.matches(a)) return false;
-                    for (android.net.LinkAddress la : lp.getLinkAddresses()) if (la.getAddress().equals(a)) return false;
-                }
-            } catch (Exception e) { return false; }                               // unsure: refuse
-            return true;
-        };
-    }
     private static final java.util.concurrent.ExecutorService WEBPROXY_RX = java.util.concurrent.Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "webproxy-rx"); t.setDaemon(true); return t; });
     static void webProxy(byte[] frame) {
         WatchService w = sInstance; io.github.nicosp.watchbridge.services.WebProxy p = w == null ? null : w.webProxy;
@@ -451,13 +347,6 @@ public class WatchService extends Service {
         SapService svc = w.conn.service(profile); return svc == null ? null : new ServiceChannel(w.conn, svc, svc.channelId);
     }
     // ---------------------------------------------------------------- new-watch setup (OOBE.md)
-    private static final String NEW_WATCH_PREF = "new_watch";
-    /** The one watch address the user chose "Set up a new watch" for (null = none). */
-    static String newWatchAddress(android.content.Context c) { return c.getSharedPreferences(NEW_WATCH_PREF, MODE_PRIVATE).getString("addr", null); }
-    static void setNewWatch(android.content.Context c, String addr) {
-        android.content.SharedPreferences.Editor e = c.getSharedPreferences(NEW_WATCH_PREF, MODE_PRIVATE).edit();
-        if (addr == null) e.remove("addr"); else e.putString("addr", addr.toUpperCase(java.util.Locale.ROOT)); e.apply();
-    }
     /** Host-manager messages from outside the router (they still pass its never-send guard). */
     static boolean sendHostManager(java.util.List<io.github.nicosp.watchbridge.services.HostManagerSession.Out> outs) {
         WatchService w = sInstance; if (w == null || w.conn == null || w.hmSession == null) return false;
@@ -486,7 +375,7 @@ public class WatchService extends Service {
     }
     static void onSetupState(io.github.nicosp.watchbridge.services.HostManagerSession.State st) {
         WatchService w = sInstance; if (w == null) return;
-        if (st == io.github.nicosp.watchbridge.services.HostManagerSession.State.OOBE_DONE) setNewWatch(w, null);   // done: normal mode from now on
+        if (st == io.github.nicosp.watchbridge.services.HostManagerSession.State.OOBE_DONE) WatchStore.setNewWatch(w, null);   // done: normal mode from now on
     }
 
     static String connectedAddress() { WatchService w = sInstance; return w == null ? null : w.connectedAddr; }
@@ -533,7 +422,7 @@ public class WatchService extends Service {
         }
         io.github.nicosp.watchbridge.services.ShealthSync sh = HealthBridge.SYNC;
         b.append("Health: ").append(sh.capabilityReceived ? "watch capability received, last watch sync " + sh.watchLastSyncTime : "no capability from the watch yet").append('\n');
-        b.append("Remembered watches: ").append(w.rememberedWatches()).append('\n');
+        b.append("Remembered watches: ").append(WatchStore.remembered(ctx)).append('\n');
         return b.toString();
     }
 
@@ -541,7 +430,7 @@ public class WatchService extends Service {
         running = false;
         listener.stop();
         router.shutdownNow();
-        weatherTimer.shutdownNow();
+        pushes.shutdown();
         try { if (aclReceiver != null) unregisterReceiver(aclReceiver); } catch (Exception ignored) {}
         try { if (settingsReceiver != null) unregisterReceiver(settingsReceiver); } catch (Exception ignored) {}
         try { if (conn != null) conn.close(); } catch (Exception ignored) {}

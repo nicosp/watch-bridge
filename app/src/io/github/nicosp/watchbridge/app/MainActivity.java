@@ -188,7 +188,7 @@ public class MainActivity extends Activity {
     }
     /** After association: bond (Android's own code dialog), then connect in setup mode. */
     private void bondAndSetUp(String mac) {
-        WatchService.setNewWatch(this, mac);
+        WatchStore.setNewWatch(this, mac);
         BluetoothDevice d = BluetoothAdapter.getDefaultAdapter().getRemoteDevice(mac);
         try {
             if (d.getBondState() == BluetoothDevice.BOND_BONDED) { connect(d); return; }

@@ -18,4 +18,21 @@ final class Notify {
             .setContentTitle(title).setContentText(text).setAutoCancel(true).setContentIntent(tap).build();
         try { nm.notify(id++, n); } catch (SecurityException ignored) {}   // notifications not allowed
     }
+
+    private static final String ALERT_CHANNEL = "watch_compat";
+    private static final java.util.Set<String> unsupportedShown = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** Tell the user, once per reason, that this watch can't be served (instead of silent retries). */
+    static void watchUnsupported(Context ctx, String addr, String reason) {
+        if (!unsupportedShown.add(addr + "|" + reason)) return;
+        NotificationManager nm = ctx.getSystemService(NotificationManager.class); if (nm == null) return;
+        if (nm.getNotificationChannel(ALERT_CHANNEL) == null)
+            nm.createNotificationChannel(new NotificationChannel(ALERT_CHANNEL, "Watch compatibility", NotificationManager.IMPORTANCE_DEFAULT));
+        Notification n = new Notification.Builder(ctx, ALERT_CHANNEL)
+            .setContentTitle("Watch not supported")
+            .setContentText(reason)
+            .setStyle(new Notification.BigTextStyle().bigText("Watch " + addr + ": " + reason + "\nWatch Bridge will try again occasionally."))
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .build();
+        try { nm.notify(("unsupported:" + addr).hashCode(), n); } catch (SecurityException ignored) {}   // notifications not allowed
+    }
 }
