@@ -326,7 +326,7 @@ There is no Gradle build. The scripts call `javac`, `d8`, `aapt2` and
   ([GET-SAMSUNG-LIBRARY.md](GET-SAMSUNG-LIBRARY.md), option 3), or the whole
   Samsung Accessory Service APK. With only the file they use our open-source
   bridge, which needs the Android NDK. The simulated watch exercises pairing,
-  notifications, calls, file transfer and first-time setup against the real
+  notifications, calls, file transfer, the camera remote and first-time setup against the real
   app, once per watch model (Watch3, Active2, Watch Active, Galaxy Watch,
   Gear Sport, Gear S3, Gear S2; `sim-test/.../WatchProfile.java`), so older
   protocol paths such as WSM v1 and the older health sync run too. Each value

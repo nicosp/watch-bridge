@@ -27,6 +27,8 @@ public class SimWatch implements Runnable {
     static final int WATCH_NOTIF_CONSUMER = 31337, WATCH_PEDO_PROVIDER = 4242;   // Samsung range 256..65279
     static final int HM_SID = 13, WATCH_HM_CONSUMER = 31340;
     static final int CAP_SID = 10, NOTIF_SID = 11, FMP_SID = 12, WATCH_FMP_CONSUMER = 31338, WATCH_ALARM_CONSUMER = 31339;
+    /** Camera remote: the watch's Camera Controller is the consumer of the phone's /wearable/cameracontrol (ch 127). */
+    static final int CAM_SID = 16, WATCH_CAM_CONSUMER = 31341;   // 13-15: host manager, SAFT
     /** SAFT: the watch sends (its provider opens our consumer, sids 14/15 = ch 100/101) and receives (its consumer). */
     static final int FT_CTRL_SID = 14, FT_DATA_SID = 15, WATCH_FT_PROVIDER = 31341, WATCH_FT_CONSUMER = 31342;
     public static final String SAFT_W2P_NAME = "Voice 001.m4a", SAFT_P2W_NAME = "phone.jpg";
@@ -41,7 +43,8 @@ public class SimWatch implements Runnable {
         Sess(String p, int q, CipherChannel c) { profile = p; qos = q; cipher = c; } }
 
     private final InputStream in; private final OutputStream out;
-    private WsmBlobCrypto wsm; private int fmpAgent = -1, hmAgent = -1; private boolean fmpOk;
+    private WsmBlobCrypto wsm; private int fmpAgent = -1, hmAgent = -1, camAgent = -1; private boolean fmpOk, camOk, camShot;
+    private final java.util.List<String> camSeen = new java.util.ArrayList<>(); private boolean camPlain = true;
     private boolean crc; private int lenSize = 2; private int negVersion; private boolean bigSeen; private int w2pLastSeq; private boolean dropped, nakSent, w2pSent, alarmPushOk, healthCap, healthRsp, healthReq, hmOk, hmHostStatusSecure; private int pedoSid;
     private boolean saftW2P, saftP2W, saftZ, saftPlain, oobeAgree, oobeInit; private int oobeEula;
     static final java.util.Set<String> FORBIDDEN_SEEN = new java.util.HashSet<>(java.util.Arrays.asList(
@@ -148,7 +151,7 @@ public class SimWatch implements Runnable {
                         if (w2pLastSeq > 0 && seq >= w2pLastSeq) bigAcked = true;   // phone acked every piece
                     }
                 }
-                if (ackSeen && bigAcked && bigSeen && fmpOk && alarmPushOk && healthCap && healthRsp && healthReq && hmOk && saftW2P && saftP2W) break;
+                if (ackSeen && bigAcked && bigSeen && fmpOk && alarmPushOk && healthCap && healthRsp && healthReq && hmOk && saftW2P && saftP2W && (camAgent <= 0 || camOk)) break;
                 continue;
             }
             if (sid == SapProtocol.DEFAULT_SESSION) { onControl(body); continue; }
@@ -250,6 +253,22 @@ public class SimWatch implements Runnable {
                 String txt = new String(d, StandardCharsets.UTF_8);
                 alarmPushOk = txt.contains("\"msgId\":\"alarm-alert-ind\",\"value\":\"on\"") && (fl & 4) == 0;
                 Log.i(T, (alarmPushOk ? "ALARM_PUSH_OK" : "ALARM_PUSH_FAIL") + " " + txt.substring(0, Math.min(80, txt.length())));
+                continue;
+            }
+            if (s.profile.equals("/wearable/cameracontrol")) {                // camera remote: the phone's replies, in order
+                byte[] msg = m[0]; int fl = msg[0] & 0xFF; byte[] d = Arrays.copyOfRange(msg, 1, msg.length);
+                if ((fl & SapProtocol.MSGFLAG_ENCRYPTED) != 0) { d = s.cipher.decrypt(d); camPlain = false; }
+                String id = new org.json.JSONObject(new String(d, StandardCharsets.UTF_8)).optString("msgId");
+                camSeen.add(id);
+                if (id.equals("on-camera-started") && !camShot) {           // camera ready: press the shutter
+                    camShot = true; camSend(s, "{\"msgId\":\"request-take-picture\"}");
+                }
+                if (id.equals("on-update-thumbnail")) {
+                    java.util.List<String> want = java.util.List.of("on-wfd-frequency", "screen-unlocked", "on-camera-started", "on-start-capture", "on-picture-taken", "on-update-thumbnail");
+                    int at = 0; for (String x : camSeen) if (at < want.size() && x.equals(want.get(at))) at++;
+                    camOk = at == want.size() && camPlain && camSeen.contains("on-set-zoom-range") && camSeen.contains("camera-af-supported");
+                    Log.i(T, (camOk ? "CAM_OK" : "CAM_FAIL") + " phone sent " + camSeen + (camPlain ? " (plain, as Samsung)" : " (ENCRYPTED: Samsung sends plain)"));
+                }
                 continue;
             }
             if (s.profile.equals("/system/fmp")) {
@@ -418,6 +437,8 @@ public class SimWatch implements Runnable {
                 if (r.status == 0) saftSend(FT_CTRL_SID, ("{\"msgId\":\"filetransfer-setup-req\",\"transId\":42,\"fileName\":\"" + SAFT_W2P_NAME + "\",\"filePath\":\"/opt/usr/media/Recordings/" + SAFT_W2P_NAME
                     + "\",\"fileSize\":3000,\"peerId\":\"0\",\"containerId\":\"" + WATCH_FT_PROVIDER + "\",\"accId\":1}").getBytes(StandardCharsets.UTF_8));
             }
+            if (r.status == 0 && "/wearable/cameracontrol".equals(r.profile))   // Camera Controller opened on the watch
+                camSend(sessions.get(CAM_SID), "{\"msgId\":\"notify-camera-controller-app-launched\",\"value\":\"02:00:00:aa:bb:cc\"}");
             if (r.status == 0 && "/system/fmp".equals(r.profile)) {
                 Sess f = sessions.get(FMP_SID);
                 byte[] req = "{\"msgId\":\"fmp-startalert-req\",\"time\":\"30\"}".getBytes(StandardCharsets.UTF_8);
@@ -438,11 +459,12 @@ public class SimWatch implements Runnable {
             cons.services.add(new CapService(WATCH_FT_CONSUMER, "/system/filetransfer", SapProtocol.aspVersion(2, 0), SapProtocol.ROLE_CONSUMER, 0));
             framed(0, sid, SapMessages.capResponse(3, 1, List.of(p, cons)));
         } else if (type == SapProtocol.CAP_RESPONSE) {                     // phone's services
-            int notifAgent = -1, ftConsumer = -1; fmpAgent = -1; hmAgent = -1;
+            int notifAgent = -1, ftConsumer = -1; fmpAgent = -1; hmAgent = -1; camAgent = -1;
             for (CapProvider p : SapMessages.parseCapResponse(m))
                 for (CapService s : p.services)
                     if (s.profile.equals("/system/NotificationService") && s.role == SapProtocol.ROLE_PROVIDER) notifAgent = s.componentId;
                     else if (s.profile.equals("/system/fmp") && s.role == SapProtocol.ROLE_PROVIDER) fmpAgent = s.componentId;
+                    else if (s.profile.equals("/wearable/cameracontrol") && s.role == SapProtocol.ROLE_PROVIDER) camAgent = s.componentId;
                     else if (s.profile.equals("/system/hostmanager") && s.role == SapProtocol.ROLE_PROVIDER) hmAgent = s.componentId;
                     else if (s.profile.equals("/system/filetransfer") && s.role == SapProtocol.ROLE_CONSUMER) { ftConsumer = s.componentId; ftConsumerAgent = ftConsumer; }
             // like Samsung: ordinary components must be 256..65279
@@ -470,6 +492,12 @@ public class SimWatch implements Runnable {
                 f.channels.add(new ChannelReq(FT_DATA_SID, 101, SapProtocol.QOS_RELIABILITY_ENABLE, 0, 0, 1));
                 framed(0, SapProtocol.DEFAULT_SESSION, f.toBytes());
             } else Log.e(T, "SAFT_FAIL phone advertised no /system/filetransfer consumer");
+            if (camAgent > 0) {                                          // the camera remote, as the watch's Camera Controller
+                sessions.put(CAM_SID, new Sess("/wearable/cameracontrol", SapProtocol.QOS_RELIABILITY_ENABLE, wsm.openChannel(camAgent, WATCH_CAM_CONSUMER)));
+                ConnRequest k = new ConnRequest(); k.acceptorId = camAgent; k.initiatorId = WATCH_CAM_CONSUMER; k.profile = "/wearable/cameracontrol";
+                k.channels.add(new ChannelReq(CAM_SID, 127, SapProtocol.QOS_RELIABILITY_ENABLE, 0, 0, 1));
+                framed(0, SapProtocol.DEFAULT_SESSION, k.toBytes());
+            } else Log.e(T, "CAM_FAIL phone advertised no /wearable/cameracontrol provider");
             if (fmpAgent > 0) {                                          // also open find-my-phone
                 sessions.put(FMP_SID, new Sess("/system/fmp", SapProtocol.QOS_RELIABILITY_ENABLE, wsm.openChannel(fmpAgent, WATCH_FMP_CONSUMER)));
                 ConnRequest f = new ConnRequest(); f.acceptorId = fmpAgent; f.initiatorId = WATCH_FMP_CONSUMER; f.profile = "/system/fmp";
@@ -477,5 +505,12 @@ public class SimWatch implements Runnable {
                 framed(0, SapProtocol.DEFAULT_SESSION, f.toBytes());
             }
         }
+    }
+
+    /** One camera-remote message to the phone, plain (Samsung's camera service doesn't use secureSend). */
+    private void camSend(Sess k, String json) throws Exception {
+        framed(0, CAM_SID, SapMessages.wrapData(SapMessages.hasSeq(k.qos, negVersion, 2), k.outSeq++,
+            SapMessages.withFlags(0, json.getBytes(StandardCharsets.UTF_8))));
+        Log.i(T, "sent " + json);
     }
 }

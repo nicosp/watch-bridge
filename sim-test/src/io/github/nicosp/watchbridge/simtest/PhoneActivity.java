@@ -48,6 +48,7 @@ public class PhoneActivity extends Activity {
             public void hostManager(String id, String j) { Log.i(T, "routed hm " + id); }
             public void pedometer(byte[] r) {}
             public void unhandled(String p, String why, byte[] b) { Log.w(T, "routed unhandled " + p + ": " + why); }
+            public void camera(byte[] m) { PhoneActivity.camera(c).onMessage(m); }
             public boolean healthReportInstalled() { return true; }
             public io.github.nicosp.watchbridge.services.HostManagerSession hostManagerSession() { return HM; }
             public void hostManagerSetupState(io.github.nicosp.watchbridge.services.HostManagerSession.State st) {
@@ -65,6 +66,31 @@ public class PhoneActivity extends Activity {
             public void reply(String profile, byte[] reply) throws Exception { SapService d = c.service(profile); reply(profile, reply, d != null && d.secure); }
             public void reply(String profile, byte[] reply, boolean secure) throws Exception { SapService s = c.service(profile); c.send(s, s.channelId, reply, secure); }
         });
+    }
+
+    /** The app's CameraRemote over the real connection, with a stand-in camera (no screen in this test app). */
+    private static volatile io.github.nicosp.watchbridge.services.CameraRemote cam; private static volatile SapConnection camConn;
+    static synchronized io.github.nicosp.watchbridge.services.CameraRemote camera(SapConnection c) {
+        if (cam != null && camConn == c) return cam;
+        camConn = c;
+        final java.util.concurrent.ScheduledExecutorService timer = java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
+        final io.github.nicosp.watchbridge.services.CameraRemote[] self = new io.github.nicosp.watchbridge.services.CameraRemote[1];
+        cam = self[0] = new io.github.nicosp.watchbridge.services.CameraRemote(new io.github.nicosp.watchbridge.services.CameraRemote.Phone() {
+            public void send(byte[] m) {
+                try { SapService s = c.service(io.github.nicosp.watchbridge.services.CameraRemote.PROFILE); c.send(s, s.channelId, m, s.secure); }
+                catch (Exception e) { Log.e(T, "CAM send: " + e, e); }
+            }
+            public boolean screenLocked() { return false; }
+            public void openCamera(boolean front) { timer.schedule(() -> self[0].cameraOpened(front, 1, 8, true), 200, java.util.concurrent.TimeUnit.MILLISECONDS); }
+            public void closeCamera() { self[0].cameraClosed(); }
+            public void takePicture() { timer.execute(() -> { self[0].captureStarted(); self[0].pictureTaken(); }); }
+            public void setLens(boolean front) {}
+            public void setFlash(int mode) {}
+            public void setZoom(double r) {}
+            public Runnable after(long ms, Runnable r) { java.util.concurrent.ScheduledFuture<?> f = timer.schedule(r, ms, java.util.concurrent.TimeUnit.MILLISECONDS); return () -> f.cancel(false); }
+            public void unhandled(String why, byte[] m) { Log.w(T, "CAM unhandled: " + why); }
+        });
+        return cam;
     }
 
     // SAFT engines on the REAL SapConnection: receiver (our consumer) and sender (our provider)
