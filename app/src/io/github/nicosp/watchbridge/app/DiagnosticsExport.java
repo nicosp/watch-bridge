@@ -27,6 +27,8 @@ final class DiagnosticsExport {
                     + "\nApp " + ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName + "\n").getBytes(StandardCharsets.UTF_8)); n++;
             Process p = new ProcessBuilder("logcat", "-d", "-v", "threadtime").redirectErrorStream(true).start();   // own process only (Android policy)
             try (InputStream in = p.getInputStream()) { z.putNextEntry(new ZipEntry("logcat.txt")); copy(in, z); z.closeEntry(); n++; }
+            String crashes = CrashLog.text(ctx);
+            if (!crashes.isEmpty()) { put(z, "crashes.txt", crashes.getBytes(StandardCharsets.UTF_8)); n++; }
             File dir = new File(ctx.getFilesDir(), "watch-data");
             File[] files = dir.listFiles();
             if (files != null) for (File f : files) {

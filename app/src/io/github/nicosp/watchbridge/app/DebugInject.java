@@ -21,6 +21,12 @@ public final class DebugInject extends BroadcastReceiver {
     static String hexOf(byte[] b, int max) { StringBuilder s = new StringBuilder(); for (int i = 0; i < b.length && i < max; i++) s.append(String.format("%02x", b[i] & 0xFF)); if (b.length > max) s.append("... (").append(b.length).append(" bytes)"); return s.toString(); }
     private static final String TAG = "WBInject";
     @Override public void onReceive(Context ctx, Intent i) {
+        if (i.hasExtra("crash")) {                                       // --es crash main|event|show: test CrashLog and reports
+            if ("show".equals(i.getStringExtra("crash"))) { for (String l : CrashLog.text(ctx).split("\n")) Log.i(TAG, "crashes: " + l); return; }
+            if ("event".equals(i.getStringExtra("crash"))) CrashLog.event(ctx, "test event from DebugInject");
+            else new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> { throw new IllegalStateException("test crash from DebugInject"); });
+            return;
+        }
         if (i.hasExtra("feature")) {                                     // --es feature <profile> --ez on true|false
             Features.set(ctx, i.getStringExtra("feature"), i.getBooleanExtra("on", true));
             Log.i(TAG, "feature " + i.getStringExtra("feature") + " = " + Features.enabled(ctx, i.getStringExtra("feature"))); return;

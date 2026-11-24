@@ -46,6 +46,9 @@ final class Report {
         Process p = new ProcessBuilder("logcat", "-d", "-v", "threadtime").redirectErrorStream(true).start();   // own process only
         String log; try (InputStream in = p.getInputStream()) { log = read(in, MAX_PART); }
         parts.add(new String[]{ "logcat.txt", Redactor.redactText(log) });
+        String crashes = CrashLog.text(ctx);
+        boolean hasCrashes = !crashes.isEmpty();
+        if (hasCrashes) parts.add(new String[]{ "crashes.txt", Redactor.redactText(crashes) });
 
         File[] data = new File(ctx.getFilesDir(), "watch-data").listFiles();
         StringBuilder unhandled = new StringBuilder();
@@ -76,6 +79,7 @@ final class Report {
             + "Included, with personal data removed as far as Watch Bridge can tell:\n"
             + "  status.txt     connection state and settings\n"
             + "  logcat.txt     Watch Bridge's log; Bluetooth addresses, e-mail addresses, phone numbers, IP addresses masked\n"
+            + (hasCrashes ? "  crashes.txt    crashes and unexpected process ends: stack traces, Android's exit records\n" : "")
             + (r.recordings > 0 ? "  recording-*    the watch connection, decoded: message types and field names only, no contents\n" : "")
             + (r.unhandled > 0 ? "  unhandled.txt  watch messages Watch Bridge didn't understand: field names only\n" : "")
             + "\nLeft out: message contents, health records, the raw recordings.\n"

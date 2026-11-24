@@ -45,6 +45,7 @@ public final class WsmHost {
                     }
                     @Override public void onServiceDisconnected(ComponentName n) {
                         Log.w(TAG, "the WSM process ended unexpectedly (crash?); open sessions fail and reconnect");
+                        io.github.nicosp.watchbridge.app.CrashLog.event(app, "The isolated WSM process (Samsung's library) ended unexpectedly; the watch connection reconnects.");
                         synchronized (WsmHost.class) { binder = null; loaded = false; }
                     }
                 };

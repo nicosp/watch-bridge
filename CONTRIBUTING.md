@@ -34,7 +34,9 @@ with a new phone through "Connect to new phone", may never work again.
      addresses, phone numbers and IP addresses masked;
    - each frame recording, decoded: services, message types and field names,
      but no values (`"body":"<text 23>"`), no watch name and no raw bytes;
-   - the watch messages Watch Bridge didn't understand, as field names only.
+   - the watch messages Watch Bridge didn't understand, as field names only;
+   - crashes, with their stack traces, and how Android says the app's
+     processes ended (crashes, "not responding", killed for memory).
 
    Health records and the raw recordings are left out. **Read the preview before
    sharing.** The filter is best effort.
