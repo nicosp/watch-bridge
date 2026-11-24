@@ -4,16 +4,25 @@
      - ECG recordings and the ECG consent / date of birth (services/ecg/ECG.md): health data stays
        on this phone, as the ECG terms say.
      - WSM session keys: encrypted with an AndroidKeyStore key that never leaves this phone, so a
-       copy can't be read elsewhere; the watch has to pair with a new phone over Bluetooth anyway. -->
+       copy can't be read elsewhere; the watch has to pair with a new phone over Bluetooth anyway.
+     - Diagnostics: raw frame captures and unhandled-message dumps (watch-data: may hold message
+       text in the clear) and crash logs; they belong to this phone's troubleshooting.
+     - Samsung's WSM library the user added (wsm/): their own copy, easily added again. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="ecg/"/>
         <exclude domain="sharedpref" path="ecg.xml"/>
         <exclude domain="sharedpref" path="wsm_session_keys.xml"/>
+        <exclude domain="file" path="watch-data/"/>
+        <exclude domain="file" path="crashes/"/>
+        <exclude domain="file" path="wsm/"/>
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="ecg/"/>
         <exclude domain="sharedpref" path="ecg.xml"/>
         <exclude domain="sharedpref" path="wsm_session_keys.xml"/>
+        <exclude domain="file" path="watch-data/"/>
+        <exclude domain="file" path="crashes/"/>
+        <exclude domain="file" path="wsm/"/>
     </device-transfer>
 </data-extraction-rules>
