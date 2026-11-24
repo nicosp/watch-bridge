@@ -23,6 +23,8 @@ JAR="${ANDROID_JAR:-$(pinned "$SDK/platforms" "$PLATFORM_VERSION")/android.jar}"
 
 # Local, never-committed material (gitignored): Samsung APKs, tools, logs.
 PRIVATE="$ROOT/private"
+WSM_RE="$ROOT/re"                                    # reversing tools (wsm_libs uses wsm_trap.py with WSM_TRAP)
+WSM_TRAP_PY="${WSM_TRAP_PY:-$ROOT/.venv/bin/python}"
 # Samsung Accessory Service APK. Its libwsm2.so / libwsm2_jni.so are bundled into
 # the app at build time; we cannot redistribute them. See README "Samsung libraries".
 SAMSUNG_ACCESSORY_APK="${SAMSUNG_ACCESSORY_APK:-$PRIVATE/apk/com.samsung.accessory.apk}"
@@ -160,4 +162,10 @@ wsm_libs() {
     *) echo "WSM_JNI must be 'samsung' or 'open' (got '$WSM_JNI')" >&2; return 1 ;;
   esac
   rm -rf "$tmp"
+  if [ -n "${WSM_TRAP:-}" ]; then
+    # Tests only (re/wsm-trap-test.sh): traps at the entry of the named functions, in this copy of
+    # the audited library (checked above). Space-separated names, or @unreferenced (re/wsm_trap.py).
+    # shellcheck disable=SC2086  # one argument per word
+    "$WSM_TRAP_PY" -I "$WSM_RE/wsm_trap.py" "$dest/libwsm2.so" "$dest/libwsm2.so" $WSM_TRAP >&2 || return 1
+  fi
 }

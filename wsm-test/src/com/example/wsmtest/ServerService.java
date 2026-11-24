@@ -9,7 +9,7 @@ public class ServerService extends Service {
     @Override public IBinder onBind(Intent i){ return null; }
     void runServer(){
         try {
-            Log.i(T,"[server] proc pid="+android.os.Process.myPid()+" daemon="+Common.is_daemon_reachable());
+            Log.i(T,"[server] proc pid="+android.os.Process.myPid()); // no is_daemon_reachable(): hard-wired false, and re/wsm-trap-test.sh traps it
             Common.set_protocol_version(2);
             Server server=new Server(SERVER, CLIENT);
             Log.i(T,"[server] init OK");

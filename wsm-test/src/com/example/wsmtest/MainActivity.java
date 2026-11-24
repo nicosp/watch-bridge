@@ -13,7 +13,7 @@ public class MainActivity extends Activity {
     }
     void runClient(){
         try {
-            Log.i(T,"[client] proc pid="+android.os.Process.myPid()+" daemon="+Common.is_daemon_reachable());
+            Log.i(T,"[client] proc pid="+android.os.Process.myPid()); // no is_daemon_reachable(): hard-wired false, and re/wsm-trap-test.sh traps it
             Common.set_protocol_version(2);
             Client client=new Client(SERVER, CLIENT);
             Log.i(T,"[client] init OK");

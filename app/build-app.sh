@@ -17,6 +17,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 . "$ROOT/env.sh"
+[ -z "${WSM_TRAP:-}" ] || { echo "WSM_TRAP is for re/wsm-trap-test.sh only: unset it to build the app" >&2; exit 1; }
 WSM_LIBS="${WSM_LIBS:-$([ -f "$SAMSUNG_ACCESSORY_APK" ] && echo bundle || echo none)}"
 case "$WSM_LIBS" in
   bundle) need_samsung_apk ;;

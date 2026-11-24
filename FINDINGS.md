@@ -179,7 +179,8 @@ Architecture:
   WSM_Client_generateCommitment, WSM_Client/Server_*challenge/response,
   WSM_getWSMEncKey/WSM_getWSMConfirmKey/WSM_getESAPKey, WSM_encrypt2/decrypt2,
   plus WSM_Reauth_* variants. Also WSM_connect_to_daemon / WSM_disconnect_daemon
-  / is_WSM_connected -> an optional external WSM daemon; falls back in-process.
+  / is_WSM_connected -> stubs for an external WSM daemon this build doesn't have (no
+  fallback: they return constants and nothing calls them; see re/WSM-CALLSITES.md).
 - Crypto is statically-linked **BoringSSL** (BORINGSSL_self_test; full BN/EC/
   ECDSA/SHA/AES/DES/RSA/MD5 suite exported). Self-contained: 0 external crypto
   imports, no network syscalls. Randomness from /dev/urandom.
@@ -1526,3 +1527,18 @@ Open (not implemented):
   "feature": not confirmed in Samsung's sender; Watch Bridge always replies.
 - Per-message images in MessagingStyle notifications (INIT feature bit 2):
   not sent to any watch.
+
+## 62. libwsm2.so call sites and trap proofs (2026-11-24)
+
+re/WSM-CALLSITES.md: a static map of every way code reaches each of the 752 exports
+(re/wsm_callsites.py), and a run-time proof (re/wsm-trap-test.sh: `brk` at the entry of chosen
+functions, a control run, then wsm-test and the simulated watch with both bridges).
+- The library calls its own exports through the PLT (2,844 calls; 1 direct branch), so
+  "no direct bl" proves little; capstone also stops at data inside .text (0x709f8) unless
+  skipdata is set. Earlier scans for direct calls were incomplete for both reasons.
+- is_WSM_connected / WSM_connect_to_daemon / WSM_disconnect_daemon: constant stubs, no site
+  inside the library, never called with traps in place; is_WSM_connected's only caller is the
+  bridge's isDaemonReachable (unused by Samsung's app and ours). They can't affect results.
+- 418 exports have no static site at all (including WSM_encrypt/decrypt[_V3] and the exported
+  white-box entry points); all trapped, the tests ran clean.
+

@@ -74,7 +74,7 @@ below).
 | Files opened | `/dev/urandom` and `/dev/random`, read-only | `open` not imported |
 | Writes | one `write()` to stderr: BoringSSL's fixed "entropy pool not initialised" warning | none |
 | Java / Android access (JNI) | no JNI functions | Only byte-array and string access on its own arguments, plus one `StringBuilder.append` (returns the 6-character confirmation code into a `StringBuilder` we pass in). No `FindClass` or static method calls, so it cannot reach any Android API. |
-| Samsung system service | `is_WSM_connected()` is hard-wired to return 0: this build has no code to contact Samsung's WSM daemon | — |
+| Samsung system service | `is_WSM_connected()` is hard-wired to return 0: this build has no code to contact Samsung's WSM daemon. Nothing inside the library calls it (static map and a run-time trap proof: [re/WSM-CALLSITES.md](re/WSM-CALLSITES.md)) | — |
 | Logging | Android log, tag `WSM`: short step codes (`[ci]`, `[gwek]`…), the version, and an 8-hex-digit identity fingerprint | Android log only |
 
 The full list of functions `libwsm2.so` imports is short:
