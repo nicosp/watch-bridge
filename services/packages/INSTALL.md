@@ -1,0 +1,112 @@
+# Installing a watch face or app file (experimental)
+
+Galaxy Wearable installed Galaxy Store downloads on Tizen watches by sending the package
+file to the watch; the watch checks and installs it. Samsung's store for these watches
+stopped all downloads on 30 September 2025, so Watch Bridge offers the same mechanism for
+package files a user already has (`.tpk` native, `.wgt` web; watch faces are either).
+Code: `TizenPackage.java` (reading a package), `HostManagerSession.installRequest` and the
+`Installs` callbacks (the exchange), `app/.../PackageInstall.java` (the app side).
+Status: matches all five plugins and the simulated watch; **not yet tried on a real watch.**
+
+Paths below are under `private/re/`. **W3** = `plugin-src/sources/com/samsung/android/hostmanager/`
+(Galaxy Watch3 plugin); **R** = the same tree in `gearrplugin-src` (Watch Active2).
+
+## 1. The exchange
+
+All messages are host-manager JSON on `/system/hostmanager` (ch 103), sent plain
+(`sendNotSecureMessage`), with the usual `00 00` framing (HOSTMANAGER.md).
+
+```
+Phone (host manager)                                          Watch
+ 1 mgr_wapps_install_req {deviceid, packageName:"null", appData:"null",
+                          from_where, filePath, reqID}    ─▶
+                                                          ◀─ 2 mgr_wapps_install_data_req {deviceid, result:<reqID>, reason}
+ 3 the file, over SAFT from the host manager's own agent  ─▶
+                                                          ◀─ 4 mgr_wapps_install_res {returncode, reqId, packagename, isclock, errorcode, …}
+ 5 mgr_apps_order_req (refresh the app list)              ─▶
+```
+
+1. `PMJSONSender.requestInstallApkToWearable` (W3 PMJSONSender.java:284-306). Same in all five plugins.
+   | field | value |
+   |---|---|
+   | `packageName`, `appData` | the literal string `"null"` |
+   | `from_where` | 1 Galaxy Store (also Samsung's install-from-file path, `installWGT`), 2 other source (Samsung's retry), 3–8 restore, retail, auto-update, watch face, external app (GlobalConst.java:274-281). Watch Bridge sends 1. |
+   | `filePath` | the **phone's** path of the file: Samsung's is `<filesDir>/PM_backup/{wgt,tpk}/<devType>/tizenapp_<ms>_<name>` (R PMInstallRequestManager.java:514-545) |
+   | `reqID` | `requestId_<currentTimeMillis>` (R PMUtils.java:1012-1017) |
+2. The watch asks for the file; `result` carries the request id (W3 PMJSONReceiver.java:254-256 →
+   PMJSONSender.sendFileForAppInstall :161). The phone doesn't read `reason`.
+3. `SAFileTransfer.send(peer, path)` on the host manager's binding (W3 HMSAPSASocket.java:395-411):
+   SAFT `peerId` = the watch's host-manager agent, `containerId` = ours, `fileName` = the
+   basename, `filePath` = the phone path (services/filetransfer/SAFT-WIRE.md). Samsung switches
+   to Wi-Fi Direct above 10 MiB when the watch has it (a UI policy); Watch Bridge always uses
+   Bluetooth. Nothing is sent when the transfer ends (PMFileTransListener.java:156-191).
+4. `returncode` 1 = installed (W3 PMJSONReceiver.java:500); anything else failed, with the
+   watch's own `errorcode` (7000–9999: watch-side failure; 9029: Samsung resyncs its lists).
+   `isclock` true = a watch face. A result without our request id (an update the watch started
+   itself) isn't ours.
+5. Samsung asks for the app order after every result.
+
+Never sent: `mgr_wapps_uninstall_req` (in `HostManagerSession.FORBIDDEN`). Watch-initiated store
+requests (`mgr_install_host_app_req`, `mgr_companion_apk_download_req`,
+`mgr_master_app_deeplink_req`) are ignored. `mgr_watchface_install_req` is a different thing:
+it adds a configured instance of an already installed face (ClockDataJsonMessenger.java:767-777).
+
+### Per model
+
+Same messages, fields and file transfer in all five plugins: Watch3 (gearn), Active2 (gearr),
+Watch Active (gearp), Galaxy Watch (gearg), Gear S2/S3/Sport (gearo; its PMJSONSender is in
+`pm/core/`). Only phone-side bookkeeping differs. Packages differ per Tizen version (§3).
+
+## 2. What the phone checks
+
+Samsung checks nothing but that the file exists (R PMInstallRequestManager.installWGT
+:1188-1290): the watch verifies the package. Watch Bridge additionally reads the package
+before sending (`TizenPackage`), to tell the user what it is and how likely it is to install:
+kind and package id (`tizen-manifest.xml` / `config.xml`), watch face or app
+(`<watch-application>` / the `wearable_clock` category), the Tizen version it needs (compared
+with the watch's), and its distributor signature.
+
+## 3. Will the watch accept it? (signatures)
+
+Every package has an author signature and a distributor signature (`signature1.xml`); the
+watch checks the distributor certificate chain against its trust store.
+
+| distributor certificate | result | `TizenPackage.Signature` |
+|---|---|---|
+| Galaxy Store / Samsung production: `GEAR2 PROD Public/Partner/Platform`, `Samsung Tizen Partner` | installs on any watch [S5] | `STORE` |
+| `Samsung Tizen DEVELOPER Public` with device ids (DUIDs) | only on the listed watches [S1][S2] | `DEVICES` |
+| Tizen Studio's default distributor; `VD DEVELOPER Public` (what Samsung's certificate service has issued since 2025) | refused: `Check certificate error [-12]`, `Non trusted certificate <-32>` [S3][S4] | `REFUSED` |
+| none | refused | `UNSIGNED` |
+
+Samsung's certificate service no longer issues certificates the watches accept [S4][S6], so
+self-made faces can't be signed for a watch any more. Packages from the store keep their
+store signature, and archives of them exist [S5][S12].
+
+Package formats: Tizen 4.0+ watches (Galaxy Watch and later) need packages built for them,
+older ones (Gear S3, S2) their own; designers published `_TW4`/`_TW3` variants [S7][S11].
+`TizenPackage` warns when the watch's Tizen version is older than the package needs.
+
+## 4. Unknowns (need a real watch)
+
+1. Does the watch match the file to the request by request id, by the `filePath` basename, or
+   take the next file on the host-manager agent? Does the name need `tizenapp_`?
+2. `mgr_wapps_install_data_req` `reason` values, and whether the watch can refuse there.
+3. Whether `from_where` matters to the watch (1 vs 2).
+4. What the watch's `errorcode` values mean, especially for signature refusals.
+5. Whether `.tpk` and `.wgt` behave the same; time limits between the steps.
+6. The SAFT `accId`/agent-id formats for the host-manager peer (SAFT-WIRE §6).
+
+A Watch report with a frame recording of an install (Developer options) settles most of these.
+
+## Sources
+
+- [S1] https://developer.samsung.com/galaxy-watch-tizen/getting-certificates/overview.html
+- [S2] https://developer.samsung.com/tizen/Galaxy-Watch/certificate/creating-certificate.html
+- [S3] https://developer.samsung.com/galaxy-watch-tizen/faq.html
+- [S4] https://github.com/DevAaronJeong/galaxy-watch-tizen-watchface-2026 (trust store of an SM-R805N, Tizen 5.5)
+- [S5] https://github.com/Tizen-Archive/tizen-archive-android (signature classification; installs via Galaxy Wearable)
+- [S6] https://shad0w82.github.io/Tizen_Watch_App_DB/
+- [S7] https://developer.samsung.com/galaxy-watch-tizen/studio/faq.html
+- [S11] https://developer.samsung.com/galaxy-watch-tizen/studio/tutorial/compatibility.html
+- [S12] https://xdaforums.com/t/tool-catalog-tizen-archive-searchable-catalog-of-tizen-watch-apps-with-signature-analysis-android-installer-no-pc-no-certificates.4805783/
+- Store shutdown dates: https://www.androidauthority.com/samsung-tizen-smartwatches-galaxy-store-termination-schedule-3447771/

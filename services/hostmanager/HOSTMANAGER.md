@@ -493,7 +493,7 @@ Whether the watch needs all of these, or only steps 1–9, is **U1/U2**. Confirm
 | CMC (call & message continuity) | `mgr_watch_cmc_*` (`:368-370`) | SRV |
 | SmartThings / Tracker | `iot-gearAsThing-req`, `geofinder-activate-req` (`:354-358`) | SRV |
 | Weather / news | `mgr-weather-res`, `mgr-news-req/res` (`:118-120`) | separate providers |
-| Package manager (install/uninstall watch apps) | `PMMessage.MGR_WAPPS_INSTALL_*`, `MGR_WAPPS_UNINSTALL_*` (PMJSONReceiver) | SRV for downloads. Uninstall is RISK. |
+| Package manager (install/uninstall watch apps) | `PMMessage.MGR_WAPPS_INSTALL_*`, `MGR_WAPPS_UNINSTALL_*` (PMJSONReceiver) | Store downloads: SRV. Installing a file the user has: implemented, experimental (../packages/INSTALL.md). Uninstall is RISK. |
 
 **The catalog in `../hostmanager-messages.txt` is incomplete.** It is missing the
 `Watchfaces` module ids (`P:message/modules/Watchfaces.java`), the `PMMessage` ids,

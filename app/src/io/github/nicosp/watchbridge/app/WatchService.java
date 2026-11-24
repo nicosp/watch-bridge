@@ -458,6 +458,13 @@ public class WatchService extends Service {
         android.content.SharedPreferences.Editor e = c.getSharedPreferences(NEW_WATCH_PREF, MODE_PRIVATE).edit();
         if (addr == null) e.remove("addr"); else e.putString("addr", addr.toUpperCase(java.util.Locale.ROOT)); e.apply();
     }
+    /** Host-manager messages from outside the router (they still pass its never-send guard). */
+    static boolean sendHostManager(java.util.List<io.github.nicosp.watchbridge.services.HostManagerSession.Out> outs) {
+        WatchService w = sInstance; if (w == null || w.conn == null || w.hmSession == null) return false;
+        SapConnection c = w.conn;
+        w.router.execute(() -> { try { w.routerFor(c).hostManagerSend(outs); } catch (Exception e) { Log.w(TAG, "host manager send: " + e); } });
+        return true;
+    }
     /** The watch is ready: the user confirmed on the phone -> the two messages that end its setup. */
     static boolean finishNewWatchSetup() {
         WatchService w = sInstance; if (w == null || w.conn == null || w.hmSession == null) return false;

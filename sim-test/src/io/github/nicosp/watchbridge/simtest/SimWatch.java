@@ -45,6 +45,9 @@ public class SimWatch implements Runnable {
     private final InputStream in; private final OutputStream out;
     private WsmBlobCrypto wsm; private int fmpAgent = -1, hmAgent = -1, camAgent = -1; private boolean fmpOk, camOk, camShot;
     private final java.util.List<String> camSeen = new java.util.ArrayList<>(); private boolean camPlain = true;
+    /** Package install (services/packages/INSTALL.md): the phone's request id, the file it named, and the end result. */
+    private String instReqId, instPath; private boolean instOk, instFile; private Sess hmSess;
+    static final String INSTALL_PKG = "com.example.face";
     private boolean crc; private int lenSize = 2; private int negVersion; private boolean bigSeen; private int w2pLastSeq; private boolean dropped, nakSent, w2pSent, alarmPushOk, healthCap, healthRsp, healthReq, hmOk, hmHostStatusSecure; private int pedoSid;
     private boolean saftW2P, saftP2W, saftZ, saftPlain, oobeAgree, oobeInit; private int oobeEula;
     static final java.util.Set<String> FORBIDDEN_SEEN = new java.util.HashSet<>(java.util.Arrays.asList(
@@ -151,7 +154,7 @@ public class SimWatch implements Runnable {
                         if (w2pLastSeq > 0 && seq >= w2pLastSeq) bigAcked = true;   // phone acked every piece
                     }
                 }
-                if (ackSeen && bigAcked && bigSeen && fmpOk && alarmPushOk && healthCap && healthRsp && healthReq && hmOk && saftW2P && saftP2W && (camAgent <= 0 || camOk)) break;
+                if (ackSeen && bigAcked && bigSeen && fmpOk && alarmPushOk && healthCap && healthRsp && healthReq && hmOk && saftW2P && saftP2W && (camAgent <= 0 || camOk) && (mode.equals("oobe") || instOk)) break;
                 continue;
             }
             if (sid == SapProtocol.DEFAULT_SESSION) { onControl(body); continue; }
@@ -202,6 +205,15 @@ public class SimWatch implements Runnable {
                     hm("{\"msgId\":\"mgr_setupwizard_eula_finished_res\",\"deviceid\":\"" + WATCH + "\",\"isOld\":1}", s);
                     hmOk = ok && hmHostStatusSecure; if (hmOk) Log.i(T, "HM_CONNECTED_OK (first-time setup)");
                 }
+                else if ("mgr_wapps_install_req".equals(id)) {             // install a package: ask for its file
+                    org.json.JSONObject q = new org.json.JSONObject(j);
+                    boolean fields = !enc && "null".equals(q.optString("packageName")) && "null".equals(q.optString("appData")) && q.optInt("from_where") == 1
+                        && q.optString("reqID").startsWith("requestId_") && q.optString("filePath").contains("tizenapp_");
+                    instReqId = q.optString("reqID"); instPath = q.optString("filePath"); hmSess = s;
+                    Log.i(T, (fields ? "INSTALL_REQ_OK" : "INSTALL_REQ_FAIL") + " " + j);
+                    hm("{\"msgId\":\"mgr_wapps_install_data_req\",\"deviceid\":\"" + WATCH + "\",\"result\":\"" + instReqId + "\",\"reason\":0}", s);
+                }
+                else if ("mgr_apps_order_req".equals(id) && instOk) Log.i(T, "INSTALL_APPS_ORDER_OK the phone refreshed the app list after the install");
                 else if ("mgr_wearable_status_req".equals(id)) {
                     hm("{\"msgId\":\"mgr_wearable_status_res\",\"deviceid\":\"" + WATCH + "\",\"type\":\"connect\",\"data\":\"<DeviceStatus><device><devicePlatformVersion>" + pr.platform + "</devicePlatformVersion><deviceFeature><support.widgets>false</support.widgets></deviceFeature>"
                         + (pr.messagingProtocolVer == null ? "" : "<apps><app><name>Messages</name><features><feature1 id=\\\"Messaging/ProtocolVer\\\">" + pr.messagingProtocolVer + "</feature1></features></app></apps>")
@@ -352,8 +364,18 @@ public class SimWatch implements Runnable {
         } else if (id.equals("filetransfer-setup-req")) {                         // phone sends us a file
             p2wSize = o.getLong("fileSize"); p2wName = o.getString("fileName"); p2wData.reset();
             boolean keys = o.has("transId") && o.has("filePath") && o.has("peerId") && o.has("containerId") && o.has("accId");
+            if (p2wName.startsWith("tizenapp_")) {                                  // the package of an install: from the host manager's agent
+                instFile = instPath != null && instPath.endsWith("/" + p2wName) && String.valueOf(WATCH_HM_CONSUMER).equals(o.optString("peerId"));
+                Log.i(T, (instFile ? "INSTALL_SAFT_SETUP_OK" : "INSTALL_SAFT_SETUP_FAIL") + " peerId=" + o.optString("peerId") + " (watch host manager " + WATCH_HM_CONSUMER + ") " + j);
+            }
             Log.i(T, (keys && sid == p2wCtrlSid ? "SAFT_SETUP_OK" : "SAFT_SETUP_FAIL") + " " + j);
             saftSend(sid, ("{\"msgId\":\"filetransfer-setup-rsp\",\"result\":0,\"reason\":-1,\"fileName\":\"" + p2wName + "\"}").getBytes(StandardCharsets.UTF_8));
+        } else if (id.equals("filetransfer-complete-rsp") && p2wName.startsWith("tizenapp_")) {   // the package arrived: "install" it
+            boolean same = o.getInt("result") == 0 && Arrays.equals(p2wData.toByteArray(), saftPayload("pkg", (int) p2wSize));
+            instOk = instFile && same;
+            Log.i(T, (instOk ? "INSTALL_FILE_OK" : "INSTALL_FILE_FAIL") + " " + p2wData.size() + " bytes " + p2wName);
+            hm("{\"msgId\":\"mgr_wapps_install_res\",\"deviceid\":\"" + WATCH + "\",\"returncode\":" + (instOk ? 1 : 0) + ",\"reqId\":\"" + instReqId
+                + "\",\"packagename\":\"" + INSTALL_PKG + "\",\"isclock\":true,\"errorcode\":\"" + (instOk ? "" : "7001") + "\"}", hmSess);
         } else if (id.equals("filetransfer-complete-rsp")) {
             saftP2W = o.getInt("result") == 0 && Arrays.equals(p2wData.toByteArray(), saftPayload("p2w", (int) p2wSize));
             Log.i(T, (saftP2W ? "SAFT_P2W_OK" : "SAFT_P2W_FAIL") + " " + p2wData.size() + " bytes " + p2wName);

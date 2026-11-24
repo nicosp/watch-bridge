@@ -177,6 +177,7 @@ if step "Dedicated codec tests (one per service folder)"; then
   codec_test health ShealthSyncTests
   codec_test location LbsTests
   codec_test messages MessagesTests
+  codec_test packages TizenPackageTests
   codec_test music MusicControlTests
   codec_test musictransfer MusicTransferTests
   codec_test voicememo VoiceMemoTests
@@ -236,12 +237,16 @@ if step "Codec tests on Android's runtime (emulator)"; then
         "$BT/d8" --min-api 26 --output "$AO/$tc.zip" "${CLS[@]}" --lib "$JAR" 2>/dev/null || { fail "$tc: d8"; continue; }
         "$ADB" push -q "$AO/$tc.zip" "/data/local/tmp/wbtest-$tc.zip" </dev/null
         arg=""; [ "$tc" = WeatherTests ] && arg=/data/local/tmp/wb-sample-openmeteo.json
+        if [ "$tc" = TizenPackageTests ]; then                          # no keytool on Android: certificates made here
+          java -cp "$AO/codecs:$AO/$tc" TizenPackageTests --make-certs "$AO/certs.txt" && "$ADB" push -q "$AO/certs.txt" /data/local/tmp/wb-certs.txt </dev/null
+          arg=/data/local/tmp/wb-certs.txt
+        fi
         out="$("$ADB" shell "CLASSPATH=/data/local/tmp/wbtest-$tc.zip timeout 300 app_process /system/bin $tc $arg" </dev/null 2>&1)"
         res="$(echo "$out" | grep -E '^RESULT' | tail -1)"
         if echo "$res" | grep -qE 'passed, 0 failed'; then total=$((total + 1))
         else echo "$out" | grep -E '^\s+FAIL|Exception' | head -10; fail "$tc on Android: ${res:-no result (crashed?)}"; fi
       done < <(find "$S" -name '*Tests.java' | sort)
-      "$ADB" shell 'rm -f /data/local/tmp/wbtest-*.zip /data/local/tmp/wb-sample-openmeteo.json' >/dev/null 2>&1
+      "$ADB" shell 'rm -f /data/local/tmp/wbtest-*.zip /data/local/tmp/wb-sample-openmeteo.json /data/local/tmp/wb-certs.txt' >/dev/null 2>&1
       echo "RESULT: $total test classes pass on Android's runtime"
     else rc=1; fi
   else

@@ -68,6 +68,37 @@ public class PhoneActivity extends Activity {
         });
     }
 
+    /**
+     * Installs a package as the app does (services/packages/INSTALL.md), once the host manager is
+     * connected: the real HostManagerSession asks, the watch asks for the file, it goes over SAFT from
+     * the host manager's agent, the watch reports. (Not in first-time setup mode.)
+     */
+    static void install(SapConnection c) {
+        try {
+            for (int i = 0; i < 100 && HM.state != io.github.nicosp.watchbridge.services.HostManagerSession.State.CONNECTED; i++) Thread.sleep(200);
+            if (HM.state != io.github.nicosp.watchbridge.services.HostManagerSession.State.CONNECTED) { Log.i(T, "install skipped: host manager " + HM.state); return; }
+            final byte[] pkg = SimWatch.saftPayload("pkg", 4000);
+            final String name = "tizenapp_" + System.currentTimeMillis() + "_face.tpk", path = "/data/user/0/sim/files/PM_backup/tpk/" + name;
+            final String reqId = io.github.nicosp.watchbridge.services.HostManagerSession.newInstallRequestId();
+            HM.installs = new io.github.nicosp.watchbridge.services.HostManagerSession.Installs() {
+                public void sendFile(String id) {
+                    new Thread(() -> {
+                        try {
+                            ftTx.send(name, path, new java.io.ByteArrayInputStream(pkg), pkg.length, Integer.toString(SimWatch.WATCH_HM_CONSUMER),
+                                Integer.toString(c.service("/system/hostmanager").agentId), 1, new io.github.nicosp.watchbridge.services.Saft.SendListener() {
+                                    public void done(boolean ok, int reason) { Log.i(T, "install file sent: " + ok + " reason=" + reason); }
+                                });
+                        } catch (Exception e) { Log.e(T, "INSTALL_FAIL send: " + e, e); }
+                    }, "install-send").start();
+                }
+                public void finished(String id, boolean ok, int rc, String err, String p, boolean face) {
+                    Log.i(T, (ok && id.equals(reqId) && SimWatch.INSTALL_PKG.equals(p) && face ? "INSTALL_OK" : "INSTALL_FAIL") + " result " + rc + " package " + p + " face " + face + (err.isEmpty() ? "" : " error " + err));
+                }
+            };
+            router(c).hostManagerSend(HM.installRequest(path, reqId, io.github.nicosp.watchbridge.services.HostManagerSession.FROM_STORE));
+        } catch (Exception e) { Log.e(T, "INSTALL_FAIL " + e, e); }
+    }
+
     /** The app's CameraRemote over the real connection, with a stand-in camera (no screen in this test app). */
     private static volatile io.github.nicosp.watchbridge.services.CameraRemote cam; private static volatile SapConnection camConn;
     static synchronized io.github.nicosp.watchbridge.services.CameraRemote camera(SapConnection c) {
@@ -158,7 +189,10 @@ public class PhoneActivity extends Activity {
                                 byte[] f = SimWatch.saftPayload("p2w", 5000);
                                 ftTx.send(SimWatch.SAFT_P2W_NAME, "/storage/emulated/0/DCIM/Camera/" + SimWatch.SAFT_P2W_NAME, new java.io.ByteArrayInputStream(f), f.length,
                                     Integer.toString(SimWatch.WATCH_FT_CONSUMER), "308", 1, new io.github.nicosp.watchbridge.services.Saft.SendListener() {
-                                        public void done(boolean ok, int reason) { Log.i(T, (ok ? "SAFT_TX_DONE_OK" : "SAFT_TX_DONE_FAIL") + " reason=" + reason); }
+                                        public void done(boolean ok, int reason) {
+                                            Log.i(T, (ok ? "SAFT_TX_DONE_OK" : "SAFT_TX_DONE_FAIL") + " reason=" + reason);
+                                            if (ok) new Thread(() -> install(c), "install").start();   // then a package install, one transfer at a time
+                                        }
                                     });
                             } catch (Exception e) { Log.e(T, "SAFT_TX_DONE_FAIL " + e, e); }
                         }, "saft-push").start();

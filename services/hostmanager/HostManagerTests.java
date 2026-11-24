@@ -262,6 +262,44 @@ public class HostManagerTests {
                tz.size() == 1 && tz.get(0).json.contains("mgr_sync_time_zone_req") && dt.size() == 2 && dt.get(0).json.contains("mgr_only_sync_date_time_req")
                && dt.get(1).json.contains("mgr_sync_time_1224_time") && lc.size() == 1 && lc.get(0).json.contains("\"msgId\":\"mgr_only_sync_locale_req\"") && lc.get(0).json.contains("\"data\":\"en_GB\""));
         }
+        {   // installing a package file (services/packages/INSTALL.md)
+            Rec ir = new Rec(); WatchRouter iw = new WatchRouter(ir, ir); iw.onServiceConnected(WatchRouter.P_HOSTMANAGER);
+            boolean refused = false;
+            try { ir.hm.installRequest("/data/x/tizenapp_1_face.tpk", "requestId_1", HostManagerSession.FROM_STORE); } catch (IllegalStateException e) { refused = true; }
+            ok("install before the connection is set up: refused", refused);
+            iw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_watch_info_res\",\"sync_required\":0}"));
+            iw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_status_exchange_done\",\"result\":\"connect\"}"));
+            iw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_wearable_ready_for_restore_res\"}"));
+            final List<String> ev = new ArrayList<>();
+            ir.hm.installs = new HostManagerSession.Installs() {
+                public void sendFile(String id) { ev.add("send:" + id); }
+                public void finished(String id, boolean ok, int rc, String err, String pkg, boolean face) { ev.add("done:" + id + ":" + ok + ":" + rc + ":" + err + ":" + pkg + ":" + face); }
+            };
+            List<HostManagerSession.Out> req = ir.hm.installRequest("/data/x/tizenapp_1_face.tpk", "requestId_1", HostManagerSession.FROM_STORE);
+            org.json.JSONObject j = new org.json.JSONObject(req.get(0).json);
+            ok("install_req: plain, Samsung's fields (\"null\" package/appData, from 1, phone path, reqID)", req.size() == 1 && !req.get(0).secure
+                && "mgr_wapps_install_req".equals(j.getString("msgId")) && MAC.equals(j.getString("deviceid")) && "null".equals(j.getString("packageName"))
+                && "null".equals(j.getString("appData")) && j.getInt("from_where") == 1 && "/data/x/tizenapp_1_face.tpk".equals(j.getString("filePath")) && "requestId_1".equals(j.getString("reqID")));
+            ok("request id format", HostManagerSession.newInstallRequestId().matches("requestId_\\d+"));
+            iw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_wapps_install_data_req\",\"result\":\"requestId_9\",\"reason\":0}"));
+            ok("data_req for someone else's request: ignored", ev.isEmpty());
+            iw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_wapps_install_data_req\",\"result\":\"requestId_1\",\"reason\":0}"));
+            ok("data_req for ours -> send the file", ev.equals(List.of("send:requestId_1")));
+            int nSent = ir.sent.size();
+            iw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_wapps_install_res\",\"returncode\":1,\"reqId\":\"\",\"packagename\":\"auto.update\"}"));
+            ok("install_res without our id (an auto-update): ignored", ev.size() == 1 && ir.sent.size() == nSent);
+            iw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_wapps_install_res\",\"returncode\":1,\"reqId\":\"requestId_1\",\"packagename\":\"com.example.face\",\"isclock\":true}"));
+            ok("install_res ok -> finished(ok, package, face) + apps_order_req", ev.get(1).equals("done:requestId_1:true:1::com.example.face:true") && ir.last().contains("\"msgId\":\"mgr_apps_order_req\""));
+            iw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_wapps_install_res\",\"returncode\":1,\"reqId\":\"requestId_1\"}"));
+            ok("a second answer for the same request: ignored", ev.size() == 2);
+            ir.hm.installRequest("/data/x/tizenapp_2_app.wgt", "requestId_2", HostManagerSession.FROM_STORE);
+            iw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_wapps_install_res\",\"returncode\":\"0\",\"reqId\":\"requestId_2\",\"errorcode\":\"7012\"}"));
+            ok("install_res failure -> finished(false, the watch's code)", ev.get(2).equals("done:requestId_2:false:0:7012:null:false"));
+            ir.hm.installRequest("/data/x/tizenapp_3.tpk", "requestId_3", HostManagerSession.FROM_STORE);
+            ir.hm.installAbandoned("requestId_3");
+            iw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_wapps_install_data_req\",\"result\":\"requestId_3\"}"));
+            ok("abandoned request: the watch's data_req is ignored", ev.size() == 3);
+        }
         System.out.println(); System.out.println("RESULT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
     }

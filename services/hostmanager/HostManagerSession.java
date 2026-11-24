@@ -52,6 +52,22 @@ public final class HostManagerSession {
     private Object reactivationLock;
     private final Host host;
 
+    /**
+     * Experimental: installing a package file the user already has (services/packages/INSTALL.md).
+     * The phone asks (installRequest), the watch asks for the file (sendFile: send it over SAFT on the
+     * host manager's own agent), installs it and reports (finished). Callbacks run on the router
+     * thread: return quickly.
+     */
+    public interface Installs {
+        void sendFile(String reqId);
+        /** errorCode: the watch's own code ("" if none); packageName/watchFace as the watch reports them. */
+        void finished(String reqId, boolean ok, int returnCode, String errorCode, String packageName, boolean watchFace);
+    }
+    public volatile Installs installs;
+    private final Set<String> pendingInstalls = Collections.synchronizedSet(new HashSet<>());
+    /** from_where: 1 = Galaxy Store (also Samsung's own install-from-file path), 2 = another source. */
+    public static final int FROM_STORE = 1, FROM_OTHER = 2;
+
     public HostManagerSession(String watchMac, Host host) { this(watchMac, host, false, false); }
     /**
      * setupMode: the user explicitly chose "Set up a new watch" for this watch. Only then may a watch that
@@ -185,6 +201,21 @@ public final class HostManagerSession {
             case "mgr_tts_list_req": out.add(msg(false, "mgr_tts_list_res", "result", "success", "reason", 0)); break;
             case "mgr_clocks_list_req": out.add(msg(false, "mgr_clocks_list_res", "result", "success", "reason", 0)); break;
             case "mgr_update_appinfo_after_sync_locale_req": out.add(msg(false, "mgr_update_appinfo_after_sync_locale_res", "locale", host.locale())); break;
+            case "mgr_wapps_install_data_req": {                         // the watch wants the file of our request
+                String r = o.optString("result", "");                     // (Samsung reads the request id from "result")
+                Installs l = installs;
+                if (pendingInstalls.contains(r) && l != null) l.sendFile(r);
+                break;
+            }
+            case "mgr_wapps_install_res": {                              // ours only: updates the watch starts itself have no/other ids
+                String r = o.optString("reqId", "");
+                if (r.isEmpty() || !pendingInstalls.remove(r)) break;
+                int rc = o.optInt("returncode", 0);
+                Installs l = installs;
+                if (l != null) l.finished(r, rc == 1, rc, o.optString("errorcode", ""), o.optString("packagename", null), o.optBoolean("isclock", false));
+                out.add(msg(false, "mgr_apps_order_req"));                // as Samsung: refresh the app list after an install
+                break;
+            }
             case "mgr_account_info_req": out.add(msg(false, "mgr_account_info_res", "result", "failure", "errorcode", 1)); break;
             case "mgr_FeatureChange_req": features.put(o.optString("feature"), String.valueOf(o.optBoolean("value"))); break;
             case "mgr_app_message_delivery_req": {                       // tunnel; only the EULA-state query is answered
@@ -270,6 +301,19 @@ public final class HostManagerSession {
         return out;
     }
     private boolean isUp() { return state == State.CONNECTED; }
+    public boolean connected() { return isUp(); }
+
+    /** Asks the watch to install a package file (PMJSONSender.requestInstallApkToWearable): plain, with the
+     *  phone-side path of the file and our request id; the watch then asks for the file. */
+    public synchronized List<Out> installRequest(String phonePath, String reqId, int from) {
+        if (!isUp()) throw new IllegalStateException("the watch isn't connected yet");
+        pendingInstalls.add(reqId);
+        return List.of(msg(false, "mgr_wapps_install_req", "packageName", "null", "appData", "null", "from_where", from, "filePath", phonePath, "reqID", reqId));
+    }
+    /** Samsung's request id format. */
+    public static String newInstallRequestId() { return "requestId_" + System.currentTimeMillis(); }
+    /** Stop waiting for an install (timeout, or the file couldn't be sent). */
+    public void installAbandoned(String reqId) { pendingInstalls.remove(reqId); }
 
     /** Time zone, date/time, 12/24 h (TimeJSONReceiver). */
     public List<Out> timeSync() {

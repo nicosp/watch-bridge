@@ -124,6 +124,10 @@ Each of these is marked `TODO(capture)` or "unconfirmed" in the code and specs:
 - File transfer, voice memos, gallery, music: whether transfers start and
   finish (`SAFT` lines).
 - Contacts and call log: whether they appear on the watch.
+- Installing a watch face or app file (Developer options, experimental):
+  whether the watch accepts it, and the watch's result and error code
+  (open questions in `services/packages/INSTALL.md` §4). Record frames
+  while you try it.
 - Health: which tables and fields the watch sends (`health-*` dumps; share
   these privately only).
 - Other models. Watch Bridge was built against the Galaxy Watch3, and Samsung's
