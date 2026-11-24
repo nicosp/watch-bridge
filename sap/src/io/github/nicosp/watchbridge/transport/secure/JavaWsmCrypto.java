@@ -71,6 +71,11 @@ public final class JavaWsmCrypto implements WsmCrypto {
         this.clientId = phoneAddr.getBytes(StandardCharsets.UTF_8);
     }
 
+    /** The watch's side for the simulated watch (sim-test, SIM_WSM=java): server role, watch's identities. */
+    public static JavaWsmCrypto forSimulatedWatch(String watchAddr, String phoneAddr) {
+        return forTestWatch(watchAddr, phoneAddr, new SecureRandom());
+    }
+
     /** Test seam: an instance that plays the watch (server role, but the watch's identities). */
     static JavaWsmCrypto forTestWatch(String watchAddr, String phoneAddr, SecureRandom r) {
         JavaWsmCrypto w = new JavaWsmCrypto(watchAddr, phoneAddr, null, r);

@@ -386,6 +386,11 @@ public class SapConnection {
             for (Session s : mine) closeSession(s, false);
             if (asked != null) for (int sid : asked) { Session s = sessions.get(sid); if (s != null && !s.active) closeSession(s, false); }
             if (waiting != null) waiting.completeExceptionally(new java.io.IOException("watch rejected " + r.profile + " (status " + r.status + ")"));
+            if (initiator != null && initiator.role == SapProtocol.ROLE_CONSUMER && initiator.initiate) {
+                // free the numbers reserved for the refused request (a refusal lists no sessions), or they
+                // stay taken and the watch's own requests on them are refused in turn
+                for (Session s : new ArrayList<>(sessions.values())) if (s.service == initiator && !s.active) closeSession(s, false);
+            }
             if (initiator != null && initiator.role == SapProtocol.ROLE_CONSUMER && initiator.initiate
                     && consumerRetries.merge(initiator.profile, 1, Integer::sum) <= CONSUMER_RETRIES) {
                 Log.i(T, "opening " + r.profile + " again with new session numbers");
@@ -522,6 +527,16 @@ public class SapConnection {
      * the watch answers. Returns the existing session if one is already open.
      */
     public Session openService(SapService svc, long timeoutMs) throws Exception {
+        // A refusal can be a session-number clash with a request the watch sent at the same moment
+        // (FINDINGS §70): transient, so ask once more with new numbers before giving up.
+        try { return openServiceOnce(svc, timeoutMs); }
+        catch (java.io.IOException e) {
+            if (e.getMessage() == null || !e.getMessage().startsWith("watch rejected")) throw e;
+            Log.i(T, "opening " + svc.profile + " again with new session numbers");
+            return openServiceOnce(svc, timeoutMs);
+        }
+    }
+    private Session openServiceOnce(SapService svc, long timeoutMs) throws Exception {
         Session have = activeSession(svc, -1);
         if (have != null) return have;
         if (!running) throw new java.io.IOException("link not running");

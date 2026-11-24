@@ -2,10 +2,13 @@
 # Integration test: the REAL phone-side SapConnection (+ real libwsm2 client)
 # against a SIMULATED watch (separate process, real libwsm2 server role), over a
 # local socket in the emulator. Exits 0 only if every protocol stage passes.
+# SIM_WSM=java: both sides use the open-source WSM (JavaWsmCrypto) instead of Samsung's library, so
+# no library is needed (CI runs it); the WSM v1 profile (gears2) is left out, as v1 needs the library.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(cd "$HERE/.." && pwd)"
 . "$ROOT/env.sh"
-need_wsm_engine || exit 1
+SIM_WSM="${SIM_WSM:-}"
+[ "$SIM_WSM" = java ] || need_wsm_engine || exit 1
 PKG=io.github.nicosp.watchbridge.simtest
 B="$HERE/build"; rm -rf "$B"; mkdir -p "$B/classes" "$B/lib/arm64-v8a"
 
@@ -30,15 +33,16 @@ find "$ROOT/app/wsm-min" -name '*.java' >> "$LIST"
 find "$ROOT/sap/src" -name '*.java' >> "$LIST"
 for f in WsmBlobCrypto WsmService WsmHost RemoteWsmCrypto; do echo "$ROOT/app/src/io/github/nicosp/watchbridge/app/secure/$f.java" >> "$LIST"; done
 echo "$ROOT/app/src/io/github/nicosp/watchbridge/app/CrashLog.java" >> "$LIST"   # WsmHost records WSM process deaths
-for c in notification/NotificationCodec hostmanager/HmJsonCodec call/SaCallCodec findphone/FmpCodec alarm/AlarmCodec music/MusicControlCodec weather/OpenMeteo weather/WeatherCodec calendar/CalendarCodec location/LbsCodec webproxy/WebProxy messages/MessagesCodec voicememo/VoiceMemoCodec filetransfer/Saft gallery/GalleryCodec musictransfer/MusicTransferCodec contacts/ContactsCodec health/HealthWireCodec health/ShealthSync hostmanager/HmFraming hostmanager/HostManagerSession hostmanager/WatchFaces router/WatchRouter camera/CameraRemote packages/TizenPackage ecg/EcgProtocol; do echo "$ROOT/services/$c.java" >> "$LIST"; done
+find "$ROOT/services" -name '*.java' ! -name '*Tests.java' ! -path '*/out*' | sort >> "$LIST"   # every codec, as app/build-app.sh
 find "$HERE/src" -name '*.java' >> "$LIST"
 javac -d "$B/classes" -classpath "$JAR" -source 17 -target 17 @"$LIST" 2>&1 | grep -vE "warning|^Note|^1 warning|system modules|--release" || true
 [ -n "$(find "$B/classes" -name 'SimWatch.class')" ] || { echo "COMPILE FAILED"; exit 1; }
-wsm_libs "$B/lib/arm64-v8a" > /dev/null || { echo "WSM LIBS FAILED"; exit 1; }   # WSM_JNI=samsung|open
+if [ "$SIM_WSM" != java ]; then wsm_libs "$B/lib/arm64-v8a" > /dev/null || { echo "WSM LIBS FAILED"; exit 1; }; fi   # WSM_JNI=samsung|open
 mapfile -t CLASSES < <(find "$B/classes" -name '*.class')
 "$BT/d8" --min-api 26 --output "$B" "${CLASSES[@]}" --lib "$JAR"
 "$BT/aapt2" link -I "$JAR" --manifest "$B/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 34 -o "$B/base.apk"
-cd "$B" || exit 1; cp base.apk u.apk; zip -q u.apk classes.dex lib/arm64-v8a/libwsm2.so lib/arm64-v8a/libwsm2_jni.so
+cd "$B" || exit 1; cp base.apk u.apk
+if [ "$SIM_WSM" = java ]; then zip -q u.apk classes.dex; else zip -q u.apk classes.dex lib/arm64-v8a/libwsm2.so lib/arm64-v8a/libwsm2_jni.so; fi
 KS="$ROOT/app/debug.keystore"
 "$BT/zipalign" -f 4 u.apk app.apk
 "$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android app.apk 2>/dev/null
@@ -46,10 +50,10 @@ KS="$ROOT/app/debug.keystore"
 "$ADB" uninstall "$PKG" >/dev/null 2>&1
 "$ADB" install -r app.apk >/dev/null || { echo "INSTALL FAILED"; exit 1; }
 [ "${SIM_BUILD_ONLY:-0}" = 1 ] && { echo "built and installed $PKG"; exit 0; }   # for sim-test/bench.sh
-run_mode(){ MODE="$1"; PROF="${2:-watch3}"; TAG="$MODE-$PROF"
+run_mode(){ MODE="$1"; PROF="${2:-watch3}"; TAG="$MODE-$PROF${SIM_WSM:+-$SIM_WSM}"
 "$ADB" shell am force-stop "$PKG" >/dev/null 2>&1; sleep 0.5
 "$ADB" logcat -c
-"$ADB" shell am start -n "$PKG/.PhoneActivity" -e mode "$MODE" -e profile "$PROF" >/dev/null
+"$ADB" shell am start -n "$PKG/.PhoneActivity" -e mode "$MODE" -e profile "$PROF" -e wsm "${SIM_WSM:-library}" >/dev/null
 for _ in $(seq 1 60); do "$ADB" logcat -d -s WBSIM:* | grep -q "SIM_DONE\|SIM FAIL\|PHONE FAIL" && break; sleep 0.5; done
 sleep 1
 LOG="$("$ADB" logcat -d -s WBSIM:* SAP:* WsmService:*)"; mkdir -p "$HERE/out"; echo "$LOG" > "$HERE/out/sim-$TAG.log"
@@ -60,9 +64,11 @@ echo "----"
 FAILLOG="$HERE/out/failed/sim-$TAG-$(date +%Y%m%d-%H%M%S).log"
 keep_fail(){ [ -f "$FAILLOG" ] && return; mkdir -p "$HERE/out/failed"; "$ADB" logcat -d > "$FAILLOG" 2>/dev/null; echo "  (full log of this failing run kept: $FAILLOG)"; }
 need(){ echo "$LOG" | grep -q "$1" && echo "  PASS [$TAG] $2" || { echo "  FAIL [$TAG] $2"; fails=1; keep_fail; }; }
+nope(){ echo "$LOG" | grep -q "$1" && { echo "  FAIL [$TAG] $2"; fails=1; keep_fail; } || echo "  PASS [$TAG] $2"; }
 need "PEER_OK"         "peer description handshake ($MODE), Samsung layout both ways, negotiated version"
 need "needsAuth=true"  "phone negotiated version and chose WSM auth"
-need "WSM library loaded in the isolated process" "phone runs Samsung's library in the isolated WSM process"
+if [ "$SIM_WSM" = java ]; then nope "WSM library loaded" "no Samsung library loaded anywhere (open-source WSM on both sides)"
+else need "WSM library loaded in the isolated process" "phone runs Samsung's library in the isolated WSM process"; fi
 wc=$(echo "$LOG" | grep -oE "WATCH_CONFIRM=[A-Za-z0-9]+" | cut -d= -f2); pc=$(echo "$LOG" | grep -oE "PHONE_CONFIRM=[A-Za-z0-9]+" | cut -d= -f2)
 wv=$(echo "$LOG" | grep -oE "SIM WSM v[12]" | grep -oE "[12]$")
 [ -n "$wc" ] && [ "$wc" = "$pc" ] && echo "  PASS [$TAG] raw-framed WSM auth v$wv, confirm codes equal ($wc)" || { echo "  FAIL [$TAG] auth confirm (watch=$wc phone=$pc)"; fails=1; keep_fail; }
@@ -84,7 +90,6 @@ need "SAFT_P2W_OK"     "SAFT phone->watch: watch received identical bytes, phone
 need "SAFT_TX_DONE_OK" "SAFT phone->watch: sender reported success"
 need "SAFT_TERM_RSP status=0" "watch terminated its SAFT connection: phone answered"
 need "SVC_DISCONNECTED /system/filetransfer role=consumer" "terminate closed only the watch's connection (our receiver side)"
-nope(){ echo "$LOG" | grep -q "$1" && { echo "  FAIL [$TAG] $2"; fails=1; keep_fail; } || echo "  PASS [$TAG] $2"; }
 nope "SVC_DISCONNECTED /system/filetransfer role=provider" "terminate did NOT close the phone's own SAFT connection"
 need "TAP_OK"          "raw frame tap sees both directions from the first handshake frame"
 need "SAFT_JPG_UNCOMPRESSED_OK" "SAFT phone->watch: .jpg data sent uncompressed (Samsung sendUncompressed)"
@@ -133,6 +138,7 @@ fails=0
 # libwsm2.so without the APK).
 PROFILES="${SIM_PROFILES:-watch3 active2 watchactive galaxywatch gearsport gears3 gears2}"
 [ "$WSM_JNI" = open ] && [ -f "$SAMSUNG_ACCESSORY_APK" ] && PROFILES="${SIM_PROFILES:-watch3 gears2}"
+[ "$SIM_WSM" = java ] && PROFILES="${SIM_PROFILES:-watch3 active2 watchactive galaxywatch gearsport gears3}"   # v2 models only
 for p in $PROFILES; do
   run_mode classic "$p"
   if [ "$p" = watch3 ]; then

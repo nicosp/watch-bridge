@@ -34,6 +34,7 @@ public class SimWatch implements Runnable {
     private int NOTIF_SID = 11, FMP_SID = 12, HM_SID = 13, FT_CTRL_SID = 14, FT_DATA_SID = 15, CAM_SID = 16;
     private int notifAgent = -1, ftConsumer = -1;
     private final java.util.Map<String, Integer> reopened = new java.util.HashMap<>();
+    private final java.util.Set<Integer> refused = new java.util.HashSet<>();
     /** Camera remote: the watch's Camera Controller is the consumer of the phone's /wearable/cameracontrol (ch 127). */
     static final int WATCH_CAM_CONSUMER = 31341;
     /** ECG: the watch's ECG app provides /app/health/samd/ecg (ch 992); the phone consumes and opens it (services/ecg/ECG.md). */
@@ -53,7 +54,7 @@ public class SimWatch implements Runnable {
         Sess(String p, int q, CipherChannel c) { profile = p; qos = q; cipher = c; } }
 
     private final InputStream in; private final OutputStream out;
-    private WsmBlobCrypto wsm; private int fmpAgent = -1, hmAgent = -1, camAgent = -1; private boolean fmpOk, camOk, camShot;
+    private io.github.nicosp.watchbridge.transport.secure.WsmCrypto wsm; private final boolean javaWsm; private int fmpAgent = -1, hmAgent = -1, camAgent = -1; private boolean fmpOk, camOk, camShot;
     private final java.util.List<String> camSeen = new java.util.ArrayList<>(); private boolean camPlain = true;
     /** Package install (services/packages/INSTALL.md): the phone's request id, the file it named, and the end result. */
     private String instReqId, instPath; private boolean instOk, instFile, faceSet, faceOrdered, faceRemoved; private String faceOrder; private Sess hmSess;
@@ -73,8 +74,10 @@ public class SimWatch implements Runnable {
     private final String mode;   // "classic" (type 5) or "tlv33" (19 probe -> 20 offer), or "oobe"
     private final WatchProfile pr;   // which watch generation this simulates
     private boolean healthReqSeen;
-    public SimWatch(InputStream in, OutputStream out) { this(in, out, "classic", null); }
-    public SimWatch(InputStream in, OutputStream out, String mode, String profile) {
+    public SimWatch(InputStream in, OutputStream out) { this(in, out, "classic", null, false); }
+    /** javaWsm: the watch's WSM is the open-source JavaWsmCrypto (v2 only) instead of Samsung's library. */
+    public SimWatch(InputStream in, OutputStream out, String mode, String profile, boolean javaWsm) {
+        this.javaWsm = javaWsm;
         this.in = in; this.out = out; this.mode = mode == null ? "classic" : mode; this.pr = WatchProfile.of(profile);
     }
 
@@ -132,8 +135,9 @@ public class SimWatch implements Runnable {
         boolean v1 = negVersion < SapProtocol.AUTH_V2_MIN_VERSION;
         // Samsung identity convention: the server's identity first. The watch is the server in the
         // normal flow and its identity is its peer id (version >= 770): Server(watchId, phoneId).
-        wsm = new WsmBlobCrypto(PHONE, PEER_ID, v1 ? 1 : 2);
-        wsm.switchToServer();
+        if (javaWsm && v1) throw new IllegalStateException("SIM FAIL the open-source WSM has no v1: run this profile with Samsung's library");
+        if (javaWsm) wsm = io.github.nicosp.watchbridge.transport.secure.JavaWsmCrypto.forSimulatedWatch(PEER_ID, PHONE);   // already the server
+        else { wsm = new WsmBlobCrypto(PHONE, PEER_ID, v1 ? 1 : 2); wsm.switchToServer(); }
         if (v1) writeRaw(SapMessages.securityFrame(0x10, 0, wsm.serverClientChallenge(new byte[0])));
         else {
             byte[] init = readRaw();
@@ -604,7 +608,7 @@ public class SimWatch implements Runnable {
     private int pick(int preferred, int... notThese) {
         java.util.Set<Integer> no = new java.util.HashSet<>(); for (int x : notThese) no.add(x);
         int id = preferred; java.util.Random rng = new java.util.Random();
-        while (sessions.containsKey(id) || no.contains(id) || id == CAP_SID) id = rng.nextInt(990) + 17;
+        while (sessions.containsKey(id) || no.contains(id) || refused.contains(id) || id == CAP_SID) id = rng.nextInt(990) + 17;
         return id;
     }
     /** The phone rejected one of our requests: if it was a session clash, open again with new numbers (twice at most). */
@@ -612,12 +616,13 @@ public class SimWatch implements Runnable {
         int n = reopened.merge(profile, 1, Integer::sum);
         if (n > 2) return false;
         Log.i(T, "SIM reopening " + profile + " (the phone rejected it: a session number clash), attempt " + (n + 1));
+        // a refused number may be one the phone holds (unknown to us): never ask for it again
         switch (profile) {
-            case "/system/NotificationService": sessions.remove(NOTIF_SID); openNotif(); return true;
-            case "/system/hostmanager": sessions.remove(HM_SID); openHm(); return true;
-            case "/system/filetransfer": sessions.remove(FT_CTRL_SID); sessions.remove(FT_DATA_SID); openSaft(); return true;
-            case "/wearable/cameracontrol": sessions.remove(CAM_SID); openCam(); return true;
-            case "/system/fmp": sessions.remove(FMP_SID); openFmp(); return true;
+            case "/system/NotificationService": sessions.remove(NOTIF_SID); refused.add(NOTIF_SID); openNotif(); return true;
+            case "/system/hostmanager": sessions.remove(HM_SID); refused.add(HM_SID); openHm(); return true;
+            case "/system/filetransfer": sessions.remove(FT_CTRL_SID); sessions.remove(FT_DATA_SID); refused.add(FT_CTRL_SID); refused.add(FT_DATA_SID); openSaft(); return true;
+            case "/wearable/cameracontrol": sessions.remove(CAM_SID); refused.add(CAM_SID); openCam(); return true;
+            case "/system/fmp": sessions.remove(FMP_SID); refused.add(FMP_SID); openFmp(); return true;
             default: return false;
         }
     }

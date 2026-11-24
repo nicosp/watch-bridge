@@ -17,13 +17,16 @@ import java.nio.charset.StandardCharsets;
 /** Phone side: the REAL SapConnection + real libwsm2 client, talking to SimWatch. */
 public class PhoneActivity extends Activity {
     static final String T = "WBSIM";
+    static volatile boolean JAVA_WSM;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         String mode = getIntent().getStringExtra("mode");
         if ("bench".equals(mode)) { new Thread(() -> Bench.run(this), "bench").start(); return; }   // sim-test/bench.sh
         HM = new io.github.nicosp.watchbridge.services.HostManagerSession(SimWatch.WATCH, HOST, "oobe".equals(mode), false);   // oobe: the user chose "set up a new watch"
-        startService(new Intent(this, SimWatchService.class).putExtra("mode", mode).putExtra("profile", getIntent().getStringExtra("profile")));
+        JAVA_WSM = "java".equals(getIntent().getStringExtra("wsm"));   // SIM_WSM=java: no Samsung library on either side
+        startService(new Intent(this, SimWatchService.class).putExtra("mode", mode).putExtra("profile", getIntent().getStringExtra("profile"))
+            .putExtra("wsm", getIntent().getStringExtra("wsm")));
         new Thread(this::run, "phone").start();
     }
 
@@ -279,7 +282,9 @@ public class PhoneActivity extends Activity {
             if (c.needsAuth()) {
                 Log.i(T, "PHONE WSM remote identity=" + c.wsmRemoteIdentity());
                 // as the app: Samsung's library in the isolated process (bundled here, so no descriptor)
-                RemoteWsmCrypto crypto = new RemoteWsmCrypto(this, null, c.wsmRemoteIdentity(), SimWatch.PHONE, null, c.authProtocolVersion());
+                io.github.nicosp.watchbridge.transport.secure.WsmCrypto crypto = JAVA_WSM
+                    ? new io.github.nicosp.watchbridge.transport.secure.JavaWsmCrypto(c.wsmRemoteIdentity(), SimWatch.PHONE)
+                    : new RemoteWsmCrypto(this, null, c.wsmRemoteIdentity(), SimWatch.PHONE, null, c.authProtocolVersion());
                 c.authenticate(crypto);
                 Log.i(T, "PHONE_CONFIRM=" + crypto.confirmCode());
             }

@@ -14,11 +14,12 @@ public class SimWatchService extends Service {
     @Override public IBinder onBind(Intent i) { return null; }
     @Override public int onStartCommand(Intent i, int f, int id) {
         final String mode = i == null ? null : i.getStringExtra("mode"), profile = i == null ? null : i.getStringExtra("profile");
+        final boolean javaWsm = i != null && "java".equals(i.getStringExtra("wsm"));
         new Thread(() -> {
             try (LocalServerSocket server = new LocalServerSocket(SOCKET)) {
                 Log.i(SimWatch.T, "sim watch listening");
                 LocalSocket s = server.accept();
-                new SimWatch(s.getInputStream(), s.getOutputStream(), mode, profile).run();
+                new SimWatch(s.getInputStream(), s.getOutputStream(), mode, profile, javaWsm).run();
                 s.close();
             } catch (Exception e) { Log.e(SimWatch.T, "sim watch: " + e, e); }
         }, "simwatch").start();

@@ -306,6 +306,19 @@ if step "Simulated watch with the open-source WSM bridge (WSM_JNI=open, emulator
   fi
 fi
 
+if step "Simulated watch with the open-source WSM (no Samsung library, emulator)"; then
+  # JavaWsmCrypto on both sides: needs only an emulator, so it also runs in CI and for contributors
+  # without Samsung's library. WSM v2 watch models only (v1 needs the library).
+  if ! have_emulator; then
+    skip "no emulator attached (start one with ./test-emulator.sh start)" optional
+  else
+    SIMOUT="$(SIM_WSM=java bash "$HERE/sim-test/build.sh" 2>&1)"; SIMRC=$?
+    echo "$SIMOUT" | grep -E "^\s+FAIL|COMPILE FAILED|SIM FAIL|PHONE FAIL|kept" | head -20
+    echo "$SIMOUT" | tail -3
+    [ $SIMRC -eq 0 ] || fail "simulated watch (open-source WSM)"
+  fi
+fi
+
 if step "Release APK build (WSM_LIBS=none: no Samsung code, users add libwsm2.so)"; then
   if [ ! -x "$BT/d8" ]; then
     skip "Android build-tools not found (see README)" optional
