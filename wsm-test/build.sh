@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build + install + run a WSM black-box loopback test.
-# Loads Samsung's libwsm2.so (ARM64, from Accessory Service) and runs a full
+# Loads Samsung's libwsm2.so (ARM64; from the Accessory Service APK, or just the file
+# at $WSM_ENGINE with our open-source bridge, see env.sh) and runs a full
 # WSM Client<->Server authentication handshake in one process, then checks that
 # both sides derive the same session key. Proves the blob can be driven as a
 # black box with device addresses we choose. No watch required.
@@ -8,19 +9,16 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 . "$HERE/../env.sh"
-need_samsung_apk
+need_wsm_engine
 ANDROID_JAR="$JAR"
-APK_SRC="$SAMSUNG_ACCESSORY_APK"
 PKG=com.example.wsmtest
 
 rm -rf "$HERE/build"; mkdir -p "$HERE/build/src/com/sec/android/WSM" \
   "$HERE/build/src/com/example/wsmtest" "$HERE/build/lib/arm64-v8a" "$HERE/build/out"
 SRC="$HERE/build/src"; LIB="$HERE/build/lib/arm64-v8a"
 
-# --- extract Samsung's ARM64 WSM libs from Accessory Service ---
-TMPX="$HERE/build/apkx"; mkdir -p "$TMPX"
-( cd "$TMPX" && unzip -qo "$APK_SRC" 'lib/arm64-v8a/libwsm2.so' 'lib/arm64-v8a/libwsm2_jni.so' )
-cp "$TMPX/lib/arm64-v8a/libwsm2.so" "$TMPX/lib/arm64-v8a/libwsm2_jni.so" "$LIB/"
+# --- Samsung's ARM64 WSM engine + a JNI bridge (Samsung's or ours, per WSM_JNI; env.sh) ---
+wsm_libs "$LIB" >/dev/null
 echo "libs: $(ls -1 $LIB | tr '\n' ' ')"
 
 # --- recreated com.sec.android.WSM interop classes (JNI declarations must match) ---

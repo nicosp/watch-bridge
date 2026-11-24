@@ -5,7 +5,7 @@
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(cd "$HERE/.." && pwd)"
 . "$ROOT/env.sh"
-need_samsung_apk || exit 1
+need_wsm_engine || exit 1
 PKG=io.github.nicosp.watchbridge.simtest
 B="$HERE/build"; rm -rf "$B"; mkdir -p "$B/classes" "$B/lib/arm64-v8a"
 
@@ -109,9 +109,10 @@ if echo "$LOG" | grep -q "FAIL"; then echo "  [$TAG] (a stage logged FAIL)"; fai
 }
 fails=0
 # One simulated watch per generation (sim-test/.../WatchProfile.java); the open-source JNI
-# bridge run covers the reference watch and the WSM v1 one.
+# bridge run covers the reference watch and the WSM v1 one (all of them when it is the only run:
+# libwsm2.so without the APK).
 PROFILES="${SIM_PROFILES:-watch3 active2 watchactive galaxywatch gearsport gears3 gears2}"
-[ "${WSM_JNI:-samsung}" = open ] && PROFILES="${SIM_PROFILES:-watch3 gears2}"
+[ "$WSM_JNI" = open ] && [ -f "$SAMSUNG_ACCESSORY_APK" ] && PROFILES="${SIM_PROFILES:-watch3 gears2}"
 for p in $PROFILES; do
   run_mode classic "$p"
   if [ "$p" = watch3 ]; then

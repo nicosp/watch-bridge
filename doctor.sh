@@ -55,7 +55,10 @@ if [ -f "$SAMSUNG_ACCESSORY_APK" ]; then
     ok "WSM libraries" "audited build"
   else warn "WSM libraries" "not the audited build (known good: Accessory Service $WSM_AUDITED_VERSIONS); see README, 'If the build says the libraries aren't audited'"; fi
   rm -rf "$tmp"
-else warn "Samsung Accessory APK" "see README, 'Samsung libraries' (the app build and its test step are skipped)"; fi
+elif [ -f "$WSM_ENGINE" ]; then
+  if printf '%s\n' "$WSM_AUDITED" | grep -qx "$(sha256sum "$WSM_ENGINE" | cut -d' ' -f1) libwsm2.so"; then ok "libwsm2.so" "audited build, $WSM_ENGINE (emulator tests use our bridge; needs the NDK)"
+  else warn "libwsm2.so" "$WSM_ENGINE is not the audited build (GET-SAMSUNG-LIBRARY.md lists the hash)"; fi
+else warn "Samsung's library" "optional: the emulator tests need libwsm2.so at $WSM_ENGINE (GET-SAMSUNG-LIBRARY.md, option 3), or the Samsung APK (README, 'Samsung libraries')"; fi
 
 echo
 echo "Device tests (optional)"

@@ -17,6 +17,9 @@ PRIVATE="$ROOT/private"
 # Samsung Accessory Service APK. Its libwsm2.so / libwsm2_jni.so are bundled into
 # the app at build time; we cannot redistribute them. See README "Samsung libraries".
 SAMSUNG_ACCESSORY_APK="${SAMSUNG_ACCESSORY_APK:-$PRIVATE/apk/com.samsung.accessory.apk}"
+# Or just Samsung's WSM engine, libwsm2.so, the one file app users add (GET-SAMSUNG-LIBRARY.md).
+# Enough for the emulator tests, which then use our open-source bridge (WSM_JNI=open, needs the NDK).
+WSM_ENGINE="${WSM_ENGINE:-$PRIVATE/libwsm2.so}"
 
 # org.json for running the codec tests on a desktop JVM (android.jar only has stubs).
 # ./doctor.sh --fix downloads the pinned version into private/tools/.
@@ -29,6 +32,15 @@ need_samsung_apk() {
   [ -f "$SAMSUNG_ACCESSORY_APK" ] && return 0
   echo "Samsung Accessory Service APK not found at: $SAMSUNG_ACCESSORY_APK" >&2
   echo "See README.md, section 'Samsung libraries', or set SAMSUNG_ACCESSORY_APK." >&2
+  return 1
+}
+
+# have_wsm_engine: true when Samsung's libwsm2.so is available, from the APK or on its own.
+have_wsm_engine() { [ -f "$SAMSUNG_ACCESSORY_APK" ] || [ -f "$WSM_ENGINE" ]; }
+need_wsm_engine() {
+  have_wsm_engine && return 0
+  echo "Samsung's libwsm2.so not found: put it at $WSM_ENGINE (GET-SAMSUNG-LIBRARY.md, option 3)," >&2
+  echo "or the Samsung Accessory Service APK at $SAMSUNG_ACCESSORY_APK (README, 'Samsung libraries')." >&2
   return 1
 }
 
@@ -66,10 +78,10 @@ verify_wsm_libs() {
 }
 
 # Which Java<->native bridge to package:
-#   WSM_JNI=samsung (default)  Samsung's libwsm2_jni.so from the APK
-#   WSM_JNI=open               our app/wsm-jni/wsm_jni.c, compiled with the Android NDK
-# Either way libwsm2.so (the WSM engine) comes from Samsung's APK.
-WSM_JNI="${WSM_JNI:-samsung}"
+#   WSM_JNI=samsung  Samsung's libwsm2_jni.so from the APK (default when the APK is there)
+#   WSM_JNI=open     our app/wsm-jni/wsm_jni.c, compiled with the Android NDK (default otherwise)
+# Either way libwsm2.so (the WSM engine) is Samsung's: from the APK, or $WSM_ENGINE.
+WSM_JNI="${WSM_JNI:-$([ -f "$SAMSUNG_ACCESSORY_APK" ] && echo samsung || echo open)}"
 NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-$(ls -d "$SDK"/ndk/* 2>/dev/null | sort -V | tail -1)}}"
 
 # wsm_open_bridge <dest dir> [<dir with Samsung's libwsm2.so>]
@@ -109,17 +121,23 @@ wsm_loader() {
 }
 
 # wsm_libs <dest dir>: put libwsm2.so and libwsm2_jni.so (per WSM_JNI) into <dest dir>.
+# libwsm2.so comes from the APK, or from $WSM_ENGINE when there is no APK.
 wsm_libs() {
   local dest="$1" tmp; tmp="$(mktemp -d)"
-  need_samsung_apk || return 1
-  mkdir -p "$dest"
+  need_wsm_engine || return 1
+  mkdir -p "$dest" "$tmp/lib/arm64-v8a"
   case "$WSM_JNI" in
     samsung)
+      need_samsung_apk || { echo "WSM_JNI=samsung takes Samsung's bridge from the APK; with only libwsm2.so use WSM_JNI=open" >&2; return 1; }
       unzip -qo "$SAMSUNG_ACCESSORY_APK" 'lib/arm64-v8a/libwsm2.so' 'lib/arm64-v8a/libwsm2_jni.so' -d "$tmp" || return 1
       verify_wsm_libs "$tmp/lib/arm64-v8a" libwsm2.so libwsm2_jni.so || return 1
       cp "$tmp/lib/arm64-v8a/libwsm2.so" "$tmp/lib/arm64-v8a/libwsm2_jni.so" "$dest/" ;;
     open)
-      unzip -qo "$SAMSUNG_ACCESSORY_APK" 'lib/arm64-v8a/libwsm2.so' -d "$tmp" || return 1
+      if [ -f "$SAMSUNG_ACCESSORY_APK" ]; then
+        unzip -qo "$SAMSUNG_ACCESSORY_APK" 'lib/arm64-v8a/libwsm2.so' -d "$tmp" || return 1
+      else
+        cp "$WSM_ENGINE" "$tmp/lib/arm64-v8a/libwsm2.so" || return 1
+      fi
       verify_wsm_libs "$tmp/lib/arm64-v8a" libwsm2.so || return 1
       cp "$tmp/lib/arm64-v8a/libwsm2.so" "$dest/"
       wsm_open_bridge "$dest" "$dest" || return 1 ;;

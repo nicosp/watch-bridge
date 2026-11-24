@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # How much the isolated WSM process costs compared with loading Samsung's library in the app's own
 # process: start-up, handshake, per-message encrypt/decrypt (64 B, 1 KB, 4 KB) and memory.
-# Needs a running emulator (./test-emulator.sh start) and the Samsung APK, like sim-test/build.sh.
+# Needs a running emulator (./test-emulator.sh start) and Samsung's libwsm2.so (the APK, or just the file), like sim-test/build.sh.
 # On an x86_64 emulator the ARM library runs through translation: compare the two columns, and
 # expect a real arm64 phone to be faster in both.
 set -uo pipefail
