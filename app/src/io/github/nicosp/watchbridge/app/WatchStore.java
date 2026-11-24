@@ -46,6 +46,9 @@ final class WatchStore {
             p(c, KEYS_PREF).edit().putString(addr, android.util.Base64.encodeToString(enc, android.util.Base64.NO_WRAP)).apply();
         } catch (Exception e) { Log.e(TAG, "saveSessionKey (not stored)", e); }
     }
+    /** Drop only the stored session key (keep the watch), so the next connect re-pairs. Used when
+     *  the WSM implementation changes: the stored key's format no longer matches (JavaWsmCrypto). */
+    static void forgetSessionKey(Context c, String addr) { p(c, KEYS_PREF).edit().remove(addr).apply(); }
     static byte[] loadSessionKey(Context c, String addr) {
         String s = p(c, KEYS_PREF).getString(addr, null);
         if (s == null) return null;

@@ -6,6 +6,7 @@ import android.util.Log;
 import io.github.nicosp.watchbridge.app.secure.RemoteWsmCrypto;
 import io.github.nicosp.watchbridge.app.secure.WsmBlobCrypto;
 import io.github.nicosp.watchbridge.transport.secure.CipherChannel;
+import io.github.nicosp.watchbridge.transport.secure.JavaWsmCrypto;
 import io.github.nicosp.watchbridge.transport.secure.WsmCrypto;
 
 import java.util.Arrays;
@@ -35,6 +36,13 @@ final class Bench {
             Pair local = handshake(() -> new WsmBlobCrypto(WATCH, PHONE, 2), "in-process");
             crypt(local, "in-process");
             local.close();
+
+            // the open-source WSM (JavaWsmCrypto) as the phone, against Samsung's library as the watch:
+            // proves interop, and times it against the library (no process, no JNI).
+            Pair java = handshake(() -> new JavaWsmCrypto(WATCH, PHONE), "open-source Java");
+            crypt(java, "open-source Java");
+            java.close();
+            log("open-source Java interop with Samsung's library: OK");
 
             // isolated: cold start (process + library + session), several times
             for (int i = 1; i <= 5; i++) {

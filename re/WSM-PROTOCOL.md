@@ -154,10 +154,21 @@ firmware (SAP below 773); v2 doesn't have this weakness.
 
 ## Implementation status
 
-A pure-Java v2 WSM (`JavaWsmCrypto`) covers: first-pairing handshake, the confirmation code,
-re-authentication, session and AppCipher keys, and AppCipher v2. It stores `SK` (32 bytes)
-itself, so it needs no white-box and no Samsung library. v1 watches keep Samsung's library (the
-secret table). Both implementations ship; a Developer-options switch chooses between them.
+A pure-Java v2 WSM (`JavaWsmCrypto`, in `sap/.../transport/secure/`) covers first-pairing, the
+confirmation code, re-authentication, session and AppCipher keys, AppCipher v2 and the server
+role, on Android's standard crypto (BoringSSL underneath) — no Samsung library, no JNI, no
+isolated process. It stores `SK` (32 bytes), not Samsung's 96-byte blob. v1 watches keep the
+library (the secret table). A Developer-options switch turns it on for new pairings; existing
+sessions always resume with whatever paired them (the stored key's length says which), so the
+switch never breaks a connection, and the two key formats can't be converted (a watch becomes
+library-free only after one fresh pairing).
+
+**Interop and performance** (sim-test Bench, x86_64 emulator): `JavaWsmCrypto` as the phone
+completes a full handshake and bidirectional AppCipher against Samsung's real library as the
+watch. The pure-Java handshake is faster than the library (≈16 ms vs ≈30 ms in-process, ≈43 ms
+in the isolated process), and per-message times are comparable and far below Bluetooth latency.
+Re-auth interop isn't in Bench (the library's re-auth server role isn't wrapped), but the Java
+re-auth implements the model that matched the library byte for byte (wsmcli).
 
 ## Still to do
 

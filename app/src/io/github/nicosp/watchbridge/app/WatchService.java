@@ -186,19 +186,35 @@ public class WatchService extends Service {
         String phoneAddr = BluetoothAdapter.getDefaultAdapter().getAddress();
         c.exchangePeerDescription();
         if (c.needsAuth()) {
-            if (!WsmLibrary.available(this)) {                             // blob-free build, library not added yet
+            int v = c.authProtocolVersion();
+            byte[] stored = WatchStore.loadSessionKey(this, watchAddr);
+            // Pick the WSM implementation. A session always resumes with whatever paired it (the
+            // stored key's format says which: 32 bytes = our JavaWsmCrypto's SK, else Samsung's
+            // ~96-byte white-box blob — the two can't be converted). The switch only governs NEW
+            // pairings. If the library is gone and only its blob remains, re-pair once with Java.
+            boolean javaPref = Compat.wsmJava(this) && v >= 2;
+            boolean useJava;
+            if (stored != null && stored.length == 32) useJava = v >= 2;              // resume a Java session
+            else if (stored != null) {                                               // a library blob
+                useJava = false;
+                if (!WsmLibrary.available(this) && javaPref) {                        // library removed: re-pair with Java
+                    Log.i(TAG, "library gone and only its blob is stored: re-pairing this watch with the open-source WSM");
+                    WatchStore.forgetSessionKey(this, watchAddr); stored = null; useJava = true;
+                }
+            } else useJava = javaPref;                                               // a new pairing
+            if (!useJava && !WsmLibrary.available(this)) {               // blob-free build, library not added yet
                 libraryMissing = true;
                 try { c.close(); } catch (Exception ignored) {}
                 throw new java.io.IOException("the watch needs Samsung's security library, which hasn't been added");
             }
             libraryMissing = false;
-            int v = c.authProtocolVersion();
-            byte[] stored = WatchStore.loadSessionKey(this, watchAddr);
             String remoteId = Compat.wsmUseMac(this) ? watchAddr : c.wsmRemoteIdentity();   // watch peer id (v>=770), as Samsung; option: BT address
-            Log.i(TAG, "WSM identities: remote=" + remoteId + " local=" + phoneAddr);
-            // Samsung's library runs in an isolated process for this connection (secure/WsmService);
-            // c.close() at disconnect releases it, which unloads the library.
-            RemoteWsmCrypto crypto = new RemoteWsmCrypto(this, WsmLibrary.engineFile(this), remoteId, phoneAddr, stored, v);
+            Log.i(TAG, "WSM identities: remote=" + remoteId + " local=" + phoneAddr + (useJava ? " (open-source WSM)" : ""));
+            // Samsung's library (RemoteWsmCrypto) runs in an isolated process for this connection
+            // (secure/WsmService); c.close() at disconnect releases it. JavaWsmCrypto runs in-process.
+            io.github.nicosp.watchbridge.transport.secure.WsmCrypto crypto = useJava
+                ? new io.github.nicosp.watchbridge.transport.secure.JavaWsmCrypto(remoteId, phoneAddr, stored)
+                : new RemoteWsmCrypto(this, WsmLibrary.engineFile(this), remoteId, phoneAddr, stored, v);
             try {
                 if (stored != null) c.reauthenticate(crypto); else c.authenticate(crypto);
             } catch (Exception e) { crypto.close(); throw e; }

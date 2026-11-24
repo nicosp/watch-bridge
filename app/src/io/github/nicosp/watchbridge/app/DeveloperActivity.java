@@ -52,6 +52,8 @@ public class DeveloperActivity extends Activity {
 
         Ui.button(this, root, getString(WsmLibrary.bundled(this) ? R.string.dev_library_bundled : WsmLibrary.added(this) ? R.string.dev_library_added : R.string.dev_library_missing),
             v -> startActivity(new Intent(this, WsmLibraryActivity.class)));
+        Ui.switchRow(this, root, getString(R.string.dev_wsm_java), Compat.wsmJava(this), on -> Compat.setWsmJava(this, on));
+        Ui.note(this, root, getString(R.string.dev_wsm_java_note));
 
         Ui.header(this, root, getString(R.string.dev_permissions));
         Ui.button(this, root, getString(R.string.dev_ask_permissions),

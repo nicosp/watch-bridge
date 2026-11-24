@@ -278,4 +278,6 @@
     <!-- App and screen names (AndroidManifest.xml) -->
     <string name="app_name">Watch Bridge</string>
     <string name="camera_title">Camera remote</string>
+    <string name="dev_wsm_java">Use the open-source WSM (no Samsung library)</string>
+    <string name="dev_wsm_java_note">Experimental. New pairings use a pure-Java WSM (Tizen v2), so a modern watch needs no Samsung library at all. Watches already paired keep working exactly as before; a session always reconnects with whatever set it up. To drop the library completely, pair the watch again with this on. Older (v1) watches always use the library.</string>
 </resources>
