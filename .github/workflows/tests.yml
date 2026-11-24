@@ -94,5 +94,6 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          disk-size: 2048M   # the image's default data partition (7 GB) doesn't fit the runner; the tests need little
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-metrics
           script: STRICT=1 ./run-all-tests.sh
