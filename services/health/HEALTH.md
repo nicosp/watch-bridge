@@ -65,7 +65,7 @@ platform `android.health.connect` API (not the androidx library): the standard o
 health store, which FOSS apps and Gadgetbridge also read and write.
 
 `health/HealthWriter.java` writes, upserted by the watch's record id (`clientRecordId` =
-datauuid):
+`wb:<kind>:<datauuid>`):
 
 | watch table | Health Connect record |
 |---|---|

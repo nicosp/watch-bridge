@@ -17,7 +17,7 @@ specs, which this log points to instead of repeating:
 
 **Current state (2026-11-24):** the app passes its unit tests, the simulated watch for seven
 watch models and its screen tests, but has not yet run against a real watch. It covers every
-service in services/SERVICES.md, including ECG behind consent, and has an experimental
+service services/SERVICES.md marks implemented, including ECG behind consent, and has an experimental
 open-source WSM v2 (§68). The protocol is expected to work on all Tizen watches from the Gear S2
 on (§63–§64).
 
@@ -62,14 +62,18 @@ no authMode, so classic watches above version 512 always authenticate.]
 
 WSM lives in `libwsm2.so` (stripped arm64, wrapped by `com.sec.android.WSM` Client/Server):
 commitment → client challenge → server challenge → client response → check, then session keys
-and AppCipher. Its only inputs are the two device identities: no key, password or server. Legal
+and AppCipher. Its only run-time inputs are the two device identities: no password, account or
+server. (Protocol v1 does use a secret built into the library: §68.) Legal
 basis for the interoperability work: EU Software Directive art. 6, US DMCA 1201(f); Samsung's
 library is never redistributed.
 
 ## 5. Prior research
 
 - liebrandapps/SamsungAccessoryProtocol (Gear S3, 2017): a small JS SAP client with no
-  authentication, so old Tizen devices accepted unauthenticated links.
+  authentication, so old Tizen devices accepted unauthenticated links. Open tension with §33:
+  Samsung's phone always authenticates classic watches above version 512, so that Gear S3 either
+  didn't enforce it or ran older firmware. Unconfirmed; Watch Bridge authenticates as Samsung
+  does.
 - sapd (javispedro; XDA "Figuring out Samsung Accessory Protocol internals"): connection and
   time sync without authentication; the crypto files are not published (§29).
 - Gadgetbridge supports Galaxy Buds (also SAP), not Tizen watches.
@@ -138,7 +142,7 @@ guesses were wrong; corrected in §29–§30, §33 and §37.
 ## 12. Tests (2026-11-22)
 
 `./run-all-tests.sh` started here: pure-Java transport tests (which caught fragmentation bits in
-the wrong header byte) and the on-emulator WSM integration test. It now has 27 steps (README,
+the wrong header byte) and the on-emulator WSM integration test. It now has 28 steps (README,
 "Testing").
 
 ## 13. First service spec'd: notifications (2026-11-22)
@@ -239,7 +243,7 @@ statically later (§29, §33, §42).
 ## 29. Online research: sapd + the SAP service registry (2026-11-22)
 
 - sapd's crypto files (`wmscrypt.cc`, `wmspeer.cc`, key tables) are unpublished; its design notes
-  match v1 (§68). GearBridge, galaxy-watch-revive and Gadgetbridge: no Tizen SAP support.
+  match v1 (re/WSM-PROTOCOL.md cites them as independent corroboration). GearBridge, galaxy-watch-revive and Gadgetbridge: no Tizen SAP support.
 - The plugin's and Accessory Service's binary XML service declarations decode to the
   authoritative registry of profiles, roles, channels and QoS: services/SAP-REGISTRY.md (camera is
   channel 127; health arrives on `/system/watch_pedometer`, channel 999, phone as consumer).
@@ -294,7 +298,8 @@ and Galaxy watches over RFCOMM send classic 5.
 
 `PeerHandshake` follows Samsung's two state machines: classic 5 → 6, then the watch's 9 (success)
 or 8 + code when its version ≥ 769 (we had missed the 9); TLV probe/offer/answer (1–4, 19–22);
-phone-opened links fall back to classic after 1.5 s of silence. Error codes: 0 category not
+phone-opened links fall back to classic after 1.5 s of silence. TLV peer descriptions do carry
+authMode, so a TLV watch announcing 0 at version ≥ 1025 skips authentication (Samsung's rule, §4). Error codes: 0 category not
 allowed, 1 max connections, 2 in progress, 3 version. Failures raise `Rejected(reason,
 permanent)`; a permanent one shows one "watch not supported" notice and retries every 30 min.
 
@@ -408,8 +413,9 @@ bin width (1 min inferred).
 ## 46. Pre-pairing hardening (2026-11-22)
 
 - Plain or secure per service, as the plugin's providers choose: plain `send` for notifications,
-  calls, find my phone, music control and transfer, alarm, calendar and weather; `secureSend` for
-  health (and the location replies); the host manager per message. (`SapService.secure`.)
+  calls, find my phone (whose location replies, which Watch Bridge doesn't send, are secure),
+  music control and transfer, alarm, calendar, weather and location; `secureSend` for health
+  (and later ECG); the host manager per message. (`SapService.secure`.)
 - Main screen: status, setup buttons, per-feature switches, diagnostics export (no keys),
   companion-device association and presence.
 - Safety: the old capture plan ("connect to new phone") resets the watch. capture/FIRST-SESSION.md
@@ -578,11 +584,13 @@ against the audited library on the emulator.
   commitment; 70, 102 and 35 bytes, header `[00][type][len]`.
 - AppCipher v2: payload + 84 bytes; a 32-bit little-endian counter in clear at payload length +
   16; everything else changes on every encryption; every byte is authenticated. Formats: §68.
-- AppCipher v1 is much weaker: 16-byte blocks with padding, deterministic, CBC-like with a fixed
-  IV, no MAC (bit flips are accepted). §68: an all-zero key.
+- AppCipher v1 is much weaker: 16-byte blocks with padding, deterministic (the same IV for every
+  message on a channel), CBC-like, no MAC (bit flips are accepted). §68: an all-zero key.
 - Neither version checks replays or order.
-- Watch Bridge uses v1 only for watches below SAP version 773 (older firmware, e.g. the Gear S
-  models). This is Samsung's protocol; nothing to change, but worth knowing.
+- Watch Bridge uses v1 only for watches below SAP version 773. Which models those are is not
+  known: no watch's SAP version has been seen yet, and the simulator assumes 770 only for the
+  Gear S2 (every other profile ≥ 1025, i.e. v2). This is Samsung's protocol; nothing to change, but
+  worth knowing.
 
 ## 66. Version- and model-dependent messages across all Tizen watches (2026-11-23)
 
@@ -681,3 +689,9 @@ just after capability discovery, a clash is possible and the opener has to try a
   connect (health sync, ECG) were never reopened after a refusal; now they are (twice at most).
   The simulated watch refuses the first ECG request every run to exercise this (`ECG_CONN_OK`).
 - `sim-test/build.sh` keeps the full log of a failing run in `sim-test/out/failed/`.
+- Running the simulator with the open-source WSM on both sides (`SIM_WSM=java`, faster than the
+  library's isolated process) made simultaneous opens frequent and exposed two more phone bugs:
+  a refused consumer request kept its session numbers reserved, so the watch's own requests on
+  them were refused every time (the host manager never connected); and an on-demand open
+  (sending a file) failed outright on a refusal. The phone now frees refused numbers and retries
+  an on-demand open once; the simulated watch never asks again for a number that was refused.
