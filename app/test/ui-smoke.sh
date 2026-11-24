@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Opens the app's screens on the attached emulator and checks each shows what it should, without a
 # watch: main screen, Watch faces, Developer options with the install dialog (a test watch face),
-# Send a report, the camera screen (driven like the watch would, through DebugInject), and notification
-# forwarding (an INIT from the "watch", then a notification posted and removed on the phone).
+# Send a report, the camera screen (driven like the watch would, through DebugInject), notification
+# forwarding (an INIT from the "watch", then a notification posted and removed on the phone), and ECG
+# (consent gate, a recording from the "watch", its screen, export, withdrawal).
 # Fails on any crash. Needs the app installed (run-all-tests.sh installs it in the step before).
 #   app/test/ui-smoke.sh
 set -uo pipefail
@@ -169,6 +170,39 @@ else failm "notifications: packet attributes wrong: $(nlog | grep -E "v2 type 0 
 if [ -n "$seq" ] && nlog | grep -qE "\(no watch connected\) v2 type 2 seq $seq "; then pass "notifications: gone from the phone -> READ to the watch"
 else failm "notifications: no READ after dismissing"; fi
 adb_ shell cmd notification disallow_listener "$PKG/$PKG.app.PhoneNotificationListener"
+
+# 7. ECG (services/ecg/ECG.md): off by default, consent gate, a recording "from the watch", withdrawal
+ecg() { adb_ shell "am broadcast -n $PKG/.app.DebugInject $1" >/dev/null; sleep 2; }
+ecg "--es ecg_reset 1"
+home; find_ 'ECG recordings"' >/dev/null; tap "ECG recordings"; sleep 2
+check "ECG: off by default, with the not-a-medical-device notice" "not a medical device" 2
+check "ECG: no recordings" "No recordings\." 3
+dump; if has "Withdraw consent"; then failm "ECG: Withdraw consent offered before any consent"; else pass "ECG: no Withdraw consent before consent"; fi
+adb_ logcat -c; ecg "--es ecg ui-before"
+if adb_ logcat -d -s EcgBridge:* | grep -q "ECG is off; message ignored"; then pass "ECG: a recording before consent is ignored"; else failm "ECG: a recording before consent wasn't ignored"; fi
+top; dump; tap "Receive ECG recordings from the watch"; sleep 2
+check "ECG: turning it on opens the terms first" "Before you turn on ECG" 2
+if find_ "I have read and accept these terms" 12; then tap "I have read and accept these terms"; sleep 1; fi
+if find_ "Accept and turn on ECG" 4; then tap "Accept and turn on ECG"; sleep 2; fi
+check "ECG: accepted -> on, Withdraw consent offered" "Withdraw consent" 6
+adb_ logcat -c; ecg "--es ecg ui-1 --ei classification 2"
+if adb_ logcat -d -s EcgBridge:* | grep -q "1 new, saved true"; then pass "ECG: a recording after consent is stored"; else failm "ECG: the recording wasn't stored"; fi
+home; find_ 'ECG recordings"' >/dev/null; tap "ECG recordings"; sleep 2
+check "ECG: the recording is listed with the watch's result" "AFib · 72 bpm" 4
+dump; b="$(grep -oE "text=\"[^\"]*AFib · 72 bpm\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]" "$WORK/ui.xml" | head -1 | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]$')"
+if [ -n "$b" ]; then
+  IFS='[],' read -r _ x1 y1 _ x2 y2 _ <<<"$b"; adb_ shell input tap $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 )); sleep 3
+  check "ECG recording: the watch's result and heart rate" "Watch's result: AFib" 2
+  check "ECG recording: the waveform on ECG paper" "25 mm/s, 10 mm/mV" 4
+else failm "ECG: couldn't open the recording"; fi
+adb_ logcat -c; ecg "--es ecg_export ui-1"
+if adb_ logcat -d -s WBInject:* | grep -qE "ecg export: pdf [0-9]{4,} bytes starts %PDF-, csv 1[0-9]{4} lines"; then pass "ECG: PDF and CSV export"
+else failm "ECG: export ($(adb_ logcat -d -s WBInject:* | grep 'ecg export' | tail -1))"; fi
+home; find_ 'ECG recordings"' >/dev/null; tap "ECG recordings"; sleep 2
+if find_ "Withdraw consent" 6; then tap "Withdraw consent"; sleep 1.5; dump; tap "Withdraw consent"; sleep 2; fi
+adb_ logcat -c; ecg "--es ecg ui-after"
+if adb_ logcat -d -s EcgBridge:* | grep -q "ECG is off; message ignored"; then pass "ECG: withdrawn -> recordings ignored again"; else failm "ECG: still receiving after withdrawal"; fi
+ecg "--es ecg_reset 1"
 
 # no crash anywhere
 crash="$(adb_ logcat -d -b crash | grep -A12 "Process: $PKG" | head -14)"

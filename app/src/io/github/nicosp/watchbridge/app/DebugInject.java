@@ -34,6 +34,26 @@ public final class DebugInject extends BroadcastReceiver {
             f.setList(xml); f.setCurrent(i.getStringExtra("current"));
             FaceCache.saveLater(ctx, "debug", f); Log.i(TAG, "faces saved: " + f.list().size()); return;
         }
+        if (i.hasExtra("ecg_reset")) {                                   // --es ecg_reset 1: consent withdrawn, recordings deleted (tests)
+            EcgConsent.withdraw(ctx); EcgStore.deleteAll(ctx);
+            Log.i(TAG, "ecg reset; recordings " + EcgStore.count(ctx)); return;
+        }
+        if (i.hasExtra("ecg_export")) {                                  // --es ecg_export <id>: PDF and CSV into cache/ecg-test (tests)
+            try {
+                io.github.nicosp.watchbridge.services.EcgProtocol.Recording r = EcgStore.load(ctx, i.getStringExtra("ecg_export"));
+                if (r == null) { Log.w(TAG, "ecg export: no such recording"); return; }
+                java.io.File d = new java.io.File(ctx.getCacheDir(), "ecg-test"); d.mkdirs();
+                java.io.File pdf = new java.io.File(d, "t.pdf"), csv = new java.io.File(d, "t.csv");
+                try (java.io.FileOutputStream o = new java.io.FileOutputStream(pdf)) { EcgExport.pdf(ctx, r, o); }
+                try (java.io.FileOutputStream o = new java.io.FileOutputStream(csv)) { EcgExport.csv(r, o); }
+                byte[] head = new byte[5];
+                try (java.io.FileInputStream in = new java.io.FileInputStream(pdf)) { in.read(head); }
+                int lines = new String(java.nio.file.Files.readAllBytes(csv.toPath()), java.nio.charset.StandardCharsets.UTF_8).split("\n").length;
+                Log.i(TAG, "ecg export: pdf " + pdf.length() + " bytes starts " + new String(head, java.nio.charset.StandardCharsets.US_ASCII) + ", csv " + lines + " lines");
+                pdf.delete(); csv.delete();
+            } catch (Exception x) { Log.w(TAG, "ecg export: " + x); }
+            return;
+        }
         if (i.hasExtra("ecg")) {                                         // --es ecg <id>: a synthetic 30 s recording "from the watch" (ECG.md)
             try {
                 org.json.JSONArray wave = new org.json.JSONArray();
