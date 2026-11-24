@@ -124,7 +124,12 @@ to PDF and CSV.
   landscape). The result shown is the watch's classification label (Samsung's names), nothing else.
 - **Health Connect** (Android 16+, opt-in, after consent): `WRITE_MEDICAL_DATA`, a data source
   "Watch Bridge ECG", one Observation per recording with a stable id (writing again replaces it).
-  Turning it on also writes the recordings already on the phone.
+  Turning it on also writes the recordings already on the phone. A recording that fails to save
+  (permission removed, Health Connect error) is remembered and retried when the app starts, when
+  the ECG screen opens and when a new recording arrives; a failure on arrival posts a
+  notification, and the ECG screen says what is pending or that the permission was removed.
+  Deleting in Watch Bridge, or withdrawing consent, leaves the Health Connect copies (the dialogs
+  say so), so users can keep them there.
 - **Test hook:** `adb shell am broadcast -n io.github.nicosp.watchbridge/.app.DebugInject --es ecg
   <id> [--ei classification N]` feeds a synthetic 30 s recording through `EcgBridge` (stored only
   while ECG is on).

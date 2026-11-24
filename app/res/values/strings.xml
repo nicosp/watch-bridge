@@ -299,11 +299,11 @@
     <string name="ecg_row">%1$s · %2$s · %3$d bpm</string>
     <string name="ecg_manage">Your data</string>
     <string name="ecg_delete_all">Delete all recordings</string>
-    <string name="ecg_delete_all_confirm">Delete all ECG recordings from this phone? Copies you exported or saved to Health Connect are not affected.</string>
+    <string name="ecg_delete_all_confirm">Delete all ECG recordings from this phone? Copies you exported or saved to Health Connect stay where they are; delete them there if you no longer want them.</string>
     <string name="ecg_delete">Delete</string>
-    <string name="ecg_delete_confirm">Delete this recording from this phone?</string>
+    <string name="ecg_delete_confirm">Delete this recording from this phone? A copy saved to Health Connect stays there; delete it in Health Connect if you no longer want it.</string>
     <string name="ecg_withdraw">Withdraw consent</string>
-    <string name="ecg_withdraw_confirm">Turn ECG off and forget your acceptance of the terms and your date of birth? Recordings stay until you delete them.</string>
+    <string name="ecg_withdraw_confirm">Turn ECG off and forget your acceptance of the terms and your date of birth? Recordings stay on this phone until you delete them, and copies saved to Health Connect stay there.</string>
     <string name="ecg_received_title">ECG recording received</string>
     <string name="ecg_received_one">Tap to view it.</string>
     <string name="ecg_received_many">%1$d new recordings. Tap to view them.</string>
@@ -331,6 +331,12 @@
     <string name="ecg_export_csv">Export as CSV</string>
     <string name="ecg_exported">Exported</string>
     <string name="ecg_export_failed">Export failed: %1$s</string>
+    <string name="ecg_hc_fail_title">ECG not saved to Health Connect</string>
+    <string name="ecg_hc_fail_text">%1$d recording(s) will be saved when it works again. %2$s</string>
+    <string name="ecg_hc_no_permission">Watch Bridge no longer has permission to write medical records. Open ECG and turn \"Also save recordings to Health Connect\" on again.</string>
+    <string name="ecg_hc_pending">%1$d recording(s) not yet saved to Health Connect; Watch Bridge tries again when this screen opens, when the app starts and when a new recording arrives.</string>
+    <string name="ecg_hc_permission_lost">The Health Connect permission was removed, so recordings are not being saved there. Turn the switch on again to allow it.</string>
+    <string name="ecg_hc_retry">Try saving to Health Connect now</string>
     <string name="ecg_pdf_title">ECG (single lead, from the watch)</string>
     <string name="ecg_pdf_recorded">Recorded: %1$s</string>
     <string name="ecg_pdf_result">Watch\'s result: %1$s</string>

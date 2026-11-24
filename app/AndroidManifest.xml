@@ -53,6 +53,7 @@
     <!-- To read Samsung's WSM library from Samsung Accessory Service when it is installed (WsmLibrary). -->
     <queries><package android:name="com.samsung.accessory"/></queries>
     <application android:name=".app.WatchBridgeApp" android:label="@string/app_name"
+                 android:dataExtractionRules="@xml/data_extraction_rules"
                  android:extractNativeLibs="true"
                  android:hasCode="true">
 

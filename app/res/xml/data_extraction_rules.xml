@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Android's backup (Google Drive) and phone-to-phone transfer may copy (Android 12+).
+     Left out:
+     - ECG recordings and the ECG consent / date of birth (services/ecg/ECG.md): health data stays
+       on this phone, as the ECG terms say.
+     - WSM session keys: encrypted with an AndroidKeyStore key that never leaves this phone, so a
+       copy can't be read elsewhere; the watch has to pair with a new phone over Bluetooth anyway. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="ecg/"/>
+        <exclude domain="sharedpref" path="ecg.xml"/>
+        <exclude domain="sharedpref" path="wsm_session_keys.xml"/>
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="ecg/"/>
+        <exclude domain="sharedpref" path="ecg.xml"/>
+        <exclude domain="sharedpref" path="wsm_session_keys.xml"/>
+    </device-transfer>
+</data-extraction-rules>

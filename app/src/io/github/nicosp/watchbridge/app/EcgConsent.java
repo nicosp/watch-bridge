@@ -50,13 +50,19 @@ final class EcgConsent {
     /** Withdraw consent: ECG off, terms and date of birth forgotten (recordings stay until deleted). */
     static void withdraw(Context c) {
         p(c).edit().remove("terms").remove("accepted_at").remove("dob_y").remove("dob_m").remove("dob_d")
-            .putBoolean("on", false).putBoolean("hc", false).apply();
+            .putBoolean("on", false).putBoolean("hc", false).remove("hc_pending").apply();
         WatchService.reconnect();
     }
 
     /** Also write each recording to Health Connect's medical records (Android 16+). Default off. */
     static boolean healthConnect(Context c) { return p(c).getBoolean("hc", false); }
-    static void setHealthConnect(Context c, boolean on) { p(c).edit().putBoolean("hc", on).apply(); }
+    static void setHealthConnect(Context c, boolean on) { SharedPreferences.Editor e = p(c).edit().putBoolean("hc", on); if (!on) e.remove("hc_pending"); e.apply(); }
+    /** Recordings (EcgStore ids) that should be in Health Connect but aren't yet (a write failed). */
+    static java.util.Set<String> hcPending(Context c) { return new java.util.HashSet<>(p(c).getStringSet("hc_pending", java.util.Collections.emptySet())); }
+    static synchronized void hcPending(Context c, java.util.Collection<String> add, java.util.Collection<String> remove) {
+        java.util.Set<String> s = hcPending(c); s.addAll(add); s.removeAll(remove);
+        p(c).edit().putStringSet("hc_pending", s).apply();
+    }
     static String hcSource(Context c) { return p(c).getString("hc_source", null); }
     static void setHcSource(Context c, String id) { p(c).edit().putString("hc_source", id).apply(); }
 

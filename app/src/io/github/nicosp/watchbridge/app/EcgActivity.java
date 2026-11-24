@@ -22,7 +22,8 @@ public final class EcgActivity extends Activity {
     private static final int REQ_CONSENT = 1, REQ_HC = 2;
     private LinearLayout root, list;
     private Switch on, hc;
-    private android.widget.Button withdraw;
+    private android.widget.Button withdraw, hcRetry;
+    private android.widget.TextView hcStatus;
 
     @Override protected void onCreate(Bundle b) {
         Ui.applyTheme(this);
@@ -44,6 +45,11 @@ public final class EcgActivity extends Activity {
             EcgConsent.setHealthConnect(this, want);
         });
         Ui.note(this, root, getString(EcgHealthConnect.available(this) ? R.string.ecg_hc_note : R.string.ecg_hc_unavailable));
+        hcStatus = Ui.note(this, root, "");
+        hcStatus.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        hcRetry = Ui.button(this, root, getString(R.string.ecg_hc_retry), v -> {
+            v.setEnabled(false); EcgHealthConnect.retryPending(this, false, () -> runOnUiThread(this::render));
+        });
 
         Ui.header(this, root, getString(R.string.ecg_recordings));
         list = Ui.column(this); root.addView(list);
@@ -64,6 +70,8 @@ public final class EcgActivity extends Activity {
         super.onResume();
         EcgBridge.listUi = () -> runOnUiThread(this::render);
         on.setChecked(EcgConsent.active(this));
+        hc.setChecked(EcgConsent.healthConnect(this) && EcgHealthConnect.permitted(this));
+        EcgHealthConnect.retryPending(this, false, () -> runOnUiThread(this::render));
         render();
     }
     @Override protected void onPause() { super.onPause(); EcgBridge.listUi = null; }
@@ -79,8 +87,10 @@ public final class EcgActivity extends Activity {
         hc.setChecked(ok);
         if (ok) {                                                           // what is already here goes too
             List<Recording> all = EcgStore.all(this);
-            if (!all.isEmpty()) EcgHealthConnect.write(this, all, err -> runOnUiThread(() ->
-                Ui.toast(this, err == null ? getString(R.string.ecg_hc_written, all.size()) : getString(R.string.ecg_hc_failed, err))));
+            if (!all.isEmpty()) EcgHealthConnect.write(this, all, err -> runOnUiThread(() -> {
+                Ui.toast(this, err == null ? getString(R.string.ecg_hc_written, all.size()) : getString(R.string.ecg_hc_failed, err));
+                render();
+            }));
         }
     }
 
@@ -88,6 +98,12 @@ public final class EcgActivity extends Activity {
         boolean accepted = EcgConsent.accepted(this);
         hc.setEnabled(EcgHealthConnect.available(this) && accepted);        // after consent only
         withdraw.setVisibility(accepted ? android.view.View.VISIBLE : android.view.View.GONE);
+        boolean lost = EcgConsent.healthConnect(this) && EcgHealthConnect.available(this) && !EcgHealthConnect.permitted(this);
+        int pending = EcgConsent.healthConnect(this) ? EcgConsent.hcPending(this).size() : 0;
+        hcStatus.setText(lost ? getString(R.string.ecg_hc_permission_lost) : pending > 0 ? getString(R.string.ecg_hc_pending, pending) : "");
+        hcStatus.setVisibility(lost || pending > 0 ? android.view.View.VISIBLE : android.view.View.GONE);
+        hcRetry.setVisibility(!lost && pending > 0 ? android.view.View.VISIBLE : android.view.View.GONE);
+        hcRetry.setEnabled(true);
         list.removeAllViews();
         new Thread(() -> {
             List<Recording> all = EcgStore.all(this);

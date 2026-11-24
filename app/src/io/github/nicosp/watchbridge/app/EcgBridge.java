@@ -44,11 +44,13 @@ final class EcgBridge {
                 if (ch != null) ch.send(message); else Log.w(TAG, "no ECG service on the connection");
             }
             public void received(List<Recording> added, List<Recording> all) {
-                if (EcgConsent.healthConnect(ctx)) EcgHealthConnect.write(ctx, added, null);
+                if (EcgConsent.healthConnect(ctx)) EcgHealthConnect.saveNew(ctx, added);
                 Intent open = added.size() == 1
                     ? new Intent(ctx, EcgRecordingActivity.class).putExtra(EcgRecordingActivity.EXTRA_ID, EcgStore.id(added.get(0)))
                     : new Intent(ctx, EcgActivity.class);
-                PendingIntent tap = PendingIntent.getActivity(ctx, 0, open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                // a request code per recording, so an older notification still opens its own recording
+                int req = added.size() == 1 ? EcgStore.id(added.get(0)).hashCode() : 0x4ec7;
+                PendingIntent tap = PendingIntent.getActivity(ctx, req, open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
                 Notify.post(ctx, ctx.getString(R.string.ecg_received_title),
                     added.size() == 1 ? ctx.getString(R.string.ecg_received_one) : ctx.getString(R.string.ecg_received_many, added.size()), tap);

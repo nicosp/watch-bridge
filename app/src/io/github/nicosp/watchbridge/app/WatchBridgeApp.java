@@ -7,5 +7,7 @@ public final class WatchBridgeApp extends Application {
     @Override public void onCreate() {
         super.onCreate();
         CrashLog.install(this);
+        if (getPackageName().equals(getProcessName()))                     // not in the isolated WSM process
+            new Thread(() -> { try { EcgHealthConnect.retryPending(this, false, null); } catch (Throwable ignored) {} }, "ecg-hc-retry").start();
     }
 }

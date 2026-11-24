@@ -41,10 +41,15 @@ final class EcgHealthConnect {
 
     /** Write (or replace) the recordings; done gets null on success, else the reason. Any thread. */
     static void write(Context ctx, List<Recording> recs, Consumer<String> done) {
-        Consumer<String> d = done != null ? done : r -> { if (r != null) Log.w(TAG, r); };
-        if (!permitted(ctx)) { d.accept("no permission"); return; }
-        if (android.os.Build.VERSION.SDK_INT < 36) return;
         Context c = ctx.getApplicationContext();
+        List<String> ids = new ArrayList<>(); for (Recording r : recs) ids.add(EcgStore.id(r));
+        Consumer<String> d = err -> {                                     // keep track of what isn't saved yet
+            if (err == null) EcgConsent.hcPending(c, java.util.Collections.emptyList(), ids);
+            else { Log.w(TAG, "not saved: " + err); if (EcgConsent.healthConnect(c)) EcgConsent.hcPending(c, ids, java.util.Collections.emptyList()); }
+            if (done != null) done.accept(err);
+        };
+        if (!permitted(c)) { d.accept(NO_PERMISSION); return; }
+        if (android.os.Build.VERSION.SDK_INT < 36) return;
         withSource(c, true, (id, err) -> {
             if (id == null) { d.accept(err); return; }
             upsert(c, id, recs, err2 -> {
@@ -54,6 +59,40 @@ final class EcgHealthConnect {
                 } else d.accept(err2);
             });
         });
+    }
+
+    static final String NO_PERMISSION = "no permission";
+
+    /** New recordings arrived: save them with anything that failed before; a notification if it fails. */
+    static void saveNew(Context ctx, List<Recording> added) {
+        Context c = ctx.getApplicationContext();
+        List<String> ids = new ArrayList<>(); for (Recording r : added) ids.add(EcgStore.id(r));
+        EcgConsent.hcPending(c, ids, java.util.Collections.emptyList());
+        retryPending(c, true, null);
+    }
+    /** Save what failed before. notify: post a notification if it fails (the ECG screen shows it instead);
+     *  after (any thread, may be null) runs once it is done. */
+    static void retryPending(Context ctx, boolean notify, Runnable after) {
+        Context c = ctx.getApplicationContext();
+        Runnable done = after != null ? after : () -> {};
+        if (!EcgConsent.healthConnect(c) || !available(c)) { done.run(); return; }
+        java.util.Set<String> pending = EcgConsent.hcPending(c);
+        if (pending.isEmpty()) { done.run(); return; }
+        List<Recording> recs = new ArrayList<>();
+        List<String> missing = new ArrayList<>();
+        for (String id : pending) { Recording r = EcgStore.load(c, id); if (r != null) recs.add(r); else missing.add(id); }
+        if (!missing.isEmpty()) EcgConsent.hcPending(c, java.util.Collections.emptyList(), missing);   // deleted meanwhile
+        if (recs.isEmpty()) { done.run(); return; }
+        write(c, recs, err -> { if (err != null && notify) notifyFailure(c, err); done.run(); });
+    }
+    private static void notifyFailure(Context c, String err) {
+        int n = EcgConsent.hcPending(c).size();
+        android.app.PendingIntent tap = android.app.PendingIntent.getActivity(c, 0x4ec6,
+            new android.content.Intent(c, EcgActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+            android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT);
+        Notify.post(c, c.getString(io.github.nicosp.watchbridge.R.string.ecg_hc_fail_title),
+            NO_PERMISSION.equals(err) ? c.getString(io.github.nicosp.watchbridge.R.string.ecg_hc_no_permission)
+                                      : c.getString(io.github.nicosp.watchbridge.R.string.ecg_hc_fail_text, n, err), tap);
     }
 
     private interface SourceCb { void got(String id, String err); }
