@@ -162,10 +162,10 @@ the **Artifacts** of its Tests run.
 
 ### Good first tasks
 
-- **Unimplemented services.** `services/email` (email notifications) and
-  `services/camera` (camera remote) have a protocol spec but no code yet; each
-  spec ends with a "minimum useful" section. They are tracked as
-  [issues labelled `help wanted`](https://github.com/nicosp/watch-bridge/labels/help%20wanted).
+- **Issues labelled [`help wanted`](https://github.com/nicosp/watch-bridge/labels/help%20wanted)
+  or [`good first issue`](https://github.com/nicosp/watch-bridge/labels/good%20first%20issue).**
+  (`services/email` is specified but not planned: mail apps' notifications
+  already reach the watch, and an inbox would need a mail client in the app.)
 - **Open questions** in the specs, marked `TODO(capture)` or "unconfirmed".
 
 ### Rules

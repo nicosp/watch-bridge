@@ -1,5 +1,11 @@
 # Email service (saemail): protocol spec
 
+> **Not planned.** Mail apps' notifications already reach the watch through the
+> notification service, with their actions. This service would only add the watch's
+> Email app, fed from those same notifications (no other source on non-Samsung phones),
+> and its own alert would duplicate theirs. A real inbox would need a mail client
+> (IMAP or Gmail API) inside Watch Bridge. Kept as reference.
+
 Profile `/system/emailnotification`, channel **100**, phone = **provider** (see
 ../SAP-REGISTRY.md: `| /system/emailnotification | email | provider | 100 | enable | low/low | 2 |`).
 The phone side is `com.samsung.accessory.saproviders.saemail.backend.SAEmailProviderImpl`.
