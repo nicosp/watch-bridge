@@ -20,8 +20,9 @@ interoperability. This project is not affiliated with or endorsed by Samsung.
 
 Android 13 or later, on an arm64 phone (Samsung's security library is arm64;
 x86_64 Chromebooks and emulators with ARM translation work too). Health sync
-needs Android 14, where Health Connect is part of Android. On Android 13 the
-watch still connects; its health data just isn't saved.
+needs Android 14, where Health Connect is part of Android. On Android 13 health
+sync is off: Watch Bridge doesn't ask the watch for health data, and the
+rest works as usual.
 
 ## Supported watches
 

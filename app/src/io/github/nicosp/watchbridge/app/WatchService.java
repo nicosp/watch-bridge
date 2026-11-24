@@ -229,7 +229,7 @@ public class WatchService extends Service {
             localNetworkGuard(io.github.nicosp.watchbridge.services.WebProxy.publicOnly()), m -> Log.i("WebProxy", m));
         startWeatherPush();
         healthCh       = new ServiceChannel(c, service("/system/watch_pedometer"), 999);
-        startHealthPoll();
+        if (Features.available(Features.HEALTH)) startHealthPoll();   // Android 13: no health sync at all
     }
 
     private final java.util.concurrent.ExecutorService router = java.util.concurrent.Executors.newSingleThreadExecutor();

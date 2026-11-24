@@ -39,9 +39,12 @@ public class MainActivity extends Activity {
         Ui.header(this, root, "On your watch");
         for (java.util.Map.Entry<String, String> e : Features.ALL.entrySet()) {
             if (e.getKey().equals("/system/hostmanager")) continue;          // a developer switch (Developer options)
+            if (!Features.available(e.getKey())) continue;
             Ui.switchRow(this, root, e.getValue(), Features.enabled(this, e.getKey()), on -> { Features.set(this, e.getKey(), on); renderChecklist(); });
         }
-        Ui.switchRow(this, root, "Health: sync the full history (off: today's summary only)", Features.healthFull(this), on -> Features.set(this, Features.HEALTH_FULL, on));
+        if (HealthBridge.available())
+            Ui.switchRow(this, root, "Health: sync the full history (off: today's summary only)", Features.healthFull(this), on -> Features.set(this, Features.HEALTH_FULL, on));
+        else Ui.note(this, root, "Health sync needs Android 14 or later (Health Connect), so it's off: your watch's health data stays on the watch.");
         Ui.note(this, root, "Changes apply right away. Health mode changes apply the next time the watch connects.");
 
         Ui.header(this, root, "Send to your watch");
