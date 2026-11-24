@@ -368,6 +368,18 @@ if step "App starts on the emulator (catches crashes on that Android version)"; 
   fi
 fi
 
+if step "App screens on the emulator (app/test/ui-smoke.sh)"; then
+  if ! have_emulator; then
+    skip "no emulator attached (start one with ./test-emulator.sh start)" optional
+  elif ! "$ADB" shell pm path io.github.nicosp.watchbridge </dev/null | grep -q package:; then
+    skip "the app isn't installed (the start-up step didn't run)" optional
+  else
+    UIOUT="$(bash "$HERE/app/test/ui-smoke.sh" 2>&1)"; UIRC=$?
+    echo "$UIOUT" | grep -E "^\s+(PASS|FAIL)|UI SMOKE"
+    [ $UIRC -eq 0 ] || fail "app screens"
+  fi
+fi
+
 if step "App build with Samsung's libraries (for your own use)"; then
   if [ -f "$SAMSUNG_ACCESSORY_APK" ]; then
     if BUILDOUT="$(WSM_LIBS=bundle bash "$HERE/app/build-app.sh" 2>&1)"; then

@@ -343,6 +343,10 @@ There is no Gradle build. The scripts call `javac`, `d8`, `aapt2` and
 - **Codec tests on Android's runtime**: with the emulator attached, the same
   test classes also run under Android's own runtime (`app_process`), whose
   `org.json`, regex and networking differ slightly from the desktop JVM's.
+- **App screens** (`app/test/ui-smoke.sh`, with the emulator): opens the main
+  screen, Watch faces, Developer options with the install dialog (a test face),
+  Send a report and the camera screen (driven as the watch would), and fails on
+  any crash. Runs on CI's Android 13 emulator too.
 - **App builds**: the shareable APK (`WSM_LIBS=none`) needs the Android NDK;
   the build with Samsung's libraries bundled needs the Samsung APK.
 
