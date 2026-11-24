@@ -17,4 +17,8 @@ cp "$tmp/lib/arm64-v8a/libwsm2.so" "$B/"
 "$CC" -O2 -Wall -Wextra -Werror -fstack-protector-strong -D_FORTIFY_SOURCE=2 \
   -I "$ROOT/app/wsm-jni" -o "$B/wsmcli" "$HERE/wsmcli.c" \
   -L "$B" -lwsm2 -Wl,-rpath,'$ORIGIN' -Wl,--allow-shlib-undefined -Wl,-z,max-page-size=16384
-echo "built $B/wsmcli (run it with re/wsm-cli/run.sh)"
+# wsmcli-trace: the same tool, plus trace.c: logs the crypto calls libwsm2.so makes (README, "Tracing")
+"$CC" -O2 -Wall -Wextra -Werror -fstack-protector-strong -D_FORTIFY_SOURCE=2 \
+  -I "$ROOT/app/wsm-jni" -o "$B/wsmcli-trace" "$HERE/wsmcli.c" "$HERE/trace.c" \
+  -L "$B" -lwsm2 -ldl -Wl,--export-dynamic -Wl,-rpath,'$ORIGIN' -Wl,--allow-shlib-undefined -Wl,-z,max-page-size=16384
+echo "built $B/wsmcli and $B/wsmcli-trace (run them with re/wsm-cli/run.sh, re/wsm-cli/trace.sh)"

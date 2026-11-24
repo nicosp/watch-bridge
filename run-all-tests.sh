@@ -214,9 +214,9 @@ fi
 
 if step "wsmcli compiles (re/wsm-cli, syntax check without Samsung's library)"; then
   if [ -x "$NDKCC" ]; then
-    if out="$("$NDKCC" -fsyntax-only -Wall -Wextra -Werror -I "$HERE/app/wsm-jni" "$HERE/re/wsm-cli/wsmcli.c" 2>&1)"; then
-      echo "RESULT: wsmcli.c compiles"
-    else echo "$out" | head -30; fail "wsmcli.c does not compile"; fi
+    if out="$("$NDKCC" -fsyntax-only -Wall -Wextra -Werror -I "$HERE/app/wsm-jni" "$HERE/re/wsm-cli/wsmcli.c" "$HERE/re/wsm-cli/trace.c" 2>&1)"; then
+      echo "RESULT: wsmcli.c and trace.c compile"
+    else echo "$out" | head -30; fail "wsmcli.c or trace.c does not compile"; fi
   else
     skip "Android NDK not installed (optional; see README)" optional
   fi

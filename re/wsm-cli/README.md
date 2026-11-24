@@ -93,3 +93,21 @@ provider and consumer ids gives both sides the same channel key for
 
 The watch side is the same binary started again (`exec`, not just `fork`), so
 it gets its own copy of the library's global state.
+
+## Tracing
+
+`wsmcli-trace` (built alongside) logs every crypto call `libwsm2.so`'s WSM code makes, with its
+inputs, outputs and call site: elliptic-curve keys and ECDH, SHA-256/512, HMAC, AES-GCM/CTR/CBC,
+random bytes, big-number division. It works by defining those BoringSSL functions in the
+executable, which the library's PLT calls then reach first (`trace.c`). That's how the protocol
+in `re/WSM-PROTOCOL.md` was reconstructed.
+
+```sh
+re/wsm-cli/trace.sh -n 1 handshake               # -> private/wsm-trace/<time>-<pid>/
+SEED=1 re/wsm-cli/trace.sh -n 1 handshake        # deterministic random bytes: repeatable
+re/wsm-cli/trace.sh -n 1 encrypt -t 'hello'      # AppCipher
+.venv/bin/python re/wsm_model.py verify private/wsm-trace/<run>   # does the model reproduce it?
+```
+
+The logs contain the keys of these made-up test sessions, and go to `private/`.
+
