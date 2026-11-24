@@ -7,8 +7,9 @@ body:
       value: |
         Thanks for testing! Please read CONTRIBUTING.md in the repository first.
         **Never post your watch's serial number or IMEI**, the full diagnostics zip, raw frames,
-        or files copied from the watch. Attach only the `-public` files made by
-        `capture/redact-diagnostics.py`, after reading them.
+        or files copied from the watch. Attach the zip from the app's **Send a report…**
+        (personal data removed; read its preview first), or `-public` files made by
+        `capture/redact-diagnostics.py`.
   - type: dropdown
     id: watch-family
     attributes:
@@ -95,7 +96,7 @@ body:
     attributes:
       label: Privacy check
       options:
-        - label: I attached only redacted (`-public`) files and read them before posting.
+        - label: I attached only redacted files (the app's **Send a report…** zip, or `-public` files) and read them before posting.
           required: false
         - label: This report contains no serial number, IMEI, Samsung binaries or full diagnostics.
           required: true

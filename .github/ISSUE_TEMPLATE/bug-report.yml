@@ -1,0 +1,55 @@
+name: Bug report
+description: Something wrong that isn't about a specific watch, e.g. the build, the tests, the app on the phone, or the docs.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For how a real watch behaved, use the **Watch report** form instead.
+        Security problems go through SECURITY.md, not a public issue.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Building the app
+        - Tests (run-all-tests.sh, emulator, CI)
+        - Adding Samsung's library in the app
+        - The app on the phone (not the watch connection)
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: The error or the end of the command's output. For build and test problems, `./doctor.sh` output helps too.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Watch Bridge version or commit
+      placeholder: e.g. 1.0.0, or the output of `git rev-parse --short HEAD`
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Your system
+      description: For the app, the phone model and Android version; for the build or tests, the OS, JDK and NDK versions.
+      placeholder: e.g. Debian 13, JDK 17, NDK 27.2; or Pixel 9, Android 17
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy check
+      options:
+        - label: This report contains no personal data, serial numbers, IMEI, Samsung binaries or full diagnostics.
+          required: true
