@@ -15,6 +15,11 @@ pass() { echo "  PASS $1"; }
 failm() { echo "  FAIL $1"; fails=1; }
 adb_() { "$ADB" "$@" </dev/null; }
 
+# ---- screen size: swipes scale with it (CI's default emulator is smaller than a phone) ----
+read -r SW SH < <(adb_ shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | tr 'x' ' ')
+SW=${SW:-1080}; SH=${SH:-2400}
+CX=$((SW / 2)); YLO=$((SH * 3 / 10)); YHI=$((SH * 7 / 10)); YBOT=$((SH * 7 / 8))
+
 # ---- uiautomator helpers ----
 dump_raw() { adb_ shell uiautomator dump /sdcard/wb-ui.xml >/dev/null 2>&1; adb_ shell cat /sdcard/wb-ui.xml > "$WORK/ui.xml" 2>/dev/null; }
 # dump the screen; a slow emulator (CI) can show "<app> isn't responding" over everything: wait it out
@@ -34,7 +39,7 @@ find_() {
   local _
   for _ in $(seq 1 "${2:-6}"); do
     dump; has "$1" && return 0
-    adb_ shell input swipe 540 1700 540 700 300; sleep 0.7
+    adb_ shell input swipe $CX $YHI $CX $YLO 600; sleep 0.7   # slow drag (see top)
   done
   return 1
 }
@@ -59,7 +64,7 @@ menu() {
 }
 # what's on screen (for a failure message)
 seen() { grep -oE 'text="[^"]+"' "$WORK/ui.xml" | cut -d'"' -f2 | head -12 | paste -sd '|' - | cut -c1-300; }
-top() { adb_ shell input swipe 540 600 540 1900 200; adb_ shell input swipe 540 600 540 1900 200; adb_ shell input swipe 540 600 540 1900 200; sleep 1.5; }
+top() { local _; for _ in 1 2 3 4; do adb_ shell input swipe $CX $YLO $CX $YBOT 600; done; sleep 1.5; }   # a slow drag: a fast one can land as a tap on small screens
 home() { adb_ shell am start -S -W -n "$PKG/.app.MainActivity" >/dev/null; sleep 2; top; }   # -S: a fresh start at the main screen
 check() { if find_ "$2" "${3:-6}"; then pass "$1"; else failm "$1 (no \"$2\" on screen; it shows: $(seen))"; fi; }
 
@@ -67,6 +72,7 @@ adb_ shell pm path "$PKG" | grep -q package: || { echo "the app isn't installed"
 adb_ shell pm grant "$PKG" android.permission.CAMERA 2>/dev/null
 adb_ shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS 2>/dev/null
 adb_ logcat -c -b crash 2>/dev/null; adb_ shell am force-stop "$PKG"
+adb_ shell "am broadcast -n $PKG/.app.DebugInject --es faces ''" >/dev/null 2>&1   # no saved face list left from earlier runs
 
 # 1. main screen
 home
@@ -82,7 +88,7 @@ adb_ shell "am broadcast -n $PKG/.app.DebugInject --es faces '$FACES' --es curre
 home; find_ 'Watch faces"' >/dev/null; tap "Watch faces"; sleep 2
 check "Watch faces: the saved list shows while not connected" "last list the watch sent"
 check "Watch faces: the face showing is marked" "Info Board.On the watch now"
-dump
+find_ 'Tom Face"' 10 >/dev/null                                        # small screens: scroll it into view
 b="$(grep -oE "text=\"Tom Face\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]" "$WORK/ui.xml" | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]$')"
 if [ -n "$b" ]; then
   IFS='[],' read -r _ x1 y1 _ x2 y2 _ <<<"$b"; X=$(( (x1 + x2) / 2 )); Y=$(( (y1 + y2) / 2 ))
@@ -90,14 +96,14 @@ if [ -n "$b" ]; then
   check "Watch faces: touch and hold offers move and remove for an installed face" "Remove from the watch" 1
   check "Watch faces: ... and Move up (not Move down: it's last)" "Move up" 1
   if has "Move down"; then failm "Watch faces: Move down offered for the last face"; fi
-  tap "Remove from the watch"; sleep 1.5
+  tap "Remove from the watch"; sleep 1.5; top                 # the status line is at the top
   check "Watch faces: nothing is removed without the watch" "Connect the watch first" 1
 else failm "Watch faces: the saved face isn't listed"; fi
 adb_ shell "am broadcast -n $PKG/.app.DebugInject --es faces ''" >/dev/null
 
 # 3. Developer options and the install dialog with a test watch face
 home; menu "Developer options" || failm "Developer options: the menu didn't open it (screen: $(seen))"
-check "Developer options: the experimental install section" "Install a watch face or app file" 10
+check "Developer options: the experimental install section" "Install a watch face or app file" 20
 ( cd "$WORK" && keytool -genkeypair -keystore k.p12 -storepass testpass -alias a -keyalg EC -groupname secp256r1 \
     -dname "CN=GEAR2 PROD Public Distributor" -validity 2 >/dev/null 2>&1 \
   && keytool -exportcert -keystore k.p12 -storepass testpass -alias a -file c.der >/dev/null 2>&1 \

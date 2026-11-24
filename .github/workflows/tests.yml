@@ -101,6 +101,7 @@ jobs:
           api-level: 33   # the app's minSdk
           arch: x86_64
           target: google_apis
+          profile: pixel_2   # a phone-sized screen (1080x1920) for app/test/ui-smoke.sh
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-metrics
           script: STRICT=1 ./run-all-tests.sh
