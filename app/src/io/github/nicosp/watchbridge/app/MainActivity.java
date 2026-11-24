@@ -138,7 +138,7 @@ public class MainActivity extends Activity {
         if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName()))
             rows.add(() -> item("Android may stop Watch Bridge in the background", "Allow running in the background",
                 v -> startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + getPackageName())))));
-        if (Features.enabled(this, "/system/watch_pedometer") && checkSelfPermission("android.permission.health.WRITE_STEPS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
+        if (Features.enabled(this, "/system/watch_pedometer") && HealthBridge.available() && checkSelfPermission("android.permission.health.WRITE_STEPS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
             rows.add(() -> item("Health data from the watch has nowhere to go", "Allow Health Connect", v -> {
                 try { startActivity(new Intent(android.health.connect.HealthConnectManager.ACTION_MANAGE_HEALTH_PERMISSIONS).putExtra(Intent.EXTRA_PACKAGE_NAME, getPackageName())); }
                 catch (Exception e) { Ui.toast(this, "Health Connect not available: " + e.getMessage()); }
@@ -282,13 +282,16 @@ public class MainActivity extends Activity {
             @Override public void onFailure(CharSequence error) { toast("Association failed: " + error); }
         });
     }
-    /** Watch presence by association id (API 36+), then make sure notification access is on. */
+    /** Watch presence (by association id on Android 16+, by address before), then make sure notification access is on. */
+    @SuppressWarnings("deprecation")
     private void onAssociated(android.companion.AssociationInfo info) {
-        try {
-            getSystemService(android.companion.CompanionDeviceManager.class).startObservingDevicePresence(
-                new android.companion.ObservingDevicePresenceRequest.Builder().setAssociationId(info.getId()).build());
-        } catch (Exception e) { toast("Presence monitoring: " + e.getMessage()); }
         String mac = info.getDeviceMacAddress() == null ? null : info.getDeviceMacAddress().toString().toUpperCase(java.util.Locale.ROOT);
+        try {
+            android.companion.CompanionDeviceManager cdm = getSystemService(android.companion.CompanionDeviceManager.class);
+            if (android.os.Build.VERSION.SDK_INT >= 36)
+                cdm.startObservingDevicePresence(new android.companion.ObservingDevicePresenceRequest.Builder().setAssociationId(info.getId()).build());
+            else if (mac != null) cdm.startObservingDevicePresence(mac);
+        } catch (Exception e) { toast("Presence monitoring: " + e.getMessage()); }
         if (newWatchFlow && mac != null) { newWatchFlow = false; bondAndSetUp(mac); toast("Watch found: confirm the pairing code"); return; }
         if (mac != null) {                                             // remember + connect right away
             Intent i = new Intent(this, WatchService.class).putExtra("watch_addr", mac);

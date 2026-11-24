@@ -1,0 +1,9 @@
+# APIs newer than minSdk that re/api-check.py can't see are guarded. One per line:
+#   <Class> <api>     e.g. Foo android/bar/Baz.qux
+#   <Class> *         a class only ever used behind a version check
+# Always say where the check is.
+
+# Health Connect in Android 14 (API 34): only reached through HealthBridge, which returns early
+# below 14 (HealthBridge.available()).
+HealthWriter *
+HealthSample *

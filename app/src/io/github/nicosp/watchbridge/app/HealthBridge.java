@@ -28,7 +28,11 @@ final class HealthBridge {
     static final ShealthSync SYNC = new ShealthSync();
     private HealthBridge() {}
 
+    /** Health Connect is part of Android from 14 (API 34); on 13 it's a separate app with another API. */
+    static boolean available() { return android.os.Build.VERSION.SDK_INT >= 34; }
+
     static synchronized void onSyncRecords(Context ctx, List<ShealthSync.Rec> recs) {
+        if (!available()) { Log.i(TAG, "watch history: " + recs.size() + " records, not saved (Health Connect needs Android 14)"); return; }
         SharedPreferences p = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE);
         Set<String> days = new HashSet<>(p.getStringSet("bin_days", new HashSet<>()));
         int n = 0;
@@ -44,7 +48,7 @@ final class HealthBridge {
     }
 
     static synchronized void onSummary(Context ctx, HealthWireCodec.Summary s) {
-        if (s == null || s.timeMs <= 0) return;
+        if (s == null || s.timeMs <= 0 || !available()) return;
         SharedPreferences p = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE);
         Log.i(TAG, "watch summary: " + s.steps + " steps, HR " + s.lastHeartRate + ", sleep " + (s.sleepMs / 60000) + " min, " + s.calories + " kcal");
         if (p.getBoolean("full_sync_seen", false)) return;            // full history works: the summary would double count

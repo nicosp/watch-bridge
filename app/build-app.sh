@@ -47,9 +47,9 @@ fi
 
 # 3. dex + package + sign
 mapfile -t CLASSES < <(find "$B/classes" -name '*.class' | LC_ALL=C sort)
-"$BT/d8" --min-api 26 --output "$B" "${CLASSES[@]}" --lib "$JAR"
+"$BT/d8" --min-api 33 --output "$B" "${CLASSES[@]}" --lib "$JAR"
 "$BT/aapt2" link -I "$JAR" --manifest "$HERE/AndroidManifest.xml" \
-  --min-sdk-version 26 --target-sdk-version 34 -o "$B/base.apk" \
+  --min-sdk-version 33 --target-sdk-version 34 -o "$B/base.apk" \
   ${VERSION_NAME:+--version-name "$VERSION_NAME"} ${VERSION_CODE:+--version-code "$VERSION_CODE"} --replace-version
 cd "$B"; cp base.apk app-unsigned.apk
 # Same bytes on every machine: fixed timestamps (in UTC), no extra file attributes, fixed order.

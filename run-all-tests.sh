@@ -45,6 +45,8 @@ jc() {
 need_jar()  { [ -f "$JAR" ] || { skip "android.jar not found (install an SDK platform; see ./doctor.sh)"; return 1; }; }
 need_json() { [ -n "$JSON_JAR" ] && [ -f "$JSON_JAR" ] || { skip "org.json jar not found (run ./doctor.sh --fix)"; return 1; }; }
 NDKCC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+# Samsung's library is arm64: x86_64 emulators need ARM translation (Android 13 images don't have it).
+have_arm64() { "$ADB" shell getprop ro.product.cpu.abilist </dev/null 2>/dev/null | grep -q arm64-v8a; }
 have_emulator() { [ -x "$ADB" ] && "$ADB" devices 2>/dev/null | grep -q "emulator-.*device"; }
 
 # Every codec the host manager and router tests link against.
@@ -250,6 +252,8 @@ fi
 if step "WSM crypto integration test (emulator)"; then
   if ! have_emulator; then
     skip "no emulator attached (start one with ./test-emulator.sh start)" optional
+  elif ! have_arm64; then
+    skip "this emulator can't run arm64 code (no ARM translation), which Samsung's library is" optional
   elif ! have_wsm_engine; then
     skip "needs Samsung's libwsm2.so: the file at $WSM_ENGINE, or the Samsung Accessory Service APK (GET-SAMSUNG-LIBRARY.md)" optional
   elif [ "$WSM_JNI" = open ] && [ ! -x "$NDKCC" ]; then
@@ -262,6 +266,8 @@ fi
 if step "Simulated watch (real SapConnection vs simulated watch, emulator)"; then
   if ! have_emulator; then
     skip "no emulator attached (start one with ./test-emulator.sh start)" optional
+  elif ! have_arm64; then
+    skip "this emulator can't run arm64 code (no ARM translation), which Samsung's library is" optional
   elif ! have_wsm_engine; then
     skip "needs Samsung's libwsm2.so: the file at $WSM_ENGINE, or the Samsung Accessory Service APK (GET-SAMSUNG-LIBRARY.md)" optional
   elif [ "$WSM_JNI" = open ] && [ ! -x "$NDKCC" ]; then
@@ -279,6 +285,8 @@ if step "Simulated watch with the open-source WSM bridge (WSM_JNI=open, emulator
     skip "Android NDK not installed (optional; see README)" optional
   elif ! have_emulator; then
     skip "no emulator attached (start one with ./test-emulator.sh start)" optional
+  elif ! have_arm64; then
+    skip "this emulator can't run arm64 code (no ARM translation), which Samsung's library is" optional
   elif [ ! -f "$SAMSUNG_ACCESSORY_APK" ]; then
     skip "no Samsung APK: the previous step already used the open-source bridge" optional
   else
@@ -303,6 +311,54 @@ if step "Release APK build (WSM_LIBS=none: no Samsung code, users add libwsm2.so
     else echo "RESULT: release APK built OK: our bridge and loader, no Samsung code"; fi
   else
     echo "$BUILDOUT" | tail -30; fail "release APK build"
+  fi
+fi
+
+if step "Android versions: no API newer than minSdk without a version check (re/api-check.py)"; then
+  MINSDK="$(sed -nE 's/.*<uses-sdk android:minSdkVersion="([0-9]+)".*/\1/p' "$HERE/app/AndroidManifest.xml")"
+  APIXML="$(dirname "$JAR")/data/api-versions.xml"
+  if [ ! -d "$HERE/app/build/classes" ]; then
+    skip "no app build to check (the release build step didn't run)" optional
+  elif [ ! -f "$APIXML" ] || ! command -v python3 >/dev/null; then
+    skip "needs python3 and the SDK platform's data/api-versions.xml" optional
+  else
+    python3 -I "$HERE/re/api-check.py" "$HERE/app/build/classes" "$APIXML" "$MINSDK" "$HERE/re/api-check-allow.txt" || fail "Android API levels"
+  fi
+fi
+
+if step "App starts on the emulator (catches crashes on that Android version)"; then
+  PKG=io.github.nicosp.watchbridge APK="$HERE/app/build/app.apk"
+  if ! have_emulator; then
+    skip "no emulator attached (start one with ./test-emulator.sh start)" optional
+  elif [ ! -f "$APK" ]; then
+    skip "no APK (the release build step didn't run)" optional
+  else
+    echo "Android $("$ADB" shell getprop ro.build.version.release </dev/null | tr -d '\r') (API $("$ADB" shell getprop ro.build.version.sdk </dev/null | tr -d '\r'))"
+    # The APK's native code is arm64 only and runs only during a watch connection. On an emulator
+    # without ARM translation (e.g. Android 13 x86_64 images), install a copy without it: this step
+    # checks that the app's Java code starts on this Android version.
+    if ! "$ADB" shell getprop ro.product.cpu.abilist </dev/null | grep -q arm64-v8a; then
+      echo "no arm64 support on this emulator: installing the APK without its native libraries"
+      T="$(mktemp -d)"; cp "$APK" "$T/full.apk"; zip -q -d "$T/full.apk" 'lib/*'
+      "$BT/zipalign" -f 4 "$T/full.apk" "$T/nolib.apk"
+      KS_PASS="$CI_TEST_KEY_PASSWORD" "$BT/apksigner" sign --ks "$CI_TEST_KEYSTORE" --ks-key-alias "$CI_TEST_KEY_ALIAS" --ks-pass env:KS_PASS "$T/nolib.apk" 2>/dev/null
+      APK="$T/nolib.apk"
+    fi
+    # replaces any Watch Bridge on this (test) emulator; a build signed with another key is uninstalled first
+    if ! out="$("$ADB" install -r "$APK" 2>&1 </dev/null)"; then
+      if echo "$out" | grep -q UPDATE_INCOMPATIBLE; then "$ADB" uninstall "$PKG" >/dev/null </dev/null; out="$("$ADB" install "$APK" 2>&1 </dev/null)"; fi
+    fi
+    if ! "$ADB" shell pm path "$PKG" </dev/null | grep -q package:; then
+      echo "$out" | tail -3; fail "install the app"
+    else
+      "$ADB" logcat -c </dev/null
+      "$ADB" shell am start -W -n "$PKG/.app.MainActivity" >/dev/null </dev/null; sleep 4
+      crash="$("$ADB" logcat -d -b crash </dev/null | grep -A12 "Process: $PKG" | head -14)"
+      if [ -n "$crash" ]; then echo "$crash"; fail "the app crashed on start"
+      elif [ -z "$("$ADB" shell pidof "$PKG" </dev/null)" ]; then fail "the app isn't running after start"
+      else echo "RESULT: the app started and is running"; fi
+      "$ADB" shell am force-stop "$PKG" </dev/null
+    fi
   fi
 fi
 

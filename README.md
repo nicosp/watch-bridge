@@ -16,6 +16,13 @@ interoperability. This project is not affiliated with or endorsed by Samsung.
 > end-to-end against a real watch. Expect rough edges. Read
 > [Safety](#safety) before connecting a watch you care about.
 
+## Supported phones
+
+Android 13 or later, on an arm64 phone (Samsung's security library is arm64;
+x86_64 Chromebooks and emulators with ARM translation work too). Health sync
+needs Android 14, where Health Connect is part of Android. On Android 13 the
+watch still connects; its health data just isn't saved.
+
 ## Supported watches
 
 Watch Bridge was built from the Galaxy Watch3 plugin. Samsung's plugins for the
@@ -369,6 +376,22 @@ Then:
 ./run-all-tests.sh
 ./test-emulator.sh stop
 ```
+
+To check the oldest supported Android (13, the app's minSdk), use a second AVD.
+Its x86_64 images have no ARM translation, so the steps that need Samsung's
+library skip there, and the start-up step installs the APK without its native
+code; CI's Android-runtime job runs the same way:
+
+```sh
+sdkmanager "system-images;android-33;google_apis_playstore;x86_64"
+avdmanager create avd -n wb-api33 -d pixel_6 -k "system-images;android-33;google_apis_playstore;x86_64"
+AVD=wb-api33 ./test-emulator.sh start
+```
+
+`./run-all-tests.sh` also checks that the app calls no Android API newer than
+its minSdk without a version check (`re/api-check.py`, a stand-in for Android
+Lint's NewApi check); exceptions are listed with their reason in
+`re/api-check-allow.txt`.
 
 `test-emulator.sh` reports the emulator's own error if it fails to start (for
 example too little disk space; `./doctor.sh` shows how much is free).

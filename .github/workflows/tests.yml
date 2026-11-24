@@ -66,9 +66,11 @@ jobs:
           retention-days: 30
 
   android-runtime:
-    # The codec tests again, on an emulator, so org.json, regex and networking
-    # are Android's own. Pull requests only: it takes several minutes. The
-    # Samsung-dependent emulator steps skip here (no Samsung APK in CI).
+    # On the oldest supported Android (13, the app's minSdk): the codec tests
+    # again, so org.json, regex and networking are Android's own, and the app
+    # must start without crashing. Pull requests only: it takes several
+    # minutes. The Samsung-dependent emulator steps skip here (no Samsung
+    # library in CI, and no ARM translation in Android 13 images).
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -88,7 +90,7 @@ jobs:
       - name: Run tests on an emulator
         uses: reactivecircus/android-emulator-runner@62dbb605bba737720e10b196cb4220d374026a6d   # v2.33.0 (third-party: pinned to a commit, since a tag can be moved)
         with:
-          api-level: 34
+          api-level: 33   # the app's minSdk
           arch: x86_64
           target: google_apis
           disable-animations: true
