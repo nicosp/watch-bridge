@@ -170,6 +170,7 @@ if step "Dedicated codec tests (one per service folder)"; then
     if jc "$CODEC_OUT" "$JSON_JAR" "${ALL_CODECS[@]}"; then
   codec_test alarm AlarmTests
   codec_test camera CameraTests
+  codec_test ecg EcgTests
   codec_test calendar CalendarTests
   codec_test diagnostics RedactorTests
   codec_test findphone FmpTests

@@ -82,6 +82,7 @@ final class Features {
         for (Map.Entry<String, String> e : ALL.entrySet())
             b.append(enabled(c, e.getKey()) ? "on  " : "OFF ").append(e.getValue()).append(available(c, e.getKey()) ? "" : " (no Health Connect on this phone)").append('\n');
         b.append(healthFull(c) ? "on  " : "OFF ").append("Health: full history (we act as Samsung Health)\n");
+        if (c != null) b.append(EcgConsent.summary(c));
         return b.toString();
     }
 }

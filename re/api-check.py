@@ -61,6 +61,14 @@ GUARD = re.compile(r'getstatic\s+#\d+\s+// Field android/os/Build\$VERSION\.SDK_
 CONST = re.compile(r'(?:bipush|sipush)\s+(\d+)|iconst_(\d)')
 
 
+def strip_generics(s):
+    """'implements Foo<A, B<C>>' -> 'implements Foo' (class headers carry type arguments)."""
+    prev = None
+    while prev != s:
+        prev, s = s, re.sub(r'<[^<>]*>', '', s)
+    return s
+
+
 def javap(classes):
     files = sorted(str(p) for p in Path(classes).rglob('*.class'))
     out = []
@@ -85,7 +93,7 @@ def main():
     guard = 0
     pending_guard = False
     for line in javap(classes).splitlines():
-        h = HEADER.match(line.strip()) if not line.startswith(' ') else None
+        h = HEADER.match(strip_generics(line.strip())) if not line.startswith(' ') else None
         if h:
             cls = h.group(1).replace('.', '/')
             ours[cls] = [s.strip().replace('.', '/') for g in (h.group(2), h.group(3)) if g for s in g.split(',')]

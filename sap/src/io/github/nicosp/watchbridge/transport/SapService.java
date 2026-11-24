@@ -94,7 +94,10 @@ public final class SapService {
         // Samsung's choice per provider (plugin: count of send() vs secureSend()); hostmanager is per message.
         for (SapService x : s) x.secure = false;
         s.add(new SapService(componentId("/system/watch_pedometer", C, t), "/system/watch_pedometer", "pedometer", C, 999, NOREL, L, PL, BIN, SapProtocol.aspVersion(2, 0), 0));
-        for (SapService x : s) if (x.profile.equals("/system/watch_pedometer")) x.secure = true;   // health: secureSend for Watch3
+        // ECG (services/ecg/ECG.md): the watch's ECG app provides, we consume and open the connection
+        // (Samsung Health Monitor's res/xml/accessoryservices.xml). WatchService leaves it out unless ECG is on.
+        s.add(new SapService(componentId("/app/health/samd/ecg", C, t), "/app/health/samd/ecg", "health.samd.ecg", C, 992, NOREL, L, PL, BIN, SapProtocol.aspVersion(2, 0), 0));
+        for (SapService x : s) if (x.profile.equals("/system/watch_pedometer") || x.profile.equals("/app/health/samd/ecg")) x.secure = true;   // health, ECG: secureSend
         return s;
     }
 }

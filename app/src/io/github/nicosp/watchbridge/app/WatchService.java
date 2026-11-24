@@ -149,7 +149,11 @@ public class WatchService extends Service {
 
     private SapConnection newConnection(String watchAddr) {
         String phoneAddr = BluetoothAdapter.getDefaultAdapter().getAddress();
-        SapConnection c = new SapConnection(watchAddr, phoneAddr, SapService.defaults());
+        // The ECG service is advertised only while ECG is on (after consent): with it off the watch's
+        // ECG app sees no phone app, as without Samsung Health Monitor (services/ecg/ECG.md).
+        java.util.List<SapService> services = new java.util.ArrayList<>(SapService.defaults());
+        if (!EcgConsent.active(this)) services.removeIf(sv -> sv.profile.equals(io.github.nicosp.watchbridge.services.EcgProtocol.PROFILE));
+        SapConnection c = new SapConnection(watchAddr, phoneAddr, services);
         if (Compat.frameCapture(this)) c.setFrameTap(FrameRecorder.start(this));   // before the first byte (handshake + auth)
         c.setGated(CaptureConfig.FORCE_AUTH_MODE, CaptureConfig.PEER_VERSION_OFFSET, CaptureConfig.PEER_AUTHMODE_OFFSET);
         c.setLengthSizeOverride(CaptureConfig.LENGTH_SIZE_OVERRIDE);
@@ -426,6 +430,12 @@ public class WatchService extends Service {
 
     /** Human-readable connection state for the status screen and diagnostics. */
     static boolean isRunning() { return sInstance != null; }
+    /** Drop the current connection; the reconnect loop opens a new one (e.g. ECG was turned on, so the
+     *  services we advertise changed). */
+    static void reconnect() {
+        WatchService w = sInstance; SapConnection c = w == null ? null : w.conn;
+        if (c != null) new Thread(() -> { try { c.close(); } catch (Exception ignored) {} }, "reconnect").start();
+    }
     private volatile boolean libraryMissing;
     /** A watch asked to authenticate and Samsung's library isn't there (see WsmLibrary). */
     static boolean needsLibrary() { WatchService w = sInstance; return w != null && w.libraryMissing; }

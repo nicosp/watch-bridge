@@ -49,6 +49,7 @@ public class PhoneActivity extends Activity {
             public void pedometer(byte[] r) {}
             public void unhandled(String p, String why, byte[] b) { Log.w(T, "routed unhandled " + p + ": " + why); }
             public void camera(byte[] m) { PhoneActivity.camera(c).onMessage(m); }
+            public void ecg(byte[] m) { PhoneActivity.ecg(c).onMessage(m); }
             public boolean healthReportInstalled() { return true; }
             public io.github.nicosp.watchbridge.services.HostManagerSession hostManagerSession() { return HM; }
             public void hostManagerSetupState(io.github.nicosp.watchbridge.services.HostManagerSession.State st) {
@@ -132,6 +133,26 @@ public class PhoneActivity extends Activity {
         } catch (Exception e) { Log.e(T, "FACES_FAIL " + e, e); }
     }
 
+    /** The app's ECG conversation (EcgProtocol.Phone) as EcgBridge uses it, consent given, storage in memory. */
+    private static volatile io.github.nicosp.watchbridge.services.EcgProtocol.Phone ecg; private static volatile SapConnection ecgConn;
+    static synchronized io.github.nicosp.watchbridge.services.EcgProtocol.Phone ecg(SapConnection c) {
+        if (ecg != null && ecgConn == c) return ecg;
+        ecgConn = c;
+        final java.util.Set<String> kept = new java.util.HashSet<>();
+        return ecg = new io.github.nicosp.watchbridge.services.EcgProtocol.Phone(new io.github.nicosp.watchbridge.services.EcgProtocol.Phone.Host() {
+            public boolean active() { return true; }
+            public int[] dob() { return new int[]{ 1980, 0, 1 }; }
+            public boolean oldEnough() { return true; }
+            public boolean leftWrist() { return true; }
+            public boolean store(io.github.nicosp.watchbridge.services.EcgProtocol.Recording r) { return kept.add(r.uuid); }
+            public void send(byte[] m) { try { SapService s = c.service(io.github.nicosp.watchbridge.services.EcgProtocol.PROFILE); c.send(s, s.channelId, m, s.secure); } catch (Exception e) { Log.e(T, "ECG send: " + e, e); } }
+            public void received(java.util.List<io.github.nicosp.watchbridge.services.EcgProtocol.Recording> added, java.util.List<io.github.nicosp.watchbridge.services.EcgProtocol.Recording> all) {
+                for (io.github.nicosp.watchbridge.services.EcgProtocol.Recording r : added) Log.i(T, "ROUTED_ECG " + r.uuid + " " + r.samples.length + " samples");
+            }
+            public String phoneModel() { return android.os.Build.MODEL; }
+            public void log(String m) { Log.i(T, "ecg: " + m); }
+        });
+    }
     /** The app's CameraRemote over the real connection, with a stand-in camera (no screen in this test app). */
     private static volatile io.github.nicosp.watchbridge.services.CameraRemote cam; private static volatile SapConnection camConn;
     static synchronized io.github.nicosp.watchbridge.services.CameraRemote camera(SapConnection c) {

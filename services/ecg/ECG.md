@@ -1,0 +1,136 @@
+# ECG: the watch's ECG app and the phone
+
+The Galaxy Watch3 (and other Tizen watches with ECG) records a single-lead ECG in its own ECG app.
+On Samsung phones the other end is "Samsung Health Monitor" (`com.samsung.android.shealthmonitor`);
+Watch Bridge can take its place. Code: `EcgProtocol.java` (pure Java: envelope, messages, the phone's
+side of the conversation in `EcgProtocol.Phone`, CSV and FHIR export), `EcgTests.java`, and in the
+app `EcgConsent` (switch and consent), `EcgBridge` (the conversation, storage, notification),
+`EcgStore` (files/ecg/), `EcgActivity`, `EcgConsentActivity`, `EcgRecordingActivity`,
+`EcgWaveView` (ECG paper), `EcgExport` (PDF, CSV), `EcgHealthConnect`.
+
+Source: Samsung Health Monitor 1.5.3.011 (phone), decompiled with jadx into
+`private/re/shm-src/` (not in the repository). Status: matches the decompiled code; unit tests
+(`EcgTests`); the simulated watch's ECG stage (`ECG_OK`: the phone opens the service, answers
+`information`, sends terms/profile/wrist and acknowledges a 30 s recording, all encrypted); the
+app's screens, PDF/CSV export and Health Connect writes on the Android 17 emulator. **Not yet
+tried with a real watch.**
+
+**Watch Bridge is not a medical device.** It does not analyse ECGs. It stores and shows what the
+watch recorded, with the watch's own classification label, and exports it. The feature is off by
+default and can only be turned on after the user reads and accepts the terms (below).
+
+## Service
+
+| item | value |
+|---|---|
+| SAP profile | `/app/health/samd/ecg` (blood pressure is `/app/health/samd/bp`, channel 991) |
+| channel | 992, reliability off, low rate, low priority (`res/xml/accessoryservices.xml`) |
+| roles | the watch provides, the phone consumes (and opens the connection) |
+| encryption | `secureSend` (AppCipher), like the health service |
+| ids | phone `com.samsung.mobile.app.health.samd.ecg.common`, watch `com.samsung.wearable.app.health.samd.ecg.common` |
+
+Watch Bridge advertises the service only while ECG is turned on, so with it off the watch behaves
+as if no ECG phone app were installed.
+
+## Envelope (every message)
+
+```json
+{"message": "REQUEST"|"RESPONSE", "sender": "<id>", "receiver": "<id>", "version": 0.1,
+ "sequence_num": <int>, "type": "MESSAGE"|<data type>, "body": "<Base64(gzip(JSON))>"}
+```
+
+(`sj.a`; the phone gzips its bodies, and reads a body as JSON after Base64 + gunzip.) A reply
+keeps the request's `sequence_num`, `version` and `type`, and swaps sender and receiver.
+
+## Control messages (`type: "MESSAGE"`)
+
+Body: `{"type": "request"|"response", "action": "<action>", "data": {...}, "result": ""}` (`dk.a`).
+
+| when | direction | action | data |
+|---|---|---|---|
+| the watch connects | watch → phone | `information` | `device_id`, `device_name`, `device_nick_name`, `device_type`, `platform_version`, `app_version`, `bt_address`, **`tnc`** (terms accepted on the watch), `wrist_position`, `system_wrist` |
+| reply | phone → watch | `information` (`type: response`) | `ecg_app_version`, `reset` (true would make the watch redo its onboarding) |
+| terms accepted on the phone | phone → watch | `terms_and_condition` | `{"status": "complete"}` |
+| after `information` | phone → watch | `update` | `is_valid_profile` (22 or older), `birth_year`, `birth_month` (**0-11**), `birth_date` |
+| the watch has no wrist yet | phone → watch | `onboarding` | `wrist_position`: `left` / `right` |
+
+Samsung's phone app handles only `information` from the watch on this channel (`df.b` mode 1 →
+`gc.c`). Its decisions (`oj.c`): terms accepted on the phone but not the watch → send
+`terms_and_condition`; both accepted → send it again; accepted on the watch only → `reset`. Then
+the profile `update`, and `onboarding` if the watch has no wrist position.
+
+**Consent.** Sending `terms_and_condition` tells the watch the user accepted the ECG terms, so
+Watch Bridge sends it only after the user has read and accepted them in Watch Bridge
+(`EcgConsentActivity`), and asks the date of birth there (the feature is for adults 22 and over).
+
+## Recordings (data sync)
+
+The watch pushes recordings after each measurement; there is no live stream of samples.
+
+Request (watch → phone, `type` other than `MESSAGE`):
+
+```json
+{"message_info": {"action": "SYNC_DATA", "type": "REQUEST", "id": <int>},
+ "device_info": {"device", "device_type", "version", "last_sync_time", "start_time", "end_time", "is_last_chunk"},
+ "data": [ {"com.samsung.health.ecg": [ <recording>, ... ]} ]}
+```
+
+A recording (`ElectroCardioGramData(JSONObject)`, `EcgChartData(JSONObject)`):
+
+| field | meaning |
+|---|---|
+| `datauuid`, `deviceuuid` | ids |
+| `start_time`, `create_time`, `update_time`, `time_offset` | ms; `time_offset` is the time-zone offset |
+| `sample_rate` | Hz |
+| `avg_hr` | average heart rate |
+| `classification` | the watch's result: 0 poor recording, 1 sinus rhythm, 2 AFib, 3 inconclusive, 11 sinus rhythm with high heart rate, 12 AFib with high heart rate (`EcgConstant$ClassificationType`) |
+| `symptoms` | the user's symptoms, if entered |
+| `ecg_app_version` | the watch app's version |
+| `report` | a JSON string whose `value` is the waveform: an array of samples in mV |
+
+(Samsung's app stores the waveform as the text `[v1,v2,…]`, zlib-compressed.)
+
+Reply (phone → watch, same `type`):
+
+```json
+{"message_info": {"action": "SYNC_DATA", "type": "RESPONSE", "id": <same>, "result": "SUCCESS"|"FAIL"},
+ "device_info": {"device": "<phone model>", "device_type": 0, "version": "<app version>",
+                 "last_sync_time": <now>, "is_last_sync": true}}
+```
+
+The phone may also ask the watch to sync with a `REQUEST_DATA` request (`tj.b`); Watch Bridge
+relies on the watch pushing.
+
+## Health Connect (Android 16+)
+
+Health Connect has no ECG record type, but its Medical Records API (Android 16+, platform API)
+accepts a FHIR R4 Observation with category `vital-signs`: tested on the Android 17 emulator,
+including a 30 s, 15,000-sample waveform (~98 KB). Category `procedure` is rejected. Watch Bridge
+writes, when the user allows it: an Observation, LOINC 11524-6 (EKG study), the waveform as a
+`SampledData` component (MDC lead I), the average heart rate as a component, and the watch's
+classification as text. Older Android versions keep recordings in Watch Bridge only, with export
+to PDF and CSV.
+
+## In the app
+
+- **Off by default.** The switch opens the consent screen (terms, date of birth, wrist) until the
+  terms are accepted; under 22 it stays off. `EcgConsent.TERMS_VERSION` asks everyone again when
+  the terms change. "Withdraw consent" turns ECG off and forgets the acceptance and date of birth.
+- **Not advertised while off.** WatchService leaves the ECG service out of the capability
+  exchange, so the watch sees no ECG phone app; turning ECG on or off reconnects.
+- **Storage:** `files/ecg/<datauuid>.json`, the record as the watch sent it; a repeated sync is
+  acknowledged but stored once. Never in diagnostics or reports; the notification shows no result.
+- **Waveform:** 25 mm/s, 10 mm/mV, 5 s per row on the phone, 10 s per row in the PDF (A4
+  landscape). The result shown is the watch's classification label (Samsung's names), nothing else.
+- **Health Connect** (Android 16+, opt-in, after consent): `WRITE_MEDICAL_DATA`, a data source
+  "Watch Bridge ECG", one Observation per recording with a stable id (writing again replaces it).
+  Turning it on also writes the recordings already on the phone.
+- **Test hook:** `adb shell am broadcast -n io.github.nicosp.watchbridge/.app.DebugInject --es ecg
+  <id> [--ei classification N]` feeds a synthetic 30 s recording through `EcgBridge` (stored only
+  while ECG is on).
+
+## Unknowns
+
+- Whether the watch's ECG app records with Watch Bridge at all (region checks on the watch).
+- The `type` value of sync envelopes (Watch Bridge accepts any non-`MESSAGE` type).
+- Whether `report` holds more than `value`.

@@ -66,6 +66,7 @@ Watch4 and later) use a different system and are not supported.
 | Internet | Web proxy through the phone (local-network destinations blocked) |
 | Health | Samsung Health data mapped to Health Connect (partial) |
 | Camera | Camera remote: the watch's Camera Controller takes pictures with the phone's camera (shutter, timer, zoom, flash, lens; thumbnail on the watch; no live preview on the watch) |
+| ECG | Off by default; turned on only after accepting the terms (and a date of birth, 22+). Receives each recording from the watch's ECG app, shows the waveform with the watch's own result, exports PDF/CSV, and on Android 16+ can save it to Health Connect medical records. Not a medical device; not yet tried with a real watch ([services/ecg/ECG.md](services/ecg/ECG.md)) |
 | Watch faces and apps | See the watch's faces, switch between them, reorder them and remove ones you installed; the last list stays visible while the watch is away ([services/hostmanager/WATCHFACES.md](services/hostmanager/WATCHFACES.md)). Experimental: install a `.tpk`/`.wgt` file you already have (Developer options); the watch accepts files with their original Galaxy Store signature ([services/packages/INSTALL.md](services/packages/INSTALL.md)) |
 | Other | Find my phone, alarms |
 
@@ -327,7 +328,7 @@ There is no Gradle build. The scripts call `javac`, `d8`, `aapt2` and
   ([GET-SAMSUNG-LIBRARY.md](GET-SAMSUNG-LIBRARY.md), option 3), or the whole
   Samsung Accessory Service APK. With only the file they use our open-source
   bridge, which needs the Android NDK. The simulated watch exercises pairing,
-  notifications, calls, file transfer, the camera remote and first-time setup against the real
+  notifications, calls, file transfer, the camera remote, ECG and first-time setup against the real
   app, once per watch model (Watch3, Active2, Watch Active, Galaxy Watch,
   Gear Sport, Gear S3, Gear S2; `sim-test/.../WatchProfile.java`), so older
   protocol paths such as WSM v1 and the older health sync run too. Each value

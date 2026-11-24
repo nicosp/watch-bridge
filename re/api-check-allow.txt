@@ -7,3 +7,7 @@
 # when the phone has no Health Connect system service (HealthBridge.available()).
 HealthWriter *
 HealthSample *
+
+# ECG to Health Connect medical records (Android 16, API 36): every entry point (write) returns
+# early unless EcgHealthConnect.permitted(), which checks SDK_INT >= 36 first.
+EcgHealthConnect *

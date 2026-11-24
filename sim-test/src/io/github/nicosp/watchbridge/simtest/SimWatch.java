@@ -28,7 +28,10 @@ public class SimWatch implements Runnable {
     static final int HM_SID = 13, WATCH_HM_CONSUMER = 31340;
     static final int CAP_SID = 10, NOTIF_SID = 11, FMP_SID = 12, WATCH_FMP_CONSUMER = 31338, WATCH_ALARM_CONSUMER = 31339;
     /** Camera remote: the watch's Camera Controller is the consumer of the phone's /wearable/cameracontrol (ch 127). */
-    static final int CAM_SID = 16, WATCH_CAM_CONSUMER = 31341;   // 13-15: host manager, SAFT
+    static final int CAM_SID = 16, WATCH_CAM_CONSUMER = 31341;
+    /** ECG: the watch's ECG app provides /app/health/samd/ecg (ch 992); the phone consumes and opens it (services/ecg/ECG.md). */
+    static final int WATCH_ECG_PROVIDER = 4343;
+    private int ecgSid = -1; private boolean ecgOk, ecgSyncSent; private final java.util.Set<String> ecgSeen = new java.util.LinkedHashSet<>();   // 13-15: host manager, SAFT
     /** SAFT: the watch sends (its provider opens our consumer, sids 14/15 = ch 100/101) and receives (its consumer). */
     static final int FT_CTRL_SID = 14, FT_DATA_SID = 15, WATCH_FT_PROVIDER = 31341, WATCH_FT_CONSUMER = 31342;
     public static final String SAFT_W2P_NAME = "Voice 001.m4a", SAFT_P2W_NAME = "phone.jpg";
@@ -159,7 +162,7 @@ public class SimWatch implements Runnable {
                         if (w2pLastSeq > 0 && seq >= w2pLastSeq) bigAcked = true;   // phone acked every piece
                     }
                 }
-                if (ackSeen && bigAcked && bigSeen && fmpOk && alarmPushOk && healthCap && healthRsp && healthReq && hmOk && saftW2P && saftP2W && (camAgent <= 0 || camOk) && (mode.equals("oobe") || (instOk && faceSet && faceOrdered && faceRemoved))) break;
+                if (ackSeen && bigAcked && bigSeen && fmpOk && alarmPushOk && healthCap && healthRsp && healthReq && hmOk && saftW2P && saftP2W && (camAgent <= 0 || camOk) && ecgOk && (mode.equals("oobe") || (instOk && faceSet && faceOrdered && faceRemoved))) break;
                 continue;
             }
             if (sid == SapProtocol.DEFAULT_SESSION) { onControl(body); continue; }
@@ -286,6 +289,37 @@ public class SimWatch implements Runnable {
                     // below 4.51 Samsung Health sends no REQUEST_DATA (PROTOCOL_NOT_SUPPORT)
                     if (pr.olderHealth()) Log.e(T, "HEALTH_REQUEST_DATA_FAIL the phone asked an older watch for data");
                     else { healthReq = true; Log.i(T, "HEALTH_REQUEST_DATA_OK"); }
+                }
+                continue;
+            }
+            if (s.profile.equals("/app/health/samd/ecg")) {
+                byte[] msg = m[0]; int fl = msg[0] & 0xFF; byte[] d = Arrays.copyOfRange(msg, 1, msg.length);
+                boolean enc = (fl & SapProtocol.MSGFLAG_ENCRYPTED) != 0;
+                if (enc) d = s.cipher.decrypt(d);
+                io.github.nicosp.watchbridge.services.EcgProtocol.Envelope ev = io.github.nicosp.watchbridge.services.EcgProtocol.Envelope.parse(d);
+                if (ev == null) { Log.e(T, "ECG_FAIL not an envelope"); continue; }
+                if (!enc) Log.e(T, "ECG_FAIL the phone sent plain (Samsung Health Monitor uses secureSend)");
+                if (ev.isControl()) {
+                    String a = io.github.nicosp.watchbridge.services.EcgProtocol.action(ev);
+                    ecgSeen.add(ev.message + ":" + a);
+                    Log.i(T, "ECG phone sent " + ev.message + " " + a + " seq " + ev.seq);
+                    if (!ecgSyncSent && ecgSeen.containsAll(java.util.List.of("RESPONSE:information", "REQUEST:terms_and_condition", "REQUEST:update", "REQUEST:onboarding"))) {
+                        ecgSyncSent = true;                                   // onboarded: record, and push it to the phone
+                        org.json.JSONArray wave = new org.json.JSONArray(); for (int i = 0; i < 15000; i++) wave.put(Math.round(Math.sin(i * 2 * Math.PI / 500) * 800) / 1000.0);
+                        org.json.JSONObject rec = new org.json.JSONObject().put("datauuid", "sim-ecg-1").put("deviceuuid", "sim").put("start_time", 1795000000000L)
+                            .put("time_offset", 0).put("sample_rate", 500.0).put("avg_hr", 60).put("classification", 1).put("ecg_app_version", "1.3.0")
+                            .put("report", new org.json.JSONObject().put("value", wave).toString());
+                        org.json.JSONObject ecgBody = new org.json.JSONObject()
+                            .put("message_info", new org.json.JSONObject().put("action", "SYNC_DATA").put("type", "REQUEST").put("id", 77))
+                            .put("device_info", new org.json.JSONObject().put("device", pr.model).put("is_last_chunk", true))
+                            .put("data", new org.json.JSONArray().put(new org.json.JSONObject().put("com.samsung.health.ecg", new org.json.JSONArray().put(rec))));
+                        ecgSend(ecgEnvelope("REQUEST", 30, "DATA", ecgBody));
+                        Log.i(T, "ECG sent a 30 s recording");
+                    }
+                } else if (io.github.nicosp.watchbridge.services.EcgProtocol.isSync(ev)) {
+                    org.json.JSONObject mi = ev.body.optJSONObject("message_info");
+                    ecgOk = "RESPONSE".equals(ev.message) && ev.seq == 30 && mi.optInt("id") == 77 && "SUCCESS".equals(mi.optString("result")) && enc;
+                    Log.i(T, (ecgOk ? "ECG_OK" : "ECG_FAIL") + " sync reply " + mi + " after " + ecgSeen);
                 }
                 continue;
             }
@@ -427,6 +461,19 @@ public class SimWatch implements Runnable {
         } catch (java.io.IOException e) { throw new RuntimeException(e); }
     }
     /** Host-manager reply from the watch: 00 00 header + JSON, plain send. */
+    private byte[] ecgEnvelope(String message, int seq, String type, org.json.JSONObject body) throws Exception {
+        io.github.nicosp.watchbridge.services.EcgProtocol.Envelope e = new io.github.nicosp.watchbridge.services.EcgProtocol.Envelope();
+        e.message = message; e.sender = io.github.nicosp.watchbridge.services.EcgProtocol.WATCH_ID; e.receiver = io.github.nicosp.watchbridge.services.EcgProtocol.PHONE_ID;
+        e.seq = seq; e.type = type; e.body = body;
+        return e.toBytes();
+    }
+    private void ecgSend(byte[] m) throws Exception {
+        Sess es = sessions.get(ecgSid);                                   // a recording takes several pieces, each encrypted
+        java.util.List<byte[]> ps = SapFragments.split(m, SapFragments.pieceSize(SSDU, true));
+        for (int i = 0; i < ps.size(); i++)
+            framed(0, ecgSid, SapMessages.wrapData(false, 0, SapMessages.withFlags(SapFragments.bits(i, ps.size()) | SapProtocol.MSGFLAG_ENCRYPTED, es.cipher.encrypt(ps.get(i)))));
+    }
+
     private void hm(String json, Sess s) throws Exception {
         byte[] b = json.getBytes(StandardCharsets.UTF_8), f = new byte[b.length + 2]; System.arraycopy(b, 0, f, 2, b.length);
         framed(0, HM_SID, SapMessages.wrapData(false, 0, SapMessages.withFlags(0, f)));
@@ -438,7 +485,7 @@ public class SimWatch implements Runnable {
             ConnRequest q = ConnRequest.parse(m);
             ConnResponse r = new ConnResponse(); r.acceptorId = q.acceptorId; r.initiatorId = q.initiatorId; r.profile = q.profile; r.status = 0;
             for (ChannelReq c : q.channels) {
-                boolean phoneProvides = !"/system/watch_pedometer".equals(q.profile);   // phone opened one of ITS providers
+                boolean phoneProvides = !"/system/watch_pedometer".equals(q.profile) && !"/app/health/samd/ecg".equals(q.profile);   // phone opened one of ITS providers
                 CipherChannel cc = SapProtocol.CAP_PROFILE.equals(q.profile) ? null
                         : phoneProvides ? wsm.openChannel(q.initiatorId, q.acceptorId) : wsm.openChannel(q.acceptorId, q.initiatorId);
                 Sess ns = new Sess(q.profile, c.qosType, cc); ns.ch = c.channelId; sessions.put(c.sessionId, ns);
@@ -467,6 +514,14 @@ public class SimWatch implements Runnable {
                 for (String m2 : new String[]{ cap, env })
                     framed(0, pedoSid, SapMessages.wrapData(false, 0, SapMessages.withFlags(SapProtocol.MSGFLAG_ENCRYPTED, ps.cipher.encrypt(m2.getBytes(StandardCharsets.UTF_8)))));
                 Log.i(T, "sent health capability + SYNC_DATA (seq 5)");
+            }
+            if ("/app/health/samd/ecg".equals(q.profile)) {               // the phone opened the ECG app's service: say hello
+                ecgSid = q.channels.get(0).sessionId;
+                boolean ok = q.acceptorId == WATCH_ECG_PROVIDER && q.channels.size() == 1 && q.channels.get(0).channelId == 992;
+                Log.i(T, (ok ? "ECG_CONN_OK" : "ECG_CONN_FAIL") + " acceptor=" + q.acceptorId + " channels=" + q.channels.size());
+                org.json.JSONObject info = io.github.nicosp.watchbridge.services.EcgProtocol.control("request", "information", new org.json.JSONObject()
+                    .put("device_id", "sim").put("device_name", "Galaxy Watch3 (sim)").put("app_version", "1.3.0").put("tnc", false).put("wrist_position", "").put("system_wrist", "left"));
+                ecgSend(ecgEnvelope("REQUEST", 12, "MESSAGE", info));
             }
             if ("/system/filetransfer".equals(q.profile))
                 Log.i(T, (q.channels.size() == 2 && q.acceptorId == WATCH_FT_CONSUMER ? "SAFT_CONN_OK" : "SAFT_CONN_FAIL") + " phone opened filetransfer with " + q.channels.size() + " channel(s)");
@@ -506,6 +561,7 @@ public class SimWatch implements Runnable {
         if (type == SapProtocol.CAP_QUERY) {                               // phone asks what we provide
             CapProvider p = new CapProvider(0, "pedometer");
             p.services.add(new CapService(WATCH_PEDO_PROVIDER, "/system/watch_pedometer", SapProtocol.aspVersion(2, 0), SapProtocol.ROLE_PROVIDER, 0));
+            p.services.add(new CapService(WATCH_ECG_PROVIDER, "/app/health/samd/ecg", SapProtocol.aspVersion(2, 0), SapProtocol.ROLE_PROVIDER, 0));
             CapProvider cons = new CapProvider(0x1234, "alarm_consumer");     // watch consumers of phone providers
             cons.services.add(new CapService(WATCH_ALARM_CONSUMER, "/system/alarm", SapProtocol.aspVersion(2, 0), SapProtocol.ROLE_CONSUMER, 0));
             cons.services.add(new CapService(WATCH_FT_CONSUMER, "/system/filetransfer", SapProtocol.aspVersion(2, 0), SapProtocol.ROLE_CONSUMER, 0));

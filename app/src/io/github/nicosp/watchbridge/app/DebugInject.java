@@ -34,6 +34,28 @@ public final class DebugInject extends BroadcastReceiver {
             f.setList(xml); f.setCurrent(i.getStringExtra("current"));
             FaceCache.saveLater(ctx, "debug", f); Log.i(TAG, "faces saved: " + f.list().size()); return;
         }
+        if (i.hasExtra("ecg")) {                                         // --es ecg <id>: a synthetic 30 s recording "from the watch" (ECG.md)
+            try {
+                org.json.JSONArray wave = new org.json.JSONArray();
+                for (int k = 0; k < 15000; k++) {                         // a made-up PQRST shape at 72 bpm, not a real ECG
+                    double t = (k / 500.0) % (60.0 / 72);
+                    double v = 0.12 * Math.exp(-Math.pow((t - 0.12) / 0.025, 2)) - 0.1 * Math.exp(-Math.pow((t - 0.2) / 0.008, 2))
+                             + 1.1 * Math.exp(-Math.pow((t - 0.22) / 0.01, 2)) - 0.25 * Math.exp(-Math.pow((t - 0.24) / 0.008, 2))
+                             + 0.3 * Math.exp(-Math.pow((t - 0.5) / 0.05, 2));
+                    wave.put(Math.round(v * 1000) / 1000.0);
+                }
+                org.json.JSONObject rec = new org.json.JSONObject().put("datauuid", i.getStringExtra("ecg")).put("start_time", System.currentTimeMillis() - 30000)
+                    .put("time_offset", java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis())).put("sample_rate", 500.0).put("avg_hr", 72)
+                    .put("classification", i.getIntExtra("classification", 1)).put("ecg_app_version", "debug").put("report", new org.json.JSONObject().put("value", wave).toString());
+                io.github.nicosp.watchbridge.services.EcgProtocol.Envelope e = new io.github.nicosp.watchbridge.services.EcgProtocol.Envelope();
+                e.sender = io.github.nicosp.watchbridge.services.EcgProtocol.WATCH_ID; e.receiver = io.github.nicosp.watchbridge.services.EcgProtocol.PHONE_ID; e.type = "DATA"; e.seq = 30;
+                e.body = new org.json.JSONObject().put("message_info", new org.json.JSONObject().put("action", "SYNC_DATA").put("type", "REQUEST").put("id", 1))
+                    .put("data", new org.json.JSONArray().put(new org.json.JSONObject().put("com.samsung.health.ecg", new org.json.JSONArray().put(rec))));
+                EcgBridge.onMessage(ctx, e.toBytes());
+                Log.i(TAG, "ecg injected; stored recordings: " + EcgStore.count(ctx));
+            } catch (Exception x) { Log.w(TAG, "ecg: " + x); }
+            return;
+        }
         if (i.hasExtra("feature")) {                                     // --es feature <profile> --ez on true|false
             Features.set(ctx, i.getStringExtra("feature"), i.getBooleanExtra("on", true));
             Log.i(TAG, "feature " + i.getStringExtra("feature") + " = " + Features.enabled(ctx, i.getStringExtra("feature"))); return;

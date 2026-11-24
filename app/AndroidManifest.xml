@@ -40,6 +40,8 @@
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera.any" android:required="false"/>
     <!-- Health Connect writes -->
+    <!-- ECG to Health Connect medical records (Android 16+), only when the user turns it on -->
+    <uses-permission android:name="android.permission.health.WRITE_MEDICAL_DATA"/>
     <uses-permission android:name="android.permission.health.WRITE_STEPS"/>
     <uses-permission android:name="android.permission.health.WRITE_HEART_RATE"/>
     <uses-permission android:name="android.permission.health.WRITE_SLEEP"/>
@@ -59,6 +61,9 @@
         <service android:name=".app.secure.WsmService" android:isolatedProcess="true" android:process=":wsm" android:exported="false"/>
         <activity android:name=".app.WsmLibraryActivity" android:exported="false" android:label="@string/lib_title"/>
         <activity android:name=".app.ReportActivity" android:exported="false" android:label="@string/report_title"/>
+        <activity android:name=".app.EcgActivity" android:exported="false" android:label="@string/ecg_title"/>
+        <activity android:name=".app.EcgConsentActivity" android:exported="false" android:label="@string/ecg_title"/>
+        <activity android:name=".app.EcgRecordingActivity" android:exported="false" android:label="@string/ecg_title"/>
         <activity android:name=".app.WatchFacesActivity" android:exported="false" android:label="@string/main_watch_faces"/>
         <activity android:name=".app.CameraActivity" android:exported="false" android:label="@string/camera_title"
                   android:screenOrientation="portrait" android:excludeFromRecents="true" android:taskAffinity=".camera"/>
