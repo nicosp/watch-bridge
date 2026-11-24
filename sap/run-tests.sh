@@ -12,8 +12,11 @@ javac -d "$HERE/out" \
   "$HERE/src/io/github/nicosp/watchbridge/transport/PeerHandshake.java" \
   "$HERE/src/io/github/nicosp/watchbridge/transport/SapCompression.java" \
   "$HERE/src/io/github/nicosp/watchbridge/transport/SapFragments.java" \
-  "$HERE/src/io/github/nicosp/watchbridge/transport/SapReliability.java"
-javac -cp "$HERE/out" -d "$HERE/out" "$HERE/test/SapTests.java" "$HERE/test/SapMessagesTests.java" "$HERE/test/PeerHandshakeTests.java" "$HERE/test/SapFragmentsTests.java" "$HERE/test/SapReliabilityTests.java"
+  "$HERE/src/io/github/nicosp/watchbridge/transport/SapReliability.java" \
+  "$HERE/src/io/github/nicosp/watchbridge/transport/secure/WsmCrypto.java" \
+  "$HERE/src/io/github/nicosp/watchbridge/transport/secure/CipherChannel.java" \
+  "$HERE/src/io/github/nicosp/watchbridge/transport/secure/JavaWsmCrypto.java"
+javac -cp "$HERE/out" -d "$HERE/out" "$HERE/test/SapTests.java" "$HERE/test/SapMessagesTests.java" "$HERE/test/PeerHandshakeTests.java" "$HERE/test/SapFragmentsTests.java" "$HERE/test/SapReliabilityTests.java" "$HERE/test/JavaWsmCryptoTests.java"
 rc=0
 java -cp "$HERE/out" SapTests || rc=1
 echo
@@ -24,4 +27,6 @@ echo
 java -cp "$HERE/out" SapFragmentsTests || rc=1
 echo
 java -cp "$HERE/out" SapReliabilityTests || rc=1
+echo
+java -cp "$HERE/out" io.github.nicosp.watchbridge.transport.secure.JavaWsmCryptoTests || rc=1
 exit $rc
