@@ -205,9 +205,13 @@ public class SapConnection {
                 : SapProtocol.lengthSize(version, peer == null ? SapProtocol.PHONE_CSDU : peer.csdu);
         Log.i(T, "framed phase: crc=" + crc + " lengthSize=" + lenSize);
         running = true;
+        // The reserved session must exist before the reader runs: a watch can send its
+        // capability query in the same instant the framed phase starts, and a frame on a
+        // session we don't know yet is dropped ("data on unknown session 1020").
+        Session cap = version >= SapProtocol.CAP_RESERVED_MIN_VERSION ? registerReservedCapability() : null;
         Thread r = new Thread(this::readerLoop, "sap-reader-" + watchAddr);
         r.setDaemon(true); r.start();
-        if (version >= SapProtocol.CAP_RESERVED_MIN_VERSION) startReservedCapability();
+        if (cap != null) startReservedCapability(cap);
         else requestCapabilityConnection();
     }
 
@@ -411,11 +415,14 @@ public class SapConnection {
     }
     /** Version 771 and later: reserved session 1020, no connection request (Samsung
      *  onAccessoryConnected -> startCapexSync). One side sends the sync query, the other waits for it. */
-    private void startReservedCapability() throws Exception {
+    private Session registerReservedCapability() {
         Session s = new Session(SapProtocol.CAP_RESERVED_SESSION, SapProtocol.CAP_CHANNEL, SapProtocol.QOS_RELIABILITY_DISABLE,
                 capConsumer, SapProtocol.CAP_AGENT_ID, SapProtocol.CAP_AGENT_ID);
         s.active = true;
         sessions.put(s.sessionId, s);
+        return s;
+    }
+    private void startReservedCapability(Session s) throws Exception {
         int pc = peer == null ? -1 : peer.peerServiceCount, lc = peer == null ? services.size() + 2 : peer.localServiceCount;
         int role = peer == null ? 1 : peer.role;
         boolean wait = capWaitsForQuery(pc, lc, role);
@@ -429,8 +436,10 @@ public class SapConnection {
             }
         }, 10, java.util.concurrent.TimeUnit.SECONDS);
     }
+    /** Sends our capability query once per connection: the reader (answering the watch's
+     *  query), start() and the 10 s timer may all try. */
     private void sendCapQuery(Session s) throws Exception {
-        capQuerySent = true;
+        synchronized (this) { if (capQuerySent) return; capQuerySent = true; }
         List<String> profiles = new ArrayList<>();
         for (SapService svc : services) profiles.add(svc.profile);
         sendOnSession(s, SapMessages.capQuery(SapProtocol.CAP_QUERY_SYNC, 0, profiles), false);
