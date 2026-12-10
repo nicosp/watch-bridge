@@ -5,7 +5,7 @@ service codecs (`../services`) to Android. ARCHITECTURE.md has the overall map.
 
 | Area | Classes |
 |---|---|
-| Connection | `WatchService` (foreground service: owns `SapConnection`, reconnects, picks the WSM implementation), `WatchStore`, `KeyVault`, `ServiceChannel`, `WatchPresenceService`, `BootReceiver` |
+| Connection | `WatchService` (foreground service: owns `SapConnection`, reconnects, picks the WSM implementation), `WatchStore`, `ServiceChannel`, `WatchPresenceService`, `BootReceiver` |
 | WSM | `secure/` (Samsung's library in the isolated process: `WsmService`, `WsmHost`, `RemoteWsmCrypto`, `WsmBlobCrypto`), `WsmLibrary` (adding the user's `libwsm2.so`); the open-source `JavaWsmCrypto` is in `../sap` |
 | From the watch | `WatchActions` (the router's Android side), `SaftHub` (file transfer) |
 | To the watch | `NotificationForwarder`, `PhoneNotificationListener`, `CallMonitor`, `CalendarBridge`, `ContactsBridge`, `CallLogBridge`, `AlarmMirror`, `WeatherSource`, `MediaPush`, `PeriodicPushes`, `LocationBridge` |

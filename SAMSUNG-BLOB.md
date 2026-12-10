@@ -145,11 +145,10 @@ code and encrypted traffic through our bridge. All checks pass, the same as
 with Samsung's bridge. `run-all-tests.sh` repeats it whenever an NDK is
 installed.
 
-Re-authentication from a stored key: a remembered watch reconnects from the
-session key the library exports (`WSM_getESAPKey`, wrapped by its white-box)
-without a new pairing; Watch Bridge keeps it encrypted with a Keystore key
-(`KeyVault`) and out of backups. `re/wsm-cli` (`reauth`) and `re/wsm_model.py`
-check this path against the library; the simulated watch doesn't cover it.
+Re-authentication from a stored key is no longer used: like Samsung's phone,
+Watch Bridge does a full handshake on every connection and stores no session key
+(FINDINGS §71). The wrapper still exposes the library's re-authentication, and
+`re/wsm-cli` (`reauth`) and `re/wsm_model.py` still check it.
 
 Our bridge is the default whenever the Samsung APK isn't there (`env.sh`), and
 release builds (`WSM_LIBS=none`) always use it. If you test it with a real watch,
@@ -158,8 +157,8 @@ please say so in your Watch report.
 ## How Watch Bridge limits it
 
 - **Loaded only if needed.** The library is loaded only when the watch requires
-  WSM (`WatchService.runSession` → `SapConnection.needsAuth()`) and the pairing
-  uses Samsung's library rather than `JavaWsmCrypto`; then `WsmService` creates
+  WSM (`WatchService.runSession` → `SapConnection.needsAuth()`) and the
+  open-source WSM switch is off (or the watch speaks v1); then `WsmService` creates
   `WsmBlobCrypto` in the isolated process.
 - **Optional open-source bridge.** With `WSM_JNI=open`, Samsung's Java-facing
   library is replaced by our own source (see above).

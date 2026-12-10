@@ -75,6 +75,12 @@ comparison, it works only if the user compares it.
 
 ## Re-authentication (v2): reconnect without re-pairing
 
+**Not used on the wire by Samsung's phone, and not by Watch Bridge since 2026-12-10.** Samsung's
+phone client sends its commitment and does a full handshake on every connection
+(`SASecurityClientFsm`), and a real Galaxy Watch3 never started a re-authentication (FINDINGS
+§71). The library supports the exchange below and the Java code still implements it, but nothing
+calls it.
+
 On every reconnect the watch and phone prove they still hold `SK` from first pairing, and set up a
 fresh session, with no user interaction. The watch (server) speaks first. Messages mirror the
 handshake's 2/3/4 with the type's high bit set.
@@ -168,10 +174,8 @@ A pure-Java v2 WSM (`JavaWsmCrypto`, in `sap/.../transport/secure/`) covers firs
 confirmation code, re-authentication, session and AppCipher keys, AppCipher v2 and the server
 role, on Android's standard crypto (BoringSSL underneath) — no Samsung library, no JNI, no
 isolated process. It stores `SK` (32 bytes), not Samsung's 96-byte blob. v1 watches keep the
-library (the secret table). A Developer-options switch turns it on for new pairings; existing
-sessions always resume with whatever paired them (the stored key's length says which), so the
-switch never breaks a connection, and the two key formats can't be converted (a watch becomes
-library-free only after one fresh pairing).
+library (the secret table). A Developer-options switch turns it on. Watch Bridge no longer
+resumes sessions (below), so the switch applies from the next connection.
 
 **Interop and performance** (sim-test Bench, x86_64 emulator): `JavaWsmCrypto` as the phone
 completes a full handshake and bidirectional AppCipher against Samsung's real library as the

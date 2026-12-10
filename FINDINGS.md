@@ -220,7 +220,8 @@ later connections re-authenticate from it (`WsmCrypto.exportSessionKey`, `reauth
 ## 25. Silent connect to bonded watch (2026-11-22)
 
 `WatchService` is a foreground service (type connectedDevice) started at boot and on app update;
-per remembered watch it reconnects with backoff (3–60 s) and re-authenticates from the stored key.
+per remembered watch it reconnects with backoff (3–60 s) and re-authenticates from the stored key
+(no longer: since §71 every connection is a fresh login).
 Bluetooth ACL events trigger reconnects. It needs BLUETOOTH_CONNECT (Android 14 enforces it).
 
 ## 26. Session key encrypted at rest + server-mode note (2026-11-22)
@@ -735,10 +736,13 @@ the simulated watch had not caught:
   few Bluetooth facts. Until then it waits on "Continue on your phone". Spec:
   `services/bcm/BCMSERVICE.md`. The watch refuses the first request with status 1 every time;
   the retry works.
-- **Re-login with a stored key.** The watch never starts it. Watch Bridge waits 5 seconds, then
-  forgets the key and connects again with a full login (`SapConnection.ReauthNotStarted`). Every
-  connection therefore costs about 5 seconds more than it should. Whether the phone should start
-  it instead is open.
+- **No re-login with a stored key.** The watch never started one, and Watch Bridge waited 5
+  seconds for it on every connection. Samsung's phone does not use it either: its client sends
+  the commitment and runs the full handshake on every connection (`SASecurityClientFsm`;
+  `SASecurityClientStateHandler.initializeClient` uses the stored key only for message keys
+  after login). Watch Bridge now does the same and stores no session key (`KeyVault` removed;
+  keys left by older versions are deleted). A reconnection logs in about 330 ms after the link
+  is up. The WSM switch therefore applies from the next connection.
 
 New-watch setup on the real watch answered two open questions in `services/hostmanager/OOBE.md`:
 setup restarts after a lost link before Finish (U-O7), and after Finish the watch connects as an
@@ -750,9 +754,7 @@ device profile as its display name, and the status line showed
 
 **Open-source WSM on the real watch.** With the developer switch on, the same watch logged in with
 `JavaWsmCrypto` (§68) and no Samsung library loaded, in about 170 ms. The host manager, discovery,
-the feature exchange and a notification all worked as with Samsung's library. Because the watch
-never accepts the saved key, the switch took effect at the next connection; a watch that did
-resume would keep its Samsung session until paired again.
+the feature exchange and a notification all worked as with Samsung's library.
 
 **Notifications.** Forwarding works on the real watch. Low-importance (silent) notifications
 are now kept on the phone unless the user turns on "Notifications: also send silent ones"

@@ -92,6 +92,10 @@ public class WatchService extends Service {
             long backoff = BACKOFF_MIN_MS;
             while (running) {
                 if (!addr.equals(connectedAddr)) {
+                    // Never open RFCOMM to an unbonded watch: Android would try a temporary pairing,
+                    // which the watch refuses, and every retry gets in the way of the real pairing.
+                    // Wait for the bond instead (bond changes wake this up).
+                    if (!bonded(addr)) { waitForBond(); continue; }
                     try {
                         doConnect(addr);
                         connectedAddr = addr;
@@ -113,6 +117,27 @@ public class WatchService extends Service {
             }
             workers.remove(addr);
         }, "watch-" + addr).start();
+    }
+
+    private final Object bondLock = new Object();
+    private final Handler ui = new Handler(android.os.Looper.getMainLooper());
+    private boolean bonded(String addr) {
+        try { return BluetoothAdapter.getDefaultAdapter().getRemoteDevice(addr).getBondState() == BluetoothDevice.BOND_BONDED; }
+        catch (SecurityException e) { return true; }                   // no permission to ask: let the connect report it
+    }
+    private void waitForBond() {
+        synchronized (bondLock) { try { bondLock.wait(BACKOFF_MAX_MS); } catch (InterruptedException ignored) {} }
+    }
+    /** A remembered watch's bond changed (BluetoothDevice.ACTION_BOND_STATE_CHANGED). */
+    private void onBondChanged(String addr, int state, int previous) {
+        if (state == BluetoothDevice.BOND_BONDED) {
+            Log.i(TAG, "bonded with " + addr + ": connecting");
+            ui.post(() -> android.widget.Toast.makeText(this, io.github.nicosp.watchbridge.R.string.pair_paired, android.widget.Toast.LENGTH_SHORT).show());
+        } else if (state == BluetoothDevice.BOND_NONE && previous == BluetoothDevice.BOND_BONDING) {
+            Log.w(TAG, "pairing with " + addr + " failed or was cancelled");
+            ui.post(() -> android.widget.Toast.makeText(this, io.github.nicosp.watchbridge.R.string.pair_failed, android.widget.Toast.LENGTH_LONG).show());
+        }
+        synchronized (bondLock) { bondLock.notifyAll(); }
     }
 
     /** Phone-initiated connect (nudge UUID). */
@@ -195,21 +220,12 @@ public class WatchService extends Service {
         c.exchangePeerDescription();
         if (c.needsAuth()) {
             int v = c.authProtocolVersion();
-            byte[] stored = WatchStore.loadSessionKey(this, watchAddr);
-            // Pick the WSM implementation. A session always resumes with whatever paired it (the
-            // stored key's format says which: 32 bytes = our JavaWsmCrypto's SK, else Samsung's
-            // ~96-byte white-box blob — the two can't be converted). The switch only governs NEW
-            // pairings. If the library is gone and only its blob remains, re-pair once with Java.
-            boolean javaPref = Compat.wsmJava(this) && v >= 2;
-            boolean useJava;
-            if (stored != null && stored.length == 32) useJava = v >= 2;              // resume a Java session
-            else if (stored != null) {                                               // a library blob
-                useJava = false;
-                if (!WsmLibrary.available(this) && javaPref) {                        // library removed: re-pair with Java
-                    Log.i(TAG, "library gone and only its blob is stored: re-pairing this watch with the open-source WSM");
-                    WatchStore.forgetSessionKey(this, watchAddr); stored = null; useJava = true;
-                }
-            } else useJava = javaPref;                                               // a new pairing
+            // Every login is fresh, as Samsung's phone does (SASecurityClientFsm sends its commitment on
+            // every connection and never resumes from a stored key; a real Watch3 never starts a
+            // re-authentication). So either implementation can serve any connection: the switch
+            // applies at the next one. Keys stored by older versions are not needed: delete them.
+            WatchStore.forgetSessionKey(this, watchAddr);
+            boolean useJava = Compat.wsmJava(this) && v >= 2;
             if (!useJava && !WsmLibrary.available(this)) {               // blob-free build, library not added yet
                 libraryMissing = true;
                 try { c.close(); } catch (Exception ignored) {}
@@ -222,21 +238,11 @@ public class WatchService extends Service {
             // Samsung's library (RemoteWsmCrypto) runs in an isolated process for this connection
             // (secure/WsmService); c.close() at disconnect releases it. JavaWsmCrypto runs in-process.
             io.github.nicosp.watchbridge.transport.secure.WsmCrypto crypto = useJava
-                ? new io.github.nicosp.watchbridge.transport.secure.JavaWsmCrypto(remoteId, localId, stored)
-                : new RemoteWsmCrypto(this, WsmLibrary.engineFile(this), remoteId, localId, stored, v);
-            try {
-                if (stored != null) c.reauthenticate(crypto); else c.authenticate(crypto);
-            } catch (SapConnection.ReauthNotStarted e) {
-                crypto.close();
-                Log.i(TAG, e.getMessage() + ": forgetting it; the next connection authenticates from scratch");
-                WatchStore.forgetSessionKey(this, watchAddr);
-                throw e;
-            } catch (Exception e) { crypto.close(); throw e; }
-            wsmUsed = "v" + c.authProtocolVersion() + " " + (useJava ? "open-source" : "Samsung's library") + (stored != null ? ", reconnected" : ", new pairing");
-            if (stored == null) {
-                byte[] key = c.exportSessionKey();
-                if (key != null) WatchStore.saveSessionKey(this, watchAddr, key);
-            }
+                ? new io.github.nicosp.watchbridge.transport.secure.JavaWsmCrypto(remoteId, localId, null)
+                : new RemoteWsmCrypto(this, WsmLibrary.engineFile(this), remoteId, localId, null, v);
+            try { c.authenticate(crypto); }
+            catch (Exception e) { crypto.close(); throw e; }
+            wsmUsed = "v" + c.authProtocolVersion() + " " + (useJava ? "open-source" : "Samsung's library");
         }
         boolean setup = watchAddr.equalsIgnoreCase(WatchStore.newWatchAddress(this));            // only the watch the user chose to set up
         hmSession = new io.github.nicosp.watchbridge.services.HostManagerSession(watchAddr, new AndroidHost(this, phoneAddr), setup, Compat.oobeAllowUnknownLock(this));
@@ -335,13 +341,16 @@ public class WatchService extends Service {
             @Override public void onReceive(Context c, Intent i) {
                 BluetoothDevice d = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
                 if (d == null || !WatchStore.remembered(c).contains(d.getAddress())) return;
-                if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(i.getAction())) startWorker(d.getAddress());
+                if (BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(i.getAction()))
+                    onBondChanged(d.getAddress(), i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, -1), i.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, -1));
+                else if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(i.getAction())) startWorker(d.getAddress());
                 else if (BluetoothDevice.ACTION_ACL_DISCONNECTED.equals(i.getAction())) onDisconnected(d.getAddress());
             }
         };
         IntentFilter f = new IntentFilter();
         f.addAction(BluetoothDevice.ACTION_ACL_CONNECTED);
         f.addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED);
+        f.addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
         registerReceiver(aclReceiver, f);
         // Phone time zone / time / locale changed while connected: tell the watch, as Samsung's HostManager does.
         settingsReceiver = new BroadcastReceiver() {

@@ -122,11 +122,10 @@ Samsung code and can be shared.
 **Experimental: no Samsung library at all.** Watch Bridge also has its own
 open-source implementation of the WSM protocol v2 (`JavaWsmCrypto`, reconstructed
 in [re/WSM-PROTOCOL.md](re/WSM-PROTOCOL.md) and tested against Samsung's library).
-With **Use the open-source WSM** on in Developer options, new pairings use it, so
-a watch that speaks WSM v2 (SAP version 773 or later) needs no Samsung library.
-A watch already paired keeps working exactly as before: a pairing always
-reconnects with the implementation that created it, so to drop the library, pair
-the watch again with the switch on. Older watches (WSM v1) always need the
+With **Use the open-source WSM** on in Developer options, a watch that speaks
+WSM v2 (SAP version 773 or later) logs in with it and needs no Samsung library.
+Every connection is a fresh login, as with Samsung's own phone app, so the
+switch applies from the next connection. Older watches (WSM v1) always need the
 library: v1 depends on a secret table inside it. Tried with one real watch so
 far: a Galaxy Watch3 (SM-R850) logged in with it and worked normally (FINDINGS §71).
 

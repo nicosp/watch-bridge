@@ -194,22 +194,6 @@ public class SapConnection {
         Log.i(T, "WSM auth complete (v" + authProtocolVersion() + ", confirm=" + crypto.confirmCode() + ")");
     }
 
-    /** Re-auth from a stored session key (watch sends the challenge first). Lenient on types. */
-    /** The watch did not start a re-authentication: it no longer holds the session (e.g. a first setup
-     *  that never finished). The stored key is useless; authenticate from scratch next time. */
-    public static final class ReauthNotStarted extends java.io.IOException {
-        public ReauthNotStarted() { super("the watch did not start a re-authentication from the stored key"); }
-    }
-    static final long REAUTH_WAIT_MS = 5000;
-    public void reauthenticate(WsmCrypto crypto) throws Exception {
-        this.wsm = crypto;
-        byte[] f = readRawTimed(REAUTH_WAIT_MS);
-        if (f == null) throw new ReauthNotStarted();
-        writeRaw(SapMessages.securityFrame(SEC_RESPONSE, 0, crypto.reauthServerChallenge(SapMessages.securityPayload(f))));
-        crypto.reauthVerify(SapMessages.securityPayload(readRaw()));
-        Log.i(T, "WSM re-auth complete (confirm=" + crypto.confirmCode() + ")");
-    }
-
     public byte[] exportSessionKey() throws Exception { return wsm == null ? null : wsm.exportSessionKey(); }
 
     // ---------------------------------------------------------- B. FRAMED phase

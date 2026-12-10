@@ -72,8 +72,8 @@ the library.
 3. **WSM authentication** (`SapConnection.authenticate`, `RemoteWsmCrypto` or
    `JavaWsmCrypto`). A four-message handshake proves both sides and sets up the
    session. Watches with SAP version 773 or later use protocol v2, older ones v1.
-   A remembered watch re-authenticates from the stored session key (`KeyVault`
-   keeps it encrypted with a Keystore key; it is left out of backups).
+   Every connection logs in afresh, as Samsung's phone does; no session key is
+   stored (FINDINGS §71).
 4. **Framed phase.** Every frame now has a 2-byte header with a session id.
    Session `0x3FF` carries connection control: requests to open or close a
    service connection.

@@ -192,22 +192,15 @@ public class MainActivity extends Activity {
             })
             .setNegativeButton(android.R.string.cancel, null).show();
     }
-    /** After association: bond (Android's own code dialog), then connect in setup mode. */
+    /** After association: remember the watch and start bonding (Android's own code dialog).
+     *  WatchService waits for the bond and then connects in setup mode; it listens for the bond
+     *  itself, so a recreated activity can't lose the result. */
     private void bondAndSetUp(String mac) {
         WatchStore.setNewWatch(this, mac);
         BluetoothDevice d = BluetoothAdapter.getDefaultAdapter().getRemoteDevice(mac);
+        connect(d);                                                    // remembered; waits for the bond
         try {
-            if (d.getBondState() == BluetoothDevice.BOND_BONDED) { connect(d); return; }
-            registerReceiver(new android.content.BroadcastReceiver() {
-                @Override public void onReceive(android.content.Context c, Intent i) {
-                    BluetoothDevice dev = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice.class);
-                    if (dev == null || !mac.equalsIgnoreCase(dev.getAddress())) return;
-                    int st = i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, -1);
-                    if (st == BluetoothDevice.BOND_BONDED) { try { unregisterReceiver(this); } catch (Exception ignored) {} toast(getString(R.string.pair_paired)); connect(dev); }
-                    else if (st == BluetoothDevice.BOND_NONE) { try { unregisterReceiver(this); } catch (Exception ignored) {} toast(getString(R.string.pair_failed)); }
-                }
-            }, new android.content.IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED), RECEIVER_EXPORTED);
-            if (!d.createBond()) toast(getString(R.string.pair_could_not_start));
+            if (d.getBondState() != BluetoothDevice.BOND_BONDED && !d.createBond()) toast(getString(R.string.pair_could_not_start));
         } catch (SecurityException e) { toast(getString(R.string.bt_permission_missing)); }
     }
     private void confirmFinishSetup() {

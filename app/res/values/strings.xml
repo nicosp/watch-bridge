@@ -280,7 +280,7 @@
     <string name="app_name">Watch Bridge</string>
     <string name="camera_title">Camera remote</string>
     <string name="dev_wsm_java">Use the open-source WSM (no Samsung library)</string>
-    <string name="dev_wsm_java_note">Experimental. New pairings use a pure-Java WSM (Tizen v2), so a modern watch needs no Samsung library at all. Watches already paired keep working exactly as before; a session always reconnects with whatever set it up. To drop the library completely, pair the watch again with this on. Older (v1) watches always use the library.</string>
+    <string name="dev_wsm_java_note">Experimental. Watches that speak WSM v2 log in with a pure-Java WSM, so a modern watch needs no Samsung library at all. Applies from the next connection. Older (v1) watches always use the library.</string>
     <!-- ECG (services/ecg/ECG.md) -->
     <string name="main_ecg">ECG recordings</string>
     <string name="ecg_title">ECG</string>
