@@ -832,8 +832,12 @@ and Music buttons. Verified from Google Photos up to the transfer above.
 **Watch faces.** Work: the list comes from the watch (`mgr_apps_info_res` clock list), and a
 tap switches the face (`mgr_clock_set_idle_req`, confirmed by `mgr_clock_set_idle_res`).
 
-**Music control.** Not verified: the watch subscribes to now-playing only briefly at connect and,
-it seems, while its music screen is open. Pushes and subscriptions are now logged.
+**Music control.** Works on the real watch. With a player that publishes a MediaSession (a
+throwaway test player), the watch's music screen showed the title and artist; Pause, Play and Next
+on the watch reached the player (`onPause`, `onPlay`, `onSkipToNext`), and the new state and
+track went back to the watch. The watch subscribes to now-playing while its music screen is open.
+Players that publish no MediaSession show nothing: on the emulator that was YouTube Music while
+signed out, and Chrome. Pushes and subscriptions are now logged.
 
 **Weather unit.** Watch Bridge now honours Android's own temperature preference (Regional
 preferences, the locale's `mu` extension) before falling back to the region; before, an English
