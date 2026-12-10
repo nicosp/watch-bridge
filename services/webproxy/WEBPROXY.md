@@ -240,8 +240,16 @@ policy `LocalNetworkGuard`): destinations are checked after DNS resolution and t
 address is the one connected to; only public unicast addresses and ports 80 and 443; on top of
 that, `LocalNetworkGuard` refuses the phone's own networks (on-link routes such as an IPv6 home
 LAN) and the phone's own addresses. `TRACE` is refused. Limits: 32 connections, 15 s connect and
-120 s idle timeouts, 2 MiB queued per connection (more closes it). Payloads and URLs aren't
-logged. The feature has its own switch on the main screen.
+120 s idle timeouts, 2 MiB queued per connection (more closes it). Each connection logs its
+method, host and port; paths, payloads and full URLs aren't logged. The feature has its own
+switch on the main screen. `LocalNetworkGuard` needs `ACCESS_NETWORK_STATE` to list the phone's
+networks; until that permission was declared it refused every connection.
+
+**On a real Galaxy Watch3** (FINDINGS §71), with the watch's Wi-Fi off the watch's apps go online
+through the proxy: Samsung's push server (`gld.push.samsungosp.com:443`), the weather app
+(`api.weather.com:443`), and voice input, which fetches Samsung's speech terms from
+`tos.samsung-svoice.com` (ports 80 and 443) and sends speech to
+`cs-us2-rel-http-n66.samsung-svoice.com:443`.
 
 ## 7. UNKNOWNs
 

@@ -159,6 +159,7 @@ public final class WebProxy {
         if (rl == null || rl.method.equals("TRACE")) { log.log("webproxy " + tid + ": bad request"); send(fin(tid)); return; }
         if (conns.size() >= maxConnections) { log.log("webproxy: too many connections"); send(fin(tid)); return; }
         c = new Conn(tid, rl); conns.put(tid, c);
+        log.log("webproxy " + tid + ": " + (rl.connect ? "CONNECT " : rl.method + " ") + rl.host + ":" + rl.port);   // host only, never the path
         if (SPECIAL_HOST.equalsIgnoreCase(rl.host)) return;     // Samsung opens nothing; wait for the watch's close
         if (!rl.connect) enqueue(c, rewrite(p, rl));                         // CONNECT's own request is dropped
         final Conn cc = c;

@@ -6,6 +6,7 @@ import android.net.LinkAddress;
 import android.net.LinkProperties;
 import android.net.Network;
 import android.net.RouteInfo;
+import android.util.Log;
 
 import io.github.nicosp.watchbridge.services.WebProxy;
 
@@ -27,7 +28,10 @@ final class LocalNetworkGuard {
                     for (RouteInfo r : lp.getRoutes()) if (!r.hasGateway() && r.matches(a)) return false;
                     for (LinkAddress la : lp.getLinkAddresses()) if (la.getAddress().equals(a)) return false;
                 }
-            } catch (Exception e) { return false; }                      // unsure: refuse
+            } catch (Exception e) {                                       // unsure: refuse, and say why
+                Log.w("WebProxy", "local network check failed, refusing " + a.getHostAddress() + ": " + e);
+                return false;
+            }
             return true;
         };
     }

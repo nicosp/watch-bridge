@@ -62,14 +62,14 @@ The last column is what has been tried on a real Galaxy Watch3 (FINDINGS.md §71
 | Transport | SAP over RFCOMM, WSM mutual authentication, AppCipher encryption, multi-channel services | Works, with Samsung's library and with the open-source WSM |
 | Setup | Pair via Android's companion-device "watch" profile; optional first-time setup (OOBE) for a factory-reset watch | Works, including setup of a factory-reset watch |
 | Notifications | Forwarding with icons, dismiss sync both ways, actions / quick replies | Forwarding, reply and dismiss sync both ways work; "Show on phone" reaches the phone, opening an app not yet confirmed |
-| Calls | Incoming call alerts, answer / reject, call log sync | Alert with the caller's name and call log work; answering not testable on the emulator |
-| Messages | SMS list and reply | Replying to an SMS notification works; the watch's Messages app not tried |
+| Calls | Incoming call alerts, answer / reject, call log sync | Alert with the caller's name, call log and calling from the watch work; answering not testable on the emulator |
+| Messages | SMS list and reply | Replying to an SMS notification and sending a new SMS from the watch's Messages app work |
 | Contacts | Encrypted contact sync | Works |
 | Calendar | Events, edits from the watch, alerts and reminders | Events and live changes work; edits from the watch and alerts not tried |
 | Weather | Open-Meteo forecast pushed to the watch's weather app; Celsius or Fahrenheit from Android's setting | Works |
 | Media | Music control, music / photo transfer to the watch (also from any app's Share menu), voice memos and photos from the watch | Music control, sending photos and music to the watch, and voice memos from the watch work; photos from the watch not tried (no send option found on the watch) |
 | Location | Phone GPS for the watch (opt-in) | Works: the watch asks for a position after connecting and gets the phone's GPS fix |
-| Internet | Web proxy through the phone (local-network destinations blocked) | Not tried |
+| Internet | Web proxy through the phone (local-network destinations blocked) | Works: with the watch's Wi-Fi off, its apps go online through the phone (weather, voice input) |
 | Health | Samsung Health data mapped to Health Connect (partial) | Steps, heart rate and blood oxygen reach Health Connect with the watch's values; sleep and exercise not checked yet |
 | Camera | Camera remote: the watch's Camera Controller takes pictures with the phone's camera (shutter, timer, zoom, flash, lens; thumbnail on the watch; no live preview on the watch) | Not testable on our Watch3: it has no Camera Controller app, and the Galaxy Store no longer offers it |
 | ECG | Off by default; turned on only after accepting the terms (and a date of birth, 22+). Receives each recording from the watch's ECG app, shows the waveform with the watch's own result, exports PDF/CSV, and on Android 16+ can save it to Health Connect medical records. Not a medical device; not yet tried with a real watch ([services/ecg/ECG.md](services/ecg/ECG.md)) | Not testable on our Watch3: it has no ECG app (Samsung offered it only in some countries) |

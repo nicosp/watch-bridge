@@ -21,7 +21,8 @@ watch models and its screen tests. On 2026-12-10 it set up a factory-reset Galax
 on that watch: notifications and replies, calendar, contacts, call log, incoming calls, find my
 phone, alarms (no snooze offered), watch faces, weather, music control, installing a watch face,
 sending photos and music to the watch, voice memos from the watch, dismiss sync, location, steps,
-heart rate and blood oxygen to Health Connect; the rest is untried (README.md feature table). It covers every
+heart rate and blood oxygen to Health Connect, Edit on phone, the Messages app, calls from the watch,
+internet through the phone and voice input; the rest is untried (README.md feature table). It covers every
 service services/SERVICES.md marks implemented, including ECG behind consent, and has an experimental
 open-source WSM v2 (§68), which logged in to the real Watch3 as well (§71). The protocol is expected to work on all Tizen watches from the Gear S2
 on (§63–§64).
@@ -915,6 +916,28 @@ and goes no further. The watch's log (over sdb) shows why:
 The programs themselves cannot be read over sdb (their folders are closed to the debug shell).
 Pointing Bixby at another server would mean standing in for Samsung's account, provisioning and
 gRPC voice servers, whose protocol is undocumented: not pursued.
+
+**Messages app and calls from the watch: work.** A new text written in the watch's Messages app
+reached Watch Bridge on `/app/minimessage` and went out through the phone (`SmsBridge`, radio
+result OK). A call started on the watch is placed by Android itself: the watch dials over
+Bluetooth's hands-free profile, Android's Bluetooth service starts the call and routes its audio
+to the watch, and Watch Bridge passes the call states to the watch on `/system/callhandler`. The
+test number could not be reached, so the call ended after a moment, as it should.
+
+**Internet through the phone and voice input: work, after a fix.** With the watch's Wi-Fi on,
+voice input (the microphone in the watch's input selector) stopped at Samsung's privacy policy
+screen with no text: its terms were never agreed on this watch (`wis_stt_tos_is_N66_agreed`
+fails), so it downloads them first, and that download never finished over the watch's Wi-Fi (why
+is unknown: the debug shell has no internet of its own to test with). With the watch's Wi-Fi off
+the watch goes online through `/system/webproxy`, and there Watch Bridge refused every
+connection: `LocalNetworkGuard` lists the phone's networks, which needs `ACCESS_NETWORK_STATE`,
+and the app never declared it, so each check failed and was treated as "refuse". With the
+permission declared the watch reached Samsung's push server and the weather service, then voice
+input loaded the terms from `tos.samsung-svoice.com`, sent speech to
+`cs-us2-rel-http-n66.samsung-svoice.com`, and the dictated text went out as an SMS. The proxy now
+logs each connection's host and port (never paths or contents), and the guard logs why it refuses
+when its check fails. Voice input uses Samsung's speech servers directly (the "N66" engine, as
+Bixby); it needs no Samsung account.
 
 **Camera remote.** Not testable on this watch: the Watch3 has no Camera Controller app, which the
 watch's side of the camera remote needs, and the Galaxy Store on the watch lists no apps any more
