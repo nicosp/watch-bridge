@@ -83,6 +83,9 @@ public class WatchService extends Service {
     /** The Watch faces screen, while it shows (router thread). */
     static volatile Runnable facesUi;
     static volatile BiConsumer<String, Boolean> faceRemovedUi;
+    /** Screens listening for the watch's apps/tiles, their order answers (tiles?, took), and its status (battery, worn, quick replies). */
+    static volatile Runnable appsUi, statusUi;
+    static volatile BiConsumer<Boolean, Boolean> appsOrderUi;
     static volatile Consumer<Boolean> faceOrderUi;
     static HmFraming.Reader hostManagerReader() { return sInstance != null ? sInstance.hmReader : null; }
     private BroadcastReceiver aclReceiver;
@@ -279,6 +282,9 @@ public class WatchService extends Service {
         };
         hm0.orderAnswered = took -> { Consumer<Boolean> ui = faceOrderUi; if (ui != null) ui.accept(took); };
         hm0.faceRemoved = (pkg, ok) -> { BiConsumer<String, Boolean> ui = faceRemovedUi; if (ui != null) ui.accept(pkg, ok); };
+        hm0.appsChanged = () -> { Runnable ui = appsUi; if (ui != null) ui.run(); };
+        hm0.appsOrderAnswered = (tiles, took) -> { BiConsumer<Boolean, Boolean> ui = appsOrderUi; if (ui != null) ui.accept(tiles, took); };
+        hm0.statusChanged = () -> { Runnable ui = statusUi; if (ui != null) ui.run(); };
         hmReader = new HmFraming.Reader();
         c.start();
         conn = c;

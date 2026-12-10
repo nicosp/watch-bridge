@@ -79,6 +79,43 @@ public final class HostManagerSession {
     public volatile Consumer<Boolean> orderAnswered;
     private List<String> expectedOrder;
     private void facesChanged() { Runnable r = facesChanged; if (r != null) r.run(); }
+
+    /** The watch's app and tile order (WatchApps); appsChanged runs (router thread) whenever either changes. */
+    public final WatchApps apps = new WatchApps();
+    public volatile Runnable appsChanged;
+    /** Runs (router thread) when the watch reports its order after a setAppOrder / setTileOrder: tiles?, whether it took. */
+    public volatile BiConsumer<Boolean, Boolean> appsOrderAnswered;
+    private List<String> expectedApps, expectedTiles;
+    private void appsChanged() { Runnable r = appsChanged; if (r != null) r.run(); }
+
+    /** The watch's battery, storage and memory (mgr_about_gear_battery_storage_ram_info_res). */
+    public static final class DeviceInfo {
+        /** battery: percent (-1 unknown); remainingMinutes: the watch's estimate, -1 or 0 while it is still learning. */
+        public final int battery, remainingMinutes; public final boolean charging;
+        /** Bytes; -1 when missing. */
+        public final long storageTotal, storageUsed, storageFree;
+        DeviceInfo(JSONObject o) {
+            battery = num(o.opt("battery_level"), -1); charging = num(o.opt("battery_charge"), 0) == 1;   // Samsung: 1 = charging
+            remainingMinutes = num(o.opt("remaining_time"), -1);
+            storageTotal = lnum(o.opt("storage_total")); storageUsed = lnum(o.opt("storage_used")); storageFree = lnum(o.opt("storage_remain"));
+        }
+        private static int num(Object v, int dflt) { long l = lnum(v); return l == -1 ? dflt : (int) l; }
+        private static long lnum(Object v) { try { return v == null ? -1 : Long.parseLong(String.valueOf(v).trim()); } catch (NumberFormatException e) { return -1; } }
+    }
+    /** Null until the watch reports; it does when asked ({@link #requestDeviceInfo}) and sometimes by itself. */
+    public volatile DeviceInfo deviceInfo;
+    /** mgr_gear_wear_onoff_req "value": null until reported. Samsung reads -1 as 0 ("unknown") and 0 or 1 as worn. */
+    public volatile Integer wearValue;
+    /** True on the wrist, false off it, null unknown (not reported, or 0). */
+    public Boolean worn() { Integer v = wearValue; return v == null || v == 0 ? null : v == 1; }
+    /** The watch's quick replies and call-decline messages, in its order (mgr_text_template_update_req); null until it sends them.
+     *  Its built-in ones are ids such as WDS_IME_MBODY_YES_M_TEMPLATE_ABB, which the watch shows in its own language. */
+    public volatile List<String> quickReplies, callDeclines;
+    /** Samsung's limits (SAQuickMessageListActivity, SAQuickMessageEditActivity): 30 replies, 6 call-decline messages, 30 characters each. */
+    public static final int MAX_QUICK_REPLIES = 30, MAX_CALL_DECLINES = 6, MAX_TEMPLATE_CHARS = 30;
+    /** Runs (router thread) when the battery, storage, worn state or quick replies change. */
+    public volatile Runnable statusChanged;
+    private void statusChanged() { Runnable r = statusChanged; if (r != null) r.run(); }
     private final Set<String> pendingInstalls = Collections.synchronizedSet(new HashSet<>());
     /** from_where: 1 = Galaxy Store (also Samsung's own install-from-file path), 2 = another source. */
     public static final int FROM_STORE = 1, FROM_OTHER = 2;
@@ -174,6 +211,7 @@ public final class HostManagerSession {
             }
             case "mgr_apps_info_res":
                 if (faces.setList(o.optString("clocklist", null)) > 0) facesChanged();
+                apps.setNames(o.optString("wapplist", null), o.optString("widgetlist", null)); appsChanged();
                 out.add(msg(false, "mgr_apps_icon_req", "sync", "all"));
                 // sync_required 2 (after a watch update): Samsung runs "initial done" right away, without
                 // waiting for the icons (HandleAppsInfoList); 1 waits for mgr_apps_icon_res.
@@ -234,7 +272,34 @@ public final class HostManagerSession {
                 }
                 break;
             }
+            case "mgr_apps_order_res": {
+                apps.setAppOrder(o.optString("data", null)); appsChanged();
+                List<String> want = expectedApps; expectedApps = null;
+                BiConsumer<Boolean, Boolean> l = appsOrderAnswered;
+                if (want != null && l != null) l.accept(false, apps.appsInOrder(want));
+                break;
+            }
+            case "mgr_widgets_order_res": {
+                apps.setTileOrder(o.optString("data", null)); appsChanged();
+                List<String> want = expectedTiles; expectedTiles = null;
+                BiConsumer<Boolean, Boolean> l = appsOrderAnswered;
+                if (want != null && l != null) l.accept(true, apps.tilesInOrder(want));
+                break;
+            }
             case "mgr_clock_set_idle_res": faces.setCurrent(o.optString("pkgName", null)); facesChanged(); break;
+            case "mgr_clock_set_widget_req":                             // the user picked a face on the watch (no reply: as Samsung)
+                faces.setCurrent(o.optString("pkgName", null)); facesChanged(); break;
+            case "mgr_about_gear_battery_storage_ram_info_res": deviceInfo = new DeviceInfo(o); statusChanged(); break;
+            case "mgr_gear_wear_onoff_req": {                            // no reply: Samsung only stores it
+                int v = o.optInt("value", -99); if (v == -99) break;
+                wearValue = v == -1 ? 0 : v; statusChanged(); break;
+            }
+            case "mgr_text_template_update_req": {                       // the watch's lists, on connect and after an edit on the watch
+                JSONArray q = o.optJSONArray("quick_response"), d = o.optJSONArray("call_decline");
+                if (q == null || d == null) break;                       // Samsung keeps its lists unless both come
+                quickReplies = Collections.unmodifiableList(strings(q)); callDeclines = Collections.unmodifiableList(strings(d));
+                statusChanged(); break;
+            }
             case "mgr_wapps_uninstall_res": {                            // ours only (PMJSONReceiver.HandleWappsUninstallResultResponse)
                 String pkg = o.optString("result", "");                  // the package, or "failure"
                 if (!pendingRemovals.remove(pkg)) break;
@@ -407,6 +472,62 @@ public final class HostManagerSession {
         expectedOrder = new ArrayList<>(packageNames);
         facesChanged();
         return List.of(msg(false, "mgr_clocks_order_res", "data", xml), msg(false, "mgr_clocks_order_req"));
+    }
+    /** Asks for the app list (names), the app order and the tile order. */
+    public synchronized List<Out> refreshApps() {
+        if (!isUp()) return new ArrayList<>();
+        List<Out> out = new ArrayList<>(List.of(msg(false, "mgr_apps_info_req", "locale", host.locale()), msg(false, "mgr_apps_order_req")));
+        if (supportsTiles()) out.add(msg(false, "mgr_widgets_order_req"));
+        return out;
+    }
+    public boolean supportsTiles() { return "true".equalsIgnoreCase(features.get("support.widgets")); }
+    /** Sets the app order (every app the watch listed, once; WatchApps.appOrderXml), then asks for the watch's order to check it took. */
+    public synchronized List<Out> setAppOrder(List<String> keys) {
+        if (!isUp()) return new ArrayList<>();
+        String xml = apps.appOrderXml(keys); if (xml == null) return new ArrayList<>();
+        expectedApps = new ArrayList<>(keys);
+        return List.of(msg(false, "mgr_apps_order_res", "data", xml), msg(false, "mgr_apps_order_req"));
+    }
+    /** Sets the tile order (every tile the watch listed, once; never when the watch disallows tile editing), then checks it took. */
+    public synchronized List<Out> setTileOrder(List<String> keys) {
+        if (!isUp() || !supportsTiles()) return new ArrayList<>();
+        String xml = apps.tileOrderXml(keys); if (xml == null) return new ArrayList<>();
+        expectedTiles = new ArrayList<>(keys);
+        guard("mgr_widgets_order_res");
+        try {                                                             // Samsung sends this one without deviceid
+            JSONObject o = new JSONObject().put("msgId", "mgr_widgets_order_res").put("data", xml);
+            return List.of(new Out(o.toString(), false), msg(false, "mgr_widgets_order_req"));
+        } catch (Exception e) { throw new RuntimeException(e); }
+    }
+    /** Asks the watch for its battery, storage and memory (read-only; HostManager's MGR_WEARABLE_SMART_MANAGER_REQ). */
+    public synchronized List<Out> requestDeviceInfo() {
+        if (!isUp()) return new ArrayList<>();
+        return List.of(msg(false, "mgr_about_gear_battery_storage_ram_info_req"));
+    }
+    /**
+     * Replaces the watch's quick replies and call-decline messages (HostManager.sendMessageListToWMS), in
+     * this order. Blank entries are dropped and text is cut to {@link #MAX_TEMPLATE_CHARS}; too many entries
+     * or an empty list is refused (returns nothing). The watch's built-in ids pass through unchanged.
+     */
+    public synchronized List<Out> setTextTemplates(List<String> quick, List<String> decline) {
+        if (!isUp() || quick == null || decline == null) return new ArrayList<>();
+        List<String> q = cleanTemplates(quick), d = cleanTemplates(decline);
+        if (q.isEmpty() || d.isEmpty() || q.size() > MAX_QUICK_REPLIES || d.size() > MAX_CALL_DECLINES) return new ArrayList<>();
+        quickReplies = Collections.unmodifiableList(q); callDeclines = Collections.unmodifiableList(d);
+        return List.of(msg(false, "mgr_text_template_update_req", "quick_response", new JSONArray(q), "call_decline", new JSONArray(d)));
+    }
+    /** One of the watch's built-in replies (e.g. WDS_IME_MBODY_YES_M_TEMPLATE_ABB), shown in the watch's language. */
+    public static boolean builtInTemplate(String s) { return s != null && s.matches("WDS_[A-Z0-9_]+"); }
+    static List<String> cleanTemplates(List<String> in) {
+        List<String> out = new ArrayList<>();
+        for (String s : in) {
+            if (s == null) continue;
+            String t = s.replaceAll("[\\r\\n\\t]+", " ").trim(); if (t.isEmpty()) continue;
+            if (builtInTemplate(t)) { out.add(t); continue; }             // the watch's own ids are longer than 30: never cut
+            if (t.codePointCount(0, t.length()) > MAX_TEMPLATE_CHARS) t = t.substring(0, t.offsetByCodePoints(0, MAX_TEMPLATE_CHARS));
+            out.add(t);
+        }
+        return out;
     }
     private static List<String> strings(JSONArray a) {
         List<String> out = new ArrayList<>(); if (a == null) return out;

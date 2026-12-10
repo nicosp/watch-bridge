@@ -24,8 +24,10 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.provider.Settings;
+import android.text.format.Formatter;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
@@ -66,6 +68,8 @@ public class MainActivity extends Activity {
 
         Ui.header(this, root, getString(R.string.main_on_your_watch));
         Ui.button(this, root, getString(R.string.main_watch_faces), v -> startActivity(new Intent(this, WatchFacesActivity.class)));
+        Ui.button(this, root, getString(R.string.main_apps_tiles), v -> startActivity(new Intent(this, AppOrderActivity.class)));
+        Ui.button(this, root, getString(R.string.main_quick_replies), v -> startActivity(new Intent(this, QuickRepliesActivity.class)));
         Ui.button(this, root, getString(R.string.main_ecg), v -> startActivity(new Intent(this, EcgActivity.class)));
         for (Map.Entry<String, String> e : Features.ALL.entrySet()) {
             if (e.getKey().equals("/system/hostmanager")) continue;          // a developer switch (Developer options)
@@ -148,6 +152,9 @@ public class MainActivity extends Activity {
         } else if (addr != null && hm != null && hm.state == HostManagerSession.State.CONNECTED) {
             title = getString(R.string.status_connected, name); color = Ui.OK;
             if (hm.watchModel != null) detail = hm.watchSw != null ? getString(R.string.status_model_software, hm.watchModel, hm.watchSw) : hm.watchModel;
+            String more = watchState(hm);
+            if (!more.isEmpty()) detail = detail == null ? more : detail + "\n" + more;
+            askDeviceInfo(hm);
         } else if (addr != null) {
             title = getString(R.string.status_connecting, name); color = Ui.WARN;
         } else {
@@ -164,6 +171,34 @@ public class MainActivity extends Activity {
         if (needsLibrary) Ui.button(this, statusCard, getString(R.string.status_add_library), v -> startActivity(new Intent(this, WsmLibraryActivity.class)));
         if (hm != null && hm.state == HostManagerSession.State.OOBE_WAIT_USER)
             Ui.button(this, statusCard, getString(R.string.status_finish_setup), v -> confirmFinishSetup());
+    }
+
+    /** Battery, storage and whether the watch is worn, one per line; only what the watch has reported. */
+    private String watchState(HostManagerSession hm) {
+        List<String> lines = new ArrayList<>();
+        HostManagerSession.DeviceInfo di = hm.deviceInfo;
+        if (di != null && di.battery >= 0) {
+            if (di.charging && di.battery >= 100) lines.add(getString(R.string.status_battery_full));
+            else if (di.charging) lines.add(getString(R.string.status_battery_charging, di.battery));
+            else if (di.remainingMinutes > 0) {
+                int h = di.remainingMinutes / 60, m = di.remainingMinutes % 60;
+                lines.add(getString(R.string.status_battery_left, di.battery,
+                    h > 0 ? getString(R.string.status_hours_minutes, h, m) : getString(R.string.status_minutes, m)));
+            } else lines.add(getString(R.string.status_battery, di.battery));
+        }
+        if (di != null && di.storageTotal > 0 && di.storageUsed >= 0)
+            lines.add(getString(R.string.status_storage, Formatter.formatShortFileSize(this, di.storageUsed), Formatter.formatShortFileSize(this, di.storageTotal)));
+        Boolean worn = hm.worn();
+        if (worn != null) lines.add(getString(worn ? R.string.status_worn : R.string.status_not_worn));
+        return String.join("\n", lines);
+    }
+    /** Asks for the watch's battery and storage while this screen shows: at most once every 5 minutes. */
+    private static long lastDeviceInfoAsk;
+    private static HostManagerSession lastDeviceInfoSession;
+    private void askDeviceInfo(HostManagerSession hm) {
+        long now = SystemClock.elapsedRealtime();
+        if (hm == lastDeviceInfoSession && now - lastDeviceInfoAsk < 5 * 60_000L) return;
+        if (WatchService.sendHostManager(hm.requestDeviceInfo())) { lastDeviceInfoAsk = now; lastDeviceInfoSession = hm; }
     }
 
     /** Only what's still missing; nothing when all is set. */

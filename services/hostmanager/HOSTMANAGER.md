@@ -27,6 +27,8 @@ WATCHFACES.md; package install: ../packages/INSTALL.md.
   `$RE/<dir>/sources/...`.
   The scratchpad is temporary. To rebuild a file, re-run the command from the task brief.
   "Bad-code" output can invert `if` conditions. Where that matters, the text says so.
+* `G:` means `$RE/re/gearrplugin-src/sources/com/samsung/android/`, an older plugin whose host-manager
+  code matches `P:` but decompiled in places where `P:` did not.
 * `msgId` strings and the field lists come from the `HMMessage` enum in
   `P:jsonmodel/JSONUtil.java:31-391`. Each entry reads `NAME("msgId", "type name", ...)`.
   `toJSON()` writes the fields in that order, taking the values from varargs
@@ -453,6 +455,7 @@ Whether the watch needs all of these, or only steps 1–9, is **U1/U2**. Confirm
 | `mgr_noti_indicator_req` | deviceid, bool state | `mgr_noti_indicator_res {deviceid, result:"success"}` (string, although the enum says boolean) | should | `:386-388,943-958` |
 | `mgr_noti_onoff_req` | deviceid, int value | none in the Watch3 plugin (store); the Gear S / Galaxy Watch / Watch Active plugins reply `mgr_noti_onoff_res`, which Watch Bridge sends | ack | `:380-382,859-866` |
 | `mgr_gear_wear_onoff_req` | deviceid, int value (-1 means 0) | none (store wear state) | ack | `:450-452,2131-2156` |
+| `mgr_clock_set_widget_req` | pkgName (the face the user picked on the watch) | none (store it as the current face) | ack | `P:watchface/messenger/ClockDataJsonMessenger.java:721-732` |
 | `mgr_ups_mode_ind` | status int | none (power-saving state) | ack | `:418-420,1364-…` |
 | `mgr_FeatureChange_req` | deviceid, feature, bool value | none (update deviceFeature map) | ack | `:376-378,808-815`; enum `JSONUtil.java:34` |
 | `gear_setting_mirroring_sync_req`, `tts_setting_mirroring_sync_req`, `input_settings_mirroring_sync_req` | data | none (settings mirror) | ack | `:466-469`; `P:constant/SettingConstant.java:205,208,369` |
@@ -479,17 +482,17 @@ Whether the watch needs all of these, or only steps 1–9, is **U1/U2**. Confirm
 
 | feature | msgIds | verdict |
 |---|---|---|
-| Watch status / storage / RAM | `mgr_wearable_device_status_req/res`, `mgr_about_gear_battery_storage_ram_info_req/res`, `mgr_ram_usage_info_req/res`, `mgr_battery_status_req/res` (`JSONUtil.java:205-216`) | OK, read-only |
+| Watch status / storage / RAM | `mgr_wearable_device_status_req/res`, `mgr_about_gear_battery_storage_ram_info_req/res`, `mgr_ram_usage_info_req/res`, `mgr_battery_status_req/res` (`JSONUtil.java:205-216`) | OK, read-only. Battery and storage: implemented (§5.1) |
 | RAM / storage clean | `mgr_ram_clean_now_req {applist}`, `mgr_storage_clean_now_req` (`:217-220`) | OK, low risk |
 | Phone battery to watch | `mgr_phone_battery_state_ind {state}` (`:364`), `mgr_host_battery_level_res` | OK |
 | Time / locale | 3.10 | OK (NTP not Samsung) |
 | Notifications settings | `mgr_noti_onoff_req`, `mgr_noti_screen_onoff_req`, `mgr_noti_detail_gesture_req`, `mgr_noti_indicator_req`, `mgr_show_noti_while_wearing_gear_req`, `mgr_notification_gear_app_block/unblock_req` (`:121-130,309-316`) | OK (notification *content* uses another service) |
-| App list / order / launch / hide | `mgr_apps_order_req/res`, `mgr_wappslist_req/res`, `mgr_application_launch_req {packageName, className}`, `mgr_hide_apps_res`, `mgr_setting_apps_order_type_req` (`:47-54`) | OK |
-| Widgets (tiles) | `mgr_widgets_order_req/res`, `mgr_widget_install_req`, `mgr_edit_widgets_req/res` (`:55-60,171-172`) | OK |
+| App list / order / launch / hide | Order: implemented (§5.1). `mgr_apps_order_req/res`, `mgr_wappslist_req/res`, `mgr_application_launch_req {packageName, className}`, `mgr_hide_apps_res`, `mgr_setting_apps_order_type_req` (`:47-54`) | OK |
+| Widgets (tiles) | Order: implemented (§5.1). `mgr_widgets_order_req/res`, `mgr_widget_install_req`, `mgr_edit_widgets_req/res` (`:55-60,171-172`) | OK |
 | Watch faces | `mgr_clocks_order_req/res`, `mgr_clockslist_req/res`, `mgr_clock_set_idle_req {deviceid, pkgName}`, `mgr_clocks_get_datestring_req`, `mgr_watchface_*` (`P:message/modules/Watchfaces.java:9-101`) | Listing and switching: implemented (WATCHFACES.md). Installing from the store is SRV; from a file: ../packages/INSTALL.md. |
 | Watch-face gallery (photo face) | `mgr_watch_gallery_add/del/sync/img_send_req/res` (`:181-188`) | OK |
 | Fonts / IME / TTS | `mgr_font_set_req`, `mgr_ime_set_req`, `mgr_ime_*_file_*`, `mgr_tts_list_*` (`:223-245`) | OK (Swift language files SRV) |
-| Text templates (quick replies) | `mgr_text_template_update_req {quick_response[], call_decline[]}`, `mgr_text_template_in_edit_*` (`:250-254`) | OK |
+| Text templates (quick replies) | `mgr_text_template_update_req {quick_response[], call_decline[]}`, `mgr_text_template_in_edit_*` (`:250-254`) | OK: implemented (§5.1) |
 | Palm / gestures / voice control | `mgr_setting_palm_motion_req`, `mgr_setting_voice_control_req`, `mgr_setting_smartreply_req` (`:115,189,199`) | OK |
 | Power saving | `mgr_ups_mode_req {status}`, `_res`, `_ind` (`:224-226`) | OK |
 | Find my watch (ring) | `mgr-startalert-rsq {alertTime, callstate, deviceid}` / `mgr-stopalert-rsq {reason, deviceid}` / `-res` (`:105-114`) | OK (ring only). Not the lock variant. |
@@ -509,6 +512,49 @@ Whether the watch needs all of these, or only steps 1–9, is **U1/U2**. Confirm
 | SmartThings / Tracker | `iot-gearAsThing-req`, `geofinder-activate-req` (`:354-358`) | SRV |
 | Weather / news | `mgr-weather-res`, `mgr-news-req/res` (`:118-120`) | separate providers |
 | Package manager (install/uninstall watch apps) | `PMMessage.MGR_WAPPS_INSTALL_*`, `MGR_WAPPS_UNINSTALL_*` (PMJSONReceiver) | Store downloads: SRV. Installing a file the user has: implemented, experimental (../packages/INSTALL.md). Uninstall is RISK: forbidden, except removing a watch face the user installed, after a confirmation (WATCHFACES.md). |
+
+### 5.1 Implemented: battery and storage, worn state, quick replies, app and tile order
+
+Code: `HostManagerSession` and `WatchApps`; tests: `WatchAppsTests`. `G:` = the older `gearrplugin`, where
+these methods decompiled; the Watch3 plugin has the same code wherever its own copy decompiled.
+
+* **Battery and storage.** P→W `mgr_about_gear_battery_storage_ram_info_req {deviceid}`; W→P `_res
+  {battery_level:"39", battery_charge:1, remaining_time:70, storage_total/used/remain: byte strings,
+  ram_total/used/remain}` (`P:jsoncontroller/BatteryStateJSONReceiver.java:270-320`). `battery_charge`
+  1 = charging; `remaining_time` is minutes, -1 or 0 while the watch is still learning
+  (Samsung's watch-status card, `DeviceStatusUtil.java:35-41,115-131` in the plugin's `gearoplugin` package). The Watch3 also sends it unasked.
+  Watch Bridge asks while its main screen shows, at most every 5 minutes.
+* **Worn.** `mgr_gear_wear_onoff_req {value}`, no reply. Samsung treats -1 as 0 ("unknown") and 0 or 1
+  as worn (`P:notification/util/Utils.java:170-178`); the Watch3 sent 2 off the wrist, on connect and on a change.
+  Watch Bridge shows 1 as worn, 2 and above as not worn, 0 as unknown.
+  Put on and taken off twice on 2026-12-10, the Watch3 sent nothing: its own log showed `wear state[0]`
+  throughout (STARTER `scontext_util_handle_lock_state`, logged with `bPossible [0]`, on a watch with no
+  screen lock) while it saw the wrist gestures. So the watch only reports what its own wear detection
+  decides, and that was not running.
+* **Quick replies.** Both ways `mgr_text_template_update_req {quick_response[], call_decline[]}`, plain,
+  the watch's order. The watch sends its lists on every connect. Built-in entries are ids such as
+  `WDS_IME_MBODY_YES_M_TEMPLATE_ABB` (`P:constant/GlobalConst.java:592-594`), which the watch shows in its
+  language and the phone sends back unchanged (`P:...JSonTableModelPOP`); others are plain text. Samsung's
+  editor allows 30 replies, 6 call-decline messages and 30 characters each
+  (`G:gearoplugin/activity/setting/textinput/SAQuickMessageListActivity.java:52-53`,
+  `SAQuickMessageEditActivity.java:147-148`). The watch's built-in ids are longer than 30 and are never cut.
+  The Watch3 answers a list from the phone with `mgr_text_template_update_res {result:"success", reason:0}`,
+  which Samsung's phone doesn't read (seen 2026-12-10).
+* **App order.** The phone sends `mgr_apps_order_res {deviceid, data}` with
+  `<?xml…?><data><item><packageName/><className/></item>…</data>`: no `itemperPage`, the task manager
+  `com.samsung.w-taskmanager` first, then every app the watch listed
+  (`G:hostmanager/jsoncontroller/AppsDataJSONReceiver.java:1123-1384`, `G:hostmanager/setup/SetupManager.java:2668-2694`,
+  `G:gearoplugin/activity/reorder/ReorderActivity.java:541-574`). No ack: Watch Bridge asks for the order again to check. Tested with a Watch3: app and tile moves took; after a tile order the watch sent its tile order twice.
+* **Tile order.** The phone sends `mgr_widgets_order_res {data}`, **without deviceid**, with
+  `<data><loadedWidgets><item><packageName/><widgetID/><uid/><order>1…</order></item>…</loadedWidgets><unloadedWidgets/></data>`
+  (`G:AppsDataJSONReceiver.java:837-1098`, `G:SetupManager.java:2752-2795`). The list is the watch's
+  whole tile set: a tile left out is removed, so Watch Bridge only sends every tile the watch reported, with
+  its own `widgetID` and `uid`. When the watch's XML has `widgetEditEnabled` 0, Samsung hides tile editing
+  (`G:hostmanager/jsoncontroller/ConnectionExchangeJSONReceiver.java:755-775`) and Watch Bridge sends nothing.
+  Samsung's limit is 15 tiles (`G:gearoplugin/activity/widgets/HMWidgetsFragment.java:35`); reordering doesn't change the count.
+* **Names.** From `mgr_apps_info_res` `wapplist` / `widgetlist` (`<item><AppName/><PackageName/><ClassName/>…`,
+  `G:SetupManager.java:1247-1560`), which Watch Bridge asks for with the orders.
+* **Current face.** `mgr_clock_set_widget_req {pkgName}`: the face the user picked on the watch; the Watch3 also sends it on every connect. No reply.
 
 **The catalog in `../hostmanager-messages.txt` is incomplete.** It is missing the
 `Watchfaces` module ids (`P:message/modules/Watchfaces.java`), the `PMMessage` ids,
@@ -564,7 +610,7 @@ None of these are needed for the connect sequence in §3, as far as the phone co
 * **U2** Whether the watch needs the "initial done" bundle (apps/widgets/clocks order, `mgr_sync_init_setting_req`), or only up to ready_for_restore.
 * **U3** Which of the 41 `mgr_sync_init_setting_req` fields the watch requires. The SOS and 12/24 h polarities are uncertain in the bad-code decompile.
   The literal `tablet:"true"` is suspicious.
-* **U4** Result string conventions for `mgr_*_list_res`, the `mgr_account_info_res` errorcode, and the `mgr_apps_order_res` XML schema. `AppsDataJSONReceiver.onDataAvailable` and `sendAppsOrderFile` were not decompiled.
+* **U4** Result string conventions for `mgr_*_list_res`, the `mgr_account_info_res` errorcode, (the `mgr_apps_order_res` XML schema is answered in §5.1 from the older plugins, where `sendAppsOrderFile` decompiled).
 * **U5** Whether the watch validates `deviceid`, or `btMac` in `mgr_watch_info_req`, against the bonded phone. That matters for an app that cannot read the real phone MAC.
 * **U6** The exact `hmVer` the watch expects, and whether it gates features on it.
 * **U7** What the watch does with `watchResourceTransferDone:false`. It might push large watch-face resources (`mgr_watch_face_resource_send_*`, file transfer).

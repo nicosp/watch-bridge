@@ -52,7 +52,7 @@ have_emulator() { [ -x "$ADB" ] && "$ADB" devices 2>/dev/null | >/dev/null grep 
 
 # Every codec the host manager and router tests link against.
 CODECS=("$S/notification/NotificationCodec.java" "$S/hostmanager/HmJsonCodec.java" "$S/hostmanager/HmFraming.java"
-  "$S/hostmanager/HostManagerSession.java" "$S/hostmanager/WatchFaces.java" "$S/call/SaCallCodec.java" "$S/findphone/FmpCodec.java" "$S/alarm/AlarmCodec.java"
+  "$S/hostmanager/HostManagerSession.java" "$S/hostmanager/WatchFaces.java" "$S/hostmanager/WatchApps.java" "$S/call/SaCallCodec.java" "$S/findphone/FmpCodec.java" "$S/alarm/AlarmCodec.java"
   "$S/music/MusicControlCodec.java" "$S/weather/OpenMeteo.java" "$S/weather/WeatherCodec.java" "$S/calendar/CalendarCodec.java"
   "$S/location/LbsCodec.java" "$S/webproxy/WebProxy.java" "$S/messages/MessagesCodec.java" "$S/voicememo/VoiceMemoCodec.java"
   "$S/filetransfer/Saft.java" "$S/gallery/GalleryCodec.java" "$S/musictransfer/MusicTransferCodec.java"
@@ -232,6 +232,7 @@ if step "Dedicated codec tests (one per service folder)"; then
   codec_test health ShealthSyncTests
   codec_test location LbsTests
   codec_test hostmanager WatchFacesTests
+  codec_test hostmanager WatchAppsTests
   codec_test messages MessagesTests
   codec_test packages TizenPackageTests
   codec_test music MusicControlTests
