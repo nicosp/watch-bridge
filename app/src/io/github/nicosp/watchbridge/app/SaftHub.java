@@ -119,8 +119,10 @@ final class SaftHub {
             if (sink == null || ctx == null || !Features.enabled(ctx, profile)) { reject[0] = Saft.R_INVALID; Log.w(TAG, "no service for incoming " + s.fileName + " (peerId " + s.peerId + ")"); return null; }
             File f = sink.target(s);
             if (f == null) { reject[0] = Saft.R_USER_CANCEL; return null; }
-            if (f.getParentFile() != null) f.getParentFile().mkdirs();
-            if (f.getUsableSpace() < s.fileSize + 36_700_160L) { reject[0] = Saft.R_SPACE; return null; }   // Samsung's 35 MiB margin
+            long free = Saft.freeBytesFor(f);
+            if (free < s.fileSize + 36_700_160L) {   // Samsung's 35 MiB margin
+                reject[0] = Saft.R_SPACE; Log.w(TAG, "no room for " + s.fileName + ": " + free + " bytes free"); return null;
+            }
             try { OutputStream o = new FileOutputStream(f); open.put(s.fileName, new Object[]{ profile, f }); Log.i(TAG, "receiving " + s.fileName + " for " + profile); return o; }
             catch (Exception e) { reject[0] = Saft.R_FILE_IO; return null; }
         }

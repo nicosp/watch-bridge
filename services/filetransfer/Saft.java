@@ -1,5 +1,6 @@
 package io.github.nicosp.watchbridge.services;
 
+import java.io.File;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -252,6 +253,17 @@ public final class Saft {
     }
 
     private static void timer(long ms, Runnable r) { Thread t = new Thread(() -> { try { Thread.sleep(ms); } catch (InterruptedException e) { return; } r.run(); }, "saft-timer"); t.setDaemon(true); t.start(); }
+    /**
+     * Free bytes where {@code target} will be written, creating its folder. Measures the folder: a
+     * file that doesn't exist yet reports 0, which once refused every file from a real watch.
+     */
+    public static long freeBytesFor(File target) {
+        File dir = target.getAbsoluteFile().getParentFile();
+        if (dir == null) return target.getAbsoluteFile().getUsableSpace();
+        dir.mkdirs();
+        return dir.getUsableSpace();
+    }
+
     private static boolean eq(String a, String b) { return a != null && a.equals(b); }
     private static byte[] u(String s) { return s.getBytes(StandardCharsets.UTF_8); }
     static String q(String s) {

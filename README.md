@@ -67,7 +67,7 @@ The last column is what has been tried on a real Galaxy Watch3 (FINDINGS.md §71
 | Contacts | Encrypted contact sync | Works |
 | Calendar | Events, edits from the watch, alerts and reminders | Events and live changes work; edits from the watch and alerts not tried |
 | Weather | Open-Meteo forecast pushed to the watch's weather app; Celsius or Fahrenheit from Android's setting | Works |
-| Media | Music control, music / photo transfer to the watch (also from any app's Share menu), voice memos and photos from the watch | Music control, and sending photos and music to the watch, work; from the watch not tried |
+| Media | Music control, music / photo transfer to the watch (also from any app's Share menu), voice memos and photos from the watch | Music control, sending photos and music to the watch, and voice memos from the watch work; photos from the watch not tried (no send option found on the watch) |
 | Location | Phone GPS for the watch (opt-in) | Not checked |
 | Internet | Web proxy through the phone (local-network destinations blocked) | Not tried |
 | Health | Samsung Health data mapped to Health Connect (partial) | Sync runs; no data recorded yet |

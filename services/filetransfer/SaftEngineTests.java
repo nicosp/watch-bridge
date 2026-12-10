@@ -2,6 +2,7 @@ import io.github.nicosp.watchbridge.services.Saft;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.UnaryOperator;
@@ -70,6 +71,11 @@ public class SaftEngineTests {
             p.bCtrl.get(p.bCtrl.size() - 2).contains("\"progress\":" + file.length) && p.bCtrl.get(p.bCtrl.size() - 1).startsWith("{\"msgId\":\"filetransfer-complete-req\"")
             && p.aCtrl.get(p.aCtrl.size() - 1).equals("{\"msgId\":\"filetransfer-complete-rsp\",\"result\":0,\"reason\":-1,\"fileName\":\"song.mp3\"}"));
         ok("first sender message is the setup-req (no data before setup-rsp)", p.aCtrl.get(0).startsWith("{\"msgId\":\"filetransfer-setup-req\""));
+
+        // ---- free space is measured on the folder, not on the file that doesn't exist yet
+        File tdir = Files.createTempDirectory("saft").toFile(), missing = new File(new File(tdir, "sub"), "Voice 001.m4a");
+        ok("free space for a file not yet written is the folder's (and the folder is made)", missing.getUsableSpace() == 0 && Saft.freeBytesFor(missing) > 0 && missing.getParentFile().isDirectory());
+        missing.getParentFile().delete(); tdir.delete();
 
         // ---- a Watch3's Gallery/Music answer with a hidden ".<name>" (FINDINGS §71): still this file
         Sink wd = new Sink(); Pair pd = new Pair(null, wd); Result rd = new Result();

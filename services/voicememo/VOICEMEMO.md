@@ -184,6 +184,11 @@ Skip: ch 3737 `send_convert_data` (dead), `version-check-req`, the `sttd` atom w
 `MediaSaver` saves them to `Recordings/Sounds/Gear` (emergency `.amr` to `Recordings/Emergency`),
 with any transcript as a `.txt` in `Documents/Watch`.
 
+**On a real Watch3 it works** (FINDINGS §71): a 4.8 s recording (AAC, 16 kHz, 56 KB) arrived
+in under a second and was saved to `Recordings/Sounds/Gear`. The watch sends new recordings by
+itself once connected, and sends again ones that failed. On a factory-reset watch, Voice
+Recorder first asks on the watch for storage and microphone permission.
+
 ## 7. History: our first code (deleted)
 * `MediaTransfer.CH_VOICE = 2738`: RIGHT for control. But the direction is backwards: voice files only travel
   **watch→phone**, so `buildSend` (a phone→watch push) does not apply to voice at all. What we need is a SAFT

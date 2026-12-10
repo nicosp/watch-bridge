@@ -20,7 +20,7 @@ watch models and its screen tests. On 2026-12-10 it set up a factory-reset Galax
 (SM-R850) from the Android emulator and then connected to it normally (§71). Checked one by one
 on that watch: notifications and replies, calendar, contacts, call log, incoming calls, find my
 phone, alarms (no snooze offered), watch faces, weather, music control, installing a watch face,
-sending photos and music to the watch; the rest is untried (README.md feature table). It covers every
+sending photos and music to the watch, voice memos from the watch; the rest is untried (README.md feature table). It covers every
 service services/SERVICES.md marks implemented, including ECG behind consent, and has an experimental
 open-source WSM v2 (§68), which logged in to the real Watch3 as well (§71). The protocol is expected to work on all Tizen watches from the Gear S2
 on (§63–§64).
@@ -841,6 +841,17 @@ still answers its start request as disabled.
 **Share with.** Photos and songs shared from any app ("Send to watch" in the share sheet,
 `ShareActivity`, as Samsung's `SAGAlleryShareActivity`) go through the same path as the Photos
 and Music buttons. Verified from Google Photos up to the transfer above.
+
+**Voice memos from the watch: work.** The first one was refused: the phone checked free space
+on the file it was about to create, and Java reports 0 bytes for a file that doesn't exist, so
+every file from the watch failed with "no room" (reason 11). The simulated watch didn't catch it
+because its test uses its own receiver. The check now measures the folder (`Saft.freeBytesFor`).
+After a reconnect the watch sent the memo again by itself: 56 KB, a valid 4.8 s AAC recording,
+saved to `Recordings/Sounds/Gear`. On the factory-reset watch, Voice Recorder first asked on the
+watch for storage and microphone permission. A 16:28 disconnect in the same session was a radio
+link loss ("Link loss", −111 dBm, watch log), not a protocol fault; the phone reconnected by itself.
+Pictures from the watch use the same receive path; the Watch3's Gallery shows no "send to phone",
+so how to start one is still open.
 
 **Camera remote.** Not testable on this watch: the Watch3 has no Camera Controller app, which the
 watch's side of the camera remote needs, and it can no longer be installed (the Galaxy Store
