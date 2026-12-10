@@ -195,6 +195,10 @@ public class WatchService extends Service {
             @Override public void onData(SapService svc, SapConnection.Session s, byte[] payload) {
                 if (svc.profile.equals("/system/filetransfer")) { SaftHub.onData(svc, payload); return; }   // SAFT engines, not the router
                 if (svc.profile.equals(FeatureExchange.PROFILE)) { onFeatureExchange(c, svc, payload); return; }
+                if (svc.profile.equals("/system/calendar")) {              // which calendar requests the watch makes
+                    java.util.regex.Matcher mm = java.util.regex.Pattern.compile("\"msgId\"\\s*:\\s*\"([^\"]+)\"").matcher(new String(payload, java.nio.charset.StandardCharsets.UTF_8));
+                    Log.i(TAG, "calendar from watch: " + (mm.find() ? mm.group(1) : "(no msgId)"));
+                }
                 if (!Features.enabled(WatchService.this, svc.profile)) { Log.d(TAG, "feature off, dropped " + svc.profile); return; }
                 // off the reader thread; one at a time, in order
                 router.execute(() -> {

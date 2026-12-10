@@ -79,15 +79,18 @@ final class CalendarBridge {
 
     /** Watch calendar changes and push diffs (Samsung: PROVIDER_CHANGED / content trigger). */
     static synchronized void start(Context ctx, WatchRouter.Actions actions) {
-        if (thread != null) return;
-        thread = new HandlerThread("calendar-sync"); thread.start(); h = new Handler(thread.getLooper());
+        pushActions = actions;
+        if (thread == null) { thread = new HandlerThread("calendar-sync"); thread.start(); h = new Handler(thread.getLooper()); }
+        if (observing) return;
+        // Retried on every call: without calendar permission the registration fails, and the
+        // permission may be granted later while the app keeps running.
         ContentObserver obs = new ContentObserver(h) {
             @Override public void onChange(boolean self) { h.removeCallbacks(push); h.postDelayed(push, 1000); }   // 1 s, as Samsung's job
         };
-        try { ctx.getContentResolver().registerContentObserver(CalendarContract.CONTENT_URI, true, obs); }
+        try { ctx.getContentResolver().registerContentObserver(CalendarContract.CONTENT_URI, true, obs); observing = true; }
         catch (SecurityException e) { Log.w(TAG, "calendar observer: " + e.getMessage()); }
-        pushActions = actions;
     }
+    private static boolean observing;
     private static WatchRouter.Actions pushActions;
     private static final Runnable push = () -> {
         checkAlertsHandledOnPhone();
@@ -102,6 +105,7 @@ final class CalendarBridge {
     /** update-ind: resend every 5 s, at most 3 times, until calendar-update-ack. */
     static synchronized void sendWithRetry(byte[] update) {
         pendingUpdate = update; retries = 0; send(update);
+        Log.i(TAG, "pushed a calendar change to the watch (" + update.length + " bytes)");
         if (h != null) { h.removeCallbacks(retry); h.postDelayed(retry, RETRY_MS); }
     }
     private static final Runnable retry = () -> {
@@ -110,7 +114,10 @@ final class CalendarBridge {
             send(pendingUpdate); h.postDelayed(CalendarBridge.retry, RETRY_MS);
         }
     };
-    static synchronized void acked() { pendingUpdate = null; if (h != null) h.removeCallbacks(retry); }
+    static synchronized void acked() {
+        if (pendingUpdate != null) Log.i(TAG, "the watch acknowledged the calendar change");
+        pendingUpdate = null; if (h != null) h.removeCallbacks(retry);
+    }
 
     private static void send(byte[] m) {
         ServiceChannel ch = WatchService.calendarChannel();

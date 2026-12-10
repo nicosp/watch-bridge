@@ -772,6 +772,15 @@ are now kept on the phone unless the user turns on "Notifications: also send sil
 been reaching the watch. When Android groups two notifications from one app, the second one
 reached the watch's list without a pop-up.
 
+**Calendar.** Works on the real watch in both directions of sync. On connecting (here, after a
+reinstall) the watch sent `calendar-sequence-req`, `calendar-change-req` and 14
+`calendar-listwithoption-req`, and showed the phone's test event. A change on the phone was pushed
+as `calendar-update-ind` and acknowledged by `calendar-update-ack` about 2 seconds later. One bug:
+Watch Bridge registered its calendar observer only once, so if calendar permission was granted
+while it ran, phone changes were never pushed until a restart. `CalendarBridge.start` now retries
+the registration on every calendar message. Pushes, acknowledgements and each request's `msgId`
+are logged.
+
 **Simulated watch.** From version 771 it now behaves like the real Watch3: it offers
 `/system/bcmservice` 2.0 and asks the phone about it, refuses a connection request that arrives
 before the phone has answered its query (`CONN_EARLY_FAIL`), runs the feature exchange
