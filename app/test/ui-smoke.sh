@@ -59,7 +59,8 @@ menu() {
   for i in 1 2 3 4; do
     adb_ shell input keyevent KEYCODE_MENU; sleep $((1 + i))
     dump; if tap "$1"; then sleep 3; return 0; fi
-    adb_ shell input keyevent KEYCODE_BACK; sleep 1                     # close whatever opened instead
+    adb_ shell input keyevent KEYCODE_BACK; sleep 1                     # close whatever opened instead...
+    adb_ shell am start -n "$PKG/.app.MainActivity" >/dev/null; sleep 2  # ...and if nothing had, Back left the app
   done
   return 1
 }
@@ -93,7 +94,12 @@ find_ 'Tom Face"' 10 >/dev/null                                        # small s
 b="$(grep -oE "text=\"Tom Face\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]" "$WORK/ui.xml" | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]$')"
 if [ -n "$b" ]; then
   IFS='[],' read -r _ x1 y1 _ x2 y2 _ <<<"$b"; X=$(( (x1 + x2) / 2 )); Y=$(( (y1 + y2) / 2 ))
-  adb_ shell input swipe $X $Y $X $Y 1200; sleep 1.5                 # touch and hold
+  # touch and hold: separate down and up events timed on the device (a timed swipe can land as a
+  # plain tap on a slow emulator), retried
+  for _ in 1 2 3; do
+    adb_ shell "input motionevent DOWN $X $Y; sleep 1.5; input motionevent UP $X $Y"; sleep 1.5
+    dump; has "Remove from the watch" && break
+  done
   check "Watch faces: touch and hold offers move and remove for an installed face" "Remove from the watch" 1
   check "Watch faces: ... and Move up (not Move down: it's last)" "Move up" 1
   if has "Move down"; then failm "Watch faces: Move down offered for the last face"; fi
