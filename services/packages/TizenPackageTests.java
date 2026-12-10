@@ -98,6 +98,8 @@ public class TizenPackageTests {
             ok("wgt: package, app id, required version, version, name", w.kind == TizenPackage.Kind.WGT && "Ab12Cd34Ef".equals(w.packageId) && "Ab12Cd34Ef.Face".equals(w.appId)
                 && "2.3.1".equals(w.requiredVersion) && "2.0.1".equals(w.version) && "Web Face".equals(w.label));
             ok("wgt: wearable_clock category -> a watch face", w.watchFace);
+            TizenPackage gear = read(zip("config.xml", WGT_FACE.replace("http://tizen.org/category/wearable_clock", "com.samsung.wmanager.WATCH_CLOCK"), "signature1.xml", sig(vd)));
+            ok("wgt: older Gear category (com.samsung.wmanager.WATCH_CLOCK) -> a watch face", gear.watchFace);
             ok("VD DEVELOPER (2025+ certificates) -> REFUSED", w.signature == TizenPackage.Signature.REFUSED);
             ok("Tizen Studio default distributor -> REFUSED", read(zip("config.xml", WGT_FACE, "signature1.xml", sig(tizenDefault))).signature == TizenPackage.Signature.REFUSED);
             ok("unknown distributor -> UNKNOWN", read(zip("config.xml", WGT_FACE, "signature1.xml", sig(other))).signature == TizenPackage.Signature.UNKNOWN);

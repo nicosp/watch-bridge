@@ -85,7 +85,8 @@ public final class TizenPackage {
             String app = element(config, "tizen:application");
             p.packageId = attr(app, "package"); p.appId = attr(app, "id"); p.requiredVersion = attr(app, "required_version");
             p.version = attr(element(config, "widget"), "version");
-            p.watchFace = config.contains("wearable_clock");
+            // the Tizen category (wearable_clock), or the older Gear one that 2016-2017 store faces use
+            p.watchFace = config.contains("wearable_clock") || config.contains("com.samsung.wmanager.WATCH_CLOCK");
             p.label = inner(config, "name");
         } else p.problems.add("no tizen-manifest.xml or config.xml: not a Tizen package");
         if (p.packageId == null && p.kind != Kind.UNKNOWN) p.problems.add("the manifest names no package id");
