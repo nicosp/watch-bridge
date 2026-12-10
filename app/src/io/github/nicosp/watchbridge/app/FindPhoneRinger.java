@@ -55,13 +55,14 @@ public final class FindPhoneRinger {
         long ms = DEFAULT_MS;
         try { if (time != null && Integer.parseInt(time.trim()) > 0) ms = Math.min(MAX_MS, Integer.parseInt(time.trim()) * 1000L); } catch (NumberFormatException ignored) {}
         main.removeCallbacksAndMessages(null);
-        main.postDelayed(() -> stop(ctx, false), ms);
+        main.postDelayed(() -> { Log.i(TAG, "ring time over"); stop(ctx, false); }, ms);
         Log.i(TAG, "ringing for " + ms + " ms");
         return true;
     }
 
     /** @param foundOnPhone true when the user tapped "Found it": tell the watch. */
     public static synchronized void stop(Context ctx, boolean foundOnPhone) {
+        if (ringtone != null) Log.i(TAG, foundOnPhone ? "stopped: found on the phone" : "stopped");
         main.removeCallbacksAndMessages(null);
         stopSound(ctx);
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);

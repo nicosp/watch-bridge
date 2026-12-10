@@ -31,7 +31,7 @@ final class WatchActions implements WatchRouter.Actions {
     @Override public void sendRejectMessage(String number, String text) { SmsBridge.sendPlain(ctx, number, text); }
     @Override public String contactName(String number) { return CallControl.contactName(ctx, number); }
     @Override public boolean startRinging(String time) { return FindPhoneRinger.start(ctx, time); }
-    @Override public void stopRinging() { FindPhoneRinger.stop(ctx, false); }
+    @Override public void stopRinging() { Log.i("FindPhone", "the watch asked to stop"); FindPhoneRinger.stop(ctx, false); }
     @Override public void hostManager(String msgId, String json) {
         hostStatus.put(msgId, json);
         Log.i(TAG, "host manager " + msgId + " " + trim(json));

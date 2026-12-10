@@ -788,6 +788,20 @@ calls. As with Samsung, contacts without a phone number are left out. The contac
 observers had the calendar's bug (registered once, never retried after a permission denial);
 both now retry.
 
+**Calls.** With READ_PHONE_STATE, ANSWER_PHONE_CALLS and CALL_PHONE granted, an emulated incoming
+call (`adb emu gsm call`) showed on the watch with the contact's name. The watch then asked for
+details Watch Bridge doesn't answer yet (`GET_INFO_DURING_CALL`, `UPDATE_SMARTCALL_ITEM`,
+`REQ_CNAP_INFO`, `GET_CALL_IMAGE`, `REQ_HDVOICE_INCOMING_STATUS`); the call screen worked
+without them. Answering from the watch was not testable here: the watch sent no
+`call_control_command` over SAP. It also has a hands-free (HFP) link to the phone, which is the
+likely route for answering, and the link stalled and dropped about 20 seconds later. That
+points to the emulator Bluetooth setup, not Watch Bridge, and needs a real phone to confirm.
+
+**Find my phone.** Works: `fmp-startalert-req` rings the phone (up to 3 minutes), and
+`fmp-stopalert-req` stops it. Each request and the reason ringing stops are now logged. One
+early stop came from the watch itself, 1.5 s after a start it sent just after reconnecting
+(the watch had been moved out of range); the next start rang normally.
+
 **Weather unit.** Watch Bridge now honours Android's own temperature preference (Regional
 preferences, the locale's `mu` extension) before falling back to the region; before, an English
 (United States) phone always got Fahrenheit.
