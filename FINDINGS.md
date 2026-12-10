@@ -890,6 +890,32 @@ each sync, never their values. Sleep and exercise are not checked yet.
 (`/app/health/samd/ecg`) when it connects. Samsung's ECG Monitor was offered only in some countries
 and is activated from Samsung Health Monitor on the phone.
 
+**Edit on phone (watch faces): works.** Touch and hold the watch face, swipe left, tap Edit on
+phone. The watch sends `mgr_launch_watchface_req` inside `mgr_app_message_delivery_req`; Watch
+Bridge only logged it, so nothing happened, and the watch then ignored the button ("already sent
+request. waiting for response." in its log) until it was restarted. Watch Bridge now opens its
+Watch faces screen and answers `mgr_launch_watchface_res` "success", as Samsung does
+(services/hostmanager/WATCHFACES.md). Found by reading the watch's own log over sdb.
+
+**Bixby: needs Samsung's servers and account; not something Watch Bridge can redirect.** Holding
+the Home key opens Bixby's first-time setup ("onboarding"), which shows a Home key settings screen
+and goes no further. The watch's log (over sdb) shows why:
+- the watch has no Samsung account (`account_query_account_by_package_name` fails), so onboarding
+  never completes;
+- the watch's Bixby provider looks for the phone's Bixby agent over SAP (`__findPeerAgent`, up to
+  20 tries 16 s apart) and finds none, because Watch Bridge answers the capability query for
+  `/system/BixbyVoiceSAPService` and `...2` with "not available", as Samsung does without it;
+- Bixby's provisioning keeps `sa_api_server_url`, `sa_auth_server_url` and a list of Bixby engine
+  URLs, all empty here. The first two match the address fields of the phone's
+  `/bixby/bixbyvoice/saLogin` command (Samsung account servers), but no Samsung plugin we have
+  ever sends that command; the engine URLs come from Samsung's provisioning;
+- the voice engine is "BixbyClientEngine 3.4.40" over gRPC, with Opus audio and speech made on
+  the server.
+
+The programs themselves cannot be read over sdb (their folders are closed to the debug shell).
+Pointing Bixby at another server would mean standing in for Samsung's account, provisioning and
+gRPC voice servers, whose protocol is undocumented: not pursued.
+
 **Camera remote.** Not testable on this watch: the Watch3 has no Camera Controller app, which the
 watch's side of the camera remote needs, and the Galaxy Store on the watch lists no apps any more
 (below). A watch that still has the app installed is needed.

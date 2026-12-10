@@ -263,17 +263,36 @@ public final class HostManagerSession {
             }
             case "mgr_account_info_req": out.add(msg(false, "mgr_account_info_res", "result", "failure", "errorcode", 1)); break;
             case "mgr_FeatureChange_req": features.put(o.optString("feature"), String.valueOf(o.optBoolean("value"))); break;
-            case "mgr_app_message_delivery_req": {                       // tunnel; only the EULA-state query is answered
+            case "mgr_app_message_delivery_req": {                       // tunnel; EULA state and "Edit on phone" are answered
                 String data = o.optString("data", "");
                 if (data.contains("samsung_connect_eula_state_req")) {
                     guard("samsung_connect_eula_state_res");
                     out.add(new Out(tunnel(o.optString("from", null), "{\"msgId\":\"samsung_connect_eula_state_res\",\"result\":0}"), false));
+                }
+                String inner = launchWatchfaceRequest(o);
+                if (inner != null) {                                     // Samsung: open the watch faces tab, then answer success
+                    guard(inner.replace("_req", "_res"));                // (ClockDataJsonMessenger.launchWatchFaceTab)
+                    out.add(msg(false, "mgr_host_message_delivery_req", "data",
+                        "{\"msgId\":\"" + inner.replace("_req", "_res") + "\",\"result\":\"success\"}"));
                 }
                 break;
             }
             default: break;                                              // unknown: ignored, as the plugin
         }
         return out;
+    }
+
+    /**
+     * "Edit on phone" on the watch: mgr_launch_watchface_req (from the home screen) or
+     * mgr_launch_watchface_s_req (from settings), tunnelled in mgr_app_message_delivery_req.
+     * Returns the inner msgId, or null for any other message.
+     */
+    public static String launchWatchfaceRequest(JSONObject o) {
+        if (o == null || !"mgr_app_message_delivery_req".equals(o.optString("msgId"))) return null;
+        try {
+            String id = new JSONObject(o.optString("data", "{}")).optString("msgId");
+            return "mgr_launch_watchface_req".equals(id) || "mgr_launch_watchface_s_req".equals(id) ? id : null;
+        } catch (Exception e) { return null; }
     }
 
     /** OOBE: the icons never came (OOBE.md §2.2: move on after ~120 s). The app calls this from a timer. */

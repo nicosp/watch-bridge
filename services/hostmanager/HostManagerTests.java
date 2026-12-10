@@ -89,6 +89,13 @@ public class HostManagerTests {
         n = x.sent.size(); w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_auto_sync_date_time\"}")); ok("auto_sync_date_time -> tz + date + 12/24", x.sent.size() == n + 3);
         w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_app_message_delivery_req\",\"from\":\"x.app\",\"data\":\"{\\\"msgId\\\":\\\"samsung_connect_eula_state_req\\\"}\"}"));
         ok("EULA-state tunnel -> result 0 to the sender", x.last().contains("mgr_app_message_delivery_res") && x.last().contains("\"to\":\"x.app\"") && x.last().contains("samsung_connect_eula_state_res"));
+        w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_app_message_delivery_req\",\"from\":\"com.samsung.w-home\",\"data\":\"{\\\"msgId\\\":\\\"mgr_launch_watchface_req\\\"}\"}"));
+        ok("Edit on phone (home) -> host delivery of mgr_launch_watchface_res success", x.last().contains("\"msgId\":\"mgr_host_message_delivery_req\"")
+            && x.last().contains("mgr_launch_watchface_res") && x.last().contains("success") && !x.last().contains("\"to\""));
+        w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_app_message_delivery_req\",\"from\":\"x\",\"data\":\"{\\\"msgId\\\":\\\"mgr_launch_watchface_s_req\\\"}\"}"));
+        ok("Edit on phone (settings) -> mgr_launch_watchface_s_res", x.last().contains("mgr_launch_watchface_s_res"));
+        n = x.sent.size(); w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_app_message_delivery_req\",\"from\":\"x\",\"data\":\"{\\\"msgId\\\":\\\"mgr_hide_apps_res\\\"}\"}"));
+        ok("other tunnelled messages: no answer", x.sent.size() == n);
         n = x.sent.size(); w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_something_new\"}")); ok("unknown msgId ignored", x.sent.size() == n);
 
         System.out.println("Other paths:");

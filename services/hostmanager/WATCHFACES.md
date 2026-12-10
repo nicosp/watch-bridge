@@ -6,8 +6,19 @@ for a face the user installed, remove it. Without a connection the screen shows 
 the watch sent (`app/.../FaceCache.java`, in the app's files), read-only.
 Code: `WatchFaces.java` (the state and parsing), `HostManagerSession` (the messages),
 `app/.../WatchFacesActivity.java`. Installing faces is separate and experimental:
-`../packages/INSTALL.md`. Status: matches the Watch3 plugin and the simulated watch; not yet
-tried on a real watch.
+`../packages/INSTALL.md`. Status: matches the Watch3 plugin and the simulated watch. On a real
+Galaxy Watch3: listing, switching and "Edit on phone" work; reordering and removing not tried.
+
+**Edit on phone.** Touch and hold the watch face, swipe left to the end of the list and tap
+**Edit on phone**: the watch's home screen (`com.samsung.w-home`) sends
+`mgr_app_message_delivery_req` with `data` = `{"msgId":"mgr_launch_watchface_req"}`
+(`mgr_launch_watchface_s_req` from the watch's settings). Samsung wakes the phone, opens its
+watch faces tab and answers `mgr_host_message_delivery_req` with `data` =
+`{"msgId":"mgr_launch_watchface_res","result":"success"}`, no `to`
+(`watchface/messenger/ClockDataJsonMessenger.java` `launchWatchFaceTab`,
+`sendResposneonLaunchingWatchFaceTab`). Watch Bridge opens its Watch faces screen and answers the
+same. The answer matters: until it comes, the watch's list logs "already sent request. waiting
+for response." and ignores the button; a restart of the watch clears that.
 
 Paths are under `private/re/plugin-src/sources/com/samsung/android/hostmanager/`.
 All messages are plain host-manager JSON (ch 103).

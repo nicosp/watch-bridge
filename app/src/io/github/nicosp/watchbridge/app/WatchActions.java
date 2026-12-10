@@ -59,6 +59,13 @@ final class WatchActions implements WatchRouter.Actions {
     @Override public void hostManager(String msgId, String json) {
         hostStatus.put(msgId, json);
         Log.i(TAG, "host manager " + msgId + " " + trim(json));
+        String launch = null;
+        try { launch = HostManagerSession.launchWatchfaceRequest(new JSONObject(json)); } catch (Exception ignored) {}
+        if (launch != null) {                                          // "Edit on phone" on the watch
+            Log.i(TAG, "watch: edit watch faces on the phone");
+            try { ctx.startActivity(new Intent(ctx, WatchFacesActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+            catch (Exception e) { Log.w(TAG, "open watch faces: " + e.getMessage()); }
+        }
     }
     @Override public void pedometer(byte[] raw) {
         // Wire format is TODO(capture): keep the raw bytes so they can be decoded later.
