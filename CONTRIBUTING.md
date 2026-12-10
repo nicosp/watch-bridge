@@ -76,10 +76,11 @@ yet, which is exactly what we want to hear about). Encrypted messages show as
 The watch keeps its own log, which often explains why it rejected something.
 Tizen's debug bridge (`sdb`, part of
 [Tizen Studio](https://developer.tizen.org/development/tizen-studio/download))
-can read it over Wi-Fi. These steps are **not yet tested by the project**, and
-retail firmware may restrict some of them. Please report what works on yours.
+can read it over Wi-Fi. These steps work on a retail Galaxy Watch3
+(FINDINGS.md §71); other firmware may differ, so please report what works on yours.
 
-**Read-only only.** Use only the commands below. Don't run `sdb root`,
+**Read-only only.** Use only the commands below (the recording uses the watch's
+`/tmp` and deletes it afterwards). Don't run `sdb root`,
 `sdb push`, `sdb install` / `uninstall`, or any shell command that changes,
 deletes or installs something.
 
@@ -94,19 +95,32 @@ deletes or installs something.
    sdb connect <watch-ip>:26101     # accept the prompt on the watch
    sdb devices
    sdb capability                   # platform and protocol versions
-   sdb shell cat /etc/info.ini      # firmware build details (if present)
-   sdb dlog -v time > watch-dlog.txt
    ```
 
-   Start the `dlog` command, connect the watch to Watch Bridge, try the
-   feature, then stop it with Ctrl+C.
-3. Make the watch log share-safe and read it before posting:
+   If the watch shows no prompt and stays "unauthorized", restart the watch and
+   connect again.
+3. Record the log while you try the feature. Retail firmware refuses `sdb dlog`,
+   but the log devices themselves can be read:
 
    ```sh
-   python3 capture/redact-diagnostics.py watch-dlog.txt   # -> watch-dlog-public.txt
+   sdb shell "cat /dev/log_main > /tmp/wl_main.bin" &
+   sdb shell "cat /dev/log_system > /tmp/wl_system.bin" &
+   # ... connect the watch to Watch Bridge and try the feature ...
+   sdb shell "pkill -f 'cat /dev/log_'"
+   sdb pull /tmp/wl_main.bin . && sdb pull /tmp/wl_system.bin .
+   sdb shell "rm -f /tmp/wl_main.bin /tmp/wl_system.bin"
+   python3 -I capture/watch-log-decode.py wl_main.bin wl_system.bin > watch-log.txt
    ```
 
-4. Turn **Debugging** off on the watch afterwards.
+   Each device starts with what the watch logged in the last few minutes, so
+   start recording shortly before you try the feature.
+4. Make the watch log share-safe and read it before posting:
+
+   ```sh
+   python3 capture/redact-diagnostics.py watch-log.txt   # -> watch-log-public.txt
+   ```
+
+5. Turn **Debugging** off on the watch afterwards.
 
 Don't post files or programs copied from the watch's system. Samsung's
 binaries can't be redistributed. If a maintainer needs a specific detail from

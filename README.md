@@ -80,6 +80,20 @@ The last column is what has been tried on a real Galaxy Watch3 (FINDINGS.md §71
 Per-feature protocol notes live next to the code in `services/*/*.md`;
 `FINDINGS.md` is the running research log.
 
+## How the protocols were worked out
+
+Samsung never documented these protocols. Their phone side was read from
+Samsung's own Android apps (the watch plugin, Samsung Accessory Service and
+Galaxy Wearable), decompiled for interoperability, and written down per service
+with every statement marked as verified in the code, inferred, or unknown. The
+watch's security protocol (WSM), which lives in a closed native library, was
+reconstructed by tracing that library until an independent model reproduced it
+byte for byte. Each finding is then tested against a simulated watch on the
+emulator and, where possible, a real watch, using Watch Bridge's frame
+recordings and the watch's own log. No Samsung code is in this repository.
+[REVERSE-ENGINEERING.md](REVERSE-ENGINEERING.md) has the method, the tools and
+how to get Samsung's APKs for research.
+
 ## Layout
 
 | Path | Contents |
@@ -91,8 +105,8 @@ Per-feature protocol notes live next to the code in `services/*/*.md`;
 | `services/` | One folder per watch service: pure-Java codecs, tests and protocol specs |
 | `sim-test/` | A simulated watch that runs on the emulator and drives the real app |
 | `wsm-test/` | Integration test of Samsung's WSM handshake and AppCipher |
-| `capture/` | Tools for recording a real session, switching between Samsung's apps and Watch Bridge, and `decode-frames.sh` for reading Watch Bridge's frame recordings |
-| `re/` | Reverse-engineering helpers (`decompile.sh`, `wsm_audit.py` privacy audit, libwsm2 disassembly scripts (`pip install -r re/requirements.txt`), `compare-plugin-wsm.sh` and `compare-plugin-services.sh` for other watch plugins, `wsm-cli/` for studying the WSM handshake and AppCipher, with a tracer), the reconstructed WSM protocol (`WSM-PROTOCOL.md`, checked by `wsm_model.py`) and the library's call sites (`WSM-CALLSITES.md`, `wsm_trap.py`) |
+| `capture/` | Tools for recording a real session, switching between Samsung's apps and Watch Bridge, `decode-frames.sh` for reading Watch Bridge's frame recordings and `watch-log-decode.py` for the watch's own log |
+| `re/` | Reverse-engineering tools and the reconstructed WSM protocol ([REVERSE-ENGINEERING.md](REVERSE-ENGINEERING.md)); also `verify-release.sh` and the app's API and text checks |
 | `doctor.sh`, `run-all-tests.sh`, `test-emulator.sh` | Prerequisite check, the full test suite, and the test emulator |
 | `env.sh` | Shared paths for all scripts (SDK, Samsung APK location) |
 | `private/` | **Gitignored.** Your Samsung APKs, extracted libraries, logs, tools |
@@ -247,23 +261,6 @@ copied into the source tree.
 
 The libraries are arm64 only, so Watch Bridge runs on arm64 phones (and on
 x86_64 emulators with ARM translation, which is how the tests run).
-
-### Optional: the other Samsung APKs (for research only)
-
-Only needed for reverse engineering or for recording a session with Samsung's
-own apps (`capture/`). Pull them from a phone the same way, into `private/apk/`:
-
-| File name | Package |
-|---|---|
-| `gearnplugin.apk` | `com.samsung.android.gearnplugin` (Galaxy Watch3 Plugin) |
-| `com.samsung.android.app.watchmanager.apk` | `com.samsung.android.app.watchmanager` (Galaxy Wearable) |
-| `plugins/*.apk` | Other watch plugins (`gearoplugin`, `geargplugin`, `gearpplugin`, `gearrplugin`), for `re/compare-plugin-*.sh` |
-
-`re/decompile.sh` decompiles all three with [jadx](https://github.com/skylot/jadx)
-into `private/re/`, one at a time with a 4 GB heap (override with `JAVA_OPTS`).
-`re/compare-plugin-wsm.sh` and `re/compare-plugin-services.sh` check other
-plugins against the Watch3 one without decompiling. The specs cite sources as
-`$RE/re/plugin-src/...`, which means `private/re/plugin-src/...`.
 
 ## Building
 

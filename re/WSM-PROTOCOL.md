@@ -4,8 +4,8 @@ How Samsung's WSM authenticates a phone and a watch and encrypts their messages 
 version 2, used by watches with SAP version 773 and later). Reconstructed from what
 `libwsm2.so` does: its calls into its own BoringSSL functions were traced with their inputs and
 outputs, then an independent model (`re/wsm_model.py`) recomputed every byte. Status: the model
-reproduces every traced run byte for byte (17 runs, 2026-11-24). It has not yet talked to a
-real watch.
+reproduces every traced run byte for byte (17 runs, 2026-11-24). Watch Bridge's implementation
+of it logs in to a real Galaxy Watch3 (FINDINGS.md §71).
 
 Watch Bridge's own implementation of v2, `JavaWsmCrypto`, is built on it (see Implementation
 status); v1 depends on a secret table inside the library and is described for completeness.
