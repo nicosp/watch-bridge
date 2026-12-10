@@ -806,7 +806,10 @@ answers the ones Samsung's Watch3 plugin answers from data any app can read, in 
 `GET_INFO_DURING_CALL` (contact name, emergency or voicemail number, `PHONE_TYPE`),
 `GET_CALL_IMAGE` (`get_caller_ID_response`: the contact photo scaled towards 216x216, JPEG 90,
 Base64) and a `MUTE_BUTTON_STATUS` query. A Galaxy Watch3 ringing for an emulated call asked for
-both and got them (a contact without a photo, so the 0x0 reply); a photo itself is untested. The
+both and got them (a contact without a photo, so the 0x0 reply); a photo itself is untested. Its own
+log shows them used: `CALL_SAP_PROVIDER_REQUEST_CONTACT_NAME`, `PHONE_TYPE_GSM`, and
+`CALL_SAP_PROVIDER_REQUEST_CALLER_ID` followed by the call app's `_updateCallerImageCb`, with the
+incoming-call screen carrying on normally. The
 rest need Samsung's own phone software (HD voice, network caller name, Smart Call spam ID) and are
 left unanswered quietly, as is `MUTE_BUTTON_STATUS` with a value: another app can't mute the
 phone's call. Answering from the watch was not testable here: the watch sent no
