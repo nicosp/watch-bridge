@@ -775,5 +775,7 @@ reached the watch's list without a pop-up.
 **Simulated watch.** From version 771 it now behaves like the real Watch3: it offers
 `/system/bcmservice` 2.0 and asks the phone about it, refuses a connection request that arrives
 before the phone has answered its query (`CONN_EARLY_FAIL`), runs the feature exchange
-(`FE_OK`), and opens the host manager only afterwards. The simulator compiles; it has not been run
-since, because the only emulator holds the real watch's pairing.
+(`FE_OK`), and opens the host manager only afterwards. It also asks for every profile it uses in
+one query, as the real watch does, since the phone now answers only the profiles asked for. The
+frame decoder (`FrameDecoder`) knows reserved session 1020. The simulated-watch integration run
+passes for every watch profile (528 checks, 2026-12-10).
