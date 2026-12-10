@@ -806,10 +806,19 @@ answers the ones Samsung's Watch3 plugin answers from data any app can read, in 
 `GET_INFO_DURING_CALL` (contact name, emergency or voicemail number, `PHONE_TYPE`),
 `GET_CALL_IMAGE` (`get_caller_ID_response`: the contact photo scaled towards 216x216, JPEG 90,
 Base64) and a `MUTE_BUTTON_STATUS` query. A Galaxy Watch3 ringing for an emulated call asked for
-both and got them (a contact without a photo, so the 0x0 reply); a photo itself is untested. Its own
-log shows them used: `CALL_SAP_PROVIDER_REQUEST_CONTACT_NAME`, `PHONE_TYPE_GSM`, and
-`CALL_SAP_PROVIDER_REQUEST_CALLER_ID` followed by the call app's `_updateCallerImageCb`, with the
-incoming-call screen carrying on normally. The
+both and got them. Its own log shows them used: `CALL_SAP_PROVIDER_REQUEST_CONTACT_NAME`,
+`PHONE_TYPE_GSM`, and `CALL_SAP_PROVIDER_REQUEST_CALLER_ID` followed by the call app's
+`_updateCallerImageCb`, with the incoming-call screen carrying on normally. That held for a contact
+without a photo (the 0x0 reply) and for one with a 480x480 photo, sent as 240x240 (6460 B JPEG),
+with no image error in the watch's log; the screen itself could not be captured over sdb. Once,
+right after a watch restart, the watch's call service (`CALL_CONSUMER`) started with the call and
+sent its requests before its SAP connection had settled (`CONNECTION_ALREADY_EXIST`): the phone
+answered all three, but none showed in the watch's log. The next call, with the service running,
+got them all. Whether Samsung's phone fares better there is unknown. The mute query comes when a
+call is answered: with the emulated call accepted on the phone (`adb emu gsm accept`), the call
+app ran `sendRequestGetMuteStatus` on `offhook`, got `MUTE_BUTTON_STATUS` "false" and applied it
+(`call_consumer_set_mute_to_cm() [0]`). Tapping mute on the watch (a set, which Watch Bridge
+can't carry out) is untested. The
 rest need Samsung's own phone software (HD voice, network caller name, Smart Call spam ID) and are
 left unanswered quietly, as is `MUTE_BUTTON_STATUS` with a value: another app can't mute the
 phone's call. Answering from the watch was not testable here: the watch sent no
