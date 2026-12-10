@@ -20,7 +20,7 @@ watch models and its screen tests. On 2026-12-10 it set up a factory-reset Galax
 (SM-R850) from the Android emulator and then connected to it normally (§71); the individual
 services have not been checked one by one on the real watch yet. It covers every
 service services/SERVICES.md marks implemented, including ECG behind consent, and has an experimental
-open-source WSM v2 (§68). The protocol is expected to work on all Tizen watches from the Gear S2
+open-source WSM v2 (§68), which logged in to the real Watch3 as well (§71). The protocol is expected to work on all Tizen watches from the Gear S2
 on (§63–§64).
 
 ### Contents by topic
@@ -747,6 +747,18 @@ ordinary set-up watch.
 Also fixed: on Android 17 a companion-device association without a stored name returns the
 device profile as its display name, and the status line showed
 "android.app.role.COMPANION_DEVICE_WATCH".
+
+**Open-source WSM on the real watch.** With the developer switch on, the same watch logged in with
+`JavaWsmCrypto` (§68) and no Samsung library loaded, in about 170 ms. The host manager, discovery,
+the feature exchange and a notification all worked as with Samsung's library. Because the watch
+never accepts the saved key, the switch took effect at the next connection; a watch that did
+resume would keep its Samsung session until paired again.
+
+**Notifications.** Forwarding works on the real watch. Low-importance (silent) notifications
+are now kept on the phone unless the user turns on "Notifications: also send silent ones"
+(`NotificationForwarder.skipQuiet`). The emulator's "Physical keyboards configured" notice had
+been reaching the watch. When Android groups two notifications from one app, the second one
+reached the watch's list without a pop-up.
 
 Not yet done: the simulated watch does not offer `/system/bcmservice` and does not wait for the
 feature exchange, and the screen tests on the simulator were not re-run for these changes.

@@ -127,7 +127,8 @@ a watch that speaks WSM v2 (SAP version 773 or later) needs no Samsung library.
 A watch already paired keeps working exactly as before: a pairing always
 reconnects with the implementation that created it, so to drop the library, pair
 the watch again with the switch on. Older watches (WSM v1) always need the
-library: v1 depends on a secret table inside it. Not yet tried with a real watch.
+library: v1 depends on a secret table inside it. Tried with one real watch so
+far: a Galaxy Watch3 (SM-R850) logged in with it and worked normally (FINDINGS §71).
 
 Either way, Samsung's library runs only in a separate **isolated process**
 (`app/.../secure/WsmService`, `android:isolatedProcess`). That process has no

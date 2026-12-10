@@ -58,6 +58,9 @@ final class Features {
     /** The switch's label, in the phone's language. */
     static String label(Context c, String profile) { Integer id = LABELS.get(profile); return id == null ? ALL.get(profile) : c.getString(id); }
     static final String HEALTH_FULL = "health_full_sync";
+    /** Forward low-importance (silent) notifications too. Default: off. */
+    static final String QUIET_NOTIFICATIONS = "forward_quiet_notifications";
+    static boolean forwardQuiet(Context c) { return c != null && p(c).getBoolean(QUIET_NOTIFICATIONS, false); }
     private Features() {}
 
     private static SharedPreferences p(Context c) { return c.getSharedPreferences(PREF, Context.MODE_PRIVATE); }
@@ -82,6 +85,7 @@ final class Features {
         for (Map.Entry<String, String> e : ALL.entrySet())
             b.append(enabled(c, e.getKey()) ? "on  " : "OFF ").append(e.getValue()).append(available(c, e.getKey()) ? "" : " (no Health Connect on this phone)").append('\n');
         b.append(healthFull(c) ? "on  " : "OFF ").append("Health: full history (we act as Samsung Health)\n");
+        b.append(forwardQuiet(c) ? "on  " : "OFF ").append("Notifications: include silent ones\n");
         if (c != null) b.append(EcgConsent.summary(c));
         return b.toString();
     }

@@ -31,6 +31,7 @@
     <!-- Main screen -->
     <string name="main_on_your_watch">On your watch</string>
     <string name="main_watch_faces">Watch faces</string>
+    <string name="main_quiet_notifications">Notifications: also send silent ones (low importance)</string>
     <string name="main_health_full">Health: sync the full history (off: today\'s summary only)</string>
     <string name="main_health_unavailable">Health sync is off: this phone doesn\'t have Android\'s Health Connect (built into Android 14 and later), so your watch\'s health data stays on the watch.</string>
     <string name="main_changes_apply">Changes apply right away. Health mode changes apply the next time the watch connects.</string>

@@ -75,6 +75,26 @@ final class NotificationForwarder {
         if (blocked(ctx).contains(appId(sbn.getPackageName()))) return false;
         return true;
     }
+    /** The silent-notifications option changed: send or clear the low-importance ones now. */
+    static void optionsChanged(Context ctx) {
+        EX.execute(() -> {
+            PhoneNotificationListener l = PhoneNotificationListener.instance();
+            if (!initDone || l == null) return;                              // the next INIT re-sync applies it
+            StatusBarNotification[] all; try { all = l.getActiveNotifications(); } catch (Exception e) { return; }
+            for (StatusBarNotification sbn : all) {
+                NotificationListenerService.Ranking rk = ranking(l, sbn);
+                if (rk == null || rk.getImportance() > android.app.NotificationManager.IMPORTANCE_LOW) continue;
+                try { forward(l, sbn, rk, true, false); } catch (Exception e) { Log.w(TAG, "option: " + e); }
+            }
+        });
+    }
+    /** Low-importance notifications (silent, no status-bar icon: "Physical keyboards configured", backup
+     *  reminders) stay on the phone unless the user asks for them. Unknown importance: forward. */
+    private static boolean skipQuiet(Context ctx, NotificationListenerService.Ranking rk) {
+        if (rk == null || Features.forwardQuiet(ctx)) return false;
+        int imp = rk.getImportance();
+        return imp != android.app.NotificationManager.IMPORTANCE_UNSPECIFIED && imp <= android.app.NotificationManager.IMPORTANCE_LOW;
+    }
     /** An incoming call from an app other than the phone dialer (the call service handles carrier calls). */
     private static boolean isVoipIncoming(Context ctx, StatusBarNotification sbn) {
         Notification n = sbn.getNotification();
@@ -88,7 +108,7 @@ final class NotificationForwarder {
 
     private static void forward(NotificationListenerService l, StatusBarNotification sbn, NotificationListenerService.Ranking rk, boolean resync, boolean full) {
         Context ctx = l.getApplicationContext();
-        if (!Features.enabled(ctx, WatchRouter.P_NOTIFICATION) || !shouldForward(ctx, sbn)) {
+        if (!Features.enabled(ctx, WatchRouter.P_NOTIFICATION) || !shouldForward(ctx, sbn) || skipQuiet(ctx, rk)) {
             Integer was = keyToSeq.remove(sbn.getKey());                         // an update we no longer forward: clear the old card
             if (was != null) { seqToKey.remove(was); sentActions.remove(was); send(NotificationCodec.read(was, sbn.getKey())); }
             return;
