@@ -16,8 +16,8 @@ APK="$ROOT/app/build/app.apk"; [ -f "$APK" ] || { echo "Build first: $ROOT/app/b
 # remember exactly which Samsung apps are installed and enabled now
 : > "$STATE.new"
 for p in "${SAMSUNG[@]}"; do
-  if "$ADB" shell pm list packages "$p" | tr -d '\r' | grep -qx "package:$p"; then
-    if "$ADB" shell pm list packages -d "$p" | tr -d '\r' | grep -qx "package:$p"; then echo "$p disabled" >> "$STATE.new"; else echo "$p enabled" >> "$STATE.new"; fi
+  if "$ADB" shell pm list packages "$p" | tr -d '\r' | >/dev/null grep -cx "package:$p"; then
+    if "$ADB" shell pm list packages -d "$p" | tr -d '\r' | >/dev/null grep -cx "package:$p"; then echo "$p disabled" >> "$STATE.new"; else echo "$p enabled" >> "$STATE.new"; fi
   fi
 done
 [ -s "$STATE" ] && echo "(keeping the earlier saved state in $STATE)" || mv "$STATE.new" "$STATE"; rm -f "$STATE.new"

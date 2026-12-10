@@ -24,7 +24,7 @@ pause(){ read -rp $'\n   Press Enter when done... ' _; }
 
 # ---- preflight ----
 say "Preflight"
-"$ADB" devices | grep -q "emulator-.*device" || {
+"$ADB" devices | >/dev/null grep -c "emulator-.*device" || {
   echo "No emulator. Start it first:  $ROOT/bt-to-emulator.sh   (bridges PC Bluetooth to the emulator)"; exit 1; }
 for p in com.samsung.accessory com.samsung.android.app.watchmanager com.samsung.android.gearnplugin; do
   "$ADB" shell pm path "$p" >/dev/null 2>&1 || { echo "Missing $p in emulator — install from $PRIVATE/apk/"; exit 1; }

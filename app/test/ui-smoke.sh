@@ -34,7 +34,7 @@ dump() {
   done
 }
 # has <text regex>: some node's text matches (entities decoded)
-has() { sed -e 's/&amp;/\&/g; s/&#10;/ /g; s/&quot;/"/g' "$WORK/ui.xml" | grep -qE "text=\"[^\"]*($1)"; }
+has() { sed -e 's/&amp;/\&/g; s/&#10;/ /g; s/&quot;/"/g' "$WORK/ui.xml" | >/dev/null grep -cE "text=\"[^\"]*($1)"; }
 # find <text regex> [tries]: dump, scrolling down, until the text shows
 find_() {
   local _
@@ -70,7 +70,7 @@ top() { local _; for _ in 1 2 3 4; do adb_ shell input swipe $CX $YLO $CX $YBOT 
 home() { adb_ shell am start -S -W -n "$PKG/.app.MainActivity" >/dev/null; sleep 2; top; }   # -S: a fresh start at the main screen
 check() { if find_ "$2" "${3:-6}"; then pass "$1"; else failm "$1 (no \"$2\" on screen; it shows: $(seen))"; fi; }
 
-adb_ shell pm path "$PKG" | grep -q package: || { echo "the app isn't installed"; exit 2; }
+adb_ shell pm path "$PKG" | >/dev/null grep -c package: || { echo "the app isn't installed"; exit 2; }
 adb_ shell pm grant "$PKG" android.permission.CAMERA 2>/dev/null
 adb_ shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS 2>/dev/null
 adb_ logcat -c -b crash 2>/dev/null; adb_ shell am force-stop "$PKG"
@@ -143,15 +143,15 @@ home
 inj() { adb_ shell "am broadcast -n $PKG/.app.DebugInject --es profile /wearable/cameracontrol --es json '$1'" >/dev/null; }
 adb_ logcat -c
 inj '{"msgId":"notify-camera-controller-app-launched","value":"02:00:00:aa:bb:cc"}'; sleep 6
-if adb_ shell dumpsys activity activities | grep -m1 topResumedActivity | grep -q CameraActivity; then pass "camera screen opens for the watch"
+if adb_ shell dumpsys activity activities | awk '/topResumedActivity/ && !n++' | >/dev/null grep -c CameraActivity; then pass "camera screen opens for the watch"
 else failm "camera screen didn't open"; fi
-if adb_ logcat -d -s CameraBridge:* | grep -q '"msgId":"on-camera-started"'; then pass "camera reports ready to the watch (on-camera-started)"
+if adb_ logcat -d -s CameraBridge:* | >/dev/null grep -c '"msgId":"on-camera-started"'; then pass "camera reports ready to the watch (on-camera-started)"
 else
   # emulators without a camera report a failure instead: that path must not crash either
-  if adb_ logcat -d -s CameraBridge:* | grep -q '"msgId":"on-error"'; then pass "no camera on this emulator: reported as on-error (no crash)"; else failm "camera neither ready nor failed"; fi
+  if adb_ logcat -d -s CameraBridge:* | >/dev/null grep -c '"msgId":"on-error"'; then pass "no camera on this emulator: reported as on-error (no crash)"; else failm "camera neither ready nor failed"; fi
 fi
 inj '{"msgId":"request-camera-terminate"}'; sleep 3
-if adb_ logcat -d -s CameraBridge:* | grep -q '"msgId":"on-camera-terminated"'; then pass "camera closes for the watch (on-camera-terminated)"; else failm "camera didn't report closing"; fi
+if adb_ logcat -d -s CameraBridge:* | >/dev/null grep -c '"msgId":"on-camera-terminated"'; then pass "camera closes for the watch (on-camera-terminated)"; else failm "camera didn't report closing"; fi
 
 # 6. Notification forwarding: the watch's INIT starts the session, then a new notification goes
 #    out as a popup with its title and text, and its leaving the phone (snoozed) sends READ. With no
@@ -161,7 +161,7 @@ adb_ logcat -c
 adb_ shell am broadcast -n "$PKG/.app.DebugInject" --es profile /system/NotificationService \
   --es hex f60380100000000000000000001000000000 >/dev/null; sleep 3          # INIT: features 6, nothing unread
 nlog() { adb_ logcat -d -s NotiForwarder:*; }
-if nlog | grep -q "watch INIT: features"; then pass "notifications: the watch's INIT is read"; else failm "notifications: INIT not handled"; fi
+if nlog | >/dev/null grep -c "watch INIT: features"; then pass "notifications: the watch's INIT is read"; else failm "notifications: INIT not handled"; fi
 TITLE="WB Title"; BODY="WB body text"                                   # 8 and 12 bytes
 NTAG="wbtest$$"                                                         # unique: an earlier run's may still be snoozed
 adb_ shell cmd notification post -t "'$TITLE'" "$NTAG" "'$BODY'" >/dev/null; sleep 3
@@ -169,11 +169,11 @@ fwd="$(nlog | grep -E -- "-> watch seq [0-9]+ [0-9]+\|com\.android\.shell\|[0-9]
 seq="$(grep -oE 'seq [0-9]+' <<<"$fwd" | grep -oE '[0-9]+')"; key="$(sed -E 's/.*-> watch seq [0-9]+ ([^ ]+).*/\1/' <<<"$fwd")"
 if [ -n "$seq" ] && grep -q "(popup)" <<<"$fwd"; then pass "notifications: a new one goes to the watch as a popup (seq $seq)"
 else failm "notifications: the posted notification wasn't forwarded as a popup"; fi
-if [ -n "$seq" ] && nlog | grep -E "\(no watch connected\) v2 type 0 seq $seq attrs" | tail -1 | grep -qE " 0:17 .* 26:8 27:12 "; then
+if [ -n "$seq" ] && nlog | grep -E "\(no watch connected\) v2 type 0 seq $seq attrs" | tail -1 | >/dev/null grep -cE " 0:17 .* 26:8 27:12 "; then
   pass "notifications: its packet carries the app, title and text (0:17 26:8 27:12)"
 else failm "notifications: packet attributes wrong: $(nlog | grep -E "v2 type 0 seq ${seq:-x} " | tail -1)"; fi
 [ -n "$key" ] && adb_ shell "cmd notification snooze --for 60000 '$key'" >/dev/null; sleep 3   # no 'cancel' subcommand
-if [ -n "$seq" ] && nlog | grep -qE "\(no watch connected\) v2 type 2 seq $seq "; then pass "notifications: gone from the phone -> READ to the watch"
+if [ -n "$seq" ] && nlog | >/dev/null grep -cE "\(no watch connected\) v2 type 2 seq $seq "; then pass "notifications: gone from the phone -> READ to the watch"
 else failm "notifications: no READ after dismissing"; fi
 adb_ shell cmd notification disallow_listener "$PKG/$PKG.app.PhoneNotificationListener"
 
@@ -185,14 +185,14 @@ check "ECG: off by default, with the not-a-medical-device notice" "not a medical
 check "ECG: no recordings" "No recordings\." 3
 dump; if has "Withdraw consent"; then failm "ECG: Withdraw consent offered before any consent"; else pass "ECG: no Withdraw consent before consent"; fi
 adb_ logcat -c; ecg "--es ecg ui-before"
-if adb_ logcat -d -s EcgBridge:* | grep -q "ECG is off; message ignored"; then pass "ECG: a recording before consent is ignored"; else failm "ECG: a recording before consent wasn't ignored"; fi
+if adb_ logcat -d -s EcgBridge:* | >/dev/null grep -c "ECG is off; message ignored"; then pass "ECG: a recording before consent is ignored"; else failm "ECG: a recording before consent wasn't ignored"; fi
 top; dump; tap "Receive ECG recordings from the watch"; sleep 2
 check "ECG: turning it on opens the terms first" "Before you turn on ECG" 2
 if find_ "I have read and accept these terms" 12; then tap "I have read and accept these terms"; sleep 1; fi
 if find_ "Accept and turn on ECG" 4; then tap "Accept and turn on ECG"; sleep 2; fi
 check "ECG: accepted -> on, Withdraw consent offered" "Withdraw consent" 6
 adb_ logcat -c; ecg "--es ecg ui-1 --ei classification 2"
-if adb_ logcat -d -s EcgBridge:* | grep -q "1 new, saved true"; then pass "ECG: a recording after consent is stored"; else failm "ECG: the recording wasn't stored"; fi
+if adb_ logcat -d -s EcgBridge:* | >/dev/null grep -c "1 new, saved true"; then pass "ECG: a recording after consent is stored"; else failm "ECG: the recording wasn't stored"; fi
 home; find_ 'ECG recordings"' >/dev/null; tap "ECG recordings"; sleep 2
 check "ECG: the recording is listed with the watch's result" "AFib · 72 bpm" 4
 dump; b="$(grep -oE "text=\"[^\"]*AFib · 72 bpm\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]" "$WORK/ui.xml" | head -1 | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]$')"
@@ -202,12 +202,12 @@ if [ -n "$b" ]; then
   check "ECG recording: the waveform on ECG paper" "25 mm/s, 10 mm/mV" 4
 else failm "ECG: couldn't open the recording"; fi
 adb_ logcat -c; ecg "--es ecg_export ui-1"
-if adb_ logcat -d -s WBInject:* | grep -qE "ecg export: pdf [0-9]{4,} bytes starts %PDF-, csv 1[0-9]{4} lines"; then pass "ECG: PDF and CSV export"
+if adb_ logcat -d -s WBInject:* | >/dev/null grep -cE "ecg export: pdf [0-9]{4,} bytes starts %PDF-, csv 1[0-9]{4} lines"; then pass "ECG: PDF and CSV export"
 else failm "ECG: export ($(adb_ logcat -d -s WBInject:* | grep 'ecg export' | tail -1))"; fi
 home; find_ 'ECG recordings"' >/dev/null; tap "ECG recordings"; sleep 2
 if find_ "Withdraw consent" 6; then tap "Withdraw consent"; sleep 1.5; dump; tap "Withdraw consent"; sleep 2; fi
 adb_ logcat -c; ecg "--es ecg ui-after"
-if adb_ logcat -d -s EcgBridge:* | grep -q "ECG is off; message ignored"; then pass "ECG: withdrawn -> recordings ignored again"; else failm "ECG: still receiving after withdrawal"; fi
+if adb_ logcat -d -s EcgBridge:* | >/dev/null grep -c "ECG is off; message ignored"; then pass "ECG: withdrawn -> recordings ignored again"; else failm "ECG: still receiving after withdrawal"; fi
 ecg "--es ecg_reset 1"
 
 # no crash anywhere

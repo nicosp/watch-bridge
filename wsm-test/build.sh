@@ -72,7 +72,7 @@ echo "$LOG" | sed 's/^/    /'
 echo "----"
 fails=0
 # both processes must reach mutual auth
-echo "$LOG" | grep -q "checkClientResponse OK" || { echo "ASSERT FAIL: no mutual-auth"; fails=1; }
+<<<"$LOG" grep -q "checkClientResponse OK" || { echo "ASSERT FAIL: no mutual-auth"; fails=1; }
 # the two independent processes must derive the SAME confirm code
 confirms=$(echo "$LOG" | grep -oE "confirmMsg=[A-Za-z0-9]+" | sort -u | wc -l)
 nconf=$(echo "$LOG" | grep -c "confirmMsg=")

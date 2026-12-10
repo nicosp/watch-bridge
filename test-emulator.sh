@@ -15,14 +15,14 @@ AVD="${AVD:-watch3test}"
 EMU="$SDK/emulator/emulator"
 LOG="$PRIVATE/logs/emulator.log"
 
-running() { [ -x "$ADB" ] && "$ADB" devices 2>/dev/null | grep -q "^emulator-[0-9]*[[:space:]]*device"; }
+running() { [ -x "$ADB" ] && "$ADB" devices 2>/dev/null | >/dev/null grep -c "^emulator-[0-9]*[[:space:]]*device"; }
 booted()  { [ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; }
 
 case "${1:-}" in
   start)
     if running && booted; then echo "An emulator is already running and booted."; exit 0; fi
     [ -x "$EMU" ] || { echo "No emulator at $EMU: sdkmanager emulator (README, 'Test emulator')" >&2; exit 1; }
-    "$EMU" -list-avds 2>/dev/null | grep -qx "$AVD" || { echo "No AVD named $AVD: see README, 'Test emulator'" >&2; exit 1; }
+    "$EMU" -list-avds 2>/dev/null | >/dev/null grep -cx "$AVD" || { echo "No AVD named $AVD: see README, 'Test emulator'" >&2; exit 1; }
     mkdir -p "$(dirname "$LOG")"
     echo "Starting $AVD (headless, ${EMU_MEMORY:-3072} MB RAM; log: ${LOG#"$ROOT"/})..."
     "$EMU" -avd "$AVD" -no-window -no-audio -no-boot-anim -no-snapshot-save -memory "${EMU_MEMORY:-3072}" > "$LOG" 2>&1 &

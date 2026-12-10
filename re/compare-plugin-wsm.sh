@@ -24,7 +24,7 @@ check_libs() {  # <apk> <label>
   for f in "$d"/lib/*/libwsm2*.so; do
     abi="$(basename "$(dirname "$f")")"; h="$(sha256sum "$f" | cut -d' ' -f1)"
     if [ "$abi" = arm64-v8a ]; then
-      if printf '%s\n' "$WSM_AUDITED" | grep -qx "$h $(basename "$f")"; then
+      if printf '%s\n' "$WSM_AUDITED" | >/dev/null grep -cx "$h $(basename "$f")"; then
         echo "    $label $abi/$(basename "$f"): SAME as audited"
       else
         echo "    $label $abi/$(basename "$f"): DIFFERENT ($h)"

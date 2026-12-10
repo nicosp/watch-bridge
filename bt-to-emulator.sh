@@ -52,11 +52,11 @@ bridge_pid=$!
 trap 'kill $bridge_pid 2>/dev/null || true; wait $bridge_pid 2>/dev/null || true; echo "Bridge stopped. Run ./bt-to-linux.sh to give Bluetooth back to Linux."' EXIT
 
 for _ in $(seq 1 40); do
-  ss -ltn | grep -q ":$PORT " && break
+  ss -ltn | >/dev/null grep -c ":$PORT " && break
   kill -0 $bridge_pid 2>/dev/null || { echo "Bridge failed to start:" >&2; tail -20 "$LOG" >&2; exit 1; }
   sleep 0.5
 done
-ss -ltn | grep -q ":$PORT " || { echo "Bridge is not listening on $PORT" >&2; exit 1; }
+ss -ltn | >/dev/null grep -c ":$PORT " || { echo "Bridge is not listening on $PORT" >&2; exit 1; }
 
 echo "Starting emulator $AVD with real Bluetooth..."
 ANDROID_SDK_ROOT="$SDK" ANDROID_HOME="$SDK" \

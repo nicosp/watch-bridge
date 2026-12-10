@@ -47,8 +47,8 @@ need_jar()  { [ -f "$JAR" ] || { skip "android.jar not found (install an SDK pla
 need_json() { [ -n "$JSON_JAR" ] && [ -f "$JSON_JAR" ] || { skip "org.json jar not found (run ./doctor.sh --fix)"; return 1; }; }
 NDKCC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
 # Samsung's library is arm64: x86_64 emulators need ARM translation (Android 13 images don't have it).
-have_arm64() { "$ADB" shell getprop ro.product.cpu.abilist </dev/null 2>/dev/null | grep -q arm64-v8a; }
-have_emulator() { [ -x "$ADB" ] && "$ADB" devices 2>/dev/null | grep -q "emulator-.*device"; }
+have_arm64() { "$ADB" shell getprop ro.product.cpu.abilist </dev/null 2>/dev/null | >/dev/null grep -c arm64-v8a; }
+have_emulator() { [ -x "$ADB" ] && "$ADB" devices 2>/dev/null | >/dev/null grep -c "emulator-.*device"; }
 
 # Every codec the host manager and router tests link against.
 CODECS=("$S/notification/NotificationCodec.java" "$S/hostmanager/HmJsonCodec.java" "$S/hostmanager/HmFraming.java"
@@ -248,7 +248,7 @@ if step "Codec tests on Android's runtime (emulator)"; then
         # java.io.tmpdir: app_process defaults to /tmp, which older Android versions (13) don't have
         out="$("$ADB" shell "CLASSPATH=/data/local/tmp/wbtest-$tc.zip timeout 300 app_process -Djava.io.tmpdir=/data/local/tmp /system/bin $tc $arg" </dev/null 2>&1)"
         res="$(echo "$out" | grep -E '^RESULT' | tail -1)"
-        if echo "$res" | grep -qE 'passed, 0 failed'; then total=$((total + 1))
+        if <<<"$res" grep -qE 'passed, 0 failed'; then total=$((total + 1))
         else echo "$out" | grep -E '^\s+FAIL|Exception' | head -10; fail "$tc on Android: ${res:-no result (crashed?)}"; fi
       done < <(find "$S" -name '*Tests.java' | sort)
       "$ADB" shell 'rm -f /data/local/tmp/wbtest-*.zip /data/local/tmp/wb-sample-openmeteo.json /data/local/tmp/wb-certs.txt' >/dev/null 2>&1
@@ -327,9 +327,9 @@ if step "Release APK build (WSM_LIBS=none: no Samsung code)"; then
     skip "Android NDK not installed (optional; see README)" optional
   elif BUILDOUT="$(WSM_LIBS=none bash "$HERE/app/build-app.sh" 2>&1)"; then
     L="$(unzip -l "$HERE/app/build/app.apk")"
-    if echo "$L" | grep -q 'lib/arm64-v8a/libwsm2.so'; then fail "release APK contains Samsung's libwsm2.so"
-    elif ! echo "$L" | grep -q 'lib/arm64-v8a/libwsm2_jni.so' || ! echo "$L" | grep -q 'lib/arm64-v8a/libwsm2_loader.so'; then fail "release APK lacks our WSM bridge or loader"
-    elif ! "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -d "$HERE/app/build/lib/arm64-v8a/libwsm2_jni.so" | grep -q 'NEEDED.*\[libwsm2.so\]'; then
+    if <<<"$L" grep -q 'lib/arm64-v8a/libwsm2.so'; then fail "release APK contains Samsung's libwsm2.so"
+    elif ! <<<"$L" grep -q 'lib/arm64-v8a/libwsm2_jni.so' || ! <<<"$L" grep -q 'lib/arm64-v8a/libwsm2_loader.so'; then fail "release APK lacks our WSM bridge or loader"
+    elif ! "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -d "$HERE/app/build/lib/arm64-v8a/libwsm2_jni.so" | >/dev/null grep -c 'NEEDED.*\[libwsm2.so\]'; then
       fail "our bridge doesn't declare its dependency on libwsm2.so"
     else echo "RESULT: release APK built OK: our bridge and loader, no Samsung code"; fi
   else
@@ -365,7 +365,7 @@ if step "App starts on the emulator (catches crashes on that Android version)"; 
     # The APK's native code is arm64 only and runs only during a watch connection. On an emulator
     # without ARM translation (e.g. Android 13 x86_64 images), install a copy without it: this step
     # checks that the app's Java code starts on this Android version.
-    if ! "$ADB" shell getprop ro.product.cpu.abilist </dev/null | grep -q arm64-v8a; then
+    if ! "$ADB" shell getprop ro.product.cpu.abilist </dev/null | >/dev/null grep -c arm64-v8a; then
       echo "no arm64 support on this emulator: installing the APK without its native libraries"
       T="$(mktemp -d)"; cp "$APK" "$T/full.apk"; zip -q -d "$T/full.apk" 'lib/*'
       "$BT/zipalign" -f 4 "$T/full.apk" "$T/nolib.apk"
@@ -374,9 +374,9 @@ if step "App starts on the emulator (catches crashes on that Android version)"; 
     fi
     # replaces any Watch Bridge on this (test) emulator; a build signed with another key is uninstalled first
     if ! out="$("$ADB" install -r "$APK" 2>&1 </dev/null)"; then
-      if echo "$out" | grep -q UPDATE_INCOMPATIBLE; then "$ADB" uninstall "$PKG" >/dev/null </dev/null; out="$("$ADB" install "$APK" 2>&1 </dev/null)"; fi
+      if <<<"$out" grep -q UPDATE_INCOMPATIBLE; then "$ADB" uninstall "$PKG" >/dev/null </dev/null; out="$("$ADB" install "$APK" 2>&1 </dev/null)"; fi
     fi
-    if ! "$ADB" shell pm path "$PKG" </dev/null | grep -q package:; then
+    if ! "$ADB" shell pm path "$PKG" </dev/null | >/dev/null grep -c package:; then
       echo "$out" | tail -3; fail "install the app"
     else
       "$ADB" logcat -c </dev/null
@@ -393,7 +393,7 @@ fi
 if step "App screens on the emulator (app/test/ui-smoke.sh)"; then
   if ! have_emulator; then
     skip "no emulator attached (start one with ./test-emulator.sh start)" optional
-  elif ! "$ADB" shell pm path io.github.nicosp.watchbridge </dev/null | grep -q package:; then
+  elif ! "$ADB" shell pm path io.github.nicosp.watchbridge </dev/null | >/dev/null grep -c package:; then
     skip "the app isn't installed (the start-up step didn't run)" optional
   else
     UIOUT="$(bash "$HERE/app/test/ui-smoke.sh" 2>&1)"; UIRC=$?

@@ -25,7 +25,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/private/wsm-callsites"; mkdir -p "$OUT"
 TRAPS="${*:-is_WSM_connected WSM_connect_to_daemon WSM_disconnect_daemon}"
 [ -x "$WSM_TRAP_PY" ] || { echo "needs the Python tools: python3 -m venv .venv && .venv/bin/pip install -r re/requirements.txt" >&2; exit 2; }
-"$ADB" devices 2>/dev/null | grep -q "emulator-.*device" || { echo "no emulator attached (./test-emulator.sh start)" >&2; exit 2; }
+"$ADB" devices 2>/dev/null | >/dev/null grep -c "emulator-.*device" || { echo "no emulator attached (./test-emulator.sh start)" >&2; exit 2; }
 need_wsm_engine || exit 2
 LOG="$OUT/trap-run.log"; : > "$LOG"
 
@@ -46,7 +46,7 @@ run() {  # <label> <traps> <command...>: runs it, prints the outcome; sets FIRED
   echo "== $label (traps: $traps)" | tee -a "$LOG"
   local out; out="$(WSM_TRAP="$traps" "$@" 2>&1)"; echo "$out" >> "$LOG"
   FIRED="$(fired | paste -sd ';' -)"
-  PASSED=0; echo "$out" | grep -qE "INTEGRATION TEST: PASS|SIM INTEGRATION: PASS" && PASSED=1
+  PASSED=0; <<<"$out" grep -qE "INTEGRATION TEST: PASS|SIM INTEGRATION: PASS" && PASSED=1
   echo "   test passed: $([ $PASSED = 1 ] && echo yes || echo no); traps fired: ${FIRED:-none}" | tee -a "$LOG"
 }
 

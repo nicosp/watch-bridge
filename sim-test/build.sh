@@ -70,8 +70,11 @@ echo "----"
 # a failing run's log is kept (the next run overwrites out/sim-$TAG.log), with the path printed once
 FAILLOG="$HERE/out/failed/sim-$TAG-$(date +%Y%m%d-%H%M%S).log"
 keep_fail(){ [ -f "$FAILLOG" ] && return; mkdir -p "$HERE/out/failed"; "$ADB" logcat -d > "$FAILLOG" 2>/dev/null; echo "  (full log of this failing run kept: $FAILLOG)"; }
-need(){ echo "$LOG" | grep -q "$1" && echo "  PASS [$TAG] $2" || { echo "  FAIL [$TAG] $2"; fails=1; keep_fail; }; }
-nope(){ echo "$LOG" | grep -q "$1" && { echo "  FAIL [$TAG] $2"; fails=1; keep_fail; } || echo "  PASS [$TAG] $2"; }
+# Checks read from a here-string, not "echo | grep -q": with pipefail, grep -q quitting at its match
+# while echo was still writing made a present line count as missing (CI, 2026-12-10). Piped
+# producers use "grep -c" instead, which reads everything.
+need(){ <<<"$LOG" grep -q "$1" && echo "  PASS [$TAG] $2" || { echo "  FAIL [$TAG] $2"; fails=1; keep_fail; }; }
+nope(){ <<<"$LOG" grep -q "$1" && { echo "  FAIL [$TAG] $2"; fails=1; keep_fail; } || echo "  PASS [$TAG] $2"; }
 need "PEER_OK"         "peer description handshake ($MODE), Samsung layout both ways, negotiated version"
 need "needsAuth=true"  "phone negotiated version and chose WSM auth"
 if [ "$SIM_WSM" = java ]; then nope "WSM library loaded" "no Samsung library loaded anywhere (open-source WSM on both sides)"
@@ -133,11 +136,11 @@ need "PEDO_CONN_OK"    "phone initiated its consumer service (watch_pedometer) t
 # The frame recording of this run, decoded offline by capture/decode-frames.sh.
 "$ADB" exec-out cat "/sdcard/Android/data/$PKG/files/frames.txt" > "$HERE/out/frames-$TAG.txt" 2>/dev/null
 DEC="$("$ROOT/capture/decode-frames.sh" "$HERE/out/frames-$TAG.txt" 2>&1)"; echo "$DEC" > "$HERE/out/frames-$TAG.decoded.txt"
-echo "$DEC" | grep -q "^Peer handshake (" && echo "$DEC" | grep -q "WSM authentication (protocol v" \
-  && echo "$DEC" | grep -q "data on unknown sessions 0, decode errors 0" && echo "$DEC" | grep -q "/system/alarm" \
+<<<"$DEC" grep -q "^Peer handshake (" && <<<"$DEC" grep -q "WSM authentication (protocol v" \
+  && <<<"$DEC" grep -q "data on unknown sessions 0, decode errors 0" && <<<"$DEC" grep -q "/system/alarm" \
   && echo "  PASS [$TAG] frame recording decodes offline (capture/decode-frames.sh)" \
   || { echo "  FAIL [$TAG] frame recording decode (see sim-test/out/frames-$TAG.decoded.txt)"; fails=1; keep_fail; }
-if echo "$LOG" | grep -q "FAIL"; then echo "  [$TAG] (a stage logged FAIL)"; fails=1; fi
+if <<<"$LOG" grep -q "FAIL"; then echo "  [$TAG] (a stage logged FAIL)"; fails=1; fi
 }
 fails=0
 # One simulated watch per generation (sim-test/.../WatchProfile.java); the open-source JNI
@@ -149,7 +152,7 @@ PROFILES="${SIM_PROFILES:-watch3 active2 watchactive galaxywatch gearsport gears
 for p in $PROFILES; do
   run_mode classic "$p"
   if [ "$p" = watch3 ]; then
-    echo "$LOG" | grep -q "watch confirmed peer description (9)" && echo "  PASS [$TAG] success confirmation (9) consumed before auth" || { echo "  FAIL [$TAG] 9 not consumed"; fails=1; keep_fail; }
+    <<<"$LOG" grep -q "watch confirmed peer description (9)" && echo "  PASS [$TAG] success confirmation (9) consumed before auth" || { echo "  FAIL [$TAG] 9 not consumed"; fails=1; keep_fail; }
   fi
 done
 run_mode tlv33 watch3

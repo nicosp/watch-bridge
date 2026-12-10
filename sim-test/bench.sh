@@ -26,7 +26,7 @@ for _ in $(seq 1 240); do
   LOG="$("$ADB" logcat -d -s WBBENCH:*)"
   for m in BENCH_MEM_A BENCH_MEM_B BENCH_MEM_C; do
     [ -n "${seen[$m]:-}" ] && continue
-    line="$(echo "$LOG" | grep -m1 "$m")" || continue
+    line="$(<<<"$LOG" grep -m1 "$m")" || continue
     seen[$m]=1; sleep 1.5
     pid="$(echo "$line" | grep -oE 'pid=[0-9]+' | cut -d= -f2)"
     echo "MEM $m: app process: $(pss "$pid")"
@@ -35,10 +35,10 @@ for _ in $(seq 1 240); do
       [ -n "$wpid" ] && echo "MEM $m: isolated WSM process: $(pss "$wpid")" || echo "MEM $m: isolated WSM process not found"
     fi
   done
-  echo "$LOG" | grep -qE 'BENCH_DONE|BENCH FAIL' && break
+  <<<"$LOG" grep -qE 'BENCH_DONE|BENCH FAIL' && break
   sleep 0.5
 done
 echo "$LOG" | sed -E 's/^.* WBBENCH *: //' | grep -v '^-----'
 sleep 3
 echo "after the session closed, isolated process: $([ -n "$(wsm_pid)" ] && echo "still running" || echo "gone (library unloaded)")"
-echo "$LOG" | grep -q BENCH_DONE
+<<<"$LOG" grep -q BENCH_DONE

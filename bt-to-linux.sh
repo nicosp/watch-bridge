@@ -37,7 +37,7 @@ done
 
 sudo systemctl start bluetooth
 sleep 2
-if bluetoothctl list | grep -q Controller; then
+if bluetoothctl list | >/dev/null grep -c Controller; then
   echo "Bluetooth is back on Linux:"
   bluetoothctl list
 else
