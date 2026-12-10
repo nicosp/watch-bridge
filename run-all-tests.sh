@@ -70,6 +70,47 @@ if step "Every test file is run by this script"; then
   else printf 'not run by any step: %s\n' "${unrun[@]}"; fail "add a step for each file above"; fi
 fi
 
+if step "App manifest declares the permissions its code needs"; then
+  # A missing permission fails only on a device, often silently (the web proxy refused every
+  # connection for weeks without ACCESS_NETWORK_STATE). Each rule: an API pattern in app/src
+  # and the permission it needs; extend the table when the app starts using a new one.
+  RULES=(
+    'getAllNetworks|getLinkProperties|getActiveNetwork|getNetworkCapabilities|registerNetworkCallback|registerDefaultNetworkCallback=ACCESS_NETWORK_STATE'
+    'requestLocationUpdates|getLastKnownLocation|getCurrentLocation=ACCESS_FINE_LOCATION'
+    'SmsManager=SEND_SMS'
+    'Telephony\.Sms|content://sms=READ_SMS'
+    'ContactsContract=READ_CONTACTS'
+    'CalendarContract=READ_CALENDAR'
+    'CallLog\.Calls=READ_CALL_LOG'
+    'TelephonyCallback|PhoneStateListener=READ_PHONE_STATE'
+    'acceptRingingCall|endCall\(=ANSWER_PHONE_CALLS'
+    'ACTION_CALL\b=CALL_PHONE'
+    'createRfcommSocket|BluetoothSocket|getBondedDevices=BLUETOOTH_CONNECT'
+    'startForeground\(=FOREGROUND_SERVICE'
+    '\.notify\(=POST_NOTIFICATIONS'
+    'CameraManager|openCamera=CAMERA'
+    'StepsRecord=health.WRITE_STEPS'
+    'HeartRateRecord=health.WRITE_HEART_RATE'
+    'SleepSessionRecord=health.WRITE_SLEEP'
+    'ExerciseSessionRecord=health.WRITE_EXERCISE'
+    'FloorsClimbedRecord=health.WRITE_FLOORS_CLIMBED'
+    'DistanceRecord=health.WRITE_DISTANCE'
+    'ActiveCaloriesBurnedRecord=health.WRITE_ACTIVE_CALORIES_BURNED'
+    'OxygenSaturationRecord=health.WRITE_OXYGEN_SATURATION'
+  )
+  MANIFEST="$HERE/app/AndroidManifest.xml"; missing=0
+  for r in "${RULES[@]}"; do
+    pat="${r%=*}"; perm="${r##*=}"
+    users="$(grep -rlE "$pat" "$HERE/app/src" --include='*.java' | sed "s#^$HERE/##" | tr '\n' ' ')"
+    [ -n "$users" ] || continue
+    if ! grep -qF "android:name=\"android.permission.$perm\"" "$MANIFEST"; then
+      echo "missing android.permission.$perm (used by: $users)"; missing=$((missing + 1))
+    fi
+  done
+  if [ $missing -eq 0 ]; then echo "RESULT: ${#RULES[@]} rules, every needed permission declared"
+  else fail "$missing permission(s) missing from app/AndroidManifest.xml"; fi
+fi
+
 if step "Shell scripts pass shellcheck (warnings and errors)"; then
   if command -v shellcheck >/dev/null; then
     mapfile -t SCRIPTS < <(cd "$HERE" && git ls-files '*.sh' 2>/dev/null || find . -name '*.sh' -not -path './private/*' -not -path './.venv/*')

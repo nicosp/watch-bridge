@@ -937,7 +937,22 @@ input loaded the terms from `tos.samsung-svoice.com`, sent speech to
 `cs-us2-rel-http-n66.samsung-svoice.com`, and the dictated text went out as an SMS. The proxy now
 logs each connection's host and port (never paths or contents), and the guard logs why it refuses
 when its check fails. Voice input uses Samsung's speech servers directly (the "N66" engine, as
-Bixby); it needs no Samsung account.
+Bixby); it needs no Samsung account. With the watch's Wi-Fi back on, dictation still worked and
+its speech again went through the phone: while the watch is connected to the phone, it uses the
+phone for this even with Wi-Fi on. The failed attempt with Wi-Fi on sent nothing to the proxy at
+all, not even a refused connection, so the terms download went another way and stalled; why is
+unknown, and once the terms are agreed it is no longer needed.
+
+What the refusing proxy affected (every refusal is in the phone's log): the watch's own requests
+to Samsung's push service (`gld.push.samsungosp.com`), the weather service, Samsung Health
+insights, Samsung's app-update check (`vas.samsungapps.com`, during the Bixby tests), and
+device-management and certificate servers (`dir-apis.samsungdm.com`, `pinning.secb2b.com`) after
+one reconnect. None of the other results in this section depended on them: the Galaxy Store test
+used the watch's Wi-Fi and its requests succeeded; Bixby and the store's install both stop at the
+watch's own missing Samsung account; and everything else runs over the Bluetooth link without the
+proxy. With these requests now going through, the watch may behave differently than in the tests
+above, for example by checking for software updates. The bug went unnoticed because the tests
+exercise `WebProxy` without the app's `LocalNetworkGuard`.
 
 **Camera remote.** Not testable on this watch: the Watch3 has no Camera Controller app, which the
 watch's side of the camera remote needs, and the Galaxy Store on the watch lists no apps any more
