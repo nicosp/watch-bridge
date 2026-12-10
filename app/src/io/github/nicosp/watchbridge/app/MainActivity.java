@@ -145,7 +145,9 @@ public class MainActivity extends Activity {
         checklist.removeAllViews();
         if (watchAssociation() == null) return;                              // the setup button comes first
         java.util.List<Runnable> rows = new java.util.ArrayList<>();
-        if (!WsmLibrary.available(this) && !WatchService.needsLibrary())     // (when a watch asked, the status card says so)
+        // Only when the user chose Samsung's library (Developer options): the open-source WSM, the
+        // default, needs none. A v1 watch that needs it says so on the status card instead.
+        if (!Compat.wsmJava(this) && !WsmLibrary.available(this) && !WatchService.needsLibrary())
             rows.add(() -> item(R.string.check_needs_library, R.string.status_add_library,
                 v -> startActivity(new Intent(this, WsmLibraryActivity.class))));
         if (!notificationAccess()) rows.add(() -> item(R.string.check_notifications, R.string.check_notifications_action, v -> requestNotificationAccess()));

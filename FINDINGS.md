@@ -599,7 +599,8 @@ against the audited library on the emulator.
 - Watch Bridge uses v1 only for watches below SAP version 773. Which models those are is not
   known: no watch's SAP version has been seen yet, and the simulator assumes 770 only for the
   Gear S2 (every other profile ≥ 1025, i.e. v2). This is Samsung's protocol; nothing to change, but
-  worth knowing.
+  worth knowing. (2026-12-10: a real Galaxy Watch3 reports SAP version 1025, so v2; §71. Other
+  models are still unmeasured.)
 
 ## 66. Version- and model-dependent messages across all Tizen watches (2026-11-23)
 
@@ -651,7 +652,8 @@ traced run byte for byte.
 - v2 is standard crypto (P-521 ECDH with a commitment, HMAC-SHA-512 confirmation, HMAC-SHA-256
   session and AppCipher keys, AES-256 counter mode + HMAC-SHA-512) with no embedded secret, and so
   is v2 re-authentication. This overturns §8's estimate. Watch Bridge implements it in Java
-  (`JavaWsmCrypto`, experimental, behind a developer switch; README, "Samsung libraries").
+  (`JavaWsmCrypto`, experimental, behind a developer switch; README, "Samsung libraries"). (Since
+  2026-12-10 it is the default for v2 watches; §71.)
 - v1 derives its MAC keys through a table of secret values decrypted by the library's white-box
   AES; it is not extracted, so v1 watches keep Samsung's library.
 - AppCipher v1 in wsmcli's flow is AES-128-CBC with an all-zero key; one known plaintext block
@@ -766,7 +768,10 @@ device profile as its display name, and the status line showed
 
 **Open-source WSM on the real watch.** With the developer switch on, the same watch logged in with
 `JavaWsmCrypto` (§68) and no Samsung library loaded, in about 170 ms. The host manager, discovery,
-the feature exchange and a notification all worked as with Samsung's library.
+the feature exchange and a notification all worked as with Samsung's library. It is now the
+default: v2 watches (SAP version 773 and later) need no Samsung library, which the app asks for
+only when a v1 watch connects or the switch is turned off. The setup checklist no longer lists the
+library.
 
 **Notifications.** Forwarding works on the real watch. Low-importance (silent) notifications
 are now kept on the phone unless the user turns on "Notifications: also send silent ones"
@@ -860,3 +865,14 @@ before the phone has answered its query (`CONN_EARLY_FAIL`), runs the feature ex
 one query, as the real watch does, since the phone now answers only the profiles asked for. The
 frame decoder (`FrameDecoder`) knows reserved session 1020. The simulated-watch integration run
 passes for every watch profile (528 checks, 2026-12-10).
+
+**Capability race in the phone (fixed).** The open-source-WSM simulator failed about two runs in
+five, locally and on CI: right after authentication the phone started its reader thread before
+registering reserved session 1020, so a watch that sent its capability query at once had it
+dropped (`data on unknown session 1020`). The phone then waited 2 s for a query that never came,
+opened its services early, and the watch refused them (`CONN_EARLY_FAIL`). `SapConnection.start()`
+now registers the session before the reader starts, and sends its own query at most once. A real
+watch that answers that fast would hit the same race. Separately, CI lost the first lines of some
+runs' logs (its emulator logs everything at verbose level), so `sim-test/build.sh` now streams the
+simulator's log to a file instead of reading the ring buffer afterwards, and CI keeps
+`sim-test/out/` when the emulator job fails.

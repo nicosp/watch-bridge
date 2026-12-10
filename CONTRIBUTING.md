@@ -136,10 +136,11 @@ Each of these is marked `TODO(capture)` or "unconfirmed" in the code and specs
   app records with Watch Bridge and its recordings arrive (`EcgBridge` lines:
   `information`, `sync: 1 recording(s)`). Share the log, never the recordings
   (open questions in `services/ecg/ECG.md`).
-- The experimental open-source WSM (**Use the open-source WSM** in Developer
-  options, then pair the watch again): whether the watch pairs and reconnects
-  (`WSM identities: ... (open-source WSM)`, then `WSM auth complete` and, on
-  reconnects, `WSM re-auth complete`).
+- The open-source WSM (the default, **Use the open-source WSM** in Developer
+  options): whether the watch logs in and reconnects (`WSM identities: ...
+  (open-source WSM)`, then `WSM auth complete` on every connection). A watch
+  that asks for Samsung's library instead speaks WSM v1: please report its
+  model and the status screen's `Link:` line.
 - The watch's protocol version: the status screen's `Link:` line (`protocol … (watch N), WSM vN
   …`). Nobody has seen a real watch's version yet, so this tells us which models use the older
   WSM v1 (FINDINGS §65).
@@ -173,7 +174,7 @@ What needs what:
 | To | You need |
 |---|---|
 | Work on the codecs and transport, and run their tests | A JDK and the Android SDK (`./doctor.sh --fix`) |
-| Build the app | The Android NDK too. The APK has no Samsung code; add `libwsm2.so` in the app ([GET-SAMSUNG-LIBRARY.md](GET-SAMSUNG-LIBRARY.md)), or try the experimental open-source WSM (README, "Samsung libraries") |
+| Build the app | The Android NDK too. The APK has no Samsung code; it uses the open-source WSM, and `libwsm2.so` is added in the app only for WSM v1 watches ([GET-SAMSUNG-LIBRARY.md](GET-SAMSUNG-LIBRARY.md)) |
 | Run the simulated watch and the app's screens | An emulator (README, "Test emulator"); the simulated watch then uses the open-source WSM (`SIM_WSM=java`) |
 | Also run them with Samsung's library (WSM test, WSM v1 watch model) | Samsung's `libwsm2.so` saved as `private/libwsm2.so` (GET-SAMSUNG-LIBRARY.md, option 3), or the whole Samsung Accessory Service APK |
 

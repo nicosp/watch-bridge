@@ -51,7 +51,7 @@
     <string name="status_no_watch">No watch set up yet</string>
     <string name="status_no_watch_detail">Set up your Galaxy watch: one system dialog lets Watch Bridge reconnect by itself and grants what it needs (calls, contacts, messages, calendar, notifications).</string>
     <string name="status_needs_library">%1$s needs Samsung\'s security library</string>
-    <string name="status_needs_library_detail">The watch checks the phone with Samsung\'s security protocol before it connects. Add Samsung\'s library once, from Samsung Accessory Service.</string>
+    <string name="status_needs_library_detail">This watch uses an older version of Samsung\'s security protocol that only Samsung\'s library speaks, or Samsung\'s library is chosen in Developer options. Add the library once, from Samsung Accessory Service.</string>
     <string name="status_stopped">Stopped: not talking to %1$s</string>
     <string name="status_new_watch_ready">The new watch is ready to finish setup</string>
     <string name="status_new_watch_setting_up">Setting up the new watch…</string>
@@ -63,7 +63,7 @@
     <string name="status_set_up_watch">Set up your watch</string>
     <string name="status_add_library">Add the library</string>
     <string name="status_finish_setup">Finish setting up the watch</string>
-    <string name="check_needs_library">Most Galaxy watches need Samsung\'s security library before they connect</string>
+    <string name="check_needs_library">Samsung\'s security library is chosen in Developer options but hasn\'t been added</string>
     <string name="check_notifications">Notifications can\'t reach the watch yet</string>
     <string name="check_notifications_action">Allow notification access</string>
     <string name="check_background">Android may stop Watch Bridge in the background</string>
@@ -198,8 +198,8 @@
     <string name="lib_included">Included in this build</string>
     <string name="lib_added">Added</string>
     <string name="lib_not_added">Not added yet</string>
-    <string name="lib_explain">Galaxy watches check the phone with Samsung\'s security protocol before they connect. Watch Bridge uses Samsung\'s own library for this step and nothing else. It can\'t be included in Watch Bridge, so you add it once from Samsung Accessory Service, a free Samsung app.</string>
-    <string name="lib_explain_engine">Galaxy watches check the phone with Samsung\'s security protocol before they connect. Watch Bridge uses Samsung\'s own library for this step and nothing else. It can\'t be included in Watch Bridge, so you add it once: one file, libwsm2.so, from Samsung Accessory Service, a free Samsung app.</string>
+    <string name="lib_explain">Galaxy watches check the phone with Samsung\'s security protocol before they connect. Watch Bridge speaks it itself for nearly all watches. Samsung\'s own library is needed only for older watches (WSM v1), or if you choose it in Developer options, and then only for this step. It can\'t be included in Watch Bridge, so you add it once from Samsung Accessory Service, a free Samsung app.</string>
+    <string name="lib_explain_engine">Galaxy watches check the phone with Samsung\'s security protocol before they connect. Watch Bridge speaks it itself for nearly all watches. Samsung\'s own library is needed only for older watches (WSM v1), or if you choose it in Developer options, and then only for this step. It can\'t be included in Watch Bridge, so you add it once: one file, libwsm2.so, from Samsung Accessory Service, a free Samsung app.</string>
     <string name="lib_checked_only">Only the build Watch Bridge has checked is accepted: it has no network, file or Android access (see SAMSUNG-BLOB.md).</string>
     <string name="lib_how_to_get">How to get it</string>
     <string name="lib_replace">Replace it</string>
@@ -292,7 +292,7 @@
     <string name="app_name">Watch Bridge</string>
     <string name="camera_title">Camera remote</string>
     <string name="dev_wsm_java">Use the open-source WSM (no Samsung library)</string>
-    <string name="dev_wsm_java_note">Experimental. Watches that speak WSM v2 log in with a pure-Java WSM, so a modern watch needs no Samsung library at all. Applies from the next connection. Older (v1) watches always use the library.</string>
+    <string name="dev_wsm_java_note">On by default. Watches that speak WSM v2, which is nearly all of them, log in with Watch Bridge\'s own open-source WSM and need no Samsung library. Turn it off to use Samsung\'s library instead. Applies from the next connection. Older (v1) watches always use Samsung\'s library.</string>
     <!-- ECG (services/ecg/ECG.md) -->
     <string name="main_ecg">ECG recordings</string>
     <string name="ecg_title">ECG</string>

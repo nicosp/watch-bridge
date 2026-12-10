@@ -17,7 +17,7 @@ flowchart TB
     subgraph crypto["Isolated process :wsm (WsmService)"]
         wsm["WsmBlobCrypto + Samsung's libwsm2.so<br/>handshake + AppCipher"]
     end
-    jwsm["JavaWsmCrypto (sap/, experimental)<br/>open-source WSM v2, no library"]
+    jwsm["JavaWsmCrypto (sap/, default for v2)<br/>open-source WSM v2, no library"]
     subgraph app["app/ — Android app"]
         svc["WatchService<br/>owns the connection"]
         saft["SaftHub<br/>file transfer"]
@@ -55,11 +55,12 @@ unloads the library.
 
 `JavaWsmCrypto` (`sap/.../transport/secure/`) is an open-source implementation of
 WSM protocol v2 (handshake, re-authentication, AppCipher), reconstructed in
-`re/WSM-PROTOCOL.md` and tested against Samsung's library. It is experimental:
-a developer-options switch makes new pairings use it, so a modern watch needs no
-Samsung library at all. A pairing keeps the implementation that created it
-(`WatchService` tells them apart by the stored key), and v1 watches always use
-the library.
+`re/WSM-PROTOCOL.md`, tested against Samsung's library and confirmed with a real
+Galaxy Watch3. It is the default, so a watch that speaks v2 (SAP version 773 and
+later) needs no Samsung library at all; it runs in the app's own process. Every
+connection is a fresh login, so `WatchService` picks the implementation per
+connection: the open-source one unless the watch speaks v1 or the developer-options
+switch is off, and then Samsung's library in the isolated process.
 
 ## Connecting to a watch
 

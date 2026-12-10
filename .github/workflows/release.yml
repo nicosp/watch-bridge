@@ -2,8 +2,9 @@ name: Release APK
 
 # Builds the shareable APK when a GitHub release is published, and attaches it to
 # the release. The APK contains no Samsung code: our open-source bridge
-# (app/wsm-jni/wsm_jni.c) and loader are built in, so users add only Samsung's
-# libwsm2.so in the app (GET-SAMSUNG-LIBRARY.md). It runs in an isolated process.
+# (app/wsm-jni/wsm_jni.c) and loader are built in. WSM v2 watches use the open-source
+# WSM; only for v1 watches do users add Samsung's libwsm2.so in the app
+# (GET-SAMSUNG-LIBRARY.md), which then runs in an isolated process.
 #
 # Signing: a release must be signed with the same key every time, or users can't
 # update. Set these repository secrets:

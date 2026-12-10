@@ -1,7 +1,13 @@
 # Getting Samsung's security library
 
-Galaxy watches check the phone with Samsung's security protocol (WSM) before they
-connect. Watch Bridge uses Samsung's own library, `libwsm2.so`, for that one step.
+**Most people don't need this.** Galaxy watches check the phone with Samsung's
+security protocol (WSM) before they connect, and Watch Bridge speaks it itself
+for watches that use WSM v2 (SAP version 773 or later), which is nearly all of
+them; a real Galaxy Watch3 logged in that way. Samsung's own library,
+`libwsm2.so`, is needed only for older watches that use WSM v1 (the app asks for
+it when one connects), or if you turn off **Use the open-source WSM** in
+Developer options. It is then used for that one step only.
+
 We can't include it in Watch Bridge, so you add it once from **Samsung Accessory
 Service**, a free Samsung app. Watch Bridge's own code handles everything else,
 including the small bridge between the app and the library
@@ -16,18 +22,12 @@ shows the audit, and Watch Bridge accepts only that audited build:
 
 It ships in Samsung Accessory Service **3.1.96.61123** and **3.1.96.41110** (arm64).
 
-**Experimental alternative:** for watches that use WSM v2 (SAP version 773 or later),
-Watch Bridge has its own open-source implementation. Turn on **Use the open-source
-WSM (no Samsung library)** in Developer options before pairing, and no library is
-needed. Older watches (WSM v1) always need the library. It hasn't been tried with
-a real watch yet; README, "Samsung libraries", has the details.
-
 ## Option 1: on the phone (easiest)
 
 1. Install **Samsung Accessory Service** from Google Play
    (`com.samsung.accessory`). It installs on non-Samsung phones too.
-2. In Watch Bridge, open **Samsung's security library** (from the setup checklist,
-   or Developer options) and tap **Use Samsung Accessory Service on this phone**.
+2. In Watch Bridge, open **Samsung's security library** (**Add the library** on the
+   status card when a watch asks for it, or Developer options) and tap **Use Samsung Accessory Service on this phone**.
 3. Once it says **Added**, you can uninstall Samsung Accessory Service again.
 
 If Google Play gives you a newer version whose library is a different build,

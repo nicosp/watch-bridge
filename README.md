@@ -20,9 +20,10 @@ interoperability. This project is not affiliated with or endorsed by Samsung.
 
 ## Supported phones
 
-Android 13 or later, on an arm64 phone (Samsung's security library is arm64;
-x86_64 Chromebooks and emulators with ARM translation work too; the experimental
-open-source WSM below is plain Java and needs neither). Health sync
+Android 13 or later. Nearly all watches log in with Watch Bridge's own
+open-source WSM, which is plain Java and runs on any phone. Older watches
+(WSM v1) need Samsung's security library, which is arm64 (x86_64 Chromebooks
+and emulators with ARM translation work too). Health sync
 needs Android's own Health Connect (built into Android 14 and later). Where the
 phone doesn't have it, such as Android 13, health sync is off: Watch Bridge
 doesn't ask the watch for health data, its switches are greyed out, and the
@@ -103,18 +104,37 @@ The codecs (`io.github.nicosp.watchbridge.services`) are the exception: each
 lives in `services/<name>/` next to its protocol spec and tests. Tests use the
 default package and sit in `sap/test/`, `app/test/` and the service folders.
 
-## Samsung libraries (required, not included)
+## Samsung libraries (optional, not included)
+
+Galaxy watches check the phone with Samsung's security protocol (WSM) before
+they connect. Watch Bridge has its own open-source implementation of WSM
+protocol v2 (`JavaWsmCrypto`, reconstructed in
+[re/WSM-PROTOCOL.md](re/WSM-PROTOCOL.md) and tested against Samsung's library),
+and uses it by default. Watches that speak v2 (SAP version 773 or later) need
+no Samsung code at all. A real Galaxy Watch3 (SM-R850) logged in with it and
+worked normally (FINDINGS §71). Every connection is a fresh login, as with
+Samsung's own phone app.
+
+Samsung's library, `libwsm2.so`, is needed only:
+
+- for older watches that speak WSM v1 (below SAP version 773; the Watch3 reports
+  1025). v1 depends on a secret table inside Samsung's library, which we haven't
+  extracted and won't publish. Which models those are isn't known yet; probably
+  only the oldest, such as the Gear S2. The app asks for the library when such a
+  watch connects.
+- if you turn off **Use the open-source WSM** in Developer options, to use
+  Samsung's implementation instead. The switch applies from the next connection.
 
 The APKs on the [Releases](https://github.com/nicosp/watch-bridge/releases) page
 contain no Samsung code: our open-source bridge (`app/wsm-jni/wsm_jni.c`) is
-built in, and you add one file, `libwsm2.so`, in the app.
-[GET-SAMSUNG-LIBRARY.md](GET-SAMSUNG-LIBRARY.md) explains how to get it (the
-app links there).
+built in, so the one file, `libwsm2.so`, is all you add, and only in the cases
+above. [GET-SAMSUNG-LIBRARY.md](GET-SAMSUNG-LIBRARY.md) explains how to get it
+(the app links there).
 
 There are two ways to give Watch Bridge Samsung's library:
 
-- **Add it in the app** (any build): open **Samsung's security library** (the
-  setup checklist, or Developer options) and tap **Use Samsung Accessory Service
+- **Add it in the app** (any build): open **Samsung's security library** (**Add
+  the library** on the status card when a watch asks for it, or Developer options) and tap **Use Samsung Accessory Service
   on this phone**, or choose its APK or an APK bundle (`.apks`, `.xapk`,
   `.apkm`), or `libwsm2.so` itself. The app copies only `libwsm2.so` into its
   own storage, and accepts only the audited build (the hashes in `env.sh`). You
@@ -124,17 +144,7 @@ There are two ways to give Watch Bridge Samsung's library:
 An APK built without it (`WSM_LIBS=none`, see [Building](#building)) contains no
 Samsung code and can be shared.
 
-**Experimental: no Samsung library at all.** Watch Bridge also has its own
-open-source implementation of the WSM protocol v2 (`JavaWsmCrypto`, reconstructed
-in [re/WSM-PROTOCOL.md](re/WSM-PROTOCOL.md) and tested against Samsung's library).
-With **Use the open-source WSM** on in Developer options, a watch that speaks
-WSM v2 (SAP version 773 or later) logs in with it and needs no Samsung library.
-Every connection is a fresh login, as with Samsung's own phone app, so the
-switch applies from the next connection. Older watches (WSM v1) always need the
-library: v1 depends on a secret table inside it. Tried with one real watch so
-far: a Galaxy Watch3 (SM-R850) logged in with it and worked normally (FINDINGS §71).
-
-Either way, Samsung's library runs only in a separate **isolated process**
+When it is used, Samsung's library runs only in a separate **isolated process**
 (`app/.../secure/WsmService`, `android:isolatedProcess`). That process has no
 permissions and can't reach Watch Bridge's files, contacts, notifications or
 the network. It exists only while a watch is connected, so the library is
@@ -277,7 +287,7 @@ adb install -r app/build/app.apk
 | `WSM_LIBS=` | APK contents | Share it? |
 |---|---|---|
 | `bundle` (default when the Samsung APK is present) | Samsung's two libraries included | No, for your own use |
-| `none` (default otherwise; needs the NDK) | no Samsung code: our bridge and loader built in, users add only `libwsm2.so` in the app | Yes: this is the release build |
+| `none` (default otherwise; needs the NDK) | no Samsung code: our bridge and loader built in; `libwsm2.so` is added in the app, only for WSM v1 watches | Yes: this is the release build |
 
 Releases are built by `.github/workflows/release.yml` when a GitHub release is
 published: it runs the tests, builds `WSM_LIBS=none` with the version from the
@@ -494,4 +504,4 @@ Because the app loads Samsung's closed-source WSM libraries at runtime, it adds
 a GPL section 7 **permission to combine it with those libraries**
 ([LICENSE-EXCEPTION](LICENSE-EXCEPTION)). The permission covers only the
 combination. It gives no rights to Samsung's libraries, which you still have to
-obtain yourself (see [Samsung libraries](#samsung-libraries-required-not-included)).
+obtain yourself (see [Samsung libraries](#samsung-libraries-optional-not-included)).

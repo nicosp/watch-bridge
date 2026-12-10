@@ -4,8 +4,8 @@
 #   WSM_LIBS=bundle  extract them from the Samsung Accessory Service APK ($SAMSUNG_ACCESSORY_APK,
 #                    default private/apk/; see README) into this APK. For your own use only.
 #   WSM_LIBS=none    leave them out (needs the Android NDK). The APK contains no Samsung code and can
-#                    be shared: our bridge (libwsm2_jni.so) and loader are built in, and users add
-#                    only libwsm2.so in the app (WsmLibrary). What the release workflow publishes.
+#                    be shared: our bridge (libwsm2_jni.so) and loader are built in; libwsm2.so is
+#                    added in the app (WsmLibrary), only for WSM v1 watches. What the release workflow publishes.
 # Either way Samsung's library runs only in the isolated WSM process (secure/WsmService).
 # Default: bundle when the Samsung APK is there, else none.
 # Release inputs (optional): VERSION_NAME, VERSION_CODE; SIGN_KEYSTORE, SIGN_STOREPASS, SIGN_ALIAS,
@@ -21,7 +21,7 @@ ROOT="$(cd "$HERE/.." && pwd)"
 WSM_LIBS="${WSM_LIBS:-$([ -f "$SAMSUNG_ACCESSORY_APK" ] && echo bundle || echo none)}"
 case "$WSM_LIBS" in
   bundle) need_samsung_apk ;;
-  none)   echo "Building WITHOUT Samsung's libraries (WSM_LIBS=none): users add them in the app." ;;
+  none)   echo "Building WITHOUT Samsung's libraries (WSM_LIBS=none): v1 watches need libwsm2.so added in the app." ;;
   *)      echo "WSM_LIBS must be 'bundle' or 'none' (got '$WSM_LIBS')" >&2; exit 1 ;;
 esac
 B="$HERE/build"; rm -rf "$B"; mkdir -p "$B/classes" "$B/lib/arm64-v8a"
@@ -74,6 +74,6 @@ fi
 # v2/v3 only (minSdk 26): the signature stays out of the APK's files, so builds compare file by file.
 KS_PASS="$KS_PASS" KEY_PASS="$KEY_PASS" "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$KEY_ALIAS" \
   --ks-pass env:KS_PASS --key-pass env:KEY_PASS --v1-signing-enabled false app.apk
-echo "APK: $B/app.apk ($([ "$WSM_LIBS" = bundle ] && echo "Samsung's libraries bundled: for your own use, do not publish" || echo "no Samsung code: shareable, users add only libwsm2.so"))"
+echo "APK: $B/app.apk ($([ "$WSM_LIBS" = bundle ] && echo "Samsung's libraries bundled: for your own use, do not publish" || echo "no Samsung code: shareable"))"
 echo "Blob references in app (should be ONLY WsmBlobCrypto + com.sec.android.WSM itself):"
 grep -rl "com.sec.android.WSM" "$HERE/src" | sed "s#$ROOT/##" || true

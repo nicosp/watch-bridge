@@ -24,8 +24,9 @@ final class Compat {
     static int get(Context c, String key) { return c == null ? 0 : p(c).getInt(key, 0); }
     static int cycle(Context c, String key, int count) { int v = (get(c, key) + 1) % count; p(c).edit().putInt(key, v).apply(); return v; }
     static boolean frameCapture(Context c) { return c != null && p(c).getBoolean("frame_capture", false); }
-    /** Use the open-source WSM (JavaWsmCrypto) instead of Samsung's library. v2 watches only. */
-    static boolean wsmJava(Context c) { return c != null && p(c).getBoolean("wsm_java", false); }
+    /** Use the open-source WSM (JavaWsmCrypto) instead of Samsung's library: the default. Only for
+     *  watches that speak WSM v2 (SAP version 773 and later); v1 watches always use the library. */
+    static boolean wsmJava(Context c) { return c == null || p(c).getBoolean("wsm_java", true); }
     static void setWsmJava(Context c, boolean on) { p(c).edit().putBoolean("wsm_java", on).apply(); }
     static void setFrameCapture(Context c, boolean on) { p(c).edit().putBoolean("frame_capture", on).apply(); }
     static String summary(Context c) {

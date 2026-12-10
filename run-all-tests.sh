@@ -320,7 +320,7 @@ if step "Simulated watch with the open-source WSM (no Samsung library, emulator)
   fi
 fi
 
-if step "Release APK build (WSM_LIBS=none: no Samsung code, users add libwsm2.so)"; then
+if step "Release APK build (WSM_LIBS=none: no Samsung code)"; then
   if [ ! -x "$BT/d8" ]; then
     skip "Android build-tools not found (see README)" optional
   elif [ ! -x "$NDKCC" ]; then

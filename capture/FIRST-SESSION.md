@@ -31,11 +31,10 @@ Both accept `--dry-run` to show what they would do. The Bluetooth pairing itself
 On the phone, in Watch Bridge:
 - [ ] in the menu, **Developer options**: switch on **Record raw Bluetooth frames** (needed if anything fails at
       a low level; it includes message contents, so never post the full export publicly; see CONTRIBUTING.md);
-- [ ] add Samsung's security library: **Add the library** on the status card (or Developer options) ->
+- [ ] Samsung's security library: usually not needed, since the open-source WSM (on by default) serves
+      WSM v2 watches. Only if the status card asks for it (a WSM v1 watch), tap **Add the library** ->
       **Use Samsung Accessory Service on this phone** (or another option in GET-SAMSUNG-LIBRARY.md).
-      This works even after `switch-to-watchbridge.sh` disabled that app. (Experimental instead:
-      **Use the open-source WSM** in Developer options, WSM v2 watches only; then this watch pairs
-      without the library);
+      This works even after `switch-to-watchbridge.sh` disabled that app;
 - [ ] tap **Set up your watch** -> allow "nearby devices" -> the system dialog shows your
       paired watch -> select it and allow. This one dialog makes Watch Bridge the phone's watch
       app: it reconnects by itself and gets calls, call log, contacts, SMS, calendar and

@@ -26,19 +26,20 @@ FINDINGS §67–§68), and it splits by version:
 - **WSM v2** (watches with SAP version 773 or later) uses only standard crypto
   (P-521 ECDH, SHA-512, HMAC, AES). The white-box only wraps the session key the
   library exports for storage, locally on the phone. Watch Bridge has its own
-  open-source implementation, `JavaWsmCrypto`, tested against Samsung's library:
-  with **Use the open-source WSM** on in Developer options, new pairings use it
-  and need no Samsung library. It is experimental until confirmed with a real
-  watch, so Samsung's library stays the default; a pairing always reconnects
-  with the implementation that created it.
+  open-source implementation, `JavaWsmCrypto`, tested against Samsung's library
+  and confirmed with a real Galaxy Watch3 (FINDINGS §71). It is the default:
+  v2 watches need no Samsung library. **Use the open-source WSM** in Developer
+  options can be turned off to use Samsung's library instead; every connection
+  is a fresh login, so the switch applies from the next one.
 - **WSM v1** (older watches) derives its keys through a table of 128 secret values
   that the library decrypts with its white-box AES: a Samsung-wide secret. We
   have not extracted it and won't publish it, so v1 watches always need
   Samsung's library.
 
-So Watch Bridge loads Samsung's own copy of the library when a watch needs it.
+So Watch Bridge loads Samsung's own copy of the library only when a watch needs it
+(v1) or you choose it.
 You add or extract it yourself (see the
-[README](README.md#samsung-libraries-required-not-included)), because we can't
+[README](README.md#samsung-libraries-optional-not-included)), because we can't
 redistribute it.
 
 **It may not be used at all.** The watch says in its first message whether it
