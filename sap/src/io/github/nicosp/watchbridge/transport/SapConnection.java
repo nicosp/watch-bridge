@@ -478,6 +478,7 @@ public class SapConnection {
             int nsvc = 0; for (CapProvider p : providers) nsvc += p.services.size();
             Log.i(T, "answered capability query (" + nsvc + " services in " + providers.size() + " application records)");
             if (s.sessionId == SapProtocol.CAP_RESERVED_SESSION && !capQuerySent) sendCapQuery(s);   // Samsung: then asks in turn
+            if (s.sessionId == SapProtocol.CAP_RESERVED_SESSION) { capAnswered = true; openConsumersWhenReady(false); }
         } else if (type == SapProtocol.CAP_RESPONSE) {
             for (CapProvider p : SapMessages.parseCapResponse(m))
                 for (CapService cs : p.services)
@@ -488,8 +489,23 @@ public class SapConnection {
             Log.i(T, "watch providers: " + remoteProviders.keySet() + " consumers: " + remoteConsumers.keySet());
             Log.i(T, "watch service versions: providers " + versions(remoteProviderVersions) + " consumers " + versions(remoteConsumerVersions));
             discovered.countDown();
-            connectConsumerServices();
+            if (s.sessionId != SapProtocol.CAP_RESERVED_SESSION) { connectConsumerServices(); return; }
+            capLearned = true;
+            openConsumersWhenReady(false);
+            timers.schedule(() -> openConsumersWhenReady(true), CONSUMER_OPEN_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
         }
+    }
+
+    /** On the reserved session (version 771+) open our consumer services only once the watch has our
+     *  answer too: a request that reaches it first names a component it doesn't know yet, and a real
+     *  Watch3 refuses it with status 1. If the watch never asks, open them after a short wait. */
+    private volatile boolean capAnswered, capLearned, consumersOpened;
+    static final long CONSUMER_OPEN_WAIT_MS = 2000;
+    private synchronized void openConsumersWhenReady(boolean timedOut) {
+        if (consumersOpened || !capLearned || !running || (!capAnswered && !timedOut)) return;
+        consumersOpened = true;
+        if (!capAnswered) Log.i(T, "the watch asked us nothing in " + CONSUMER_OPEN_WAIT_MS + " ms: opening our services anyway");
+        try { connectConsumerServices(); } catch (Exception e) { Log.w(T, "opening consumer services: " + e); }
     }
 
     /** For our CONSUMER services (e.g. watch_pedometer) WE initiate the connection. */

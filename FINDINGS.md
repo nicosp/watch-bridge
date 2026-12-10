@@ -734,8 +734,18 @@ the simulated watch had not caught:
 - **The feature exchange on `/system/bcmservice`.** The watch opens the host-manager
   connection only after the phone has opened `/system/bcmservice` (channel 222) and exchanged a
   few Bluetooth facts. Until then it waits on "Continue on your phone". Spec:
-  `services/bcm/BCMSERVICE.md`. The watch refuses the first request with status 1 every time;
-  the retry works.
+  `services/bcm/BCMSERVICE.md`.
+- **Open our services only after answering the watch.** Watch Bridge opened its consumer services
+  (feature exchange, health sync) as soon as the watch's discovery answer arrived, a few
+  milliseconds before its own answer to the watch's query. The watch then got a request naming a
+  component it didn't know yet and refused it with status 1: the feature exchange on the first
+  try, health sync on every try. On the reserved session Watch Bridge now waits until both
+  directions are done, or 2 seconds if the watch asks nothing (`openConsumersWhenReady`). Both
+  services then connect at the first request.
+- **Pairing.** WatchService never opens RFCOMM to an unbonded watch: it waits for the bond, and
+  it listens for bond changes itself, so a recreated activity can no longer lose the result.
+  Before, presence observing could start the service before the bond existed, and its retries
+  got in the way of the pairing.
 - **No re-login with a stored key.** The watch never started one, and Watch Bridge waited 5
   seconds for it on every connection. Samsung's phone does not use it either: its client sends
   the commitment and runs the full handshake on every connection (`SASecurityClientFsm`;
@@ -762,5 +772,8 @@ are now kept on the phone unless the user turns on "Notifications: also send sil
 been reaching the watch. When Android groups two notifications from one app, the second one
 reached the watch's list without a pop-up.
 
-Not yet done: the simulated watch does not offer `/system/bcmservice` and does not wait for the
-feature exchange, and the screen tests on the simulator were not re-run for these changes.
+**Simulated watch.** From version 771 it now behaves like the real Watch3: it offers
+`/system/bcmservice` 2.0 and asks the phone about it, refuses a connection request that arrives
+before the phone has answered its query (`CONN_EARLY_FAIL`), runs the feature exchange
+(`FE_OK`), and opens the host manager only afterwards. The simulator compiles; it has not been run
+since, because the only emulator holds the real watch's pairing.

@@ -39,6 +39,17 @@ public class SimWatch implements Runnable {
     static final int WATCH_CAM_CONSUMER = 31341;
     /** ECG: the watch's ECG app provides /app/health/samd/ecg (ch 992); the phone consumes and opens it (services/ecg/ECG.md). */
     static final int WATCH_ECG_PROVIDER = 4343;
+    // From version 771 (reserved-session discovery) the simulated watch behaves like a real SM-R850:
+    // it offers /system/bcmservice, refuses connection requests that arrive before the phone has
+    // answered its discovery query, and opens the host manager only after the feature exchange.
+    static final int WATCH_BCM_PROVIDER = 4545;
+    private boolean phoneAnsweredUs, hmAfterFe, feAnswered;
+    private boolean watchLike() { return negVersion >= SapProtocol.CAP_RESERVED_MIN_VERSION; }
+    private static byte[] feRec(int main, int sub, int type, byte[] d) {
+        byte[] r = new byte[4 + d.length]; r[0] = (byte) r.length; r[1] = (byte) main; r[2] = (byte) sub; r[3] = (byte) type;
+        System.arraycopy(d, 0, r, 4, d.length); return r;
+    }
+    private static byte[] feCat(byte[]... rs) { java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream(); for (byte[] r : rs) o.writeBytes(r); return o.toByteArray(); }
     private int ecgSid = -1; private boolean ecgOk, ecgSyncSent, ecgRejectedOnce; private final java.util.Set<String> ecgSeen = new java.util.LinkedHashSet<>();   // 13-15: host manager, SAFT
     /** SAFT: the watch sends (its provider opens our consumer, sids 14/15 = ch 100/101) and receives (its consumer). */
     static final int WATCH_FT_PROVIDER = 31341, WATCH_FT_CONSUMER = 31342;
@@ -350,6 +361,31 @@ public class SimWatch implements Runnable {
                 }
                 continue;
             }
+            if (s.profile.equals("/system/bcmservice")) {                  // feature exchange, as a real SM-R850
+                byte[] msg = m[0]; byte[] d = Arrays.copyOfRange(msg, 1, msg.length);
+                java.util.List<io.github.nicosp.watchbridge.services.FeatureExchange.Record> in = io.github.nicosp.watchbridge.services.FeatureExchange.parse(d);
+                boolean phoneAsks = false, bt = false, svc = false, man = false;
+                for (io.github.nicosp.watchbridge.services.FeatureExchange.Record r : in) {
+                    phoneAsks |= r.type == 1;
+                    bt |= r.main == 2 && r.sub == 1 && r.type == 2 && r.data.length == 1;
+                    svc |= r.main == 2 && r.sub == 5 && r.type == 2 && r.data.length == 1;
+                    man |= r.main == 1 && r.sub == 3 && r.type == 2;
+                }
+                byte[] out;
+                if (phoneAsks) {                                           // its opening requests: ask ours (and a notification)
+                    out = feCat(feRec(2, 2, 1, new byte[0]), feRec(2, 5, 1, new byte[0]), feRec(2, 1, 1, new byte[0]), feRec(1, 3, 1, new byte[0]), feRec(2, 35, 4, new byte[0]));
+                    Log.i(T, "FE phone asked " + in.size() + " questions");
+                } else {                                                   // its answers: check, then answer its questions
+                    feAnswered = bt && svc && man;
+                    Log.i(T, (feAnswered ? "FE_OK" : "FE_FAIL") + " phone answered " + in);
+                    out = feCat(feRec(2, 1, 2, new byte[]{ 4 }), feRec(2, 5, 2, new byte[]{ 0x0f }), feRec(1, 5, 2, "bluetooth wifi".getBytes(StandardCharsets.UTF_8)),
+                                feRec(2, 6, 2, new byte[]{ 0 }), feRec(6, 2, 2, "02:00:00:00:00:01".getBytes(StandardCharsets.UTF_8)), feRec(2, 7, 2, "-6 -6 0".getBytes(StandardCharsets.UTF_8)));
+                }
+                byte[] f = new byte[out.length + 1]; System.arraycopy(out, 0, f, 1, out.length);   // flags 0: not encrypted
+                framed(0, sid, SapMessages.wrapData(SapMessages.hasSeq(s.qos, negVersion, 2), s.outSeq++, f));
+                if (feAnswered && hmAfterFe) { hmAfterFe = false; openHm(); }
+                continue;
+            }
             if (s.profile.equals("/system/alarm")) {
                 byte[] msg = m[0]; int fl = msg[0] & 0xFF; byte[] d = Arrays.copyOfRange(msg, 1, msg.length);
                 if ((fl & SapProtocol.MSGFLAG_ENCRYPTED) != 0) d = s.cipher.decrypt(d);
@@ -516,6 +552,11 @@ public class SimWatch implements Runnable {
                 return;
             }
             ConnResponse r = new ConnResponse(); r.acceptorId = q.acceptorId; r.initiatorId = q.initiatorId; r.profile = q.profile; r.status = 0;
+            if (watchLike() && !phoneAnsweredUs) {                       // a real Watch3 refuses these with status 1
+                r.status = 1; framed(0, SapProtocol.DEFAULT_SESSION, r.toBytes());
+                Log.e(T, "CONN_EARLY_FAIL the phone opened " + q.profile + " before answering our discovery query");
+                return;
+            }
             boolean clash = false; for (ChannelReq c : q.channels) clash |= sessions.containsKey(c.sessionId);
             boolean firstEcg = "/app/health/samd/ecg".equals(q.profile) && !ecgRejectedOnce;
             if (clash || firstEcg) {                                      // as Samsung: "Session ID collision ... Rejecting"
@@ -525,7 +566,7 @@ public class SimWatch implements Runnable {
                 return;
             }
             for (ChannelReq c : q.channels) {
-                boolean phoneProvides = !"/system/watch_pedometer".equals(q.profile) && !"/app/health/samd/ecg".equals(q.profile);   // phone opened one of ITS providers
+                boolean phoneProvides = !"/system/watch_pedometer".equals(q.profile) && !"/app/health/samd/ecg".equals(q.profile) && !"/system/bcmservice".equals(q.profile);   // phone opened one of ITS providers
                 CipherChannel cc = SapProtocol.CAP_PROFILE.equals(q.profile) ? null
                         : phoneProvides ? wsm.openChannel(q.initiatorId, q.acceptorId) : wsm.openChannel(q.acceptorId, q.initiatorId);
                 Sess ns = new Sess(q.profile, c.qosType, cc); ns.ch = c.channelId; sessions.put(c.sessionId, ns);
@@ -569,6 +610,8 @@ public class SimWatch implements Runnable {
                 Log.i(T, (q.acceptorId == WATCH_ALARM_CONSUMER ? "PHONE_OPENED_ALARM" : "PHONE_OPENED_ALARM_FAIL") + " acceptor=" + q.acceptorId + " initiator=" + q.initiatorId);
             else if ("/system/watch_pedometer".equals(q.profile))
                 Log.i(T, (q.acceptorId == WATCH_PEDO_PROVIDER ? "PEDO_CONN_OK" : "PEDO_CONN_FAIL") + " acceptor=" + q.acceptorId + " initiator=" + q.initiatorId);
+            else if ("/system/bcmservice".equals(q.profile))
+                Log.i(T, (q.acceptorId == WATCH_BCM_PROVIDER && q.channels.get(0).channelId == 222 ? "BCM_CONN_OK" : "BCM_CONN_FAIL") + " acceptor=" + q.acceptorId);
             else Log.i(T, "accepted phone connection to " + q.profile);
         } else if (type == SapProtocol.MSG_SERVICE_CONN_TERM_RSP) {
             Log.i(T, "SAFT_TERM_RSP status=" + (m[m.length - 1] & 0xFF));
@@ -599,7 +642,7 @@ public class SimWatch implements Runnable {
 
     private void simCapQuery(int sid) throws Exception {
         capQuerySent = true;
-        framed(0, sid, SapMessages.capQuery(SapProtocol.CAP_QUERY_SYNC, 0, List.of("/system/NotificationService")));
+        framed(0, sid, SapMessages.capQuery(SapProtocol.CAP_QUERY_SYNC, 0, List.of("/system/NotificationService", "/system/bcmservice")));
     }
 
     private void onCapability(int sid, byte[] m) throws Exception {
@@ -608,6 +651,7 @@ public class SimWatch implements Runnable {
             CapProvider p = new CapProvider(0, "pedometer");
             p.services.add(new CapService(WATCH_PEDO_PROVIDER, "/system/watch_pedometer", SapProtocol.aspVersion(2, 0), SapProtocol.ROLE_PROVIDER, 0));
             p.services.add(new CapService(WATCH_ECG_PROVIDER, "/app/health/samd/ecg", SapProtocol.aspVersion(2, 0), SapProtocol.ROLE_PROVIDER, 0));
+            if (watchLike()) p.services.add(new CapService(WATCH_BCM_PROVIDER, "/system/bcmservice", SapProtocol.aspVersion(2, 0), SapProtocol.ROLE_PROVIDER, 0));
             CapProvider cons = new CapProvider(0x1234, "alarm_consumer");     // watch consumers of phone providers
             cons.services.add(new CapService(WATCH_ALARM_CONSUMER, "/system/alarm", SapProtocol.aspVersion(2, 0), SapProtocol.ROLE_CONSUMER, 0));
             cons.services.add(new CapService(WATCH_FT_CONSUMER, "/system/filetransfer", SapProtocol.aspVersion(2, 0), SapProtocol.ROLE_CONSUMER, 0));
@@ -622,6 +666,7 @@ public class SimWatch implements Runnable {
             framed(0, sid, SapMessages.capResponse(3, 1, List.of(p, cons)));
             if (sid == SapProtocol.CAP_RESERVED_SESSION && !capQuerySent) simCapQuery(sid);   // as Samsung: then asks in turn
         } else if (type == SapProtocol.CAP_RESPONSE) {                     // phone's services
+            phoneAnsweredUs = true;
             notifAgent = -1; ftConsumer = -1; fmpAgent = -1; hmAgent = -1; camAgent = -1;
             for (CapProvider p : SapMessages.parseCapResponse(m))
                 for (CapService s : p.services)
@@ -635,7 +680,8 @@ public class SimWatch implements Runnable {
             Log.i(T, (notifAgent > 0 ? "CAP_OK" : "CAP_FAIL") + " phone NotificationService agent=" + notifAgent);
             if (notifAgent <= 0) return;
             // the watch opens its connections on the phone
-            openNotif(); openHm(); openSaft(); openCam(); openFmp();
+            openNotif(); openSaft(); openCam(); openFmp();
+            if (watchLike()) hmAfterFe = true; else openHm();          // a real Watch3 waits for the feature exchange
         }
     }
 

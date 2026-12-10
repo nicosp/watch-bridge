@@ -226,6 +226,12 @@ public class PhoneActivity extends Activity {
             c.setListener(new SapConnection.Listener() {
                 @Override public void onServiceConnected(SapService svc, SapConnection.Session ses) {
                     Log.i(T, "SVC_CONNECTED " + svc.profile + " session=" + ses.sessionId);
+                    if (svc.profile.equals(io.github.nicosp.watchbridge.services.FeatureExchange.PROFILE)) {   // as WatchService
+                        Integer v = c.remoteProviderVersion(svc.profile);
+                        try { c.send(svc, svc.channelId, io.github.nicosp.watchbridge.services.FeatureExchange.openingRequests(v != null && v == 0x0200), false); }
+                        catch (Exception e) { Log.e(T, "FE FAIL send: " + e); }
+                        return;
+                    }
                     if (svc.profile.equals("/system/hostmanager")) new Thread(() -> {
                         try { router(c).onServiceConnected(svc.profile); } catch (Exception e) { Log.e(T, "HM FAIL: " + e, e); }
                     }).start();
@@ -259,6 +265,16 @@ public class PhoneActivity extends Activity {
                     }
                 }
                 @Override public void onData(SapService svc, SapConnection.Session ses, byte[] payload) {
+                    if (svc.profile.equals(io.github.nicosp.watchbridge.services.FeatureExchange.PROFILE)) {   // as WatchService
+                        io.github.nicosp.watchbridge.services.FeatureExchange.PhoneInfo me = new io.github.nicosp.watchbridge.services.FeatureExchange.PhoneInfo();
+                        me.platformVersion = String.valueOf(android.os.Build.VERSION.SDK_INT); me.manufacturer = android.os.Build.MANUFACTURER;
+                        java.util.List<io.github.nicosp.watchbridge.services.FeatureExchange.Record> in = io.github.nicosp.watchbridge.services.FeatureExchange.parse(payload);
+                        Integer v = c.remoteProviderVersion(svc.profile);
+                        if (io.github.nicosp.watchbridge.services.FeatureExchange.succeeded(in, v != null && v == 0x0200)) Log.i(T, "FE complete (phone side)");
+                        byte[] rep = io.github.nicosp.watchbridge.services.FeatureExchange.replies(in, me);
+                        if (rep != null) try { c.send(svc, svc.channelId, rep, false); } catch (Exception e) { Log.e(T, "FE FAIL answer: " + e); }
+                        return;
+                    }
                     if (svc.profile.equals("/system/filetransfer")) {
                         io.github.nicosp.watchbridge.services.Saft e = svc.role == io.github.nicosp.watchbridge.transport.SapProtocol.ROLE_PROVIDER ? ftTx : ftRx;
                         if (e != null) e.onMessage(payload); else Log.e(T, "SAFT_FAIL no engine for role " + svc.role);

@@ -35,9 +35,9 @@ connection (`DataExchangeController.java:197-218`), then calls `DX.doFeatureExch
 discovery (`SapConnection.connectConsumerServices`), and starts the exchange when the
 connection is accepted.
 
-Observed: the watch refuses the first request with status 1 every time, and accepts the retry
-about a second later. Watch Bridge already retries refused consumer requests (FINDINGS §70).
-Why the watch refuses the first one is not known.
+The request must reach the watch after the phone has answered the watch's discovery query:
+earlier, the watch doesn't know the phone's component yet and refuses with status 1. Watch Bridge
+waits for that (FINDINGS §71).
 
 ## Records
 
@@ -91,6 +91,5 @@ ignores those notices.
 
 ## Open
 
-- Why the watch refuses the first connection request.
 - What the watch's `2/35` notification means.
 - Whether leaving `2/6` and `6/2` unanswered matters for anything later.
