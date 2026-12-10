@@ -82,7 +82,7 @@
     <string name="replies_last">The watch needs at least one message in each list.</string>
     <string name="replies_sent">Sent to the watch.</string>
     <string name="replies_not_yet">The watch hasn\'t sent its quick replies yet. They come when it connects.</string>
-    <string name="apps_intro">The order of the apps and tiles on the watch. Touch and hold one to move it. The watch\'s recent-apps button always stays first.</string>
+    <string name="apps_intro">The order of the apps and tiles on the watch. Touch and hold one to move it, or to hide an app from the watch\'s app screen. The watch\'s recent-apps button always stays first.</string>
     <string name="apps_apps">Apps</string>
     <string name="apps_tiles">Tiles</string>
     <string name="apps_move_top">Move to the top</string>
@@ -93,6 +93,16 @@
     <string name="apps_moved">Moved %1$s. Checking with the watch…</string>
     <string name="apps_order_taken">The watch has the new order.</string>
     <string name="apps_order_not_taken">The watch kept its own order.</string>
+    <string name="apps_hide">Hide on the watch</string>
+    <string name="apps_show">Show on the watch</string>
+    <string name="apps_hidden_mark">hidden on the watch</string>
+    <string name="apps_hidden_header">Hidden apps</string>
+    <string name="apps_hidden_note">These stay installed but don\'t appear on the watch\'s app screen. Tap one to show it again.</string>
+    <string name="apps_hiding">Hiding %1$s…</string>
+    <string name="apps_showing">Showing %1$s…</string>
+    <string name="apps_hide_taken">Done: the watch has the change.</string>
+    <string name="apps_hide_not_taken">The watch didn\'t make the change.</string>
+    <string name="apps_hide_no_answer">The watch hasn\'t confirmed yet. Tap Refresh to check.</string>
     <string name="status_connecting">Connecting to %1$s…</string>
     <string name="status_not_connected">%1$s is not connected</string>
     <string name="status_not_connected_detail">It reconnects by itself when the watch is nearby with Bluetooth on.</string>

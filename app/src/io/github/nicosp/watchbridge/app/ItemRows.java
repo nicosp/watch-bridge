@@ -22,12 +22,17 @@ import java.util.function.IntConsumer;
  * move up, move down, move to the top, and optionally edit (tap) and delete.
  */
 final class ItemRows {
-    static final int UP = 1, DOWN = 2, TOP = 3, EDIT = 4, DELETE = 5;
+    static final int UP = 1, DOWN = 2, TOP = 3, EDIT = 4, DELETE = 5, EXTRA = 6;
     private ItemRows() {}
 
     /** onAction gets UP, DOWN, TOP, EDIT (tap, when editable) or DELETE (when deletable). */
     static void add(Activity a, LinearLayout list, String title, String subtitle, int index, int count,
                     boolean editable, boolean deletable, IntConsumer onAction) {
+        add(a, list, title, subtitle, index, count, editable, deletable, null, onAction);
+    }
+    /** extra: the label of one more action (EXTRA), or null. With count 1 the row can't move. */
+    static void add(Activity a, LinearLayout list, String title, String subtitle, int index, int count,
+                    boolean editable, boolean deletable, String extra, IntConsumer onAction) {
         int pad = Ui.dp(a, 8);
         boolean first = index == 0, last = index == count - 1;
         LinearLayout row = new LinearLayout(a);
@@ -48,6 +53,8 @@ final class ItemRows {
             if (!first) { mm.add(0, UP, 1, R.string.faces_move_up); mm.add(0, TOP, 3, R.string.apps_move_top); }
             if (!last) mm.add(0, DOWN, 2, R.string.faces_move_down);
             if (deletable) mm.add(0, DELETE, 4, R.string.replies_delete);
+            if (extra != null) mm.add(0, EXTRA, 5, extra);
+            if (mm.size() == 0) return false;
             m.setOnMenuItemClickListener(it -> { onAction.accept(it.getItemId()); return true; });
             m.show(); return true;
         });
@@ -60,12 +67,14 @@ final class ItemRows {
                 if (!last) info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.item_action_down, a.getString(R.string.faces_move_down)));
                 if (!first) info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.item_action_top, a.getString(R.string.apps_move_top)));
                 if (deletable) info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.item_action_delete, a.getString(R.string.replies_delete)));
+                if (extra != null) info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.item_action_extra, extra));
             }
             @Override public boolean performAccessibilityAction(View host, int action, Bundle args) {
                 if (action == R.id.item_action_up) { onAction.accept(UP); return true; }
                 if (action == R.id.item_action_down) { onAction.accept(DOWN); return true; }
                 if (action == R.id.item_action_top) { onAction.accept(TOP); return true; }
                 if (action == R.id.item_action_delete) { onAction.accept(DELETE); return true; }
+                if (action == R.id.item_action_extra) { onAction.accept(EXTRA); return true; }
                 return super.performAccessibilityAction(host, action, args);
             }
         });

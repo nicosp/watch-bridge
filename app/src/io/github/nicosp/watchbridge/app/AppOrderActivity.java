@@ -2,6 +2,8 @@ package io.github.nicosp.watchbridge.app;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -20,9 +22,12 @@ import java.util.List;
  * for its order to check it took. Needs a connection; nothing is saved on the phone.
  */
 public final class AppOrderActivity extends Activity {
-    private LinearLayout apps, tiles;
+    private LinearLayout apps, tiles, hiddenBox;
     private TextView status, tilesNote;
     private boolean asked;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable hideNoAnswer = () -> status.setText(R.string.apps_hide_no_answer);
+    private final Runnable recheck = () -> { HostManagerSession hm = live(); if (hm != null) WatchService.sendHostManager(hm.recheckHidden()); };
 
     @Override protected void onCreate(Bundle b) {
         Ui.applyTheme(this);
@@ -37,6 +42,7 @@ public final class AppOrderActivity extends Activity {
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         Ui.header(this, root, getString(R.string.apps_apps));
         apps = Ui.column(this); root.addView(apps);
+        hiddenBox = Ui.column(this); root.addView(hiddenBox);
         Ui.header(this, root, getString(R.string.apps_tiles));
         tilesNote = Ui.note(this, root, "");
         tiles = Ui.column(this); root.addView(tiles);
@@ -47,11 +53,14 @@ public final class AppOrderActivity extends Activity {
         super.onResume();
         WatchService.appsUi = () -> runOnUiThread(this::render);
         WatchService.appsOrderUi = (isTiles, took) -> runOnUiThread(() -> status.setText(took ? R.string.apps_order_taken : R.string.apps_order_not_taken));
+        WatchService.hideUi = (cls, took) -> runOnUiThread(() -> { main.removeCallbacks(hideNoAnswer); main.removeCallbacks(recheck); status.setText(took ? R.string.apps_hide_taken : R.string.apps_hide_not_taken); });
         HostManagerSession hm = live();
         if (hm != null && !asked && (!hm.apps.appsKnown() || !hm.apps.namesKnown() || (hm.supportsTiles() && !hm.apps.tilesKnown()))) refresh();
         render();
     }
-    @Override protected void onPause() { super.onPause(); WatchService.appsUi = null; WatchService.appsOrderUi = null; }
+    @Override protected void onPause() {
+        super.onPause(); WatchService.appsUi = null; WatchService.appsOrderUi = null; WatchService.hideUi = null; main.removeCallbacks(hideNoAnswer); main.removeCallbacks(recheck);
+    }
     @Override public boolean onNavigateUp() { finish(); return true; }
 
     private HostManagerSession live() {
@@ -65,15 +74,28 @@ public final class AppOrderActivity extends Activity {
     }
 
     private void render() {
-        apps.removeAllViews(); tiles.removeAllViews(); tilesNote.setText("");
+        apps.removeAllViews(); tiles.removeAllViews(); hiddenBox.removeAllViews(); tilesNote.setText("");
         HostManagerSession hm = live();
         if (hm == null) { status.setText(R.string.faces_connect_first); return; }
         if (status.getText().toString().equals(getString(R.string.apps_asking)) && hm.apps.appsKnown()) status.setText("");
         if (!hm.apps.appsKnown()) Ui.note(this, apps, getString(R.string.apps_no_list_yet));
         List<WatchApps.App> al = hm.apps.apps();
+        boolean canHide = hm.apps.hiddenKnown();
+        List<String> listed = new ArrayList<>();
         for (int i = 0; i < al.size(); i++) {
-            final int at = i; WatchApps.App x = al.get(i);
-            ItemRows.add(this, apps, x.name, null, i, al.size(), false, false, how -> moveApp(at, how, x.name));
+            final int at = i; WatchApps.App x = al.get(i); listed.add(x.className);
+            boolean hid = hm.apps.hidden(x.className);
+            ItemRows.add(this, apps, x.name, hid ? getString(R.string.apps_hidden_mark) : null, i, al.size(), false, false,
+                canHide ? getString(hid ? R.string.apps_show : R.string.apps_hide) : null,
+                how -> { if (how == ItemRows.EXTRA) hide(x, !hid); else moveApp(at, how, x.name); });
+        }
+        List<WatchApps.App> hiddenOnly = new ArrayList<>();             // hidden apps the order leaves out
+        for (WatchApps.App x : hm.apps.hiddenApps()) if (!listed.contains(x.className)) hiddenOnly.add(x);
+        if (!hiddenOnly.isEmpty()) {
+            Ui.header(this, hiddenBox, getString(R.string.apps_hidden_header));
+            Ui.note(this, hiddenBox, getString(R.string.apps_hidden_note));
+            for (WatchApps.App x : hiddenOnly)
+                ItemRows.add(this, hiddenBox, x.name, null, 0, 1, true, false, getString(R.string.apps_show), how -> hide(x, false));
         }
         if (!hm.supportsTiles()) { tilesNote.setText(R.string.apps_no_tiles); return; }
         if (!hm.apps.tilesKnown()) { tilesNote.setText(R.string.apps_no_list_yet); return; }
@@ -95,6 +117,15 @@ public final class AppOrderActivity extends Activity {
         List<HostManagerSession.Out> outs = hm.setAppOrder(order);
         if (outs.isEmpty() || !WatchService.sendHostManager(outs)) { status.setText(R.string.faces_connect_first); return; }
         status.setText(getString(R.string.apps_moved, name));
+    }
+    private void hide(WatchApps.App x, boolean hide) {
+        HostManagerSession hm = live(); if (hm == null) { status.setText(R.string.faces_connect_first); return; }
+        List<HostManagerSession.Out> outs = hm.setAppHidden(x.className, hide);
+        if (outs.isEmpty() || !WatchService.sendHostManager(outs)) { status.setText(R.string.faces_connect_first); return; }
+        status.setText(getString(hide ? R.string.apps_hiding : R.string.apps_showing, x.name));
+        main.removeCallbacks(hideNoAnswer); main.removeCallbacks(recheck);
+        for (long ms : new long[] { 5_000, 15_000, 30_000 }) main.postDelayed(recheck, ms);   // the watch updates its order a little later
+        main.postDelayed(hideNoAnswer, 40_000);
     }
     private void moveTile(int i, int how, String name) {
         HostManagerSession hm = live(); if (hm == null) { status.setText(R.string.faces_connect_first); return; }

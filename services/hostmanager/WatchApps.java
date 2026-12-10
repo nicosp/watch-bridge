@@ -1,5 +1,9 @@
 package io.github.nicosp.watchbridge.services;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -42,6 +46,8 @@ public final class WatchApps {
     private final List<String[]> tiles = new ArrayList<>();   // {package, widgetID, uid}
     private final Map<String, String> appNames = new HashMap<>(), tileNames = new HashMap<>(), tileApps = new HashMap<>();
     private boolean tilesEditable = true, appsKnown, tilesKnown, namesKnown;
+    /** The watch home screen's app list with each app's hidden flag (mgr_hide_apps_res): className -> {package, "1" hidden / "0" shown}. */
+    private final Map<String, String[]> hiddenList = new LinkedHashMap<>();
 
     /** The watch's apps-order XML; returns the number of apps read (0 leaves the old list). */
     public synchronized int setAppOrder(String xml) {
@@ -90,6 +96,59 @@ public final class WatchApps {
             n0++;
         }
         return n0;
+    }
+
+    /**
+     * The watch's hide list, from mgr_hide_apps_res (tunnelled from com.samsung.w-home in
+     * mgr_app_message_delivery_req): [{packageName, className, isHidden: "0" shown, else hidden}, ...]
+     * (Samsung: AppsDataJSONReceiver, MGR_HIDE_APPS_RES). Returns the number of apps read (0 keeps the old list).
+     */
+    public synchronized int setHidden(JSONArray a) {
+        if (a == null) return 0;
+        Map<String, String[]> read = new LinkedHashMap<>();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i); if (o == null) continue;
+            String p = o.optString("packageName", ""), c = o.optString("className", ""), h = o.optString("isHidden", "0").trim();
+            if (c.isEmpty()) continue;
+            read.put(c, new String[] { p, "0".equals(h) || "false".equalsIgnoreCase(h) ? "0" : "1" });
+        }
+        if (read.isEmpty()) return 0;
+        hiddenList.clear(); hiddenList.putAll(read);
+        return read.size();
+    }
+    /** Whether the watch's app order lists this app (by className). */
+    public synchronized boolean inOrder(String className) { for (String[] a : apps) if (a[1].equals(className)) return true; return false; }
+    /** Records a confirmed hide or show until the watch sends its list again. */
+    public synchronized void markHidden(String className, boolean hide) { String[] h = hiddenList.get(className); if (h != null) h[1] = hide ? "1" : "0"; }
+    public synchronized boolean hiddenKnown() { return !hiddenList.isEmpty(); }
+    /** Whether the app (by className) is hidden on the watch; false when unknown. */
+    public synchronized boolean hidden(String className) {
+        if (inOrder(className)) return false;                           // the watch leaves hidden apps out of its order
+        String[] h = hiddenList.get(className); return h != null && "1".equals(h[1]);
+    }
+    /** The apps the watch hides, as App (name from the app list). */
+    public synchronized List<App> hiddenApps() {
+        List<App> out = new ArrayList<>();
+        for (Map.Entry<String, String[]> e : hiddenList.entrySet())
+            if ("1".equals(e.getValue()[1]) && !inOrder(e.getKey())) out.add(new App(e.getValue()[0], e.getKey(), appName(e.getValue()[0], e.getKey())));
+        return out;
+    }
+    /**
+     * The data array of mgr_hide_apps_req with this one app changed: every app the watch listed, as
+     * Samsung's HMAppsAdapter.sendDataToGear ({appid: className, hide}). Null when the app isn't in the
+     * watch's list, or it is the task manager (Samsung never offers to hide it).
+     */
+    public synchronized JSONArray hideRequest(String className, boolean hide) {
+        String[] target = hiddenList.get(className);
+        if (target == null || TASK_MANAGER.equals(target[0])) return null;
+        JSONArray a = new JSONArray();
+        try {
+            for (Map.Entry<String, String[]> e : hiddenList.entrySet()) {
+                boolean h = e.getKey().equals(className) ? hide : "1".equals(e.getValue()[1]);
+                a.put(new JSONObject().put("appid", e.getKey()).put("hide", h));
+            }
+        } catch (JSONException ex) { throw new RuntimeException(ex); }
+        return a;
     }
 
     public synchronized boolean appsKnown() { return appsKnown; }

@@ -33,6 +33,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** Android side effects for everything the watch sends (WatchRouter.Actions). */
@@ -65,6 +66,7 @@ final class WatchActions implements WatchRouter.Actions {
     @Override public void hostManager(String msgId, String json) {
         hostStatus.put(msgId, json);
         handled("host manager " + msgId + " " + trim(json));
+        if ("mgr_app_message_delivery_req".equals(msgId)) hideListSummary(json);
         String launch = null;
         try { launch = HostManagerSession.launchWatchfaceRequest(new JSONObject(json)); } catch (Exception ignored) {}
         if (launch != null) {                                          // "Edit on phone" on the watch
@@ -207,6 +209,23 @@ final class WatchActions implements WatchRouter.Actions {
             if (old != null && old.length >= MAX_RAW_DUMPS) return;
             try (FileOutputStream o = new FileOutputStream(new File(dir, kind + "-" + System.currentTimeMillis() + ".bin"))) { o.write(b); }
         } catch (Exception e) { Log.w(TAG, "dump " + kind + ": " + e); }
+    }
+    /** The watch's hidden-app list is long: log its size, its fields and the apps it doesn't show as "0". */
+    private void hideListSummary(String json) {
+        try {
+            JSONObject in = new JSONObject(new JSONObject(json).optString("data", "{}"));
+            if (!"mgr_hide_apps_res".equals(in.optString("msgId"))) return;
+            JSONArray a = in.optJSONArray("data"); if (a == null) return;
+            StringBuilder b = new StringBuilder("watch hidden-app list: " + a.length() + " apps");
+            JSONObject first = a.optJSONObject(0);
+            if (first != null) b.append(", fields ").append(first.names());
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.optJSONObject(i); if (o == null) continue;
+                String h = o.optString("isHidden", "?");
+                if (!"0".equals(h)) b.append("; ").append(o.optString("className")).append('=').append(h);
+            }
+            handled(b.toString());
+        } catch (Exception ignored) {}
     }
     private static String trim(String s) { return s == null ? "" : (s.length() > 200 ? s.substring(0, 200) + "…" : s); }
     private static String hex(byte[] b, int max) {

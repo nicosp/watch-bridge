@@ -273,7 +273,17 @@ public final class HostManagerSession {
                 break;
             }
             case "mgr_apps_order_res": {
-                apps.setAppOrder(o.optString("data", null)); appsChanged();
+                apps.setAppOrder(o.optString("data", null));
+                String[] hid = expectedHide;                             // after setAppHidden: a hidden app leaves the order
+                if (hid != null) {                                       // (a shown one can come back only in a later order:
+                    boolean hide = Boolean.parseBoolean(hid[1]);         //  wait for the match, never report a failure here)
+                    if (hide != apps.inOrder(hid[0])) {
+                        expectedHide = null; apps.markHidden(hid[0], hide);
+                        BiConsumer<String, Boolean> hl = hideAnswered;
+                        if (hl != null) hl.accept(hid[0], true);
+                    }
+                }
+                appsChanged();
                 List<String> want = expectedApps; expectedApps = null;
                 BiConsumer<Boolean, Boolean> l = appsOrderAnswered;
                 if (want != null && l != null) l.accept(false, apps.appsInOrder(want));
@@ -334,6 +344,7 @@ public final class HostManagerSession {
                     guard("samsung_connect_eula_state_res");
                     out.add(new Out(tunnel(o.optString("from", null), "{\"msgId\":\"samsung_connect_eula_state_res\",\"result\":0}"), false));
                 }
+                hideAppsReport(o);
                 String inner = launchWatchfaceRequest(o);
                 if (inner != null) {                                     // Samsung: open the watch faces tab, then answer success
                     guard(inner.replace("_req", "_res"));                // (ClockDataJsonMessenger.launchWatchFaceTab)
@@ -345,6 +356,46 @@ public final class HostManagerSession {
             default: break;                                              // unknown: ignored, as the plugin
         }
         return out;
+    }
+
+    /** The watch home screen's hide list, tunnelled as mgr_hide_apps_res: keep it, and answer a pending setAppHidden. */
+    private void hideAppsReport(JSONObject o) {
+        try {
+            JSONObject in = new JSONObject(o.optString("data", "{}"));
+            if (!"mgr_hide_apps_res".equals(in.optString("msgId"))) return;
+            if (apps.setHidden(in.optJSONArray("data")) == 0) return;
+            appsChanged();
+            String[] want = expectedHide; expectedHide = null;
+            BiConsumer<String, Boolean> l = hideAnswered;
+            if (want != null && l != null) l.accept(want[0], apps.hidden(want[0]) == Boolean.parseBoolean(want[1]));
+        } catch (Exception ignored) {}
+    }
+    /** While a setAppHidden is unconfirmed: ask for the app order again (the Watch3 updates it some seconds later). */
+    public synchronized List<Out> recheckHidden() {
+        if (!isUp() || expectedHide == null) return new ArrayList<>();
+        return List.of(msg(false, "mgr_apps_order_req"));
+    }
+    /** Runs (router thread) when the watch reports its hide list after a setAppHidden: the class name, whether it took. */
+    public volatile BiConsumer<String, Boolean> hideAnswered;
+    private String[] expectedHide;
+    /**
+     * Hides or shows an app on the watch's app screen, as Samsung's "Hide apps": mgr_hide_apps_req with
+     * every app the watch listed, tunnelled in mgr_host_message_delivery_req {data} (HostManager code 5055;
+     * no deviceid outside, "deviceId" inside). The app stays installed; showing it again undoes it.
+     * The Watch3 doesn't answer, but leaves hidden apps out of its app order: hideAnswered runs when an
+     * order shows the change (a shown app can come back only in a later order, so no failure is reported).
+     */
+    public synchronized List<Out> setAppHidden(String className, boolean hide) {
+        if (!isUp()) return new ArrayList<>();
+        JSONArray a = apps.hideRequest(className, hide); if (a == null) return new ArrayList<>();
+        expectedHide = new String[] { className, String.valueOf(hide) };
+        guard("mgr_host_message_delivery_req");
+        try {
+            JSONObject inner = new JSONObject().put("msgId", "mgr_hide_apps_req").put("deviceId", watchMac).put("data", a);
+            // the watch doesn't answer; a hidden app drops out of its app order, so ask for that to check
+            return List.of(new Out(new JSONObject().put("msgId", "mgr_host_message_delivery_req").put("data", inner.toString()).toString(), false),
+                msg(false, "mgr_apps_order_req"));
+        } catch (Exception e) { throw new RuntimeException(e); }
     }
 
     /**

@@ -552,6 +552,15 @@ these methods decompiled; the Watch3 plugin has the same code wherever its own c
   its own `widgetID` and `uid`. When the watch's XML has `widgetEditEnabled` 0, Samsung hides tile editing
   (`G:hostmanager/jsoncontroller/ConnectionExchangeJSONReceiver.java:755-775`) and Watch Bridge sends nothing.
   Samsung's limit is 15 tiles (`G:gearoplugin/activity/widgets/HMWidgetsFragment.java:35`); reordering doesn't change the count.
+* **Hidden apps.** The watch's home screen (`com.samsung.w-home`) sends `mgr_app_message_delivery_req
+  {from, data: "{msgId: mgr_hide_apps_res, data: [{packageName, className, isHidden: "0"|"1"}, …]}"}` on every
+  connect and after an app order from the phone (`G:hostmanager/jsoncontroller/AppsDataJSONReceiver.java:289-330`).
+  To hide or show, the phone sends `mgr_host_message_delivery_req {data: "{msgId: mgr_hide_apps_req, deviceId,
+  data: [{appid: className, hide: bool}, …every app]}"}`, plain, no deviceid outside (`G:gearoplugin/activity/watchapps/HMAppsAdapter.java:142-180`,
+  `G:hostmanager/service/HostManager.java:2298-2301`). The Watch3 doesn't answer; it leaves hidden apps out of its
+  app order, updated some seconds later (about 10 s on 2026-12-10). Watch Bridge asks for the order again at 5, 15
+  and 30 s to confirm, never offers to hide the task manager, and treats any app in the order as shown.
+  Tested on a Watch3: Stopwatch hidden and shown again, each confirmed in about 11 s.
 * **Names.** From `mgr_apps_info_res` `wapplist` / `widgetlist` (`<item><AppName/><PackageName/><ClassName/>…`,
   `G:SetupManager.java:1247-1560`), which Watch Bridge asks for with the orders.
 * **Current face.** `mgr_clock_set_widget_req {pkgName}`: the face the user picked on the watch; the Watch3 also sends it on every connect. No reply.

@@ -86,6 +86,8 @@ public class WatchService extends Service {
     /** Screens listening for the watch's apps/tiles, their order answers (tiles?, took), and its status (battery, worn, quick replies). */
     static volatile Runnable appsUi, statusUi;
     static volatile BiConsumer<Boolean, Boolean> appsOrderUi;
+    /** The watch's answer to a hide/show: the app's class name, whether it took. */
+    static volatile BiConsumer<String, Boolean> hideUi;
     static volatile Consumer<Boolean> faceOrderUi;
     static HmFraming.Reader hostManagerReader() { return sInstance != null ? sInstance.hmReader : null; }
     private BroadcastReceiver aclReceiver;
@@ -284,6 +286,7 @@ public class WatchService extends Service {
         hm0.faceRemoved = (pkg, ok) -> { BiConsumer<String, Boolean> ui = faceRemovedUi; if (ui != null) ui.accept(pkg, ok); };
         hm0.appsChanged = () -> { Runnable ui = appsUi; if (ui != null) ui.run(); };
         hm0.appsOrderAnswered = (tiles, took) -> { BiConsumer<Boolean, Boolean> ui = appsOrderUi; if (ui != null) ui.accept(tiles, took); };
+        hm0.hideAnswered = (cls, took) -> { BiConsumer<String, Boolean> ui = hideUi; if (ui != null) ui.accept(cls, took); };
         hm0.statusChanged = () -> { Runnable ui = statusUi; if (ui != null) ui.run(); };
         hmReader = new HmFraming.Reader();
         c.start();

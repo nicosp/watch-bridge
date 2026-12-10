@@ -165,6 +165,49 @@ public class WatchAppsTests {
             && s.quickReplies.get(0).codePointCount(0, s.quickReplies.get(0).length()) == 30);
         ok("status listener ran", changed[1] >= 6);
 
+        // hidden apps (mgr_hide_apps_res tunnelled from the watch's home screen)
+        HostManagerSession h = connected(true);
+        h.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", APPS).toString());
+        h.apps.setNames(WAPPS, WIDGETS);
+        ok("no hide list yet: nothing sent", !h.apps.hiddenKnown() && h.setAppHidden("com.samsung.alarm", true).isEmpty());
+        String hideList = new JSONObject().put("msgId", "mgr_hide_apps_res").put("data", new JSONArray()
+            .put(new JSONObject().put("packageName", "com.samsung.w-taskmanager").put("className", "com.samsung.w-taskmanager").put("isHidden", "0"))
+            .put(new JSONObject().put("packageName", "com.samsung.alarm").put("className", "com.samsung.alarm").put("isHidden", "0"))
+            .put(new JSONObject().put("packageName", "com.samsung.w-music").put("className", "com.samsung.w-music").put("isHidden", "1"))).toString();
+        String tunnel = new JSONObject().put("msgId", "mgr_app_message_delivery_req").put("from", "com.samsung.w-home").put("data", hideList).toString();
+        h.onMessage(tunnel);
+        ok("hide list read; an app in the order is never hidden", h.apps.hiddenKnown() && !h.apps.hidden("com.samsung.w-music")
+            && !h.apps.hidden("com.samsung.alarm") && !h.apps.hidden("nope") && h.apps.hiddenApps().isEmpty());
+        h.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", APPS.replace(
+            "<item><packageName>com.samsung.w-music</packageName><className>com.samsung.w-music</className></item>", "")).toString());
+        ok("hidden and out of the order: listed as hidden, named", h.apps.hidden("com.samsung.w-music")
+            && h.apps.hiddenApps().size() == 1 && h.apps.hiddenApps().get(0).name.equals("Music"));
+        String[] ans = new String[2];
+        h.hideAnswered = (c, took) -> { ans[0] = c; ans[1] = String.valueOf(took); };
+        r = h.setAppHidden("com.samsung.alarm", true);
+        JSONObject outer = j(r.get(0)), inner = new JSONObject(outer.getString("data"));
+        JSONArray items = inner.getJSONArray("data");
+        ok("hide: tunnelled request, plain, no deviceid outside, deviceId inside", id(r.get(0)).equals("mgr_host_message_delivery_req") && !r.get(0).secure
+            && !outer.has("deviceid") && inner.getString("msgId").equals("mgr_hide_apps_req") && inner.has("deviceId"));
+        ok("hide: every app, only this one changed", items.length() == 3 && items.getJSONObject(1).getString("appid").equals("com.samsung.alarm")
+            && items.getJSONObject(1).getBoolean("hide") && items.getJSONObject(2).getBoolean("hide") && !items.getJSONObject(0).getBoolean("hide"));
+        ok("recheck while unconfirmed: the order again", h.recheckHidden().size() == 1 && id(h.recheckHidden().get(0)).equals("mgr_apps_order_req"));
+        ok("never the task manager, nor an unknown app", h.setAppHidden("com.samsung.w-taskmanager", true).isEmpty() && h.setAppHidden("x.y", true).isEmpty());
+        ok("hide: then the app order, to check", r.size() == 2 && id(r.get(1)).equals("mgr_apps_order_req"));
+        h.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", APPS.replace(
+            "<item><packageName>com.samsung.alarm</packageName><className>com.samsung.alarm</className></item>", "")).toString());
+        ok("confirmed: no more rechecks", h.recheckHidden().isEmpty());
+        ok("gone from the order: hidden, taken", "com.samsung.alarm".equals(ans[0]) && "true".equals(ans[1]) && h.apps.hidden("com.samsung.alarm"));
+        h.setAppHidden("com.samsung.alarm", false);
+        h.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", APPS.replace(
+            "<item><packageName>com.samsung.alarm</packageName><className>com.samsung.alarm</className></item>", "")).toString());
+        ans[0] = null;
+        ok("still missing after a show: no answer yet, still hidden", ans[0] == null && h.apps.hidden("com.samsung.alarm"));
+        h.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", APPS).toString());   // a later order has it
+        ok("back in the order: shown, taken", "true".equals(ans[1]) && !h.apps.hidden("com.samsung.alarm"));
+        ok("other tunnelled messages leave the list alone", h.onMessage(new JSONObject().put("msgId", "mgr_app_message_delivery_req")
+            .put("data", "{\"msgId\":\"something_else\"}").toString()).isEmpty() && !h.apps.hidden("com.samsung.alarm") && h.apps.hiddenKnown());
+
         System.out.println("RESULT pass=" + pass + " fail=" + fail);
         if (fail > 0) System.exit(1);
     }
