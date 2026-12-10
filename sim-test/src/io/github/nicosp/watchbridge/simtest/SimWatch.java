@@ -64,7 +64,7 @@ public class SimWatch implements Runnable {
     static final String FACE_LIST = "<ClockList><item><AppName>Info Board</AppName><PackageName>" + FACE_A + "</PackageName><ImageFileName>a.png</ImageFileName><PreLoad>true</PreLoad></item>"
         + "<item><AppName>Tom &amp; Jerry</AppName><PackageName>" + FACE_B + "</PackageName><ImageFileName>b.png</ImageFileName><PreLoad>false</PreLoad></item>"
         + "<item><AppName>Extra</AppName><PackageName>" + FACE_C + "</PackageName><ImageFileName>c.png</ImageFileName><PreLoad>false</PreLoad></item></ClockList>";
-    private boolean crc; private int lenSize = 2; private int negVersion; private boolean bigSeen; private int w2pLastSeq; private boolean dropped, nakSent, w2pSent, alarmPushOk, healthCap, healthRsp, healthReq, hmOk, hmHostStatusSecure; private int pedoSid;
+    private boolean crc; private int lenSize = 2; private int negVersion; private String phoneId; private int phoneServiceCount = -1, ownServiceCount = -1; private boolean capQuerySent; private boolean bigSeen; private int w2pLastSeq; private boolean dropped, nakSent, w2pSent, alarmPushOk, healthCap, healthRsp, healthReq, hmOk, hmHostStatusSecure; private int pedoSid;
     private boolean saftW2P, saftP2W, saftZ, saftPlain, oobeAgree, oobeInit; private int oobeEula;
     static final java.util.Set<String> FORBIDDEN_SEEN = new java.util.HashSet<>(java.util.Arrays.asList(
         "mgr_reset_device_req", "mgr_factory_reset_device_req", "mgr_reactivationlock_unlock_req", "mgr_reactivationlock_set_req", "mgr_restore_start", "mgr_eula_screen_launched_req")); private int ftConsumerAgent = -1; private int p2wCtrlSid = -1; private long p2wSize; private String p2wName; private final java.io.ByteArrayOutputStream p2wData = new java.io.ByteArrayOutputStream();
@@ -111,6 +111,7 @@ public class SimWatch implements Runnable {
                     && ans.clMode == CLMODE && ans.authMode == 3 && ans.compression != 0;   // absent = our offer (1) accepted
             Log.i(T, (peerOk ? "PEER_OK" : "PEER_FAIL") + " tlv33 status=" + st.status + " answer type=" + ans.type
                     + " version=" + ans.version + " compression=" + ans.compression + " id=" + ans.uniqueId);
+            phoneId = ans.uniqueId; phoneServiceCount = ans.serviceCount; ownServiceCount = offer.serviceCount;
         } else {
         // type 5, Samsung classic layout (h0.b.F) incl. trailer, then 9 = success confirm
         PeerDescription pd = new PeerDescription();
@@ -128,7 +129,11 @@ public class SimWatch implements Runnable {
         if (rep.protocolVersion >= 769) writeRaw(new byte[]{ 9 });          // success confirmation
         Log.i(T, (peerOk ? "PEER_OK" : "PEER_FAIL") + " reply type=" + rep.type + " version=" + rep.protocolVersion
                 + " compression=" + rep.compression + " id=" + rep.uniqueId + " product=" + rep.product);
+        phoneId = rep.uniqueId; phoneServiceCount = rep.serviceCount; ownServiceCount = pd.serviceCount;
         }
+        // The phone's identity, as a real watch takes it: from version 770 the peer id the phone sent
+        // in its peer description (Samsung's SAFrameworkAccessory.getLocalAddress), below that its address.
+        phoneId = (negVersion >= 770 && phoneId != null && !phoneId.trim().isEmpty()) ? phoneId.trim() : PHONE;
 
         // ---- 2. WSM auth, watch = server (real libwsm2). v2: the phone's INIT (commitment) comes first;
         // v1 (SAP version below 773): no commitment, the watch starts with its REQUEST.
@@ -136,8 +141,8 @@ public class SimWatch implements Runnable {
         // Samsung identity convention: the server's identity first. The watch is the server in the
         // normal flow and its identity is its peer id (version >= 770): Server(watchId, phoneId).
         if (javaWsm && v1) throw new IllegalStateException("SIM FAIL the open-source WSM has no v1: run this profile with Samsung's library");
-        if (javaWsm) wsm = io.github.nicosp.watchbridge.transport.secure.JavaWsmCrypto.forSimulatedWatch(PEER_ID, PHONE);   // already the server
-        else { wsm = new WsmBlobCrypto(PHONE, PEER_ID, v1 ? 1 : 2); wsm.switchToServer(); }
+        if (javaWsm) wsm = io.github.nicosp.watchbridge.transport.secure.JavaWsmCrypto.forSimulatedWatch(PEER_ID, phoneId);   // already the server
+        else { wsm = new WsmBlobCrypto(phoneId, PEER_ID, v1 ? 1 : 2); wsm.switchToServer(); }
         if (v1) writeRaw(SapMessages.securityFrame(0x10, 0, wsm.serverClientChallenge(new byte[0])));
         else {
             byte[] init = readRaw();
@@ -152,11 +157,22 @@ public class SimWatch implements Runnable {
 
         // ---- 3. framed phase (same rule as Samsung)
         crc = SapProtocol.crcEnabled(negVersion, CLMODE); lenSize = SapProtocol.lengthSize(negVersion, SapProtocol.PHONE_CSDU);
+        if (negVersion >= SapProtocol.CAP_RESERVED_MIN_VERSION) {
+            // From 771, as Samsung: the reserved session 1020 exists on both sides without a request. The
+            // watch described itself first (role 2); the side with fewer services waits for the query.
+            sessions.put(SapProtocol.CAP_RESERVED_SESSION, new Sess(SapProtocol.CAP_PROFILE, SapProtocol.QOS_RELIABILITY_DISABLE, null));
+            boolean wait = phoneServiceCount >= 0 && ownServiceCount >= 0
+                    && (phoneServiceCount == ownServiceCount ? false : phoneServiceCount < ownServiceCount);
+            Log.i(T, "SIM capability on reserved session: phone services=" + phoneServiceCount + " ours=" + ownServiceCount
+                    + (wait ? " -> waiting for the phone's query" : " -> sending our query"));
+            if (!wait) simCapQuery(SapProtocol.CAP_RESERVED_SESSION);
+        } else {
         // watch opens its own capability connection to the phone
         sessions.put(CAP_SID, new Sess(SapProtocol.CAP_PROFILE, SapProtocol.QOS_RESTRICTED, null));
         ConnRequest cq = new ConnRequest(); cq.acceptorId = 0xFFFF; cq.initiatorId = 0xFFFF; cq.profile = SapProtocol.CAP_PROFILE;
         cq.channels.add(new ChannelReq(CAP_SID, 255, 3, 1, 2, 1));
         framed(0, SapProtocol.DEFAULT_SESSION, cq.toBytes());
+        }
 
         long deadline = System.currentTimeMillis() + 25000;
         if (pr.olderHealth()) healthReq = true;                                  // nothing to wait for: the phone must stay silent
@@ -494,6 +510,11 @@ public class SimWatch implements Runnable {
         int type = m[0] & 0xFF;
         if (type == SapProtocol.MSG_SERVICE_CONN_CREATE_REQ) {           // phone -> watch
             ConnRequest q = ConnRequest.parse(m);
+            if (SapProtocol.CAP_PROFILE.equals(q.profile) && negVersion >= SapProtocol.CAP_RESERVED_MIN_VERSION) {
+                // a real watch (SM-R850, 1025) closes the link on this: capability uses the reserved session
+                Log.e(T, "CAP_FAIL the phone opened capability discovery with a connection request at version " + negVersion);
+                return;
+            }
             ConnResponse r = new ConnResponse(); r.acceptorId = q.acceptorId; r.initiatorId = q.initiatorId; r.profile = q.profile; r.status = 0;
             boolean clash = false; for (ChannelReq c : q.channels) clash |= sessions.containsKey(c.sessionId);
             boolean firstEcg = "/app/health/samd/ecg".equals(q.profile) && !ecgRejectedOnce;
@@ -576,6 +597,11 @@ public class SimWatch implements Runnable {
         }
     }
 
+    private void simCapQuery(int sid) throws Exception {
+        capQuerySent = true;
+        framed(0, sid, SapMessages.capQuery(SapProtocol.CAP_QUERY_SYNC, 0, List.of("/system/NotificationService")));
+    }
+
     private void onCapability(int sid, byte[] m) throws Exception {
         int type = m[0] & 0xFF;
         if (type == SapProtocol.CAP_QUERY) {                               // phone asks what we provide
@@ -585,7 +611,16 @@ public class SimWatch implements Runnable {
             CapProvider cons = new CapProvider(0x1234, "alarm_consumer");     // watch consumers of phone providers
             cons.services.add(new CapService(WATCH_ALARM_CONSUMER, "/system/alarm", SapProtocol.aspVersion(2, 0), SapProtocol.ROLE_CONSUMER, 0));
             cons.services.add(new CapService(WATCH_FT_CONSUMER, "/system/filetransfer", SapProtocol.aspVersion(2, 0), SapProtocol.ROLE_CONSUMER, 0));
+            // From version 774 a real watch ORs flag bits into the role byte (bit 2 socket, bit 3 message
+            // exchange): an SM-R850 sends 4 for a provider and 5 for a consumer. Do the same.
+            if (negVersion >= SapProtocol.CAP_ROLE_FLAGS_MIN_VERSION)
+                for (CapProvider cp : List.of(p, cons))
+                    for (int i = 0; i < cp.services.size(); i++) {
+                        CapService c = cp.services.get(i);
+                        cp.services.set(i, new CapService(c.componentId, c.profile, c.aspVersion, c.role | SapProtocol.CAP_ROLE_SOCKET, c.connTimeout));
+                    }
             framed(0, sid, SapMessages.capResponse(3, 1, List.of(p, cons)));
+            if (sid == SapProtocol.CAP_RESERVED_SESSION && !capQuerySent) simCapQuery(sid);   // as Samsung: then asks in turn
         } else if (type == SapProtocol.CAP_RESPONSE) {                     // phone's services
             notifAgent = -1; ftConsumer = -1; fmpAgent = -1; hmAgent = -1; camAgent = -1;
             for (CapProvider p : SapMessages.parseCapResponse(m))

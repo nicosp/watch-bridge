@@ -15,8 +15,10 @@ specs, which this log points to instead of repeating:
 - `SAMSUNG-BLOB.md`, `re/WSM-PROTOCOL.md`, `re/WSM-CALLSITES.md`: Samsung's WSM library, its
   audit, and the reconstructed protocol.
 
-**Current state (2026-11-24):** the app passes its unit tests, the simulated watch for seven
-watch models and its screen tests, but has not yet run against a real watch. It covers every
+**Current state (2026-12-10):** the app passes its unit tests, the simulated watch for seven
+watch models and its screen tests. On 2026-12-10 it set up a factory-reset Galaxy Watch3
+(SM-R850) from the Android emulator and then connected to it normally (§71); the individual
+services have not been checked one by one on the real watch yet. It covers every
 service services/SERVICES.md marks implemented, including ECG behind consent, and has an experimental
 open-source WSM v2 (§68). The protocol is expected to work on all Tizen watches from the Gear S2
 on (§63–§64).
@@ -26,7 +28,7 @@ on (§63–§64).
 - **Background and approach:** [§1 The immediate problem is solved (no RE needed)](#1-the-immediate-problem-is-solved-no-re-needed), [§2 Support timeline / why](#2-support-timeline--why), [§5 Prior research](#5-prior-research), [§6 The recurring blocker](#6-the-recurring-blocker), [§7 Recommended path](#7-recommended-path), [§35 Scope narrowed to the watches Samsung dropped (Tizen)](#35-scope-narrowed-to-the-watches-samsung-dropped-tizen-2026-11-22), [Artifacts](#artifacts-local-only-in-the-gitignored-private-folder)
 - **Authentication and encryption (WSM):** [§4 Authentication: the key question, and it is CONDITIONAL](#4-authentication-the-key-question-and-it-is-conditional), [§8 Binary RE of libwsm2.so (2026-11-22, static analysis)](#8-binary-re-of-libwsm2so-2026-11-22-static-analysis), [§9 WORKING black-box WSM handshake](#9-working-black-box-wsm-handshake-2026-11-22), [§10 COMPLETE black-box crypto channel incl. data encryption](#10-complete-black-box-crypto-channel-incl-data-encryption-2026-11-22), [§23 Minimized the JNI-locked blob usage](#23-minimized-the-jni-locked-blob-usage-2026-11-22), [§24 Re-auth + session-key export added back](#24-re-auth--session-key-export-added-back-2026-11-22), [§26 Session key encrypted at rest + server-mode note](#26-session-key-encrypted-at-rest--server-mode-note-2026-11-22), [§27 Role switch implemented](#27-role-switch-implemented-2026-11-22), [§59 Privacy audit of the WSM libraries](#59-privacy-audit-of-the-wsm-libraries-2026-11-23), [§60 Open-source replacement for libwsm2_jni.so](#60-open-source-replacement-for-libwsm2_jniso-2026-11-23), [§61 libwsm2.so interface refined: types, handles, error codes](#61-libwsm2so-interface-refined-types-handles-error-codes-2026-11-23), [§62 WSM error codes: no human names in Samsung's apps](#62-wsm-error-codes-no-human-names-in-samsungs-apps-2026-11-23), [§65 WSM handshake and AppCipher formats, measured with wsmcli](#65-wsm-handshake-and-appcipher-formats-measured-with-wsmcli-2026-11-23), [§67 libwsm2.so call sites and trap proofs](#67-libwsm2so-call-sites-and-trap-proofs-2026-11-24), [§68 WSM protocol v2 reconstructed](#68-wsm-protocol-v2-reconstructed-2026-11-24)
 - **SAP transport:** [§3 The watch link: Samsung Accessory Protocol (SAP)](#3-the-watch-link-samsung-accessory-protocol-sap), [§11 SAP transport scaffold](#11-sap-transport-scaffold-2026-11-22), [§28 Static-RE exhaustion pass](#28-static-re-exhaustion-pass-2026-11-22), [§29 Online research: sapd + the SAP service registry](#29-online-research-sapd--the-sap-service-registry-2026-11-22), [§30 Transport corrected per sapd + Samsung code](#30-transport-corrected-per-sapd--samsung-code-2026-11-22), [§32 Endpoint (component/agent) ID convention — resolved](#32-endpoint-componentagent-id-convention--resolved-2026-11-22), [§33 1-byte length field + peer description — resolved from Samsung code](#33-1-byte-length-field--peer-description--resolved-from-samsung-code-2026-11-22), [§34 All peer-description flavours + graceful failure](#34-all-peer-description-flavours--graceful-failure-2026-11-22), [§36 Compression — fully resolved from Samsung code, now supported](#36-compression--fully-resolved-from-samsung-code-now-supported-2026-11-22), [§37 Fragmentation — from Samsung code; fixes a wire-layout bug](#37-fragmentation--from-samsung-code-fixes-a-wire-layout-bug-2026-11-22), [§39 Reliability: acks, window, retransmission, NAK, duplicates](#39-reliability-acks-window-retransmission-nak-duplicates-2026-11-22), [§41 Phone-initiated service connections](#41-phone-initiated-service-connections-2026-11-22)
-- **Host manager, connection and setup:** [§14 All services mapped; host-manager bus codec](#14-all-services-mapped-host-manager-bus-codec-2026-11-22), [§25 Silent connect to bonded watch](#25-silent-connect-to-bonded-watch-2026-11-22), [§45 Host manager connect sequence + WSM identity fix](#45-host-manager-connect-sequence--wsm-identity-fix-2026-11-22), [§55 Watch-profile setup flow](#55-watch-profile-setup-flow-2026-11-22), [§57 Setting up a brand-new watch: feasibility](#57-setting-up-a-brand-new-watch-feasibility-2026-11-22), [§58 New-watch setup mode implemented](#58-new-watch-setup-mode-implemented-2026-11-22)
+- **Host manager, connection and setup:** [§14 All services mapped; host-manager bus codec](#14-all-services-mapped-host-manager-bus-codec-2026-11-22), [§25 Silent connect to bonded watch](#25-silent-connect-to-bonded-watch-2026-11-22), [§45 Host manager connect sequence + WSM identity fix](#45-host-manager-connect-sequence--wsm-identity-fix-2026-11-22), [§55 Watch-profile setup flow](#55-watch-profile-setup-flow-2026-11-22), [§57 Setting up a brand-new watch: feasibility](#57-setting-up-a-brand-new-watch-feasibility-2026-11-22), [§58 New-watch setup mode implemented](#58-new-watch-setup-mode-implemented-2026-11-22), [§71 First real watch: new-watch setup on a Galaxy Watch3](#71-first-real-watch-new-watch-setup-on-a-galaxy-watch3-2026-12-10)
 - **Watch services:** [§13 First service spec'd: notifications](#13-first-service-specd-notifications-2026-11-22), [§15 Light-tier providers done + channel-id map](#15-light-tier-providers-done--channel-id-map-2026-11-22), [§16 Medium tier: SAFT file-transfer engine](#16-medium-tier-saft-file-transfer-engine-2026-11-22), [§17 Medium tier complete: media transfer glue](#17-medium-tier-complete-media-transfer-glue-2026-11-22), [§18 Heavy tier (health), app plumbing, capture automation](#18-heavy-tier-health-app-plumbing-capture-automation-2026-11-22), [§19 Health -> Health Connect (open interop, no Samsung Health)](#19-health---health-connect-open-interop-no-samsung-health-2026-11-22), [§38 Incoming watch messages routed to handlers](#38-incoming-watch-messages-routed-to-handlers-2026-11-22), [§40 Weather, alarm, calendar, music control](#40-weather-alarm-calendar-music-control-2026-11-22), [§42 Call button "codes" — resolved from the plugin: there are none](#42-call-button-codes--resolved-from-the-plugin-there-are-none-2026-11-22), [§43 Health / step data](#43-health--step-data-2026-11-22), [§44 Full health history: Watch Bridge plays Samsung Health](#44-full-health-history-watch-bridge-plays-samsung-health-2026-11-22), [§47 Calendar: watch-side edits and reminder alerts](#47-calendar-watch-side-edits-and-reminder-alerts-2026-11-22), [§48 Location for the watch (/system/lbs-server)](#48-location-for-the-watch-systemlbs-server-2026-11-22), [§49 Internet for the watch (/system/webproxy)](#49-internet-for-the-watch-systemwebproxy-2026-11-22), [§50 Messages: reply/compose SMS from the watch (/app/minimessage)](#50-messages-replycompose-sms-from-the-watch-appminimessage-2026-11-22), [§51 Notifications: Samsung's real wire format (binary TLV v2), rewritten](#51-notifications-samsungs-real-wire-format-binary-tlv-v2-rewritten-2026-11-22), [§52 File transfer (SAFT) and the services on it](#52-file-transfer-saft-and-the-services-on-it-2026-11-22), [§53 Contacts](#53-contacts-2026-11-22), [§54 Call history for the watch](#54-call-history-for-the-watch-2026-11-22)
 - **App, tests and tooling:** [§12 Tests](#12-tests-2026-11-22), [§20 Full app wired + buildable](#20-full-app-wired--buildable-2026-11-22), [§21 Named: Watch Bridge / io.github.nicosp.watchbridge](#21-named-watch-bridge--iogithubnicospwatchbridge-2026-11-22), [§22 Pre-capture readiness](#22-pre-capture-readiness-2026-11-22), [§31 Simulated-watch integration test — PASS](#31-simulated-watch-integration-test--pass-2026-11-22), [§46 Pre-pairing hardening](#46-pre-pairing-hardening-2026-11-22), [§56 Pre-pairing hardening round 2: tooling, safety audit, code review](#56-pre-pairing-hardening-round-2-tooling-safety-audit-code-review-2026-11-22)
 - **Other Tizen watches:** [§63 WSM libraries across Samsung packages](#63-wsm-libraries-across-samsung-packages-2026-11-23), [§64 Service protocol across the Tizen watch plugins](#64-service-protocol-across-the-tizen-watch-plugins-2026-11-23), [§66 Version- and model-dependent messages across all Tizen watches](#66-version--and-model-dependent-messages-across-all-tizen-watches-2026-11-23)
@@ -405,10 +407,14 @@ bin width (1 min inferred).
   answers the watch's requests; a never-send list (reset, locks, account, restore, …) is enforced
   in code. Spec: services/hostmanager/HOSTMANAGER.md.
 - WSM identities (`SASecurityUtil`): the remote identity is the watch's peer id (from the peer
-  description) when the negotiated version is ≥ 770, else its Bluetooth address; the local one
-  is `BluetoothAdapter.getAddress()` (02:00:00:00:00:00 on non-Samsung phones, as Samsung itself
-  uses there). The server's identity comes first: `Client(remote, local)`, `Server(local,
-  remote)`; our role-switch server had them swapped.
+  description) when the negotiated version is ≥ 770, else its Bluetooth address. The server's
+  identity comes first: `Client(remote, local)`, `Server(local, remote)`; our role-switch server
+  had them swapped.
+- **Corrected 2026-12-10 (§71):** the local identity follows the same rule. From version 770 it
+  is the phone's own peer id, the one it sends in its peer description
+  (`SAFrameworkAccessory.getLocalAddress()` returns `SAPlatformUtils.getMyUniqueId()`); only below
+  770 is it the Bluetooth address. This note used to say `BluetoothAdapter.getAddress()`
+  throughout, and a real Watch3 refused that login.
 
 ## 46. Pre-pairing hardening (2026-11-22)
 
@@ -695,3 +701,52 @@ just after capability discovery, a clash is possible and the opener has to try a
   them were refused every time (the host manager never connected); and an on-demand open
   (sending a file) failed outright on a refusal. The phone now frees refused numbers and retries
   an on-demand open once; the simulated watch never asks again for a number that was refused.
+
+## 71. First real watch: new-watch setup on a Galaxy Watch3 (2026-12-10)
+
+A factory-reset Galaxy Watch3 (SM-R850, firmware R850XXU1DWK2, SAP version 1025, WSM v2) was set
+up from Watch Bridge on the Android emulator. The PC's Bluetooth adapter was handed to the
+emulator with Bumble's HCI bridge (`bt-to-emulator.sh`; run it without sudo). Setup reached "ready to finish",
+survived a force-stop at that point, finished, and the watch then connected normally. Six things
+the simulated watch had not caught:
+
+- **Bonding first.** Without a bond, Android tries a temporary pairing when opening RFCOMM and the
+  watch refuses it. Pair the watch through the companion-device dialog before connecting. At
+  about −100 dBm the link kept timing out; it worked at about −85 dBm.
+- **WSM local identity.** From version 770 the phone's identity is its own peer id, not its
+  Bluetooth address (§45 corrected). Watch Bridge's peer id is a UUID derived from the phone
+  address (`SapConnection.localUniqueId`), and `wsmLocalIdentity()` feeds it to both WSM
+  implementations.
+- **Discovery on a reserved session.** From version 771 Samsung sends no connection request for
+  discovery. Both sides use reserved session 1020 with reliability off
+  (`SACapabilityManager.createReservedSession`, `startCapexSync`). One side waits for the
+  other's query: the side that lists more services than its peer, or with equal counts the side
+  with role 1 (`I/g.java`; `SapConnection.capWaitsForQuery`). Samsung gives up after 10 seconds without a query; Watch Bridge sends
+  its own instead (`SapConnection.startReservedCapability`).
+- **Role flags.** From version 774 the role byte in a discovery answer carries flags: bits 0–1
+  are the role (0 provider, else consumer), bit 2 socket support, bit 3 message exchange
+  (`SACapabilityUtils`). The watch sends 4 and 5, and we had read its whole list as empty. Our
+  answers now set bit 2, as Samsung does by default. They also cover only the profiles asked
+  for, grouped in one application record, with a placeholder record (component 65280) for each
+  one we lack (`sendCapabilityDiscoveryMessage`, `createDummyRecord`). Only query types 2 and 3
+  carry a checksum.
+- **The feature exchange on `/system/bcmservice`.** The watch opens the host-manager
+  connection only after the phone has opened `/system/bcmservice` (channel 222) and exchanged a
+  few Bluetooth facts. Until then it waits on "Continue on your phone". Spec:
+  `services/bcm/BCMSERVICE.md`. The watch refuses the first request with status 1 every time;
+  the retry works.
+- **Re-login with a stored key.** The watch never starts it. Watch Bridge waits 5 seconds, then
+  forgets the key and connects again with a full login (`SapConnection.ReauthNotStarted`). Every
+  connection therefore costs about 5 seconds more than it should. Whether the phone should start
+  it instead is open.
+
+New-watch setup on the real watch answered two open questions in `services/hostmanager/OOBE.md`:
+setup restarts after a lost link before Finish (U-O7), and after Finish the watch connects as an
+ordinary set-up watch.
+
+Also fixed: on Android 17 a companion-device association without a stored name returns the
+device profile as its display name, and the status line showed
+"android.app.role.COMPANION_DEVICE_WATCH".
+
+Not yet done: the simulated watch does not offer `/system/bcmservice` and does not wait for the
+feature exchange, and the screen tests on the simulator were not re-run for these changes.

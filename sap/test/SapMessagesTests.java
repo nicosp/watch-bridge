@@ -116,6 +116,17 @@ public class SapMessagesTests {
         ok("response round-trip", crp.size() == 1 && crp.get(0).services.get(0).aspVersion == 0x0200
                 && crp.get(0).services.get(0).componentId == 2 && crp.get(0).services.get(0).profile.equals("/system/NotificationService"));
         ok("response header [02][03][00000001][0001]", hex(cr).startsWith("0203000000010001"));
+        // A real SM-R850 (version 1025) ORs flag bits into the role byte: 4 = provider + socket, 5 = consumer + socket.
+        CapProvider fl = new CapProvider(0x5759, "x");
+        fl.services.add(new CapService(219, "/system/watch_pedometer", SapProtocol.aspVersion(1, 0), 4, 0));
+        fl.services.add(new CapService(21369, "/system/hostmanager", SapProtocol.aspVersion(1, 0), 5, 0));
+        fl.services.add(new CapService(65280, "/wearable/cameracontrol", SapProtocol.aspVersion(1, 0), 64, 0));
+        List<CapService> fs = SapMessages.parseCapResponse(SapMessages.capResponse(3, 1, List.of(fl))).get(0).services;
+        ok("role byte 4 reads as provider, 5 as consumer, 64 as provider (role is bits 0-1)",
+                fs.get(0).role == SapProtocol.ROLE_PROVIDER && fs.get(1).role == SapProtocol.ROLE_CONSUMER && fs.get(2).role == SapProtocol.ROLE_PROVIDER);
+        // Query types 2 and 3 carry a checksum; other types don't (Samsung SACapexFrameUtils).
+        byte[] q1 = {1, 1, 1, '/', 'a', ';'};
+        ok("query type 1 has no checksum", SapMessages.parseCapQueryProfiles(q1).equals(List.of("/a")));
 
         System.out.println("Data body (Samsung parseDataPayload / determineFrameProcedure) + acks + header:");
         int Q5 = SapProtocol.QOS_RELIABILITY_ENABLE, Q4 = SapProtocol.QOS_RELIABILITY_DISABLE, Q3 = SapProtocol.QOS_RESTRICTED;

@@ -79,10 +79,13 @@ the library.
    service connection.
 5. **Capability discovery.** Each side lists its services
    (`/System/Reserved/ServiceCapabilityDiscovery`), so the phone learns the
-   watch's component ids.
+   watch's component ids. From SAP version 771 this runs on reserved session
+   1020 without a connection request (FINDINGS §71).
 6. **Service connections.** The watch opens connections to the phone's
    services; the phone opens some itself (the pedometer and ECG services it
-   consumes, or alarm and weather pushes). Each connection gets one or more
+   consumes, or alarm and weather pushes). One of these, the Bluetooth feature
+   exchange on `/system/bcmservice`, has to run before a real watch opens the
+   host manager (services/bcm/BCMSERVICE.md). Each connection gets one or more
    sessions, each with a channel id and a QoS (reliable QoS adds sequence
    numbers, acks and NAKs). Both sides pick session numbers at random from the
    same space, so two requests at the same moment can clash: the receiver

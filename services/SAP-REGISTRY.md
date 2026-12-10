@@ -9,6 +9,7 @@ the service connection, so for phone-side *providers* the **watch connects to us
 |---|---|---|---|---|---|---|
 | /System/Reserved/ServiceCapabilityDiscovery | capability (sapd) | both | 255 | restricted | high/high | 1 |
 | /system/hostmanager | HostManager | provider | 103 | **disable** | low/high | 1 |
+| /system/bcmservice | Bluetooth feature exchange (services/bcm/BCMSERVICE.md) | **consumer** | 222 | disable | low/high | 2 |
 | /system/NotificationService | NotificationService | provider | 104 | enable | low/low | 2 |
 | /system/callhandler | callhandler | provider | 104 | enable | low/low | 2 |
 | /system/fmp | find my phone | provider | 103 | enable | low/low | 2 |
@@ -33,7 +34,7 @@ the service connection, so for phone-side *providers* the **watch connects to us
 | /system/sfota | firmware update | provider | 125 | enable | high/high | 1 |
 | /system/filetransfer | SAFT (consumer+provider) | both | 100 (ctrl), 101 (data) | enable | low | 2 |
 | /system/webproxy | SAWebProxy | provider | 501, 502 | enable | low/low | 2.1 |
-| /system/bcmservice, /system/skmsa, /system/sap-se, /system/BixbyVoiceSAPService, /settings/IMEService, /settings/TTSService, /sample/filetransfersender | misc | — | 222, 991, 121, 301, 601, 601, 107 | — | — | — |
+| /system/skmsa, /system/sap-se, /system/BixbyVoiceSAPService, /settings/IMEService, /settings/TTSService, /sample/filetransfersender | misc | — | 991, 121, 301, 601, 601, 107 | — | — | — |
 
 Declared by other Samsung apps (not the plugin):
 

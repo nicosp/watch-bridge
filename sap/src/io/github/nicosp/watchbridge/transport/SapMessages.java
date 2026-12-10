@@ -333,7 +333,7 @@ public final class SapMessages {
         return w.bytes();
     }
     public static List<String> parseCapQueryProfiles(byte[] m) {
-        R r = new R(m, 1); r.u8(); r.u32(); int n = r.u8();
+        R r = new R(m, 1); int qt = r.u8(); if (qt == 2 || qt == 3) r.u32(); int n = r.u8();   // checksum only for types 2, 3
         List<String> out = new ArrayList<>(); for (int i = 0; i < n; i++) out.add(r.str()); return out;
     }
     /** Response: u8 type=2, u8 queryType, u32 checksum, u16 N providers;
@@ -351,7 +351,9 @@ public final class SapMessages {
         List<CapProvider> out = new ArrayList<>();
         for (int i = 0; i < n; i++) {
             CapProvider p = new CapProvider(r.u16(), r.str()); int k = r.u16();
-            for (int j = 0; j < k; j++) p.services.add(new CapService(r.u16(), r.str(), r.u16(), r.u8(), r.u16()));
+            // role byte: bits 0-1 the role (0 provider, else consumer), bit 2 socket support, bit 3
+            // message exchange (Samsung SACapabilityUtils, from version 774; a real SM-R850 sends 4 and 5)
+            for (int j = 0; j < k; j++) p.services.add(new CapService(r.u16(), r.str(), r.u16(), (r.u8() & 3) == 0 ? SapProtocol.ROLE_PROVIDER : SapProtocol.ROLE_CONSUMER, r.u16()));
             out.add(p);
         }
         return out;

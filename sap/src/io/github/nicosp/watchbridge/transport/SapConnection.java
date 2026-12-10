@@ -150,8 +150,7 @@ public class SapConnection {
      *  Throws PeerHandshake.Rejected (with .permanent) when the watch can't be served. */
     public void exchangePeerDescription() throws Exception {
         String mfr = android.os.Build.MANUFACTURER == null ? "generic" : android.os.Build.MANUFACTURER;
-        String id = java.util.UUID.nameUUIDFromBytes(("watchbridge:" + phoneAddr)
-                .getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+        String id = localUniqueId();
         PeerHandshake hs = new PeerHandshake("WatchBridge", mfr, "WatchBridge", id, phoneAddr, services.size() + 2)
                 .setLog(m -> Log.i(T, m));
         peer = hs.run(new PeerHandshake.Link() {
@@ -161,6 +160,7 @@ public class SapConnection {
             }
         }, weOpened);
         pendingRaw = peer.pending;
+        peer.localServiceCount = services.size() + 2;                   // as sent in our peer description
         compression = peer.compression == 1;
         peerVersion = peer.peerVersion; version = peer.version; clMode = peer.clMode; tlMode = peer.tlMode;
         int am = forceAuthMode >= 0 ? forceAuthMode : peer.authMode;
@@ -195,9 +195,16 @@ public class SapConnection {
     }
 
     /** Re-auth from a stored session key (watch sends the challenge first). Lenient on types. */
+    /** The watch did not start a re-authentication: it no longer holds the session (e.g. a first setup
+     *  that never finished). The stored key is useless; authenticate from scratch next time. */
+    public static final class ReauthNotStarted extends java.io.IOException {
+        public ReauthNotStarted() { super("the watch did not start a re-authentication from the stored key"); }
+    }
+    static final long REAUTH_WAIT_MS = 5000;
     public void reauthenticate(WsmCrypto crypto) throws Exception {
         this.wsm = crypto;
-        byte[] f = readRaw();
+        byte[] f = readRawTimed(REAUTH_WAIT_MS);
+        if (f == null) throw new ReauthNotStarted();
         writeRaw(SapMessages.securityFrame(SEC_RESPONSE, 0, crypto.reauthServerChallenge(SapMessages.securityPayload(f))));
         crypto.reauthVerify(SapMessages.securityPayload(readRaw()));
         Log.i(T, "WSM re-auth complete (confirm=" + crypto.confirmCode() + ")");
@@ -216,7 +223,8 @@ public class SapConnection {
         running = true;
         Thread r = new Thread(this::readerLoop, "sap-reader-" + watchAddr);
         r.setDaemon(true); r.start();
-        requestCapabilityConnection();
+        if (version >= SapProtocol.CAP_RESERVED_MIN_VERSION) startReservedCapability();
+        else requestCapabilityConnection();
     }
 
     private final java.util.concurrent.ScheduledExecutorService timers =
@@ -410,6 +418,39 @@ public class SapConnection {
     }
 
     // ------------------------------------------------------ capability discovery
+    private volatile boolean capQuerySent;
+    private static boolean containsIgnoreCase(List<String> l, String v) { for (String x : l) if (x.trim().equalsIgnoreCase(v)) return true; return false; }
+    /** True when we must wait for the watch's capability query (Samsung "selective sync initiator"). */
+    static boolean capWaitsForQuery(int peerCount, int localCount, int role) {
+        if (peerCount < 0) return false;                                // count unknown: Samsung's default, send
+        return peerCount == localCount ? role == 1 : peerCount < localCount;
+    }
+    /** Version 771 and later: reserved session 1020, no connection request (Samsung
+     *  onAccessoryConnected -> startCapexSync). One side sends the sync query, the other waits for it. */
+    private void startReservedCapability() throws Exception {
+        Session s = new Session(SapProtocol.CAP_RESERVED_SESSION, SapProtocol.CAP_CHANNEL, SapProtocol.QOS_RELIABILITY_DISABLE,
+                capConsumer, SapProtocol.CAP_AGENT_ID, SapProtocol.CAP_AGENT_ID);
+        s.active = true;
+        sessions.put(s.sessionId, s);
+        int pc = peer == null ? -1 : peer.peerServiceCount, lc = peer == null ? services.size() + 2 : peer.localServiceCount;
+        int role = peer == null ? 1 : peer.role;
+        boolean wait = capWaitsForQuery(pc, lc, role);
+        Log.i(T, "capability discovery on reserved session " + s.sessionId + ": watch services=" + pc + " ours=" + lc
+                + " role=" + role + (wait ? " -> waiting for the watch's query" : " -> sending our query"));
+        if (!wait) { sendCapQuery(s); return; }
+        timers.schedule(() -> {                                         // Samsung gives up after 10 s; we ask instead
+            if (running && !capQuerySent) {
+                Log.i(T, "no capability query from the watch in 10 s; sending ours");
+                try { sendCapQuery(s); } catch (Exception e) { Log.w(T, "capability query: " + e); }
+            }
+        }, 10, java.util.concurrent.TimeUnit.SECONDS);
+    }
+    private void sendCapQuery(Session s) throws Exception {
+        capQuerySent = true;
+        List<String> profiles = new ArrayList<>();
+        for (SapService svc : services) profiles.add(svc.profile);
+        sendOnSession(s, SapMessages.capQuery(SapProtocol.CAP_QUERY_SYNC, 0, profiles), false);
+    }
     private void requestCapabilityConnection() throws Exception {
         int sid = freeSessionId();
         Session s = new Session(sid, SapProtocol.CAP_CHANNEL, SapProtocol.QOS_RESTRICTED, capConsumer,
@@ -425,14 +466,34 @@ public class SapConnection {
     private void handleCapability(Session s, byte[] m) throws Exception {
         int type = m[0] & 0xFF;
         if (type == SapProtocol.CAP_QUERY) {
+            // As Samsung (sendCapabilityDiscoveryMessage): records for the profiles asked for, and a
+            // placeholder (ALE 0xFFFF, component 65280) for each one we don't have. No list: all of ours.
+            List<String> asked;
+            try { asked = SapMessages.parseCapQueryProfiles(m); } catch (RuntimeException e) { asked = new ArrayList<>(); }
+            // One ALE per application id holding all its services (Samsung formServiceCapabilityParams
+            // groups by uuid); all of ours belong to one package, so one ALE.
             List<CapProvider> providers = new ArrayList<>();
+            CapProvider ours = new CapProvider(SapService.aleId(SapService.PHONE_PACKAGE), "WatchBridge");
             for (SapService svc : services) {
-                CapProvider p = new CapProvider(SapService.aleId(SapService.PHONE_PACKAGE), svc.name);
-                p.services.add(new CapService(svc.agentId, svc.profile, svc.aspVersion, svc.role, svc.connTimeout));
-                providers.add(p);
+                if (!asked.isEmpty() && !containsIgnoreCase(asked, svc.profile)) continue;
+                // From version 774 Samsung sets bit 2 (socket support) on every record whose app
+                // supports sockets, the default (SACapabilityUtils.formServiceCapabilityParams).
+                int roleByte = svc.role | (version >= SapProtocol.CAP_ROLE_FLAGS_MIN_VERSION ? SapProtocol.CAP_ROLE_SOCKET : 0);
+                ours.services.add(new CapService(svc.agentId, svc.profile, svc.aspVersion, roleByte, svc.connTimeout));
+            }
+            if (!ours.services.isEmpty()) providers.add(ours);
+            for (String a : asked) {
+                boolean have = false;
+                for (SapService svc : services) have |= svc.profile.equalsIgnoreCase(a.trim());
+                if (have) continue;
+                CapProvider d = new CapProvider(SapProtocol.CAP_AGENT_ID, a.trim());
+                d.services.add(new CapService(SapProtocol.CAP_DUMMY_COMPONENT, a.trim(), SapProtocol.aspVersion(1, 0), 2, 0));
+                providers.add(d);
             }
             sendOnSession(s, SapMessages.capResponse(3, 1, providers), false);
-            Log.i(T, "answered capability query (" + providers.size() + " services)");
+            int nsvc = 0; for (CapProvider p : providers) nsvc += p.services.size();
+            Log.i(T, "answered capability query (" + nsvc + " services in " + providers.size() + " application records)");
+            if (s.sessionId == SapProtocol.CAP_RESERVED_SESSION && !capQuerySent) sendCapQuery(s);   // Samsung: then asks in turn
         } else if (type == SapProtocol.CAP_RESPONSE) {
             for (CapProvider p : SapMessages.parseCapResponse(m))
                 for (CapService cs : p.services)
@@ -669,6 +730,14 @@ public class SapConnection {
     /** The watch's 36-char peer id from the peer description (null if it sent none). */
     public String peerUniqueId() { return peer == null ? null : peer.uniqueId; }
     /** WSM remote identity, as Samsung SASecurityUtil.getRemoteAddress: peer id for version >= 770, else the BT address. */
+    /** The phone's own peer id, sent in our peer description (36 characters, like Samsung's). */
+    public String localUniqueId() {
+        return java.util.UUID.nameUUIDFromBytes(("watchbridge:" + phoneAddr)
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+    }
+    /** The phone's WSM identity. Samsung (SAFrameworkAccessory.getLocalAddress): from version 770
+     *  its own peer id, the same string as in its peer description; below that its Bluetooth address. */
+    public String wsmLocalIdentity() { return version >= 770 ? localUniqueId() : phoneAddr; }
     public String wsmRemoteIdentity() { String id = peerUniqueId(); return (version >= 770 && id != null && !id.trim().isEmpty()) ? id.trim() : watchAddr; }
     public String peerFlavour() { return peer == null ? null : peer.flavour; }
     public int peerAuthMode() { return peerAuthMode; }

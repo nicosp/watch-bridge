@@ -103,6 +103,15 @@ public final class SapProtocol {
     public static final int CAP_CHANNEL = 255;
     public static final int CAP_AGENT_ID = 0xFFFF;
     public static final int CAP_QUERY = 1, CAP_RESPONSE = 2;
+    /** From version 771 capability discovery runs on this reserved session, which both sides set up
+     *  without a connection request (Samsung SACapabilityManager.createReservedSession, QoS 4). */
+    public static final int CAP_RESERVED_SESSION = 1020, CAP_RESERVED_MIN_VERSION = 771;
+    /** Capability query type for the selective sync (Samsung getServiceCapabilityParams(.., 3, 1, ..)). */
+    public static final int CAP_QUERY_SYNC = 3;
+    /** Component id of a placeholder record for a profile the answering side doesn't have (Samsung createDummyRecord). */
+    public static final int CAP_DUMMY_COMPONENT = 65280;
+    /** Role byte flags in a discovery answer, from this version on: bit 2 socket support, bit 3 message exchange. */
+    public static final int CAP_ROLE_FLAGS_MIN_VERSION = 774, CAP_ROLE_SOCKET = 4, CAP_ROLE_MEX = 8;
 
     // Control frames (frameType=1)
     public static final int CTRL_IMMEDIATE_ACK = 0, CTRL_BLOCK_ACK = 1, CTRL_NAK = 2;

@@ -1,0 +1,127 @@
+package io.github.nicosp.watchbridge.services;
+
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The "feature exchange" on /system/bcmservice (channel 222): the phone is the consumer and
+ * opens the connection; on connect it asks the watch's connection manager a few Bluetooth
+ * questions and answers the watch's own. Samsung's phone side is DataExchanger / DataBuilder in
+ * the Watch3 plugin (hostmanager/connectionmanager/sap); see BCMSERVICE.md.
+ *
+ * <p>Record: {@code [len u8, header included][main u8][sub u8][type u8][data]}; several records
+ * may share one payload.
+ */
+public final class FeatureExchange {
+    private FeatureExchange() {}
+
+    public static final String PROFILE = "/system/bcmservice";
+    public static final int CHANNEL_ID = 222;
+
+    public static final int MAIN_GENERIC = 1, MAIN_BLUETOOTH = 2, MAIN_WIFIP2P = 6;
+    public static final int TYPE_REQUEST = 1, TYPE_RESPONSE = 2, TYPE_RESPONSE_ERROR = 3, TYPE_NOTIFICATION = 4;
+    // MAIN_GENERIC subs
+    public static final int GEN_PLATFORM_NAME = 1, GEN_PLATFORM_VERSION = 2, GEN_MANUFACTURER = 3, GEN_PDU_VERSION = 4, GEN_NETWORK_TYPES = 5;
+    // MAIN_BLUETOOTH subs
+    public static final int BT_VERSION = 1, BT_MAC = 2, BT_COD = 4, BT_SUPPORTED_SERVICES = 5, BT_RANDOM_LE = 6, BT_RSSI = 7;
+    // MAIN_WIFIP2P subs
+    public static final int P2P_MAC = 2;
+
+    public static final class Record {
+        public final int main, sub, type; public final byte[] data;
+        public Record(int main, int sub, int type, byte[] data) { this.main = main; this.sub = sub; this.type = type; this.data = data; }
+        public String text() { return new String(data, StandardCharsets.UTF_8); }
+        @Override public String toString() {
+            StringBuilder h = new StringBuilder(); for (byte b : data) h.append(String.format("%02x", b));
+            return main + "/" + sub + "/" + type + (data.length > 0 ? " " + h : "");
+        }
+    }
+
+    /** What the phone says about itself. */
+    public static final class PhoneInfo {
+        public String platformVersion = "0", manufacturer = "", btAddress = "";
+        public int btVersion = 5;
+    }
+
+    static byte[] record(int main, int sub, int type, byte[] data) {
+        byte[] r = new byte[4 + data.length];
+        r[0] = (byte) r.length; r[1] = (byte) main; r[2] = (byte) sub; r[3] = (byte) type;
+        System.arraycopy(data, 0, r, 4, data.length);
+        return r;
+    }
+
+    /** The phone's opening requests (DataBuilder.sendRequestData): two, or six when the watch's
+     *  bcmservice is version 2.0. */
+    public static byte[] openingRequests(boolean v2) {
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        o.writeBytes(record(MAIN_BLUETOOTH, BT_VERSION, TYPE_REQUEST, new byte[0]));
+        o.writeBytes(record(MAIN_BLUETOOTH, BT_SUPPORTED_SERVICES, TYPE_REQUEST, new byte[0]));
+        if (v2) {
+            o.writeBytes(record(MAIN_GENERIC, GEN_NETWORK_TYPES, TYPE_REQUEST, new byte[0]));
+            o.writeBytes(record(MAIN_BLUETOOTH, BT_RANDOM_LE, TYPE_REQUEST, new byte[0]));
+            o.writeBytes(record(MAIN_WIFIP2P, P2P_MAC, TYPE_REQUEST, new byte[0]));
+            o.writeBytes(record(MAIN_BLUETOOTH, BT_RSSI, TYPE_REQUEST, new byte[0]));
+        }
+        return o.toByteArray();
+    }
+
+    /** Records in one payload. Stops at a malformed one, unlike Samsung's loop, which spins. */
+    public static List<Record> parse(byte[] p) {
+        List<Record> out = new ArrayList<>();
+        int i = 0;
+        while (i + 4 <= p.length) {
+            int len = p[i] & 0xFF;
+            if (len < 4 || i + len > p.length) break;
+            byte[] d = new byte[len - 4];
+            System.arraycopy(p, i + 4, d, 0, d.length);
+            out.add(new Record(p[i + 1] & 0xFF, p[i + 2] & 0xFF, p[i + 3] & 0xFF, d));
+            i += len;
+        }
+        return out;
+    }
+
+    /** One payload answering every REQUEST record, as DataBuilder does; null if nothing to answer. */
+    public static byte[] replies(List<Record> in, PhoneInfo me) {
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        for (Record r : in) {
+            if (r.type != TYPE_REQUEST) continue;
+            byte[] a = answer(r, me);
+            if (a != null) o.writeBytes(a);
+        }
+        return o.size() == 0 ? null : o.toByteArray();
+    }
+
+    static byte[] answer(Record r, PhoneInfo me) {
+        if (r.main == MAIN_GENERIC) switch (r.sub) {
+            case GEN_PLATFORM_NAME:    return record(MAIN_GENERIC, r.sub, TYPE_RESPONSE, utf8("Android"));
+            case GEN_PLATFORM_VERSION: return record(MAIN_GENERIC, r.sub, TYPE_RESPONSE, utf8(me.platformVersion));
+            case GEN_MANUFACTURER:     return record(MAIN_GENERIC, r.sub, TYPE_RESPONSE, utf8(me.manufacturer));
+            case GEN_PDU_VERSION:      return record(MAIN_GENERIC, r.sub, TYPE_RESPONSE, utf8("1.5"));
+            default: return null;
+        }
+        if (r.main == MAIN_BLUETOOTH) switch (r.sub) {
+            case BT_VERSION:            return record(MAIN_BLUETOOTH, r.sub, TYPE_RESPONSE, new byte[]{ (byte) me.btVersion });
+            case BT_MAC:                return record(MAIN_BLUETOOTH, r.sub, TYPE_RESPONSE, utf8(me.btAddress));
+            case BT_COD:                return record(MAIN_BLUETOOTH, r.sub, TYPE_RESPONSE, new byte[]{ (byte) 0xCC, (byte) 0xBB, (byte) 0xAA });   // Samsung's fixed value
+            case BT_SUPPORTED_SERVICES: return record(MAIN_BLUETOOTH, r.sub, TYPE_RESPONSE, new byte[]{ 7 });   // BLE autoconnect, auto-lock, power save; no random LE address
+            default: return null;
+        }
+        return null;
+    }
+
+    /** Samsung's success rule: the watch's counted responses in one payload, 4 for 2.0, else 2. */
+    public static boolean succeeded(List<Record> in, boolean v2) {
+        int n = 0;
+        for (Record r : in) {
+            if (r.main == MAIN_GENERIC && r.sub == GEN_NETWORK_TYPES && r.type == TYPE_RESPONSE) n++;
+            else if (r.main == MAIN_BLUETOOTH && r.sub == BT_VERSION && r.type == TYPE_RESPONSE && r.data.length > 0 && r.data[0] != 0) n++;
+            else if (r.main == MAIN_BLUETOOTH && r.sub == BT_SUPPORTED_SERVICES && r.type == TYPE_RESPONSE) n++;
+            else if (r.main == MAIN_WIFIP2P && r.sub == P2P_MAC && (r.type == TYPE_RESPONSE || r.type == TYPE_RESPONSE_ERROR)) n++;
+        }
+        return n == (v2 ? 4 : 2);
+    }
+
+    private static byte[] utf8(String s) { return (s == null ? "" : s).getBytes(StandardCharsets.UTF_8); }
+}

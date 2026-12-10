@@ -11,6 +11,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.Build;
+import io.github.nicosp.watchbridge.services.FeatureExchange;
 import android.os.Handler;
 import android.os.IBinder;
 import android.util.Log;
@@ -160,6 +161,7 @@ public class WatchService extends Service {
         c.setListener(new SapConnection.Listener() {
             @Override public void onServiceConnected(SapService svc, SapConnection.Session s) {
                 Log.i(TAG, "watch connected service " + svc.profile + " (session " + s.sessionId + ", ch " + s.channelId + ")");
+                if (svc.profile.equals(FeatureExchange.PROFILE)) { startFeatureExchange(c, svc); return; }
                 if (!Features.enabled(WatchService.this, svc.profile)) return;
                 router.execute(() -> {                                     // host manager: the phone speaks first
                     try { routerFor(c).onServiceConnected(svc.profile); } catch (Exception e) { Log.w(TAG, "connected " + svc.profile + ": " + e); }
@@ -167,6 +169,7 @@ public class WatchService extends Service {
             }
             @Override public void onData(SapService svc, SapConnection.Session s, byte[] payload) {
                 if (svc.profile.equals("/system/filetransfer")) { SaftHub.onData(svc, payload); return; }   // SAFT engines, not the router
+                if (svc.profile.equals(FeatureExchange.PROFILE)) { onFeatureExchange(c, svc, payload); return; }
                 if (!Features.enabled(WatchService.this, svc.profile)) { Log.d(TAG, "feature off, dropped " + svc.profile); return; }
                 // off the reader thread; one at a time, in order
                 router.execute(() -> {
@@ -214,14 +217,20 @@ public class WatchService extends Service {
             }
             libraryMissing = false;
             String remoteId = Compat.wsmUseMac(this) ? watchAddr : c.wsmRemoteIdentity();   // watch peer id (v>=770), as Samsung; option: BT address
-            Log.i(TAG, "WSM identities: remote=" + remoteId + " local=" + phoneAddr + (useJava ? " (open-source WSM)" : ""));
+            String localId = c.wsmLocalIdentity();                                          // our peer id (v>=770), as Samsung
+            Log.i(TAG, "WSM identities: remote=" + remoteId + " local=" + localId + (useJava ? " (open-source WSM)" : ""));
             // Samsung's library (RemoteWsmCrypto) runs in an isolated process for this connection
             // (secure/WsmService); c.close() at disconnect releases it. JavaWsmCrypto runs in-process.
             io.github.nicosp.watchbridge.transport.secure.WsmCrypto crypto = useJava
-                ? new io.github.nicosp.watchbridge.transport.secure.JavaWsmCrypto(remoteId, phoneAddr, stored)
-                : new RemoteWsmCrypto(this, WsmLibrary.engineFile(this), remoteId, phoneAddr, stored, v);
+                ? new io.github.nicosp.watchbridge.transport.secure.JavaWsmCrypto(remoteId, localId, stored)
+                : new RemoteWsmCrypto(this, WsmLibrary.engineFile(this), remoteId, localId, stored, v);
             try {
                 if (stored != null) c.reauthenticate(crypto); else c.authenticate(crypto);
+            } catch (SapConnection.ReauthNotStarted e) {
+                crypto.close();
+                Log.i(TAG, e.getMessage() + ": forgetting it; the next connection authenticates from scratch");
+                WatchStore.forgetSessionKey(this, watchAddr);
+                throw e;
             } catch (Exception e) { crypto.close(); throw e; }
             wsmUsed = "v" + c.authProtocolVersion() + " " + (useJava ? "open-source" : "Samsung's library") + (stored != null ? ", reconnected" : ", new pairing");
             if (stored == null) {
@@ -276,6 +285,28 @@ public class WatchService extends Service {
 
     /** Weather and health on a schedule while connected. */
     private final PeriodicPushes pushes = new PeriodicPushes(this, () -> connectedAddr != null);
+
+    // ---- /system/bcmservice feature exchange (services/bcm/BCMSERVICE.md); system plumbing, no feature switch
+    private static boolean bcmV2(SapConnection c) {
+        Integer v = c.remoteProviderVersion(FeatureExchange.PROFILE);
+        return v != null && v == io.github.nicosp.watchbridge.transport.SapProtocol.aspVersion(2, 0);
+    }
+    private void startFeatureExchange(SapConnection c, SapService svc) {
+        byte[] req = FeatureExchange.openingRequests(bcmV2(c));
+        try { c.send(svc, svc.channelId, req, false); Log.i(TAG, "feature exchange: sent " + FeatureExchange.parse(req)); }
+        catch (Exception e) { Log.w(TAG, "feature exchange: " + e); }
+    }
+    private void onFeatureExchange(SapConnection c, SapService svc, byte[] payload) {
+        java.util.List<FeatureExchange.Record> in = FeatureExchange.parse(payload);
+        Log.i(TAG, "feature exchange: watch sent " + in + (FeatureExchange.succeeded(in, bcmV2(c)) ? " (complete)" : ""));
+        FeatureExchange.PhoneInfo me = new FeatureExchange.PhoneInfo();
+        me.platformVersion = String.valueOf(Build.VERSION.SDK_INT);
+        me.manufacturer = Build.MANUFACTURER;
+        byte[] rep = FeatureExchange.replies(in, me);
+        if (rep == null) return;
+        try { c.send(svc, svc.channelId, rep, false); Log.i(TAG, "feature exchange: answered " + FeatureExchange.parse(rep)); }
+        catch (Exception e) { Log.w(TAG, "feature exchange answer: " + e); }
+    }
 
     private static SapService service(String profile) {
         for (SapService s : SapService.defaults()) if (s.profile.equals(profile)) return s;

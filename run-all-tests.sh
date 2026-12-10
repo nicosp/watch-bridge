@@ -173,6 +173,7 @@ if step "Dedicated codec tests (one per service folder)"; then
   codec_test ecg EcgTests
   codec_test calendar CalendarTests
   codec_test diagnostics RedactorTests
+  codec_test bcm FeatureExchangeTests
   codec_test findphone FmpTests
   codec_test gallery GalleryTests
   codec_test health HealthWireTests

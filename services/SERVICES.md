@@ -48,6 +48,7 @@ Higher-bandwidth or streaming features have their own provider + wire format:
 | Service | Function | Format | Status (2026-11-24) |
 |---|---|---|---|
 | hostmanager | setup handshake, time, settings, first-time setup, watch faces, package install | 2-byte frame + JSON | **implemented** (hostmanager/HOSTMANAGER.md, OOBE.md, WATCHFACES.md; packages/INSTALL.md); never-send guard |
+| bcmservice | Bluetooth feature exchange the watch waits for before it opens the host manager | binary records | **implemented** (bcm/BCMSERVICE.md) |
 | sanotificationservice | notifications | binary TLV v2 (+ v4 JSON control) | **implemented** to Samsung's wire format (notification/NOTIFICATION-WIRE.md) |
 | sacallhandler | call control | JSON, string commands | **implemented** (call/) |
 | safindmyphone (fmp) | ring the phone | JSON msgId | **implemented** (findphone/) |

@@ -316,7 +316,8 @@ if (z && SamsungAccountUtils.isSignedIn(mActivity)) { launchNextActivity(); } el
 **Half-configured states.**
 
 * Losing the link before step 17: the watch should still report `is_initialed_watch: true` on
-  the next connect, so OOBE can simply restart from step 1 (INFERRED; **U-O7**).
+  the next connect, so OOBE can simply restart from step 1 (**VERIFIED** on a Galaxy Watch3,
+  2026-12-10: after a force-stop at "ready to finish", setup ran again from the start; FINDINGS §71).
 * Losing the link after step 17 but before step 18: on the next connect, check `is_initialed_watch`.
   If it is false, run normal mode. If it is true, send 16–17 again.
 
@@ -409,7 +410,7 @@ Implementation notes. Do not change the normal mode.
 * **U-O5** What `samsung_account_login_info {userid:""}` does on the watch, and whether leaving it out makes the watch show its own SA screen and wait.
 * **U-O6** Whether the watch itself forces a firmware check, Wi-Fi, a watch-side Samsung-account or
   terms screen, or a "continue on phone" timeout during OOBE.
-* **U-O7** Whether `is_initialed_watch` stays true across disconnects until EULA-finished (that is, whether OOBE is restartable).
+* ~~**U-O7**~~ Answered (2026-12-10, Galaxy Watch3): OOBE restarts after a lost link before EULA-finished.
 * **U-O8** When the watch sends `mgr_first_connection_res`.
 * **U-O9** What the watch does with the `mgr_app_user_agreement_req` flags (S-Voice, ErrorLog/diagnostics, HERE) and whether it is required.
 * **U-O10** Watch behaviour when RL is on and the phone sends EULA-finished anyway. Not to be tested: it risks locking the watch further.
@@ -426,3 +427,8 @@ Implementation notes. Do not change the normal mode.
 1. Run §7 with logging of every W→P msgId.
 2. Stop before EULA-finished once, reconnect, and confirm that OOBE restarts (U-O7).
 3. Then complete it and confirm that the next reconnect reports `is_initialed_watch: false`.
+
+   Steps 2 and 3 done on 2026-12-10 with a Galaxy Watch3 (FINDINGS §71): setup restarted, and
+   after EULA-finished the watch reconnected as a set-up watch. The watch only opened the host
+   manager once the phone had run the `/system/bcmservice` feature exchange
+   (services/bcm/BCMSERVICE.md).

@@ -280,11 +280,11 @@ public class PhoneActivity extends Activity {
             c.exchangePeerDescription();
             Log.i(T, "PHONE flavour=" + c.peerFlavour() + " peer version=" + c.peerVersion() + " negotiated=" + c.negotiatedVersion() + " authMode=" + c.peerAuthMode() + " needsAuth=" + c.needsAuth());
             if (c.needsAuth()) {
-                Log.i(T, "PHONE WSM remote identity=" + c.wsmRemoteIdentity());
+                Log.i(T, "PHONE WSM remote identity=" + c.wsmRemoteIdentity() + " local=" + c.wsmLocalIdentity());
                 // as the app: Samsung's library in the isolated process (bundled here, so no descriptor)
                 io.github.nicosp.watchbridge.transport.secure.WsmCrypto crypto = JAVA_WSM
-                    ? new io.github.nicosp.watchbridge.transport.secure.JavaWsmCrypto(c.wsmRemoteIdentity(), SimWatch.PHONE)
-                    : new RemoteWsmCrypto(this, null, c.wsmRemoteIdentity(), SimWatch.PHONE, null, c.authProtocolVersion());
+                    ? new io.github.nicosp.watchbridge.transport.secure.JavaWsmCrypto(c.wsmRemoteIdentity(), c.wsmLocalIdentity())
+                    : new RemoteWsmCrypto(this, null, c.wsmRemoteIdentity(), c.wsmLocalIdentity(), null, c.authProtocolVersion());
                 c.authenticate(crypto);
                 Log.i(T, "PHONE_CONFIRM=" + crypto.confirmCode());
             }

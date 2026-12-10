@@ -98,7 +98,10 @@ public class MainActivity extends Activity {
         android.companion.AssociationInfo ai = watchAssociation();
         io.github.nicosp.watchbridge.services.HostManagerSession hm = WatchService.hostManagerSession();
         String addr = WatchService.connectedAddress();
-        boolean named = ai != null && ai.getDisplayName() != null;
+        // Seen on Android 17: with no name stored, getDisplayName() returns the device profile
+        // ("android.app.role.COMPANION_DEVICE_WATCH"); that is not a name.
+        boolean named = ai != null && ai.getDisplayName() != null
+                && !ai.getDisplayName().toString().equals(ai.getDeviceProfile());
         String name = named ? ai.getDisplayName().toString() : getString(R.string.status_your_watch);
         String nameStart = named ? name : getString(R.string.status_your_watch_start);   // at the start of a sentence
         String title, detail = null; int color = Ui.NEUTRAL; boolean needsLibrary = false;

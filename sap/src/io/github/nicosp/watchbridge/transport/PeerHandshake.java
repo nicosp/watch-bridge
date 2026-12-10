@@ -48,6 +48,10 @@ public final class PeerHandshake {
         public int csdu = SapProtocol.PHONE_CSDU, ssdu = SapProtocol.PHONE_SSDU, compression;
         public long apdu = SapProtocol.PHONE_APDU;
         public String product = "", name = "", uniqueId;
+        /** Service counts from the peer descriptions (-1: the watch sent none), and the phone's role in
+         *  Samsung's terms: 1 when the watch described itself first, 2 when the phone did. They decide
+         *  who starts capability discovery from version 771 (Samsung I.g.i, setSelectiveSyncInitiator). */
+        public int peerServiceCount = -1, localServiceCount = -1, role = 1;
         /** A frame read while waiting for an optional message (e.g. a v1 auth REQUEST). */
         public byte[] pending;
         public boolean needsAuth() { return !SapProtocol.skipAuth(version, authMode); }
@@ -132,6 +136,7 @@ public final class PeerHandshake {
         if (t == 7 || w.status != 0) throw new Rejected("watch rejected our peer description (status " + w.status + ")", true);
         PeerDescription neg = w.reply(product, manufacturer, name, "SWatch", uniqueId, serviceCount);   // same min() rules
         Result r = classicResult(w, neg, "classic(phone-initiated)");
+        r.role = 2;
         if (w.protocolVersion >= 769) l.write(new byte[]{ SUCCESS });
         return r;
     }
@@ -141,7 +146,7 @@ public final class PeerHandshake {
         r.flavour = flavour; r.peerVersion = p.protocolVersion; r.version = SapProtocol.negotiateVersion(p.protocolVersion);
         r.clMode = neg.clMode; r.tlMode = neg.tlMode; r.authMode = SapProtocol.AUTH_MODE_SECURE;
         r.apdu = neg.apdu; r.ssdu = neg.ssdu; r.csdu = SapProtocol.PHONE_CSDU; r.compression = neg.compression == 1 ? 1 : 0;
-        r.product = p.product; r.name = p.name; r.uniqueId = p.uniqueId;
+        r.product = p.product; r.name = p.name; r.uniqueId = p.uniqueId; r.peerServiceCount = p.serviceCount;
         return r;
     }
 
@@ -254,7 +259,7 @@ public final class PeerHandshake {
         r.flavour = flavour; r.peerVersion = peerVersion; r.version = neg.version;
         r.clMode = neg.clMode; r.tlMode = neg.tlMode; r.authMode = neg.authMode;
         r.apdu = neg.apdu; r.ssdu = neg.ssdu; r.csdu = neg.csdu; r.compression = neg.compression == 1 ? 1 : 0;
-        r.uniqueId = watch.uniqueId; r.product = watch.product; r.name = watch.name;
+        r.uniqueId = watch.uniqueId; r.product = watch.product; r.name = watch.name; r.peerServiceCount = watch.serviceCount;
         return r;
     }
 

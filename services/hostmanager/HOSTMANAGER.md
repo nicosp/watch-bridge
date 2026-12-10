@@ -109,6 +109,9 @@ WATCHFACES.md; package install: ../packages/INSTALL.md.
 * `startSendingJson` then calls `JSONController.getInstance().onWearableConnected(deviceId)` (`:357`).
 * That reaches `ConnectionExchangeJSONReceiver.onWearableConnected`, which sets `isReConnected = true; getWatchInformation(deviceId);` (`P:jsoncontroller/ConnectionExchangeJSONReceiver.java:492-496`).
 * **The phone speaks first.**
+* **Seen on a real Watch3 (FINDINGS §71):** the watch opens this connection only after the phone
+  has run the Bluetooth feature exchange on `/system/bcmservice` (services/bcm/BCMSERVICE.md).
+  Without it, the watch never connects.
 * Every connection-exchange step runs on one serial `CommandQueue` (`P:jsoncontroller/commands/CommandQueue.java:21-32`). Steps never overlap.
 
 ---

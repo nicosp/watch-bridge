@@ -93,6 +93,10 @@ public final class SapService {
         s.add(new SapService(componentId("/wearable/cameracontrol", P, t), "/wearable/cameracontrol", "cameracontrol", P, 127, REL, L, PL, BIN, SapProtocol.aspVersion(1, 0), 0));
         // Samsung's choice per provider (plugin: count of send() vs secureSend()); hostmanager is per message.
         for (SapService x : s) x.secure = false;
+        // Bluetooth connection manager "feature exchange" (services/bcm/BCMSERVICE.md): we consume and
+        // open it; a real Watch3 asks for it in discovery and waits. Plugin: ch 222, unreliable, high priority, v2.
+        SapService bcm = new SapService(componentId("/system/bcmservice", C, t), "/system/bcmservice", "bcmservice", C, 222, NOREL, L, PH, BIN, SapProtocol.aspVersion(2, 0), 0);
+        bcm.secure = false; s.add(bcm);
         s.add(new SapService(componentId("/system/watch_pedometer", C, t), "/system/watch_pedometer", "pedometer", C, 999, NOREL, L, PL, BIN, SapProtocol.aspVersion(2, 0), 0));
         // ECG (services/ecg/ECG.md): the watch's ECG app provides, we consume and open the connection
         // (Samsung Health Monitor's res/xml/accessoryservices.xml). WatchService leaves it out unless ECG is on.
