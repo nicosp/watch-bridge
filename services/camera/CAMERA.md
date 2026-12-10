@@ -8,6 +8,8 @@
 > burst. Not yet confirmed on a real watch: everything section 8 lists as UNKNOWN, in
 > particular whether the watch allows shutter-only use without the Wi-Fi Display preview,
 > and the flash/timer value strings (`CameraRemote` echoes them and reads them leniently).
+> The Galaxy Watch3 we test with has no Camera Controller app, and the Galaxy Store no longer
+> offers it (FINDINGS §71), so a test needs a watch that still has the app installed.
 
 Source: decompiled `gearnplugin.apk` (jadx). Paths are relative to
 `re/plugin-src/sources/com/samsung/accessory/saproviders/sacameracontrolprovider/`

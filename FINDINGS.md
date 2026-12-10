@@ -842,6 +842,11 @@ still answers its start request as disabled.
 `ShareActivity`, as Samsung's `SAGAlleryShareActivity`) go through the same path as the Photos
 and Music buttons. Verified from Google Photos up to the transfer above.
 
+**Camera remote.** Not testable on this watch: the Watch3 has no Camera Controller app, which the
+watch's side of the camera remote needs, and it can no longer be installed (the Galaxy Store
+stopped downloads on 30 September 2025, services/packages/INSTALL.md). A watch that still has the
+app installed is needed.
+
 **Watch faces.** Work: the list comes from the watch (`mgr_apps_info_res` clock list), and a
 tap switches the face (`mgr_clock_set_idle_req`, confirmed by `mgr_clock_set_idle_res`).
 
