@@ -23,7 +23,11 @@ final class AlarmMirror {
 
     static boolean isAlarm(StatusBarNotification sbn) {
         Notification n = sbn.getNotification();
-        return n != null && Notification.CATEGORY_ALARM.equals(n.category) && (n.flags & Notification.FLAG_ONGOING_EVENT) != 0;
+        // A ringing alarm's notification can't be swiped away. Since Android 14 the clock's
+        // foreground-service notification may lack FLAG_ONGOING_EVENT (Google Clock on Android 17
+        // posts NO_CLEAR|FOREGROUND_SERVICE), so any of the three counts.
+        int pinned = Notification.FLAG_ONGOING_EVENT | Notification.FLAG_NO_CLEAR | Notification.FLAG_FOREGROUND_SERVICE;
+        return n != null && Notification.CATEGORY_ALARM.equals(n.category) && (n.flags & pinned) != 0;
     }
 
     static synchronized void onPosted(StatusBarNotification sbn) {
@@ -36,13 +40,14 @@ final class AlarmMirror {
         r.snoozeAllowed = find(n, "snooze") != null;
         boolean isNew = ringing == null || ringing.id != r.id;
         ringingSbn = sbn; ringing = r;
-        if (isNew) push(AlarmCodec.alertOn(r));
+        if (isNew) { Log.i(TAG, "phone alarm ringing" + (r.snoozeAllowed ? " (snooze offered)" : "") + ": telling the watch"); push(AlarmCodec.alertOn(r)); }
     }
 
     static synchronized void onRemoved(StatusBarNotification sbn) {
         if (ringing == null || !sbn.getKey().equals(ringingSbn.getKey())) return;
         int id = ringing.id; ringing = null; ringingSbn = null;
         restoreVolume(WatchService.appContext());
+        Log.i(TAG, "phone alarm stopped: telling the watch");
         push(AlarmCodec.alertOff(id));
     }
 
@@ -86,7 +91,7 @@ final class AlarmMirror {
     }
     private static void push(byte[] msg) {
         ServiceChannel ch = WatchService.alarmChannel();
-        if (ch == null) return;                                      // the watch replays state at its handshake
+        if (ch == null) { Log.i(TAG, "alarm service not open yet: the watch gets the state when it opens it"); return; }
         try { ch.send(msg); } catch (Exception e) { Log.w(TAG, "push: " + e); }
     }
 }

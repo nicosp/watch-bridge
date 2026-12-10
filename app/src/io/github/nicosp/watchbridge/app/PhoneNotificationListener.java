@@ -12,7 +12,12 @@ public class PhoneNotificationListener extends NotificationListenerService {
     private static volatile PhoneNotificationListener sInstance;
     static PhoneNotificationListener instance() { return sInstance; }
 
-    @Override public void onListenerConnected() { sInstance = this; MediaBridge.start(getApplicationContext()); }
+    @Override public void onListenerConnected() {
+        sInstance = this; MediaBridge.start(getApplicationContext());
+        try {                                      // an alarm already ringing when we (re)start
+            for (StatusBarNotification sbn : getActiveNotifications()) if (AlarmMirror.isAlarm(sbn)) AlarmMirror.onPosted(sbn);
+        } catch (RuntimeException e) { android.util.Log.w("AlarmMirror", "active notifications: " + e); }
+    }
     @Override public void onListenerDisconnected() { sInstance = null; }
 
     @Override public void onNotificationPosted(StatusBarNotification sbn, RankingMap map) {
