@@ -800,9 +800,16 @@ both now retry.
 
 **Calls.** With READ_PHONE_STATE, ANSWER_PHONE_CALLS and CALL_PHONE granted, an emulated incoming
 call (`adb emu gsm call`) showed on the watch with the contact's name. The watch then asked for
-details Watch Bridge doesn't answer yet (`GET_INFO_DURING_CALL`, `UPDATE_SMARTCALL_ITEM`,
-`REQ_CNAP_INFO`, `GET_CALL_IMAGE`, `REQ_HDVOICE_INCOMING_STATUS`); the call screen worked
-without them. Answering from the watch was not testable here: the watch sent no
+more details (`GET_INFO_DURING_CALL`, `UPDATE_SMARTCALL_ITEM`, `REQ_CNAP_INFO`, `GET_CALL_IMAGE`,
+`REQ_HDVOICE_INCOMING_STATUS`); the call screen worked without them. Since 2026-12-10 Watch Bridge
+answers the ones Samsung's Watch3 plugin answers from data any app can read, in its formats:
+`GET_INFO_DURING_CALL` (contact name, emergency or voicemail number, `PHONE_TYPE`),
+`GET_CALL_IMAGE` (`get_caller_ID_response`: the contact photo scaled towards 216x216, JPEG 90,
+Base64) and a `MUTE_BUTTON_STATUS` query. A Galaxy Watch3 ringing for an emulated call asked for
+both and got them (a contact without a photo, so the 0x0 reply); a photo itself is untested. The
+rest need Samsung's own phone software (HD voice, network caller name, Smart Call spam ID) and are
+left unanswered quietly, as is `MUTE_BUTTON_STATUS` with a value: another app can't mute the
+phone's call. Answering from the watch was not testable here: the watch sent no
 `call_control_command` over SAP. It also has a hands-free (HFP) link to the phone, which is the
 likely route for answering, and the link stalled and dropped about 20 seconds later. That
 points to the emulator Bluetooth setup, not Watch Bridge, and needs a real phone to confirm.

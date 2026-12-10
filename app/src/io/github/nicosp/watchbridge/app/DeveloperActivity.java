@@ -51,6 +51,8 @@ public class DeveloperActivity extends Activity {
         Ui.header(this, root, getString(R.string.dev_testing));
         Ui.switchRow(this, root, getString(R.string.dev_record_frames), Compat.frameCapture(this), on -> Compat.setFrameCapture(this, on));
         Ui.note(this, root, getString(R.string.dev_record_frames_note));
+        Ui.switchRow(this, root, getString(R.string.dev_log_handled), Compat.logHandled(this), on -> Compat.setLogHandled(this, on));
+        Ui.note(this, root, getString(R.string.dev_log_handled_note));
         Ui.text(this, root, getString(R.string.dev_compat));
         Ui.note(this, root, getString(R.string.dev_compat_note));
         for (String[] o : Compat.OPTIONS) {

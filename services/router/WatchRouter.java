@@ -35,6 +35,14 @@ public final class WatchRouter {
         default void requestCall(String number) {}
         /** Whether the network or SIM treats the number as an emergency number. */
         default boolean isEmergencyNumber(String number) { return false; }
+        /** Whether the number is the SIM's voicemail number. */
+        default boolean isVoicemailNumber(String number) { return false; }
+        /** TelephonyManager.getPhoneType(), or -1 when unknown (no reply then). */
+        default int phoneType() { return -1; }
+        /** The contact photo for a number, or null when the number has no contact. */
+        default SaCallCodec.CallerImage callerImage(String number) { return null; }
+        /** Whether the phone's microphone is muted. */
+        default boolean microphoneMuted() { return false; }
         /** SILENCE_RINGER, CLS_MISSED_NOTI_WITHOUT_DB, GET_INFO_DURING_CALL, ... */
         default void callGeneralCommand(String command, String extra) {}
         /** Gear S watches: reject the call with this text, sent by SMS. */
@@ -69,6 +77,10 @@ public final class WatchRouter {
         /** First-time setup: ready for the user's confirmation (OOBE_WAIT_USER) or finished (OOBE_DONE). */
         default void hostManagerSetupState(HostManagerSession.State s) {}
         void unhandled(String profile, String reason, byte[] payload);
+        /** A message Watch Bridge leaves unanswered on purpose (as Samsung, or Samsung-phone-only): logged quietly. */
+        default void ignored(String profile, String what) {}
+        /** The watch asked for call details (GET_INFO_DURING_CALL, GET_CALL_IMAGE, MUTE_BUTTON_STATUS); replies = messages sent. */
+        default void callDetails(String command, int replies) {}
         /** Alarm: the phone alarm ringing right now, or null (handshake state replay). */
         default AlarmCodec.Ringing currentAlarm() { return null; }
         /** Alarm action from the watch (AlarmCodec.A_*). */
@@ -245,15 +257,48 @@ public final class WatchRouter {
         } else if (SaCallCodec.ID_GENERAL_COMMAND.equals(k)) {
             String cmd = strField(s, SaCallCodec.F_GENERAL_COMMAND), extra = strField(s, SaCallCodec.F_GENERAL_EXTRA);
             if (SaCallCodec.GC_INFO_MAKE_CALL.equals(cmd)) replyContactName(extra);   // Gear S: the number the watch is calling
+            else if (SaCallCodec.GC_INFO_DURING_CALL.equals(cmd)) { actions.callDetails(cmd, infoDuringCall(extra)); return; }
+            else if (SaCallCodec.GC_CALL_IMAGE.equals(cmd)) { actions.callDetails(cmd, replyCallerImage(extra)); return; }
+            else if (SaCallCodec.GC_MUTE_STATUS.equals(cmd)) {
+                if (extra == null || extra.isEmpty()) { callReply(SaCallCodec.muteStatus(actions.microphoneMuted()), false); actions.callDetails(cmd, 1); }
+                else actions.ignored(P_CALL, "MUTE_BUTTON_STATUS " + extra + ": another app can't mute the phone's call");
+                return;
+            }
+            else if (SaCallCodec.GC_REQ_EMERGENCY_MODE_NUMBER.equals(cmd) || SaCallCodec.GC_HDVOICE_IN.equals(cmd) || SaCallCodec.GC_HDVOICE_OUT.equals(cmd)
+                     || SaCallCodec.GC_CNAP.equals(cmd) || SaCallCodec.GC_SMARTCALL.equals(cmd)) {
+                actions.ignored(P_CALL, cmd + " (Samsung phone software only)"); return;
+            }
             actions.callGeneralCommand(cmd, extra);
         } else actions.unhandled(P_CALL, "call identifier " + k, p);
     }
+    /** GET_INFO_DURING_CALL (Watch3 plugin): contact name, then emergency or voicemail number, then phone type. */
+    private int infoDuringCall(String number) {
+        int n = replyContactName(number) ? 1 : 0;
+        if (number != null && !number.isEmpty()) {
+            if (actions.isEmergencyNumber(number)) { callReply(SaCallCodec.emergencyNumber(number), true); n++; }
+            else if (actions.isVoicemailNumber(number)) { callReply(SaCallCodec.voicemailNumber(number), true); n++; }
+        }
+        int t = actions.phoneType();
+        if (t >= 0) { callReply(SaCallCodec.phoneType(t), true); n++; }
+        return n;
+    }
+    /** GET_CALL_IMAGE: nothing when the number has no contact (as Samsung). */
+    private int replyCallerImage(String number) {
+        SaCallCodec.CallerImage i = number == null || number.isEmpty() ? null : actions.callerImage(number);
+        if (i == null) return 0;
+        callReply(SaCallCodec.callerImage(number, i.width, i.height, i.base64Jpeg, i.exists), true);
+        return 1;
+    }
+    private void callReply(byte[] b, boolean secure) {
+        try { replier.reply(P_CALL, b, secure); } catch (Exception e) { actions.unhandled(P_CALL, "call reply: " + e, null); }
+    }
     /** Samsung sends the name securely, and nothing when the number has no contact. */
-    private void replyContactName(String number) {
-        if (number == null || number.isEmpty()) return;
+    private boolean replyContactName(String number) {
+        if (number == null || number.isEmpty()) return false;
         String name = actions.contactName(number);
-        if (name == null || name.isEmpty()) return;
-        try { replier.reply(P_CALL, SaCallCodec.contactName(number, name), true); } catch (Exception e) { actions.unhandled(P_CALL, "contact name reply: " + e, null); }
+        if (name == null || name.isEmpty()) return false;
+        try { replier.reply(P_CALL, SaCallCodec.contactName(number, name), true); return true; }
+        catch (Exception e) { actions.unhandled(P_CALL, "contact name reply: " + e, null); return false; }
     }
 
     private void fmp(byte[] p) throws Exception {
@@ -347,7 +392,8 @@ public final class WatchRouter {
                     replier.reply(P_PEDOMETER, utf8b(h.responseEnvelope));  // every REQUEST answered, same sequence_num
                     if (h.followUpRequest != null) replier.reply(P_PEDOMETER, utf8b(h.followUpRequest));
                     if (h.syncComplete) actions.healthSyncComplete();
-                } else actions.healthMessage(k, json);                     // RESPONSE / ERROR to our requests: log
+                } else if ("RESPONSE".equals(e.message)) actions.ignored(P_PEDOMETER, "health RESPONSE (the watch confirming our SYNC_DATA)");
+                else actions.healthMessage(k, json);                       // ERROR to our requests: log
                 break;
             }
             case ACTION: {
@@ -571,6 +617,8 @@ public final class WatchRouter {
             }
             case MessagesCodec.ACK: actions.messagesAcked(MessagesCodec.ackSendId(s)); return;
             case MessagesCodec.SHOW: actions.smsShowOnDevice(longField(s, "msgid"), strField(s, "msgtype"), strField(s, "number")); return;
+            case "enabled_channel": case "noti_clear_update":
+                actions.ignored(P_MESSAGES, a + " (Samsung ignores it on a non-Samsung phone)"); return;
             default: actions.unhandled(P_MESSAGES, "not supported on a non-Samsung phone (as Samsung): " + a, s.getBytes(StandardCharsets.UTF_8));
         }
     }

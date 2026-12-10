@@ -48,9 +48,19 @@ public final class SaCallCodec {
         GC_INFO_DURING_CALL = "GET_INFO_DURING_CALL", GC_CALL_IMAGE = "GET_CALL_IMAGE", GC_MUTE_STATUS = "MUTE_BUTTON_STATUS",
         GC_CNAP = "REQ_CNAP_INFO", GC_INFO_MAKE_CALL = "GET_INFO_MAKE_CALL",
         GC_EMERGENCY_NUMBER = "EMERGECY_NUMBER",                 // sic: Samsung's spelling (SACallHandlerGeneralCommand)
-        GC_REQ_EMERGENCY_MODE_NUMBER = "REQ_EMERGENCY_NUMBER";   // Samsung's Emergency mode number; the Watch3 plugin ignores it
+        GC_REQ_EMERGENCY_MODE_NUMBER = "REQ_EMERGENCY_NUMBER",   // Samsung's Emergency mode number; the Watch3 plugin ignores it
+        GC_VOICEMAIL_NUMBER = "VOICEMAIL_NUMBER", GC_PHONE_TYPE = "PHONE_TYPE",
+        // Answered only by Samsung's own phone software (HD voice, network caller name, Smart Call spam ID): ignored
+        GC_HDVOICE_IN = "REQ_HDVOICE_INCOMING_STATUS", GC_HDVOICE_OUT = "REQ_HDVOICE_OUTGOING_STATUS", GC_SMARTCALL = "UPDATE_SMARTCALL_ITEM";
+    public static final String ID_CALLER_IMAGE = "get_caller_ID_response";                 // phone -> watch
 
     private SaCallCodec() {}
+
+    /** A contact photo for GET_CALL_IMAGE: Samsung sends 0x0 and no data, still with exists true, for a contact without one. */
+    public static final class CallerImage {
+        public final int width, height; public final String base64Jpeg; public final boolean exists;
+        public CallerImage(int width, int height, String base64Jpeg, boolean exists) { this.width = width; this.height = height; this.base64Jpeg = base64Jpeg; this.exists = exists; }
+    }
 
     /** phone -> watch: state is STATE_*; number may be null (Samsung's put(null) omits the key). */
     public static byte[] callStateChange(String state, String number, boolean acceptable) {
@@ -84,9 +94,26 @@ public final class SaCallCodec {
 
     /** After identifier_request_call (Watch3 plugin sendIsEmergency): the number if it is an emergency
      *  number, else "". GeneralCommandJson, sent securely. */
-    public static byte[] emergencyNumber(String number) {
-        return ("{\"identifier\":\"" + ID_GENERAL_COMMAND + "\",\"" + F_GENERAL_COMMAND + "\":\"" + GC_EMERGENCY_NUMBER + "\",\""
-            + F_GENERAL_EXTRA + "\":" + AlarmCodec.quote(number == null ? "" : number) + "}").getBytes(StandardCharsets.UTF_8);
+    public static byte[] emergencyNumber(String number) { return generalCommand(GC_EMERGENCY_NUMBER, number); }
+    /** GET_INFO_DURING_CALL for the voicemail number (sendPreDefinedName), sent securely. */
+    public static byte[] voicemailNumber(String number) { return generalCommand(GC_VOICEMAIL_NUMBER, number); }
+    /** GET_INFO_DURING_CALL's last reply (sendPhoneType), sent securely; type is TelephonyManager.getPhoneType(). */
+    public static byte[] phoneType(int type) {
+        return generalCommand(GC_PHONE_TYPE, type == 0 ? "PHONE_TYPE_NONE" : type == 1 ? "PHONE_TYPE_GSM" : type == 2 ? "PHONE_TYPE_CDMA"
+            : type == 3 ? "PHONE_TYPE_SIP" : "PHONE_TYPE_UNKNOWN");
+    }
+    /** MUTE_BUTTON_STATUS with no extra asks for the phone's mute state (sendMuteButtonStatus, not secure). */
+    public static byte[] muteStatus(boolean muted) { return generalCommand(GC_MUTE_STATUS, muted ? "true" : "false"); }
+    /** GET_CALL_IMAGE reply (ImageStructureJson): the contact photo as Base64 JPEG, sent securely. */
+    public static byte[] callerImage(String number, int width, int height, String base64Jpeg, boolean exists) {
+        return ("{\"identifier\":\"" + ID_CALLER_IMAGE + "\",\"phone_number\":" + AlarmCodec.quote(number == null ? "" : number)
+            + ",\"width\":" + width + ",\"height\":" + height + ",\"data\":" + AlarmCodec.quote(base64Jpeg == null ? "" : base64Jpeg)
+            + ",\"caller_image_exist\":" + exists + "}").getBytes(StandardCharsets.UTF_8);
+    }
+    /** GeneralCommandJson: identifier, general_command, general_command_extra. */
+    public static byte[] generalCommand(String command, String extra) {
+        return ("{\"identifier\":\"" + ID_GENERAL_COMMAND + "\",\"" + F_GENERAL_COMMAND + "\":" + AlarmCodec.quote(command) + ",\""
+            + F_GENERAL_EXTRA + "\":" + AlarmCodec.quote(extra == null ? "" : extra) + "}").getBytes(StandardCharsets.UTF_8);
     }
 
     /** check_contact_name reply (Gear S plugin ContactNameJson), sent securely and only when a name was found. */

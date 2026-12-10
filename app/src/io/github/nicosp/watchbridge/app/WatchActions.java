@@ -20,6 +20,7 @@ import io.github.nicosp.watchbridge.services.HostManagerSession;
 import io.github.nicosp.watchbridge.services.MessagesCodec;
 import io.github.nicosp.watchbridge.services.MusicControlCodec;
 import io.github.nicosp.watchbridge.services.NotificationCodec;
+import io.github.nicosp.watchbridge.services.SaCallCodec;
 import io.github.nicosp.watchbridge.services.ShealthSync;
 import io.github.nicosp.watchbridge.services.VoiceMemoCodec;
 import io.github.nicosp.watchbridge.services.WatchRouter;
@@ -45,13 +46,17 @@ final class WatchActions implements WatchRouter.Actions {
     WatchActions(Context ctx) { this.ctx = ctx.getApplicationContext(); }
 
     @Override public void notificationPacket(NotificationCodec.In in) {
-        Log.i(TAG, "notification from watch: v" + in.version + " type " + in.type + (in.seq >= 0 ? " seq " + in.seq : "") + (in.error != null ? " (" + in.error + ")" : ""));
+        handled("notification from watch: v" + in.version + " type " + in.type + (in.seq >= 0 ? " seq " + in.seq : "") + (in.error != null ? " (" + in.error + ")" : ""));
         NotificationForwarder.fromWatch(in);
     }
     @Override public void answerCall(boolean asVoice) { CallControl.answer(ctx, asVoice); }
     @Override public void rejectCall(String number) { CallControl.end(ctx); }
     @Override public void requestCall(String number) { CallControl.dial(ctx, number); }
     @Override public boolean isEmergencyNumber(String number) { return CallControl.isEmergencyNumber(ctx, number); }
+    @Override public boolean isVoicemailNumber(String number) { return CallControl.isVoicemailNumber(ctx, number); }
+    @Override public int phoneType() { return CallControl.phoneType(ctx); }
+    @Override public SaCallCodec.CallerImage callerImage(String number) { return CallControl.callerImage(ctx, number); }
+    @Override public boolean microphoneMuted() { return CallControl.microphoneMuted(ctx); }
     @Override public void callGeneralCommand(String command, String extra) { CallControl.general(ctx, command, extra); }
     @Override public void sendRejectMessage(String number, String text) { SmsBridge.sendPlain(ctx, number, text); }
     @Override public String contactName(String number) { return CallControl.contactName(ctx, number); }
@@ -59,7 +64,7 @@ final class WatchActions implements WatchRouter.Actions {
     @Override public void stopRinging() { Log.i("FindPhone", "the watch asked to stop"); FindPhoneRinger.stop(ctx, false); }
     @Override public void hostManager(String msgId, String json) {
         hostStatus.put(msgId, json);
-        Log.i(TAG, "host manager " + msgId + " " + trim(json));
+        handled("host manager " + msgId + " " + trim(json));
         String launch = null;
         try { launch = HostManagerSession.launchWatchfaceRequest(new JSONObject(json)); } catch (Exception ignored) {}
         if (launch != null) {                                          // "Edit on phone" on the watch
@@ -70,7 +75,7 @@ final class WatchActions implements WatchRouter.Actions {
     }
     @Override public void pedometer(byte[] raw) {
         // Wire format is TODO(capture): keep the raw bytes so they can be decoded later.
-        Log.i(TAG, "pedometer data " + raw.length + " B: " + hex(raw, 32));
+        handled("pedometer data " + raw.length + " B: " + hex(raw, 32));
         dump("pedometer", raw);
     }
     @Override public AlarmCodec.Ringing currentAlarm() { return AlarmMirror.current(); }
@@ -93,7 +98,7 @@ final class WatchActions implements WatchRouter.Actions {
     @Override public void camera(byte[] message) { CameraBridge.onMessage(ctx, this, message); }
     @Override public void ecg(byte[] message) { EcgBridge.onMessage(ctx, message); }
     @Override public void calendarOpenEvent(long id, long start, long end) { CalendarBridge.open(ctx, id, start, end); }
-    @Override public void messagesAttached(List<String> f) { SmsBridge.features.clear(); SmsBridge.features.addAll(f); Log.i(TAG, "messages: watch features " + f); }
+    @Override public void messagesAttached(List<String> f) { SmsBridge.features.clear(); SmsBridge.features.addAll(f); handled("messages: watch features " + f); }
     @Override public boolean messagesFeature(String f) { return SmsBridge.features.contains(f); }
     @Override public long messagesInitialSyncTime() { return SmsBridge.initialSyncTime(ctx); }
     @Override public void smsSend(MessagesCodec.Send m) { SmsBridge.send(ctx, m); }
@@ -118,7 +123,7 @@ final class WatchActions implements WatchRouter.Actions {
     @Override public long voiceMemoFreeBytes() { return Environment.getExternalStorageDirectory().getUsableSpace(); }
     @Override public void voiceMemoExpect(String path, long size, String transcript) { Log.i(TAG, "voice memo coming: " + path + " (" + size + " B)"); MediaSaver.expectVoice(path, transcript); }
     @Override public void voiceMemoEvent(String kind, String json) {
-        Log.i(TAG, "voice memo: " + kind + " " + trim(json));
+        handled("voice memo: " + kind + " " + trim(json));
         if (kind.equals(VoiceMemoCodec.NO_FILES)) Notify.post(ctx, ctx.getString(io.github.nicosp.watchbridge.R.string.voice_none), "");
     }
     @Override public void galleryIncoming(int count) { Log.i(TAG, "watch sends " + count + " picture(s)"); SaftHub.expectCount(WatchRouter.P_GALLERY_RX, count); }
@@ -129,7 +134,7 @@ final class WatchActions implements WatchRouter.Actions {
     @Override public void pushDuplicates(String profile, List<String> f) { Log.i("MediaPush", "watch ready on " + profile + ", already has " + f.size() + " of the files"); MediaPush.onDuplicates(f); }
     @Override public void pushEnded(String profile) { MediaPush.onEnded(); }
     @Override public void pushCancelled(String profile, String reason) { MediaPush.onCancelled(reason); }
-    @Override public void musicWatchInfo(String json) { Log.i(TAG, "music transfer: " + trim(json)); }
+    @Override public void musicWatchInfo(String json) { handled("music transfer: " + trim(json)); }
     @Override public void webProxy(byte[] frame) { WatchService.webProxy(frame); }
     @Override public void lbsStart(int m, int i, int b) { LocationBridge.start(ctx, m, i, b); }
     @Override public void lbsStop(int m) { LocationBridge.stop(ctx, m); }
@@ -141,7 +146,7 @@ final class WatchActions implements WatchRouter.Actions {
     @Override public long[] lbsNtp() { return new AndroidHost(ctx, null).ntp(); }
     @Override public int lbsGpsPlusDownload(int method, int timeoutS) { return GpsPlus.download(ctx, method, timeoutS); }
     @Override public void lbsGpsPlusSend(int method) { GpsPlus.send(ctx, method); }
-    @Override public void calendarWatchEdit(String json) { Log.i(TAG, "watch calendar edit: " + trim(json)); }
+    @Override public void calendarWatchEdit(String json) { handled("watch calendar edit: " + trim(json)); }
     @Override public void calendarApplyEdits(List<CalendarCodec.Edit> e) { CalendarBridge.applyEdits(ctx, this, e); }
     @Override public void calendarPushChanges() { CalendarBridge.pushNow(); }
     @Override public void calendarAlertAction(long id, int notifyId, boolean dismiss) { CalendarBridge.alertAction(ctx, id, notifyId, dismiss); }
@@ -160,12 +165,12 @@ final class WatchActions implements WatchRouter.Actions {
         if (!raw.tables.isEmpty()) {
             StringBuilder b = new StringBuilder();                     // names and row counts only, never values
             for (Map.Entry<String, List<JSONObject>> t : raw.tables.entrySet()) b.append(b.length() == 0 ? "" : ", ").append(t.getKey()).append(" x").append(t.getValue().size());
-            Log.i(TAG, "watch health tables: " + b);
+            handled("watch health tables: " + b);
         }
         for (String table : raw.tables.keySet())                       // keep every table raw too (stress, oxygen, ...)
             dump("health-table-" + table, raw.tables.get(table).toString().getBytes(StandardCharsets.UTF_8));
     }
-    @Override public void healthSyncComplete() { Log.i(TAG, "watch health sync complete"); }
+    @Override public void healthSyncComplete() { handled("watch health sync complete"); }
     @Override public HostManagerSession hostManagerSession() { return WatchService.hostManagerSession(); }
     @Override public HmFraming.Reader hostManagerReader() { return WatchService.hostManagerReader(); }
     @Override public void hostManagerStopped(String reason) {
@@ -185,6 +190,10 @@ final class WatchActions implements WatchRouter.Actions {
         Notify.post(ctx, ctx.getString(done ? io.github.nicosp.watchbridge.R.string.oobe_done_title : io.github.nicosp.watchbridge.R.string.oobe_ready_title), ctx.getString(done ? io.github.nicosp.watchbridge.R.string.oobe_done_text : io.github.nicosp.watchbridge.R.string.oobe_ready_text));
         if (!done) try { ctx.startActivity(new Intent(ctx, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) {}
     }
+    /** A message Watch Bridge understood and handled: logged only with the developer option on. */
+    private void handled(String m) { if (Compat.logHandled(ctx)) Log.i(TAG, m); }
+    @Override public void callDetails(String command, int replies) { handled("watch asked for " + command + ": " + replies + " repl" + (replies == 1 ? "y" : "ies")); }
+    @Override public void ignored(String profile, String what) { handled("left unanswered on purpose, " + profile + ": " + what); }
     @Override public void unhandled(String profile, String reason, byte[] payload) {
         Log.w(TAG, "unhandled from watch on " + profile + ": " + reason + " (" + (payload == null ? 0 : payload.length) + " B) " + hex(payload, 48));
         if (payload != null) dump("unhandled-" + profile.replace('/', '_'), payload);

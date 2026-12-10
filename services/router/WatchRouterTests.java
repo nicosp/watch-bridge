@@ -16,6 +16,11 @@ public class WatchRouterTests {
         public void rejectCall(String n) { ev.add("reject:" + n); }
         public void requestCall(String n) { ev.add("call:" + n); }
         public void callGeneralCommand(String c, String x) { ev.add("gc:" + c); }
+        public boolean isVoicemailNumber(String n) { return "121".equals(n); }
+        public int phoneType() { return 1; }
+        public SaCallCodec.CallerImage callerImage(String n) { return "+30999".equals(n) ? new SaCallCodec.CallerImage(216, 216, "/9j/AA==", true) : null; }
+        public boolean microphoneMuted() { return true; }
+        public void ignored(String p, String what) { ev.add("ignored:" + p + ":" + what.split(" ")[0]); }
         public void sendRejectMessage(String n, String t) { ev.add("rejectmsg:" + n + ":" + t); }
         public String contactName(String n) { return "+30999".equals(n) ? "Ann" : null; }
         public boolean startRinging(String time) { ev.add("ring:" + time); return canRing; }
@@ -140,6 +145,35 @@ public class WatchRouterTests {
         ok("GET_INFO_MAKE_CALL -> name reply and the command still passed on", r.secureReplies.size() == sr + 2 && r.last().equals("gc:GET_INFO_MAKE_CALL"));
         w.route(WatchRouter.P_CALL, u("{\"identifier\":\"general_command_id\",\"general_command\":\"SILENCE_RINGER\",\"general_command_extra\":\"\"}"));
         ok("general SILENCE_RINGER", r.last().equals("gc:SILENCE_RINGER"));
+        String gcPre = "{\"identifier\":\"general_command_id\",\"general_command\":\"";
+        int s0 = r.secureReplies.size(), gcE0 = r.ev.size();
+        w.route(WatchRouter.P_CALL, u(gcPre + "GET_INFO_DURING_CALL\",\"general_command_extra\":\"+30999\"}"));
+        ok("GET_INFO_DURING_CALL: contact name then phone type, securely, not passed on", r.secureReplies.size() == s0 + 2 && r.ev.size() == gcE0
+            && r.secureReplies.get(s0).contains("\"contact_name\":\"Ann\"")
+            && r.secureReplies.get(s0 + 1).equals("/system/callhandler " + gcPre + "PHONE_TYPE\",\"general_command_extra\":\"PHONE_TYPE_GSM\"}"));
+        s0 = r.secureReplies.size();
+        w.route(WatchRouter.P_CALL, u(gcPre + "GET_INFO_DURING_CALL\",\"general_command_extra\":\"121\"}"));
+        ok("GET_INFO_DURING_CALL voicemail: no name, VOICEMAIL_NUMBER, phone type", r.secureReplies.size() == s0 + 2
+            && r.secureReplies.get(s0).equals("/system/callhandler " + gcPre + "VOICEMAIL_NUMBER\",\"general_command_extra\":\"121\"}"));
+        s0 = r.secureReplies.size();
+        w.route(WatchRouter.P_CALL, u(gcPre + "GET_INFO_DURING_CALL\",\"general_command_extra\":\"112\"}"));
+        ok("GET_INFO_DURING_CALL emergency: EMERGECY_NUMBER, phone type", r.secureReplies.size() == s0 + 2 && r.secureReplies.get(s0).contains("EMERGECY_NUMBER\",\"general_command_extra\":\"112\""));
+        s0 = r.secureReplies.size();
+        w.route(WatchRouter.P_CALL, u(gcPre + "GET_CALL_IMAGE\",\"general_command_extra\":\"+30999\"}"));
+        ok("GET_CALL_IMAGE: get_caller_ID_response, securely", r.secureReplies.size() == s0 + 1 && r.secureReplies.get(s0).equals("/system/callhandler "
+            + "{\"identifier\":\"get_caller_ID_response\",\"phone_number\":\"+30999\",\"width\":216,\"height\":216,\"data\":\"/9j/AA==\",\"caller_image_exist\":true}"));
+        w.route(WatchRouter.P_CALL, u(gcPre + "GET_CALL_IMAGE\",\"general_command_extra\":\"5550000\"}"));
+        ok("GET_CALL_IMAGE without a contact: nothing (as Samsung)", r.secureReplies.size() == s0 + 1);
+        int gcN0 = r.replies.size(); s0 = r.secureReplies.size();
+        w.route(WatchRouter.P_CALL, u(gcPre + "MUTE_BUTTON_STATUS\",\"general_command_extra\":\"\"}"));
+        ok("MUTE_BUTTON_STATUS query: status, not secure", r.replies.size() == gcN0 + 1 && r.secureReplies.size() == s0
+            && r.replies.get(gcN0).equals("/system/callhandler " + gcPre + "MUTE_BUTTON_STATUS\",\"general_command_extra\":\"true\"}"));
+        w.route(WatchRouter.P_CALL, u(gcPre + "MUTE_BUTTON_STATUS\",\"general_command_extra\":\"true\"}"));
+        ok("MUTE_BUTTON_STATUS set: ignored, no reply", r.replies.size() == gcN0 + 1 && r.last().equals("ignored:/system/callhandler:MUTE_BUTTON_STATUS"));
+        for (String c : new String[] { "REQ_EMERGENCY_NUMBER", "REQ_HDVOICE_INCOMING_STATUS", "REQ_HDVOICE_OUTGOING_STATUS", "REQ_CNAP_INFO", "UPDATE_SMARTCALL_ITEM" }) {
+            w.route(WatchRouter.P_CALL, u(gcPre + c + "\",\"general_command_extra\":\"\"}"));
+            ok(c + ": ignored quietly, no reply", r.replies.size() == gcN0 + 1 && r.last().equals("ignored:/system/callhandler:" + c));
+        }
         w.route(WatchRouter.P_CALL, u("{\"identifier\":\"identifier_call_control_command\",\"call_control_command\":\"hold\"}"));
         ok("unknown control command -> unhandled (Samsung ignores)", r.last().contains("call control command hold"));
         w.route(WatchRouter.P_CALL, u("{\"identifier\":\"identifier_rtt_state\"}"));
@@ -373,6 +407,10 @@ public class WatchRouterTests {
         ok("send_message: immediate ack with type (watch supports it), then send", r.replies.get(r.replies.size() - 1).equals("/app/minimessage {\"action\":\"notification_ack_status\",\"sendId\":987654321,\"type\":\"send_message\"}")
             && r.sms != null && r.sms.recipients.size() == 2 && r.sms.recipients.get(1).equals("+15556789") && r.sms.body.equals("On my way") && r.sms.msgid == 12);
         r.sms = null; int m1 = r.replies.size();
+        w.route(WatchRouter.P_MESSAGES, u("{\"action\":\"enabled_channel\",\"x\":1}"));
+        ok("messages enabled_channel: ignored quietly (as Samsung)", r.last().equals("ignored:/app/minimessage:enabled_channel"));
+        w.route(WatchRouter.P_MESSAGES, u("{\"action\":\"ResetMsgInd\"}"));
+        ok("messages other unsupported action: still reported", r.last().startsWith("unhandled:/app/minimessage:"));
         w.route(WatchRouter.P_MESSAGES, u("{\"action\":\"send_message\",\"recipients\":\"\",\"body\":\"x\"}"));
         ok("send_message without recipients: dropped silently", r.sms == null && r.replies.size() == m1);
         w.route(WatchRouter.P_MESSAGES, u("{\"action\":\"notification_ack_status\",\"sendId\":555,\"type\":\"respond_message_status\"}"));
