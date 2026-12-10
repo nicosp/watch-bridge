@@ -116,6 +116,17 @@ public class LbsTests {
         ok("setting-check both off / both on", s(LbsCodec.settingCheck(false, false)).equals("{\"msgId\":\"lbs-location-setting-check-rsp\",\"gpsSettings\":1,\"wpsSettings\":1}")
             && s(LbsCodec.settingCheck(true, true)).equals("{\"msgId\":\"lbs-location-setting-check-rsp\",\"gpsSettings\":2,\"wpsSettings\":2}"));
         ok("switch: always NOTSUPPORTED (3)", s(LbsCodec.switchNotSupported()).equals("{\"msgId\":\"lbs-switch-location-setting-rsp\",\"result\":3}"));
+        System.out.println("GPS assistance (gps-plus):");
+        LbsCodec.GpsPlusReq g = LbsCodec.parseGpsPlus("{\"msgId\": \"lbs-gps-plus-req\", \"method\":2}");   // as a Galaxy Watch3 sends it
+        ok("gps-plus req: method 2, default timeout 60", g != null && g.method == 2 && g.timeout == 60);
+        ok("gps-plus req: timeout read", LbsCodec.parseGpsPlus("{\"msgId\":\"lbs-gps-plus-req\",\"method\":1,\"timeout\":30}").timeout == 30);
+        ok("gps-plus req: no method -> null", LbsCodec.parseGpsPlus("{\"msgId\":\"lbs-gps-plus-req\"}") == null);
+        ok("gps-plus urls: Broadcom v5 (Watch3 plugin)", LbsCodec.gpsPlusUrls(2).length == 2 && LbsCodec.gpsPlusUrls(2)[0].equals("https://gllto1.glpals.com/4day/v5/latest/lto2.dat"));
+        boolean allHttps = true; for (int m = 1; m <= 3; m++) for (String u : LbsCodec.gpsPlusUrls(m)) allHttps &= u.startsWith("https://");
+        ok("gps-plus urls: all HTTPS", allHttps);
+        ok("gps-plus urls: Qualcomm 3, LSI 1, unknown null", LbsCodec.gpsPlusUrls(1).length == 3 && LbsCodec.gpsPlusUrls(3).length == 1 && LbsCodec.gpsPlusUrls(4) == null);
+        ok("gps-plus rsp ok exact (Samsung's key order)", s(LbsCodec.gpsPlus(0, 2)).equals("{\"msgId\":\"lbs-gps-plus-rsp\",\"method\":2,\"reason\":0,\"result\":1}"));
+        ok("gps-plus rsp no network: result 2 reason 2", s(LbsCodec.gpsPlus(2, 2)).equals("{\"msgId\":\"lbs-gps-plus-rsp\",\"method\":2,\"reason\":2,\"result\":2}"));
         ok("ntp success exact", s(LbsCodec.ntp(1795000000123L, 42)).equals("{\"msgId\":\"lbs-ntp-time-rsp\",\"result\":1,\"reason\":1,\"method\":1,\"ntptime\":1795000000123,\"uncertainty\":42}"));
         ok("ntp failure exact (result 2, ntptime/uncertainty -1)", s(LbsCodec.ntp(-1, 99)).equals("{\"msgId\":\"lbs-ntp-time-rsp\",\"result\":2,\"reason\":2,\"method\":1,\"ntptime\":-1,\"uncertainty\":-1}"));
         ok("ntp time 0 (epoch) is still a success", j(LbsCodec.ntp(0, 0)).getInt("result") == 1);

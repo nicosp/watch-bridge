@@ -6,6 +6,7 @@ import java.util.Calendar;
 import java.util.List;
 import java.util.Map;
 import java.util.TimeZone;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.json.JSONObject;
 
@@ -32,6 +33,8 @@ public final class WatchRouter {
         void rejectCall(String number);
         /** Watch asks the phone to place a call. */
         default void requestCall(String number) {}
+        /** Whether the network or SIM treats the number as an emergency number. */
+        default boolean isEmergencyNumber(String number) { return false; }
         /** SILENCE_RINGER, CLS_MISSED_NOTI_WITHOUT_DB, GET_INFO_DURING_CALL, ... */
         default void callGeneralCommand(String command, String extra) {}
         /** Gear S watches: reject the call with this text, sent by SMS. */
@@ -157,6 +160,10 @@ public final class WatchRouter {
         default void webProxy(byte[] frame) {}
         /** SNTP {receive, transmit} server ms, or null. */
         default long[] lbsNtp() { return null; }
+        /** GPS assistance: fetch the vendor file for the watch's chip; returns LbsCodec.GP_OK or the failure reason. */
+        default int lbsGpsPlusDownload(int method, int timeoutS) { return LbsCodec.GP_UNAVAILABLE; }
+        /** Send the file the last successful download left, by file transfer on /system/lbs-server. */
+        default void lbsGpsPlusSend(int method) {}
         /** The watch dismissed (dismiss=true) or snoozed a reminder. */
         default void calendarAlertAction(long eventId, int notifyId, boolean dismiss) {}
         default void calendarAlertAcked() {}
@@ -221,7 +228,12 @@ public final class WatchRouter {
     private void call(byte[] p) {
         String k = SaCallCodec.kind(p), s = utf8(p);
         if (SaCallCodec.ID_REJECT_CALL.equals(k)) actions.rejectCall(strField(s, SaCallCodec.F_REJECT_NUMBER));
-        else if (SaCallCodec.ID_REQUEST_CALL.equals(k)) actions.requestCall(strField(s, SaCallCodec.F_REQUEST_NUMBER));
+        else if (SaCallCodec.ID_REQUEST_CALL.equals(k)) {
+            String number = strField(s, SaCallCodec.F_REQUEST_NUMBER);   // as the Watch3 plugin: say whether it's an emergency number, then dial
+            try { replier.reply(P_CALL, SaCallCodec.emergencyNumber(number != null && actions.isEmergencyNumber(number) ? number : ""), true); }
+            catch (Exception e) { actions.unhandled(P_CALL, "emergency number reply: " + e, null); }
+            actions.requestCall(number);
+        }
         else if (SaCallCodec.ID_SEND_REJECT_MESSAGE.equals(k))
             actions.sendRejectMessage(strField(s, SaCallCodec.F_REJECT_MESSAGE_NUMBER), strField(s, SaCallCodec.F_REJECT_MESSAGE));
         else if (SaCallCodec.ID_CHECK_CONTACT_NAME.equals(k)) replyContactName(strField(s, SaCallCodec.F_CONTACT_NAME_NUMBER));
@@ -563,6 +575,7 @@ public final class WatchRouter {
         }
     }
 
+    private final AtomicBoolean gpsPlusBusy = new AtomicBoolean();
     /** SALbsServerProviderImpl: dispatch by substring, in Samsung's order; unknown = ignored. */
     private void lbs(String s) throws Exception {
         if (s.contains(LbsCodec.LOC_REQ)) {
@@ -587,6 +600,19 @@ public final class WatchRouter {
                 default: return;
             }
         }
+        if (s.contains(LbsCodec.GPS_PLUS_REQ)) {
+            LbsCodec.GpsPlusReq r = LbsCodec.parseGpsPlus(s);
+            if (r == null || !gpsPlusBusy.compareAndSet(false, true)) return;   // one download at a time
+            new Thread(() -> {                                              // a download: not on the router thread
+                try {
+                    int reason = actions.lbsGpsPlusDownload(r.method, r.timeout);
+                    replier.reply(P_LBS, LbsCodec.gpsPlus(reason, r.method));   // the answer first, then the file (as Samsung)
+                    if (reason == LbsCodec.GP_OK) actions.lbsGpsPlusSend(r.method);
+                } catch (Exception e) { actions.unhandled(P_LBS, "gps-plus: " + e, new byte[0]); }
+                finally { gpsPlusBusy.set(false); }
+            }, "lbs-gps-plus").start();
+            return;
+        }
         if (s.contains(LbsCodec.SETTING_CHECK_REQ)) {
             replier.reply(P_LBS, LbsCodec.settingCheck(actions.lbsProviderState(LbsCodec.GPS) == LbsCodec.R_ENABLED,
                                                        actions.lbsProviderState(LbsCodec.WPS) == LbsCodec.R_ENABLED));
@@ -601,7 +627,7 @@ public final class WatchRouter {
             }, "lbs-ntp").start();
             return;
         }
-        actions.unhandled(P_LBS, "lbs request not supported (gps-plus/here-map/exercise/pdc)", s.getBytes(StandardCharsets.UTF_8));
+        actions.unhandled(P_LBS, "lbs request not supported (here-map/exercise/pdc)", s.getBytes(StandardCharsets.UTF_8));
     }
 
     private void weather(byte[] p) throws Exception {

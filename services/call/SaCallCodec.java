@@ -46,7 +46,9 @@ public final class SaCallCodec {
     public static final String CMD_ANSWER = "answer_call", CMD_ANSWER_AS_VOICE = "answer_as_voice_call";
     public static final String GC_SILENCE_RINGER = "SILENCE_RINGER", GC_CLEAR_MISSED = "CLS_MISSED_NOTI_WITHOUT_DB",
         GC_INFO_DURING_CALL = "GET_INFO_DURING_CALL", GC_CALL_IMAGE = "GET_CALL_IMAGE", GC_MUTE_STATUS = "MUTE_BUTTON_STATUS",
-        GC_CNAP = "REQ_CNAP_INFO", GC_INFO_MAKE_CALL = "GET_INFO_MAKE_CALL";
+        GC_CNAP = "REQ_CNAP_INFO", GC_INFO_MAKE_CALL = "GET_INFO_MAKE_CALL",
+        GC_EMERGENCY_NUMBER = "EMERGECY_NUMBER",                 // sic: Samsung's spelling (SACallHandlerGeneralCommand)
+        GC_REQ_EMERGENCY_MODE_NUMBER = "REQ_EMERGENCY_NUMBER";   // Samsung's Emergency mode number; the Watch3 plugin ignores it
 
     private SaCallCodec() {}
 
@@ -78,6 +80,13 @@ public final class SaCallCodec {
         int q1 = s.indexOf('"', s.indexOf(':', k)); if (q1 < 0) return null;
         int q2 = s.indexOf('"', q1 + 1); if (q2 < 0) return null;
         return s.substring(q1 + 1, q2);
+    }
+
+    /** After identifier_request_call (Watch3 plugin sendIsEmergency): the number if it is an emergency
+     *  number, else "". GeneralCommandJson, sent securely. */
+    public static byte[] emergencyNumber(String number) {
+        return ("{\"identifier\":\"" + ID_GENERAL_COMMAND + "\",\"" + F_GENERAL_COMMAND + "\":\"" + GC_EMERGENCY_NUMBER + "\",\""
+            + F_GENERAL_EXTRA + "\":" + AlarmCodec.quote(number == null ? "" : number) + "}").getBytes(StandardCharsets.UTF_8);
     }
 
     /** check_contact_name reply (Gear S plugin ContactNameJson), sent securely and only when a name was found. */

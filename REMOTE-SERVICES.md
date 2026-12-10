@@ -1,0 +1,29 @@
+# Remote services
+
+Every server Watch Bridge itself connects to, why, and what it sends. Watch Bridge has no server of
+its own and no account. When code starts using a new remote service, add it here: the test run
+("Every remote host in the code is listed in REMOTE-SERVICES.md") fails until it is.
+
+Maintainers keep dated copies of what these services return outside the repository (the files
+belong to their providers), so the formats stay known if a service disappears.
+
+## Services Watch Bridge contacts
+
+| Service | Hosts | When | What is sent | Notes |
+|---|---|---|---|---|
+| GPS assistance data | `gllto1.glpals.com`, `gllto2.glpals.com` (Broadcom: Galaxy Watch3 and the other `method 2` watches); `xtrapath1.izatcloud.net`, `xtrapath2.izatcloud.net`, `xtrapath3.izatcloud.net` (Qualcomm); `1.ssiloc.com` (LSI) | The watch sends `lbs-gps-plus-req`; a file is reused for 6 hours | A plain GET of a public file: nothing about you or the watch | Samsung's servers and paths (services/location/LOCATION.md). Samsung uses `http://`; Watch Bridge uses `https://`. For Qualcomm, Samsung's hosts are `xtra1/2/3.gpsonextra.net`, and `xtra1` has no HTTPS; Qualcomm's `xtrapath1/2/3.izatcloud.net` serve byte-identical files (same checksums and ETags on 2026-12-10) over HTTPS, so Watch Bridge uses those. Files: Broadcom v5 122 KB, Qualcomm 27–61 KB, LSI 68 KB. |
+| Weather | `api.open-meteo.com` | The watch's weather app asks for an update | The phone's location rounded to 2 decimals (about 1 km) | Free, no key (services/weather). |
+| Time | `pool.ntp.org` (UDP 123) | The watch sends `lbs-ntp-time-req` | An SNTP request | As Samsung's plugin. |
+| Place name for the weather | The phone's own geocoder (Android `Geocoder`, usually provided by Google) | With a weather update | The location, through the phone's system | Skipped if the phone has no geocoder. |
+
+## Not contacted by Watch Bridge itself
+
+- **The watch's own connections through the web proxy.** While connected, the watch reaches the
+  internet through the phone (services/webproxy). Watch Bridge forwards those connections to the
+  hosts the watch chooses (Samsung's speech, push, weather and update servers; the list seen from a
+  Galaxy Watch3 is in services/webproxy/WEBPROXY.md) and does not read or change what they carry.
+- **Links you open.** The Play Store page for Samsung's app (`play.google.com`) and this project's
+  GitHub pages (`github.com`) open in your browser only when you tap them.
+- **Identifiers, not servers.** `loinc.org`, `unitsofmeasure.org` and `terminology.hl7.org` appear in
+  the ECG export as standard code-system names (`http://loinc.org` and so on) inside the exported
+  data; nothing connects to them.

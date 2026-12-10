@@ -8,6 +8,8 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.provider.ContactsContract;
 import android.telecom.TelecomManager;
+import android.telephony.PhoneNumberUtils;
+import android.telephony.TelephonyManager;
 import android.util.Log;
 
 import io.github.nicosp.watchbridge.services.SaCallCodec;
@@ -32,9 +34,18 @@ final class CallControl {
         catch (SecurityException e) { Log.w(TAG, "ending calls needs the 'Phone calls' permission: " + e.getMessage()); }
     }
 
+    /** As the Watch3 plugin's sendIsEmergency: the SIM's and network's emergency numbers. */
+    static boolean isEmergencyNumber(Context ctx, String number) {
+        if (number == null || number.trim().isEmpty()) return false;
+        try { return ctx.getSystemService(TelephonyManager.class).isEmergencyNumber(number.trim()); }
+        catch (Exception e) { return PhoneNumberUtils.isEmergencyNumber(number.trim()); }   // no telephony service: the platform's list
+    }
+
     static void dial(Context ctx, String number) {
         if (number == null || number.trim().isEmpty()) return;
         Intent i = new Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(number.trim()))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        // Android lets only the dialer place an emergency call: for one it opens the phone's dialer instead
+        if (isEmergencyNumber(ctx, number)) Log.w(TAG, "the watch dialled an emergency number: Android shows it in the phone's dialer to call from there");
         try { ctx.startActivity(i); Log.i(TAG, "dialling from watch"); }
         catch (Exception e) { Log.w(TAG, "dial from watch: " + e.getMessage()); }
     }
@@ -44,7 +55,8 @@ final class CallControl {
         try {
             if (SaCallCodec.GC_SILENCE_RINGER.equals(cmd)) { tm.silenceRinger(); Log.i(TAG, "ringer silenced from watch"); }
             else if (SaCallCodec.GC_CLEAR_MISSED.equals(cmd)) tm.cancelMissedCallsNotification();
-            else Log.i(TAG, "call general command not handled yet: " + cmd);
+            else if (!SaCallCodec.GC_REQ_EMERGENCY_MODE_NUMBER.equals(cmd))   // Samsung's Emergency mode number: the Watch3 plugin ignores it
+                Log.i(TAG, "call general command not handled yet: " + cmd);
         } catch (SecurityException e) { Log.w(TAG, cmd + ": " + e.getMessage()); }
     }
 

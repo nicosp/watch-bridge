@@ -51,6 +51,7 @@ final class WatchActions implements WatchRouter.Actions {
     @Override public void answerCall(boolean asVoice) { CallControl.answer(ctx, asVoice); }
     @Override public void rejectCall(String number) { CallControl.end(ctx); }
     @Override public void requestCall(String number) { CallControl.dial(ctx, number); }
+    @Override public boolean isEmergencyNumber(String number) { return CallControl.isEmergencyNumber(ctx, number); }
     @Override public void callGeneralCommand(String command, String extra) { CallControl.general(ctx, command, extra); }
     @Override public void sendRejectMessage(String number, String text) { SmsBridge.sendPlain(ctx, number, text); }
     @Override public String contactName(String number) { return CallControl.contactName(ctx, number); }
@@ -138,6 +139,8 @@ final class WatchActions implements WatchRouter.Actions {
     @Override public int lbsProviderState(int m) { return LocationBridge.state(ctx, m); }
     @Override public boolean lbsPermitted(int m) { return LocationBridge.permitted(ctx, m); }
     @Override public long[] lbsNtp() { return new AndroidHost(ctx, null).ntp(); }
+    @Override public int lbsGpsPlusDownload(int method, int timeoutS) { return GpsPlus.download(ctx, method, timeoutS); }
+    @Override public void lbsGpsPlusSend(int method) { GpsPlus.send(ctx, method); }
     @Override public void calendarWatchEdit(String json) { Log.i(TAG, "watch calendar edit: " + trim(json)); }
     @Override public void calendarApplyEdits(List<CalendarCodec.Edit> e) { CalendarBridge.applyEdits(ctx, this, e); }
     @Override public void calendarPushChanges() { CalendarBridge.pushNow(); }

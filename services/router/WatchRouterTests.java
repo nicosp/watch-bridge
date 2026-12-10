@@ -2,6 +2,7 @@ import io.github.nicosp.watchbridge.services.*;
 
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public class WatchRouterTests {
     static int pass = 0, fail = 0;
@@ -82,6 +83,10 @@ public class WatchRouterTests {
         String lbs = ""; boolean lbsPerm = true; int lbsState = LbsCodec.R_ENABLED; Set<Integer> lbsOn = new HashSet<>();
         public void lbsStart(int m, int i, int b) { lbs += "start" + m + "/" + i + "/" + b + ";"; lbsOn.add(m); }
         public void lbsStop(int m) { lbs += "stop" + m + ";"; lbsOn.remove(m); }
+        int gpsPlusReason = LbsCodec.GP_OK; final List<String> gpsPlus = new CopyOnWriteArrayList<>();
+        public int lbsGpsPlusDownload(int m, int t) { gpsPlus.add("get" + m + "/" + t); return gpsPlusReason; }
+        public void lbsGpsPlusSend(int m) { gpsPlus.add("send" + m); }
+        public boolean isEmergencyNumber(String n) { return "112".equals(n); }
         public void lbsChangeInterval(int m, int i) { lbs += "int" + m + "/" + i + ";"; }
         public void lbsChangeBatching(int b) { lbs += "batch" + b + ";"; }
         public boolean lbsTracking(int m) { return lbsOn.contains(m); }
@@ -119,6 +124,11 @@ public class WatchRouterTests {
         ok("reject/end -> reject with number", r.last().equals("reject:+301234"));
         w.route(WatchRouter.P_CALL, u("{\"identifier\":\"identifier_request_call\",\"request_call_number\":\"5551234\"}"));
         ok("request call -> place call", r.last().equals("call:5551234"));
+        ok("request call: not an emergency number -> EMERGECY_NUMBER with \"\" first, securely", r.secureReplies.get(r.secureReplies.size() - 1)
+            .equals("/system/callhandler {\"identifier\":\"general_command_id\",\"general_command\":\"EMERGECY_NUMBER\",\"general_command_extra\":\"\"}"));
+        w.route(WatchRouter.P_CALL, u("{\"identifier\":\"identifier_request_call\",\"request_call_number\":\"112\"}"));
+        ok("request call: emergency number -> EMERGECY_NUMBER with the number, then dial", r.last().equals("call:112") && r.secureReplies.get(r.secureReplies.size() - 1)
+            .equals("/system/callhandler {\"identifier\":\"general_command_id\",\"general_command\":\"EMERGECY_NUMBER\",\"general_command_extra\":\"112\"}"));
         w.route(WatchRouter.P_CALL, u("{\"identifier\":\"send_reject_message_request\",\"reject_message_number\":\"+30999\",\"reject_message\":\"In a meeting\"}"));
         ok("Gear S reject with message -> SMS", r.last().equals("rejectmsg:+30999:In a meeting"));
         int sr = r.secureReplies.size();
@@ -403,6 +413,17 @@ public class WatchRouterTests {
         ok("setting check: gps 2 enabled, wps 1 disabled", r.replies.get(r.replies.size() - 1).equals("/system/lbs-server {\"msgId\":\"lbs-location-setting-check-rsp\",\"gpsSettings\":2,\"wpsSettings\":1}"));
         w.route(WatchRouter.P_LBS, u("{\"msgId\":\"lbs-switch-location-setting-req\",\"method\":2}"));
         ok("switch setting: not supported (3)", r.replies.get(r.replies.size() - 1).equals("/system/lbs-server {\"msgId\":\"lbs-switch-location-setting-rsp\",\"result\":3}"));
+        int gpR = r.replies.size();
+        w.route(WatchRouter.P_LBS, u("{\"msgId\": \"lbs-gps-plus-req\", \"method\":2}"));     // as a Galaxy Watch3 sends it
+        for (int k = 0; k < 50 && !r.gpsPlus.contains("send2"); k++) Thread.sleep(20);
+        ok("gps-plus: download (default timeout 60), answer, then send", r.gpsPlus.equals(Arrays.asList("get2/60", "send2"))
+            && r.replies.get(gpR).equals("/system/lbs-server {\"msgId\":\"lbs-gps-plus-rsp\",\"method\":2,\"reason\":0,\"result\":1}"));
+        r.gpsPlus.clear(); r.gpsPlusReason = LbsCodec.GP_NO_NETWORK; gpR = r.replies.size();
+        w.route(WatchRouter.P_LBS, u("{\"msgId\":\"lbs-gps-plus-req\",\"method\":2,\"timeout\":30}"));
+        for (int k = 0; k < 50 && r.replies.size() == gpR; k++) Thread.sleep(20);
+        Thread.sleep(50);
+        ok("gps-plus failure: result 2 with the reason, no file", r.gpsPlus.equals(Arrays.asList("get2/30"))
+            && r.replies.get(gpR).equals("/system/lbs-server {\"msgId\":\"lbs-gps-plus-rsp\",\"method\":2,\"reason\":2,\"result\":2}"));
         w.route(WatchRouter.P_LBS, u("{\"msgId\":\"lbs-ntp-time-req\",\"method\":1,\"timeout\":3000}"));
         for (int k = 0; k < 50 && !r.replies.get(r.replies.size() - 1).contains("lbs-ntp-time-rsp"); k++) Thread.sleep(20);   // answered asynchronously
         ok("ntp rsp", r.replies.get(r.replies.size() - 1).matches("/system/lbs-server \\{\"msgId\":\"lbs-ntp-time-rsp\",\"result\":1,\"reason\":1,\"method\":1,\"ntptime\":20\\d\\d,\"uncertainty\":\\d+\\}"));

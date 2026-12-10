@@ -214,7 +214,14 @@ How often and when the watch starts tracking is UNKNOWN. It is presumably driven
 - `lbs-tracking-location-req` START/STOP/CHANGE_INTERVAL for methods 1 and 2, with single-fix `lbs-tracking-location-rsp` and status rsps on connect and start.
 - `lbs-location-setting-check-req` / `-rsp`.
 - Cheap extras: `lbs-switch-location-setting-rsp` with result 3, `lbs-ntp-time-rsp`, and batching (`cmd:4`, `method:3`).
-- Skip: gps-plus (needs file transfer, though the vendor URLs are public), here-map (dead API), exercise and PDC (Samsung library).
+- `lbs-gps-plus-req` (implemented 2026-12-10, `GpsPlus.java`): download the vendor file, answer
+  `{"msgId":"lbs-gps-plus-rsp","method":M,"reason":R,"result":1|2}` (Samsung's key order), then send
+  `gpsPlus.dat` by file transfer on `/system/lbs-server`. Differences from Samsung: HTTPS instead of
+  HTTP, with Qualcomm's `xtrapathN.izatcloud.net` for the HTTP-only `xtraN.gpsonextra.net`, which serve
+  the same files (REMOTE-SERVICES.md), the file is reused for 6 hours (the watch asks on many connects), and
+  one download at a time. The servers are Samsung's Watch3-plugin set: Broadcom **v5** LTO, since
+  the Watch3 plugin is `gearnplugin` (other plugins fetch v4).
+- Skip: here-map (dead API), exercise and PDC (Samsung library).
 
 ## 6. Security, privacy and dependencies
 
@@ -227,6 +234,6 @@ How often and when the watch starts tracking is UNKNOWN. It is presumably driven
 - When the watch starts and stops tracking, and its typical `interval` / `batchingInterval` values.
 - How the watch treats `result:2, reason:3` ("enabled" status sent as NOK), and whether it needs the connect-time status messages.
 - Whether the watch tolerates `speed` / `bearing` = 0.0 for "unknown" (Samsung sends raw getters) versus -1.0 (the model default).
-- Which `gps-plus` method the Watch3 (Exynos) requests. It is likely 3 (LSI), but there is no response-method constant for 3 (`Model:110-111`).
+- ~~Which `gps-plus` method the Watch3 requests.~~ Answered: `{"msgId": "lbs-gps-plus-req", "method":2}` (Broadcom), with no `timeout` (so 60 s). A Galaxy Watch3 sent it 38 times on 2026-12-10 between 09:25 and 15:33, mostly right after opening `/system/lbs-server`, then stopped asking; what triggers it is unknown.
 - Whether any watch app uses `lbs-ntp-time-req` in practice.
 - The exact JSON of `lbs-exercise-info-req`: its `toJSON` writes `"msgId", 7` (an int, `JDM:619`), while `fromJSON` expects a string. Exercise is out of scope.
