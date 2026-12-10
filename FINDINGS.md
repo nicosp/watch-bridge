@@ -839,6 +839,16 @@ and Music buttons. Verified from Google Photos up to the transfer above.
 **Watch faces.** Work: the list comes from the watch (`mgr_apps_info_res` clock list), and a
 tap switches the face (`mgr_clock_set_idle_req`, confirmed by `mgr_clock_set_idle_res`).
 
+**Installing a watch face.** Works. A 2017 Galaxy Store web face ("Mr.Time : Space Black",
+`.wgt`, 101 KB, distributor `GEAR2 PROD Public Signer Class`, expired December 2020) installed
+from Developer options: `mgr_wapps_install_data_req` (`reason` 0) came 0.3 s after the request,
+the SAFT send for `/system/hostmanager` was taken at once, and `mgr_wapps_install_res`
+(`returncode` 1) arrived about 9 s later, followed by the updated face list with the new face
+first. The watch shows nothing while installing; the face could then be chosen on the watch.
+So the watch ignores certificate expiry, and phone-to-watch SAFT works: the photo and music
+failure above is specific to those profiles (services/packages/INSTALL.md). The web face's
+older Gear category (`com.samsung.wmanager.WATCH_CLOCK`) is now recognised as a face.
+
 **Music control.** Works on the real watch. With a player that publishes a MediaSession (a
 throwaway test player), the watch's music screen showed the title and artist; Pause, Play and Next
 on the watch reached the player (`onPause`, `onPlay`, `onSkipToNext`), and the new state and

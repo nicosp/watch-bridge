@@ -6,7 +6,9 @@ stopped all downloads on 30 September 2025, so Watch Bridge offers the same mech
 package files a user already has (`.tpk` native, `.wgt` web; watch faces are either).
 Code: `TizenPackage.java` (reading a package), `HostManagerSession.installRequest` and the
 `Installs` callbacks (the exchange), `app/.../PackageInstall.java` (the app side).
-Status: matches all five plugins and the simulated watch; **not yet tried on a real watch.**
+Status: matches all five plugins and the simulated watch. **Works on a real Galaxy Watch3**
+(2026-12-10, FINDINGS §71): a 2017 Galaxy Store web face (`.wgt`, 101 KB) installed in about
+9 s and could then be chosen on the watch.
 
 Paths below are under `private/re/`. **W3** = `plugin-src/sources/com/samsung/android/hostmanager/`
 (Galaxy Watch3 plugin); **R** = the same tree in `gearrplugin-src` (Watch Active2).
@@ -80,9 +82,9 @@ watch checks the distributor certificate chain against its trust store.
 | Tizen Studio's default distributor; `VD DEVELOPER Public` (what Samsung's certificate service has issued since 2025) | refused: `Check certificate error [-12]`, `Non trusted certificate <-32>` [S3][S4] | `REFUSED` |
 | none | refused | `UNSIGNED` |
 
-Open question: certificate dates. `TizenPackage` ignores them. Old store packages carry chains
-that have expired (e.g. `GEAR2 PROD Public CA Class`, valid 2013-2020; FINDINGS.md §69), and it
-is not yet known whether watches still accept them.
+Certificate dates don't matter: `TizenPackage` ignores them, and so does the watch. A Galaxy
+Watch3 installed a face whose `GEAR2 PROD Public Signer Class` certificate expired in December
+2020 (author certificate expired 2017; FINDINGS §71).
 
 Samsung's certificate service no longer issues certificates the watches accept [S4][S6], so
 self-made faces can't be signed for a watch any more. Packages from the store keep their
@@ -94,10 +96,17 @@ older ones (Gear S3, S2) their own; designers published `_TW4`/`_TW3` variants [
 
 ## 4. Unknowns (need a real watch)
 
-1. Does the watch match the file to the request by request id, by the `filePath` basename, or
-   take the next file on the host-manager agent? Does the name need `tizenapp_`?
-2. `mgr_wapps_install_data_req` `reason` values, and whether the watch can refuse there.
-3. Whether `from_where` matters to the watch (1 vs 2).
+Seen on a Galaxy Watch3 (2026-12-10, `from_where` 1, file named `tizenapp_<time>_<name>.wgt`):
+`mgr_wapps_install_data_req` came 0.3 s after the request with `reason` 0 and the request id in
+`result`; the SAFT send for `/system/hostmanager` was taken at once; `mgr_wapps_install_res`
+(`returncode` 1) followed about 9 s later, then `mgr_clocks_order_res` with the new face first
+and `mgr_apps_order_res`. The watch shows nothing while installing. Still open:
+
+1. Whether the watch matches the file to the request by request id, by the `filePath` basename,
+   or takes the next file on the host-manager agent, and whether the name needs `tizenapp_`
+   (the working install used both).
+2. Other `mgr_wapps_install_data_req` `reason` values, and whether the watch can refuse there.
+3. Whether `from_where` matters to the watch (1 worked; 2 untried).
 4. What the watch's `errorcode` values mean, especially for signature refusals.
 5. Whether `.tpk` and `.wgt` behave the same; time limits between the steps.
 6. The SAFT `accId`/agent-id formats for the host-manager peer (SAFT-WIRE §6).
