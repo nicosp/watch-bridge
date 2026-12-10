@@ -257,7 +257,7 @@ public class WatchService extends Service {
                 throw new IOException("the watch needs Samsung's security library, which hasn't been added");
             }
             libraryMissing = false;
-            String remoteId = Compat.wsmUseMac(this) ? watchAddr : c.wsmRemoteIdentity();   // watch peer id (v>=770), as Samsung; option: BT address
+            String remoteId = c.wsmRemoteIdentity();                    // watch peer id (v>=770), as Samsung
             String localId = c.wsmLocalIdentity();                                          // our peer id (v>=770), as Samsung
             Log.i(TAG, "WSM identities: remote=" + remoteId + " local=" + localId + (useJava ? " (open-source WSM)" : ""));
             // Samsung's library (RemoteWsmCrypto) runs in an isolated process for this connection

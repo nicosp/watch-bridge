@@ -337,8 +337,10 @@ logic). Whether the watch's SAFT profile version is 2 is UNKNOWN. Answer `appali
 
    All need an on-air capture.
 2. Which `accId` value a phone→watch setup must carry. On the phone, `SAPeerAgent.getAccessoryId()` is the
-   framework's local accessory handle. The watch may ignore it.
-3. Agent id string format and lifecycle. It is in the SAP service discovery layer, not SAFT.
+   framework's local accessory handle. Watch Bridge sends 1, which a Galaxy Watch3 accepts (photos,
+   music and voice memos, FINDINGS §71); whether the watch checks it at all is still unknown.
+3. Agent id string lifecycle. The format is answered: decimal agent ids work on a Galaxy Watch3. It
+   is in the SAP service discovery layer, not SAFT.
 4. Exact app-level message sequences for music, gallery and voice memo before and after SAFT. These are per-app;
    see GALLERY.md, VOICEMEMO.md and MUSIC-TRANSFER.md.
 5. `SAFTManager.onError` (739 instructions) was not decompiled. It only maps errors to app callbacks and has no

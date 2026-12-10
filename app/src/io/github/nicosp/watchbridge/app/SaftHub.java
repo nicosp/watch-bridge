@@ -101,11 +101,11 @@ final class SaftHub {
             if (ft == null || app == null) throw new IllegalStateException("not registered: " + appProfile);
             c.openService(ft, 15_000);
             Saft e = senderEngine();
-            // peerId = the watch's agent for the target app, containerId = ours (SAFT-WIRE §1.2); agent-id string format is UNKNOWN: decimal
-            Context cx = WatchService.appContext();
+            // peerId = the watch's agent for the target app, containerId = ours (SAFT-WIRE §1.2)
             Log.i(TAG, "send " + f.getName() + " (" + f.length() + " B) for " + appProfile + " as " + filePath + ": watch agent "
-                    + (watchAgent == null ? "UNKNOWN" : Compat.agentId(cx, watchAgent)) + ", ours " + Compat.agentId(cx, app.agentId));
-            e.send(f.getName(), filePath, new FileInputStream(f), f.length(), watchAgent == null ? "" : Compat.agentId(cx, watchAgent), Compat.agentId(cx, app.agentId), Compat.accId(cx), l);
+                    + (watchAgent == null ? "UNKNOWN" : watchAgent) + ", ours " + app.agentId);
+            // Agent ids in decimal and accId 1, as a Galaxy Watch3 accepts (FINDINGS §71)
+            e.send(f.getName(), filePath, new FileInputStream(f), f.length(), watchAgent == null ? "" : Integer.toString(watchAgent), Integer.toString(app.agentId), 1L, l);
         } catch (Exception ex) { Log.w(TAG, "send " + f.getName() + ": " + ex); l.done(false, Saft.R_CHANNEL_IO); }
     }
 

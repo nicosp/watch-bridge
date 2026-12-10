@@ -258,8 +258,7 @@ final class ContactsBridge {
 
     /** Encode (crypt/zip per the watch's last message), write to files/send, queue: one at a time, one retry. */
     static void sendFile(Context ctx, String prefix, String json) throws Exception {
-        Boolean forced = Compat.contactsCrypt(ctx);
-        boolean c = forced != null ? forced : crypt; String name = ContactsCodec.fileName(prefix, System.currentTimeMillis(), c);
+        boolean c = crypt; String name = ContactsCodec.fileName(prefix, System.currentTimeMillis(), c);
         File dir = new File(ctx.getExternalFilesDir(null), "send"); dir.mkdirs();
         File f = new File(dir, name);
         try (FileOutputStream o = new FileOutputStream(f)) { o.write(ContactsCodec.encodeFile(json, key(ctx), c, name)); }

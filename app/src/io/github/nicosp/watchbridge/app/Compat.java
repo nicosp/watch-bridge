@@ -12,11 +12,7 @@ final class Compat {
     private Compat() {}
     /** key -> {label, values...}; the first value is the default (Samsung's behaviour). */
     static final String[][] OPTIONS = {
-        { "wsm_identity", "Login identity for the watch", "auto (peer id, as Samsung)", "watch Bluetooth address" },
         { "noti_title_body", "Notification line 1/2 (TITLE/BODY)", "as Samsung (ticker / empty)", "fill with title / text" },
-        { "contacts_crypt", "Contacts files", "as Samsung (watch's last message decides)", "always encrypted + zipped", "always plain" },
-        { "saft_ids", "File-transfer agent ids", "decimal", "hex" },
-        { "saft_accid", "File-transfer accId", "1", "0" },
         { "oobe_unknown_lock", "New-watch setup when the lock state isn't reported", "refuse (safe)", "allow" },
     };
     private static SharedPreferences p(Context c) { return c.getSharedPreferences("compat", Context.MODE_PRIVATE); }
@@ -36,11 +32,6 @@ final class Compat {
         return b.append("WSM implementation: ").append(wsmJava(c) ? "open-source (Java)" : "Samsung library").append('\n').toString();
     }
     // ---- the decisions
-    static boolean wsmUseMac(Context c) { return get(c, "wsm_identity") == 1; }
     static boolean notiFillTitleBody(Context c) { return get(c, "noti_title_body") == 1; }
-    /** null = Samsung's rule, else forced. */
-    static Boolean contactsCrypt(Context c) { int v = get(c, "contacts_crypt"); return v == 0 ? null : v == 1; }
-    static String agentId(Context c, int id) { return get(c, "saft_ids") == 1 ? Integer.toHexString(id) : Integer.toString(id); }
     static boolean oobeAllowUnknownLock(Context c) { return get(c, "oobe_unknown_lock") == 1; }
-    static long accId(Context c) { return get(c, "saft_accid") == 1 ? 0 : 1; }
 }
