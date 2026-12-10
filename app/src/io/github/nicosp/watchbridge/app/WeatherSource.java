@@ -36,7 +36,9 @@ final class WeatherSource {
     }
 
     private static byte[] build(long now) throws Exception {
-        return WeatherCodec.data(cached, city, state, usesCelsius(), android.os.Build.VERSION.SDK_INT, now);
+        boolean c = usesCelsius();
+        Log.i(TAG, "weather for the watch in " + (c ? "Celsius" : "Fahrenheit") + " (format locale " + Locale.getDefault(Locale.Category.FORMAT).toLanguageTag() + ")");
+        return WeatherCodec.data(cached, city, state, c, android.os.Build.VERSION.SDK_INT, now);
     }
 
     private static Location lastLocation(Context ctx) {

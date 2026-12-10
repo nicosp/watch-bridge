@@ -829,9 +829,16 @@ now log their setup fields and the watch's gallery replies.
 `ShareActivity`, as Samsung's `SAGAlleryShareActivity`) go through the same path as the Photos
 and Music buttons. Verified from Google Photos up to the transfer above.
 
+**Watch faces.** Work: the list comes from the watch (`mgr_apps_info_res` clock list), and a
+tap switches the face (`mgr_clock_set_idle_req`, confirmed by `mgr_clock_set_idle_res`).
+
+**Music control.** Not verified: the watch subscribes to now-playing only briefly at connect and,
+it seems, while its music screen is open. Pushes and subscriptions are now logged.
+
 **Weather unit.** Watch Bridge now honours Android's own temperature preference (Regional
 preferences, the locale's `mu` extension) before falling back to the region; before, an English
-(United States) phone always got Fahrenheit.
+(United States) phone always got Fahrenheit. Verified: with the app locale
+`en-US-u-mu-celsius` the watch gets Celsius, without it Fahrenheit (the unit sent is now logged).
 
 **Simulated watch.** From version 771 it now behaves like the real Watch3: it offers
 `/system/bcmservice` 2.0 and asks the phone about it, refuses a connection request that arrives

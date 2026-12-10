@@ -80,7 +80,7 @@ final class MediaBridge {
         if (active != null) active.registerCallback(cb, main);
     }
 
-    static void setSubscribed(boolean on) { subscribed = on; if (on) main.post(() -> refresh(WatchService.appContext())); }
+    static void setSubscribed(boolean on) { Log.i(TAG, "watch " + (on ? "subscribed to" : "unsubscribed from") + " now playing"); subscribed = on; if (on) main.post(() -> refresh(WatchService.appContext())); }
 
     /** Build the now-playing state (callable from any thread). */
     static NowPlaying snapshot(Context ctx) {
@@ -152,6 +152,8 @@ final class MediaBridge {
         if (!subscribed) return;
         Context ctx = WatchService.appContext(); if (ctx == null) return;
         NowPlaying n = snapshot(ctx);
+        if (media) Log.i(TAG, "now playing -> watch: " + (n.hasSession() ? "\"" + n.title + "\" by " + n.artist + " in " + n.appName : "nothing"));
+        if (state) Log.i(TAG, "playback state -> watch: " + n.playbackState);
         if (media) send(MusicControlCodec.media(n));
         if (state) send(MusicControlCodec.state(n));
         if (queue) send(MusicControlCodec.queue(n));
