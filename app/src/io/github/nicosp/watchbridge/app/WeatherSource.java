@@ -64,9 +64,15 @@ final class WeatherSource {
         } catch (Exception e) { Log.d(TAG, "geocoder: " + e.getMessage()); }
     }
 
-    /** Fahrenheit only where it's the everyday unit. */
+    /** Android's own choice first (Settings > System > Languages > Regional preferences >
+     *  Temperature, stored as the locale's "mu" extension); otherwise Fahrenheit only where it's the
+     *  everyday unit. */
     static boolean usesCelsius() {
-        String c = Locale.getDefault().getCountry();
+        Locale fmt = Locale.getDefault(Locale.Category.FORMAT);
+        String mu = fmt.getUnicodeLocaleType("mu");
+        if ("celsius".equals(mu)) return true;
+        if ("fahrenhe".equals(mu)) return false;
+        String c = fmt.getCountry();
         return !("US".equals(c) || "LR".equals(c) || "MM".equals(c) || "BS".equals(c) || "KY".equals(c) || "PW".equals(c) || "FM".equals(c) || "MH".equals(c));
     }
 }

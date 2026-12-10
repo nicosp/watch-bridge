@@ -132,10 +132,11 @@ final class CallLogBridge {
     }
     private static synchronized void startObserver(Context c) {
         if (observer != null) return;
-        HandlerThread t = new HandlerThread("calllog-obs"); t.start(); h = new Handler(t.getLooper());
+        if (h == null) { HandlerThread t = new HandlerThread("calllog-obs"); t.start(); h = new Handler(t.getLooper()); }
         Runnable run = () -> delta(c);
         observer = new ContentObserver(h) { @Override public void onChange(boolean self) { h.removeCallbacks(run); h.postDelayed(run, 2000); } };
-        try { c.getContentResolver().registerContentObserver(CallLog.Calls.CONTENT_URI, true, observer); } catch (SecurityException e) { Log.w(TAG, "observer: " + e.getMessage()); }
+        try { c.getContentResolver().registerContentObserver(CallLog.Calls.CONTENT_URI, true, observer); }
+        catch (SecurityException e) { Log.w(TAG, "observer: " + e.getMessage()); observer = null; }   // retried next time: permission may come later
     }
     static void disconnected() { synced = false; }
 

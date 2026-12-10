@@ -91,10 +91,11 @@ final class ContactsBridge {
     /** Live changes while connected: 2 s debounce, then a delta (Samsung's DATA_CHANGED path). */
     private static synchronized void startObserver(Context ctx) {
         if (observer != null) return;
-        obsThread = new HandlerThread("contacts-obs"); obsThread.start(); obsHandler = new Handler(obsThread.getLooper());
+        if (obsHandler == null) { obsThread = new HandlerThread("contacts-obs"); obsThread.start(); obsHandler = new Handler(obsThread.getLooper()); }
         Runnable run = () -> { if (synced && WatchService.connectedAddress() != null) WORK.execute(() -> { try { queue(ctx, delta(ctx, false)); } catch (Exception e) { Log.w(TAG, "delta: " + e); } }); };
         observer = new ContentObserver(obsHandler) { @Override public void onChange(boolean self) { obsHandler.removeCallbacks(run); obsHandler.postDelayed(run, 2000); } };
-        try { ctx.getContentResolver().registerContentObserver(ContactsContract.AUTHORITY_URI, true, observer); } catch (SecurityException e) { Log.w(TAG, "observer: " + e.getMessage()); }
+        try { ctx.getContentResolver().registerContentObserver(ContactsContract.AUTHORITY_URI, true, observer); }
+        catch (SecurityException e) { Log.w(TAG, "observer: " + e.getMessage()); observer = null; }   // retried next time: permission may come later
     }
 
     // ------------------------------------------------------------------ reading contacts

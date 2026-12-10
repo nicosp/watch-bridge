@@ -781,6 +781,17 @@ while it ran, phone changes were never pushed until a restart. `CalendarBridge.s
 the registration on every calendar message. Pushes, acknowledgements and each request's `msgId`
 are logged.
 
+**Contacts and call history.** Work on the real watch. With the permissions granted, on connecting
+Watch Bridge sent the contacts file and the call-history file over SAFT (`SAContactJSONFile….zip`,
+`SALogsJSONFile….zip`), and the watch listed the contact with a phone number and all three
+calls. As with Samsung, contacts without a phone number are left out. The contacts and call-log
+observers had the calendar's bug (registered once, never retried after a permission denial);
+both now retry.
+
+**Weather unit.** Watch Bridge now honours Android's own temperature preference (Regional
+preferences, the locale's `mu` extension) before falling back to the region; before, an English
+(United States) phone always got Fahrenheit.
+
 **Simulated watch.** From version 771 it now behaves like the real Watch3: it offers
 `/system/bcmservice` 2.0 and asks the phone about it, refuses a connection request that arrives
 before the phone has answered its query (`CONN_EARLY_FAIL`), runs the feature exchange
