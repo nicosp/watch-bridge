@@ -43,6 +43,10 @@ public class SimWatch implements Runnable {
     // it offers /system/bcmservice, refuses connection requests that arrive before the phone has
     // answered its discovery query, and opens the host manager only after the feature exchange.
     static final int WATCH_BCM_PROVIDER = 4545;
+    /** Every profile the simulated watch uses, asked in one query as a real Watch3 does: a phone
+     *  answers only the profiles asked for (Samsung sendCapabilityDiscoveryMessage). */
+    static final List<String> ASKED = List.of("/system/NotificationService", "/system/hostmanager", "/system/filetransfer",
+            "/system/fmp", "/wearable/cameracontrol", "/system/bcmservice");
     private boolean phoneAnsweredUs, hmAfterFe, feAnswered;
     private boolean watchLike() { return negVersion >= SapProtocol.CAP_RESERVED_MIN_VERSION; }
     private static byte[] feRec(int main, int sub, int type, byte[] d) {
@@ -620,7 +624,7 @@ public class SimWatch implements Runnable {
             Log.i(T, "phone answered " + r.profile + " status=" + r.status);
             if (r.status != 0 && reopen(r.profile)) return;
             if (r.status == 0 && SapProtocol.CAP_PROFILE.equals(r.profile))
-                framed(0, CAP_SID, SapMessages.capQuery(2, 1, List.of("/system/NotificationService")));
+                framed(0, CAP_SID, SapMessages.capQuery(2, 1, ASKED));
             if (r.status == 0 && "/system/NotificationService".equals(r.profile))
                 Log.i(T, "NOTIF_SESSION_OPEN");
             if ("/system/filetransfer".equals(r.profile)) {
@@ -642,7 +646,7 @@ public class SimWatch implements Runnable {
 
     private void simCapQuery(int sid) throws Exception {
         capQuerySent = true;
-        framed(0, sid, SapMessages.capQuery(SapProtocol.CAP_QUERY_SYNC, 0, List.of("/system/NotificationService", "/system/bcmservice")));
+        framed(0, sid, SapMessages.capQuery(SapProtocol.CAP_QUERY_SYNC, 0, ASKED));
     }
 
     private void onCapability(int sid, byte[] m) throws Exception {

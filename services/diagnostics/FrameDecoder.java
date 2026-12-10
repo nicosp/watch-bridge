@@ -124,6 +124,11 @@ public final class FrameDecoder {
                 + ", tlMode " + peer.tlMode + ", clMode " + peer.clMode + ", compression " + (peer.compression == 1 ? "on" : "off")
                 + ", authentication " + (peer.needsAuth() ? "required" : "skipped"));
 
+        // From version 771 discovery runs on reserved session 1020, opened by no request (FINDINGS §71).
+        if (peer.version >= SapProtocol.CAP_RESERVED_MIN_VERSION)
+            sessions.put(SapProtocol.CAP_RESERVED_SESSION, new Sess(SapProtocol.CAP_RESERVED_SESSION, SapProtocol.CAP_CHANNEL,
+                    SapProtocol.QOS_RELIABILITY_DISABLE, SapProtocol.CAP_PROFILE, SapProtocol.CAP_AGENT_ID, SapProtocol.CAP_AGENT_ID));
+
         // Security frames: [type][authType][AuthPacket = [ver][type][len]...].
         List<Integer> rest = new ArrayList<>();
         for (int i = 0; i < fs.size(); i++) if (!used[i]) rest.add(i);
