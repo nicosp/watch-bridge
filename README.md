@@ -12,8 +12,10 @@ interoperability. This project is not affiliated with or endorsed by Samsung.
 "Samsung", "Galaxy" and "Tizen" are trademarks of their owners.
 
 > **Status: experimental.** Everything is unit-tested and runs against a
-> simulated watch on the Android emulator, but it has not yet been validated
-> end-to-end against a real watch. Expect rough edges. Read
+> simulated watch on the Android emulator. One real watch so far, a Galaxy
+> Watch3 on the emulator: setup and most everyday features work, some are
+> still untried and sending photos or music to the watch fails (see the
+> table below and [FINDINGS.md §71](FINDINGS.md)). Expect rough edges. Read
 > [Safety](#safety) before connecting a watch you care about.
 
 ## Supported phones
@@ -46,30 +48,33 @@ other Tizen watches were compared with it (`FINDINGS.md` §63–§64):
 | Galaxy Watch | 2018 | Galaxy Watch Plugin (`geargplugin`) | Same services and messages |
 | Gear S2, S3, Sport | 2015–2017 | Gear S Plugin (`gearoplugin`) | Very likely: lacks only Bixby and stickers, which Watch Bridge doesn't implement; older watch firmware is untested |
 
-None of these has been confirmed on a real watch yet. LTE-only features (call
+Only the Galaxy Watch3 has been tried on a real watch (one watch, SM-R850,
+FINDINGS.md §71); the others are expected from the code. LTE-only features (call
 forwarding, eSIM) are not implemented for any model. Wear OS watches (Galaxy
 Watch4 and later) use a different system and are not supported.
 
 ## Features
 
-| Area | What works (in code + tests) |
-|---|---|
-| Transport | SAP over RFCOMM, WSM mutual authentication, AppCipher encryption, multi-channel services |
-| Setup | Pair via Android's companion-device "watch" profile; optional first-time setup (OOBE) for a factory-reset watch |
-| Notifications | Forwarding with icons, dismiss sync both ways, actions / quick replies |
-| Calls | Incoming call alerts, answer / reject, call log sync |
-| Messages | SMS list and reply |
-| Contacts | Encrypted contact sync |
-| Calendar | Events, edits from the watch, alerts and reminders |
-| Weather | Open-Meteo forecast pushed to the watch's weather app |
-| Media | Music control, music / photo transfer to the watch, voice memos and photos from the watch |
-| Location | Phone GPS for the watch (opt-in) |
-| Internet | Web proxy through the phone (local-network destinations blocked) |
-| Health | Samsung Health data mapped to Health Connect (partial) |
-| Camera | Camera remote: the watch's Camera Controller takes pictures with the phone's camera (shutter, timer, zoom, flash, lens; thumbnail on the watch; no live preview on the watch) |
-| ECG | Off by default; turned on only after accepting the terms (and a date of birth, 22+). Receives each recording from the watch's ECG app, shows the waveform with the watch's own result, exports PDF/CSV, and on Android 16+ can save it to Health Connect medical records. Not a medical device; not yet tried with a real watch ([services/ecg/ECG.md](services/ecg/ECG.md)) |
-| Watch faces and apps | See the watch's faces, switch between them, reorder them and remove ones you installed; the last list stays visible while the watch is away ([services/hostmanager/WATCHFACES.md](services/hostmanager/WATCHFACES.md)). Experimental: install a `.tpk`/`.wgt` file you already have (Developer options); the watch accepts files with their original Galaxy Store signature ([services/packages/INSTALL.md](services/packages/INSTALL.md)) |
-| Other | Find my phone, alarms |
+The last column is what has been tried on a real Galaxy Watch3 (FINDINGS.md §71).
+
+| Area | What works (in code + tests) | On a real Watch3 |
+|---|---|---|
+| Transport | SAP over RFCOMM, WSM mutual authentication, AppCipher encryption, multi-channel services | Works, with Samsung's library and with the open-source WSM |
+| Setup | Pair via Android's companion-device "watch" profile; optional first-time setup (OOBE) for a factory-reset watch | Works, including setup of a factory-reset watch |
+| Notifications | Forwarding with icons, dismiss sync both ways, actions / quick replies | Forwarding and reply work; dismiss sync not tried |
+| Calls | Incoming call alerts, answer / reject, call log sync | Alert with the caller's name and call log work; answering not testable on the emulator |
+| Messages | SMS list and reply | Replying to an SMS notification works; the watch's Messages app not tried |
+| Contacts | Encrypted contact sync | Works |
+| Calendar | Events, edits from the watch, alerts and reminders | Events and live changes work; edits from the watch and alerts not tried |
+| Weather | Open-Meteo forecast pushed to the watch's weather app; Celsius or Fahrenheit from Android's setting | Works |
+| Media | Music control, music / photo transfer to the watch (also from any app's Share menu), voice memos and photos from the watch | Music control works; **sending photos or music to the watch fails**; from the watch not tried |
+| Location | Phone GPS for the watch (opt-in) | Not checked |
+| Internet | Web proxy through the phone (local-network destinations blocked) | Not tried |
+| Health | Samsung Health data mapped to Health Connect (partial) | Sync runs; no data recorded yet |
+| Camera | Camera remote: the watch's Camera Controller takes pictures with the phone's camera (shutter, timer, zoom, flash, lens; thumbnail on the watch; no live preview on the watch) | Not tried |
+| ECG | Off by default; turned on only after accepting the terms (and a date of birth, 22+). Receives each recording from the watch's ECG app, shows the waveform with the watch's own result, exports PDF/CSV, and on Android 16+ can save it to Health Connect medical records. Not a medical device; not yet tried with a real watch ([services/ecg/ECG.md](services/ecg/ECG.md)) | Not tried |
+| Watch faces and apps | See the watch's faces, switch between them, reorder them and remove ones you installed; the last list stays visible while the watch is away ([services/hostmanager/WATCHFACES.md](services/hostmanager/WATCHFACES.md)). Experimental: install a `.tpk`/`.wgt` file you already have (Developer options); the watch accepts files with their original Galaxy Store signature ([services/packages/INSTALL.md](services/packages/INSTALL.md)) | Listing and switching work; reordering, removing and installing not tried |
+| Other | Find my phone, alarms | Find my phone works; alarms show and dismiss from the watch, which offers no snooze |
 
 [ARCHITECTURE.md](ARCHITECTURE.md) maps the code and explains the protocol terms.
 Per-feature protocol notes live next to the code in `services/*/*.md`;

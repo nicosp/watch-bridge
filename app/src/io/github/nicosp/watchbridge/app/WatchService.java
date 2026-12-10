@@ -195,12 +195,7 @@ public class WatchService extends Service {
             @Override public void onData(SapService svc, SapConnection.Session s, byte[] payload) {
                 if (svc.profile.equals("/system/filetransfer")) { SaftHub.onData(svc, payload); return; }   // SAFT engines, not the router
                 if (svc.profile.equals(FeatureExchange.PROFILE)) { onFeatureExchange(c, svc, payload); return; }
-                if (svc.profile.equals("/app/gallery/transfer") && payload.length < 600)              // photo sends: the whole control message
-                    Log.i(TAG, "gallery from watch: " + new String(payload, java.nio.charset.StandardCharsets.UTF_8));
-                if (svc.profile.equals("/system/calendar") || svc.profile.equals("/system/fmp")) {   // which requests the watch makes
-                    java.util.regex.Matcher mm = java.util.regex.Pattern.compile("\"msgId\"\\s*:\\s*\"([^\"]+)\"").matcher(new String(payload, java.nio.charset.StandardCharsets.UTF_8));
-                    Log.i(TAG, svc.profile.substring(svc.profile.lastIndexOf('/') + 1) + " from watch: " + (mm.find() ? mm.group(1) : "(no msgId)"));
-                }
+                logFromWatch(svc.profile, payload);
                 if (!Features.enabled(WatchService.this, svc.profile)) { Log.d(TAG, "feature off, dropped " + svc.profile); return; }
                 // off the reader thread; one at a time, in order
                 router.execute(() -> {
@@ -455,6 +450,20 @@ public class WatchService extends Service {
     static void onSetupState(io.github.nicosp.watchbridge.services.HostManagerSession.State st) {
         WatchService w = sInstance; if (w == null) return;
         if (st == io.github.nicosp.watchbridge.services.HostManagerSession.State.OOBE_DONE) WatchStore.setNewWatch(w, null);   // done: normal mode from now on
+    }
+
+    /** Services whose requests from the watch are logged by msgId (FINDINGS 71), and the one whose
+     *  short control messages are logged whole (photo sends to the watch, still failing). */
+    private static final java.util.Set<String> LOG_MSG_ID = java.util.Set.of("/system/calendar", "/system/fmp");
+    private static final String LOG_WHOLE = "/app/gallery/transfer";
+    private static final java.util.regex.Pattern MSG_ID = java.util.regex.Pattern.compile("\"msgId\"\\s*:\\s*\"([^\"]+)\"");
+    private static void logFromWatch(String profile, byte[] payload) {
+        boolean whole = profile.equals(LOG_WHOLE) && payload.length < 600;
+        if (!whole && !LOG_MSG_ID.contains(profile)) return;
+        String s = new String(payload, java.nio.charset.StandardCharsets.UTF_8), name = profile.substring(profile.lastIndexOf('/') + 1);
+        if (whole) { Log.i(TAG, name + " from watch: " + s); return; }
+        java.util.regex.Matcher m = MSG_ID.matcher(s);
+        Log.i(TAG, name + " from watch: " + (m.find() ? m.group(1) : "(no msgId)"));
     }
 
     static String connectedAddress() { WatchService w = sInstance; return w == null ? null : w.connectedAddr; }

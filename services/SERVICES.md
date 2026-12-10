@@ -91,7 +91,10 @@ does the on-screen call UI control.
 - Transport and crypto: done; WSM v2 also in open-source Java (re/WSM-PROTOCOL.md).
 - Every service in table B marked implemented has a codec with unit tests, and
   many have a simulated-watch stage (sim-test/), run for every watch model.
-- Not yet confirmed on a real watch: everything above the transport. Message
+- On a real Galaxy Watch3 (FINDINGS.md §71): host manager and setup, bcmservice,
+  notifications, calendar, contacts, call log, call alerts, find my phone, alarms,
+  watch faces, weather and music control work; photo and music transfer to the watch
+  fails (the watch never answers the file's SAFT setup); the rest is untried. Message
   fields come from Samsung's decompiled apps; `TODO(capture)` in the specs marks
   what a capture should confirm.
 - Channel ids, profiles, roles and QoS: SAP-REGISTRY.md (from Samsung's

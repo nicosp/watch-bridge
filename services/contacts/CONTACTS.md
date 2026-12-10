@@ -542,7 +542,9 @@ How changes are detected:
 | call log `CallLog.Calls` (non-Samsung path) | same; `READ_CALL_LOG`/`WRITE_CALL_LOG` are hard-restricted permissions (only usable by the default dialer, or after the user allows them through the restricted-settings flow; Play policy limits them) |
 
 Change detection for us: `ContentObserver` on `ContactsContract.AUTHORITY_URI`
-(notifyForDescendants), debounced 2 s. Diff
+(notifyForDescendants), debounced 2 s. Registering it fails without contacts permission;
+retry it at the next connection, as the permission may come later (the call log observer
+likewise; FINDINGS §71). Diff
 `contact_last_updated_timestamp > lastTs` (insert/update) and the set difference of
 all `RawContacts._ID` (deleted=0) against our stored map (delete). You may also use
 `DeletedContacts` (API 18+) for deletes.

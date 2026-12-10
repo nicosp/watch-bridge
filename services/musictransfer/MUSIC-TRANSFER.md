@@ -231,8 +231,13 @@ Nothing is written to phone storage by this service (VERIFIED).
 
 **Implemented:** `services/musictransfer/MusicTransferCodec.java` (tests `MusicTransferTests`),
 routed by `WatchRouter`; files go over SAFT (`filetransfer/Saft.java`, `app/.../SaftHub`,
-`MediaPush`). Manual sends only: the phone answers the watch's auto-sync setting and start
-requests as disabled (`settingInd(false)`, `startRspDisabled`), as with auto-sync off.
+`MediaPush`; picked in the app or shared from another app, `ShareActivity`). Manual sends only:
+the phone answers the watch's auto-sync setting and start requests as disabled
+(`settingInd(false)`, `startRspDisabled`), as with auto-sync off.
+
+**On a real Watch3 the file is not taken (open).** The watch answers `musictransfer-manual-start-rsp`,
+but never answers the track's `filetransfer-setup-req`, so the send fails after the 10 s setup timer.
+Photos fail the same way; see services/gallery/GALLERY.md §6a and FINDINGS §71.
 
 ## Part C — History: our first code (deleted), right / wrong (music)
 

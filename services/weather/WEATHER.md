@@ -268,6 +268,10 @@ B) Watch pull (user opens weather on watch / pull-to-refresh):
   - `999.0` passes through as `999` (missing).
 - The unit is in `SETTING_INFO.SETTING_TEMP_SCALE`, `CITY_TEMP_SCALE`, `DAY_INFO_TEMP_SCALE` and `HOUR_INFO_TEMP_SCALE`: **1 = Celsius, 0 = Fahrenheit**.
 - **The phone converts.** Send temperatures already in the unit you announce.
+- **Which unit (Watch Bridge).** Android's own preference first: Settings > System > Languages >
+  Regional preferences > Temperature, stored as the format locale's `mu` extension (`celsius` or
+  `fahrenhe`). Without it, Fahrenheit only where it is the everyday unit (US, LR, MM, BS, KY, PW, FM,
+  MH), else Celsius (`WeatherSource.usesCelsius`). Verified on a real Watch3 (FINDINGS §71).
 
 ### 4.2 Time
 | Field | Encoding |

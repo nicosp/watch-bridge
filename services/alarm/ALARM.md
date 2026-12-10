@@ -250,6 +250,8 @@ No ring broadcast or alarm content provider is public.
 **Detecting ring start and stop.**
 
 - Use a `NotificationListenerService`. While an alarm rings, the clock app (for example Google Clock `com.google.android.deskclock`, or AOSP DeskClock) posts a notification with `category == Notification.CATEGORY_ALARM`. Its posting is the start; its removal is the stop.
+  - Also require the notification to be pinned: `FLAG_ONGOING_EVENT`, `FLAG_NO_CLEAR` or `FLAG_FOREGROUND_SERVICE`. Since Android 14 a foreground-service notification may lack `FLAG_ONGOING_EVENT`: Google Clock on Android 17 posts its ringing alarm with `NO_CLEAR|FOREGROUND_SERVICE` only (FINDINGS §71), and requiring `ONGOING` alone missed every alarm.
+  - Check the active notifications when the listener connects, so an alarm that was already ringing is mirrored too.
 - From that notification you can synthesise:
   - `id`: a stable hash of the notification key.
   - `alarmName`: the notification title or text.
@@ -257,7 +259,8 @@ No ring broadcast or alarm content provider is public.
   - `alertTime` and `currentTime`: now.
   - `snz`: 1 if a Snooze action exists.
   - `active`: 1.
-  - Use 0 for the other ints, `unlimitedSnooze` -1, and `alarmSoundType` 0.
+  - `snzDuration` 1 (5 min) and `snzRepeat` 2 (3 times), Samsung Clock's defaults; `snzCount` 0, `unlimitedSnooze` -1, and `alarmSoundType` 0.
+  - On a real Watch3 the alarm shows and Dismiss works, but the watch offers no Snooze although `snz` is 1. Sending `unlimitedSnooze` 3 (a newer Clock) instead of -1 changed nothing. The cause is decided on the watch and still UNKNOWN (FINDINGS §71).
 - `AlarmManager.getNextAlarmClock()` gives only the next trigger time and a show intent. It is useful for checking that a CATEGORY_ALARM notification is really the alarm, but there is no ring event.
 
 **Snooze and dismiss.** Fire the notification's own action `PendingIntent`s ("Snooze"/"Dismiss"). This is the most reliable route. Alternatively, use `AlarmClock.ACTION_SNOOZE_ALARM` and `ACTION_DISMISS_ALARM` (API 23+, permission `com.android.alarm.permission.SET_ALARM`). These are activity intents, so background-activity-start limits apply; a CompanionDeviceManager association helps. Support varies by clock app.

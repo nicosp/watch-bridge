@@ -628,7 +628,10 @@ calendar for inserts on a non-Samsung phone should be the primary calendar
    `ACTION_TIMEZONE_CHANGED`, recompute the window, diff against the persisted
    snapshot, and send `calendar-update-ind` with `sequence+1`. Retry every 5 s, 3
    times, until `calendar-update-ack`. Only push once `sequence >= 0`, that is
-   after the first change-req.
+   after the first change-req. Registering the observer fails without calendar
+   permission; retry it on each later message, because the permission may be
+   granted while the app runs (FINDINGS §71). Verified on a real Watch3: a change on
+   the phone was pushed and acknowledged within about 2 s.
 3. **Alerts (optional but valuable).** Samsung's trigger is Samsung-Calendar-only.
    Instead, listen for `CalendarContract.ACTION_EVENT_REMINDER` (requires being
    the alert handler) or poll `CalendarAlerts` where `state=1`. Then send

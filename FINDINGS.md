@@ -17,8 +17,10 @@ specs, which this log points to instead of repeating:
 
 **Current state (2026-12-10):** the app passes its unit tests, the simulated watch for seven
 watch models and its screen tests. On 2026-12-10 it set up a factory-reset Galaxy Watch3
-(SM-R850) from the Android emulator and then connected to it normally (§71); the individual
-services have not been checked one by one on the real watch yet. It covers every
+(SM-R850) from the Android emulator and then connected to it normally (§71). Checked one by one
+on that watch: notifications and replies, calendar, contacts, call log, incoming calls, find my
+phone, alarms (no snooze offered), watch faces, weather, music control. Sending photos or music
+to the watch fails (open); the rest is untried (README.md feature table). It covers every
 service services/SERVICES.md marks implemented, including ECG behind consent, and has an experimental
 open-source WSM v2 (§68), which logged in to the real Watch3 as well (§71). The protocol is expected to work on all Tizen watches from the Gear S2
 on (§63–§64).
@@ -838,6 +840,13 @@ on the watch reached the player (`onPause`, `onPlay`, `onSkipToNext`), and the n
 track went back to the watch. The watch subscribes to now-playing while its music screen is open.
 Players that publish no MediaSession show nothing: on the emulator that was YouTube Music while
 signed out, and Chrome. Pushes and subscriptions are now logged.
+
+**SMS replies.** Works through the notification: with READ_SMS and SEND_SMS granted, an
+emulated SMS (`adb emu sms send`) showed on the watch as Google Messages' notification, and Reply
+on the watch (with a quick response) came back as notification action 1 with the text. Google
+Messages sent it (stored as a sent SMS) and the updated notification went back to the watch. Not
+yet tested: sending from the watch's own Messages app (`send_message` on `/app/minimessage`,
+sent by Watch Bridge itself).
 
 **Weather unit.** Watch Bridge now honours Android's own temperature preference (Regional
 preferences, the locale's `mu` extension) before falling back to the region; before, an English
