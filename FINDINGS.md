@@ -19,8 +19,8 @@ specs, which this log points to instead of repeating:
 watch models and its screen tests. On 2026-12-10 it set up a factory-reset Galaxy Watch3
 (SM-R850) from the Android emulator and then connected to it normally (§71). Checked one by one
 on that watch: notifications and replies, calendar, contacts, call log, incoming calls, find my
-phone, alarms (no snooze offered), watch faces, weather, music control. Sending photos or music
-to the watch fails (open); the rest is untried (README.md feature table). It covers every
+phone, alarms (no snooze offered), watch faces, weather, music control, installing a watch face,
+sending photos and music to the watch; the rest is untried (README.md feature table). It covers every
 service services/SERVICES.md marks implemented, including ECG behind consent, and has an experimental
 open-source WSM v2 (§68), which logged in to the real Watch3 as well (§71). The protocol is expected to work on all Tizen watches from the Gear S2
 on (§63–§64).
@@ -473,7 +473,8 @@ Corrects §16–§17: SAFT is its own connection to `/system/filetransfer` with 
 JSON `filetransfer-*`, 101 data), sender = provider; spec services/filetransfer/SAFT-WIRE.md,
 engine `Saft.java`, `SaftHub`, `MediaSaver`. The transport gained extra channels per service and
 the `initiate` flag. Voice memo, gallery and music transfer use it (VOICEMEMO.md, GALLERY.md,
-MUSIC-TRANSFER.md); auto-sync is answered as disabled. Reminders get Samsung's no-Reminder-app
+MUSIC-TRANSFER.md); music auto-sync is answered as disabled, gallery auto-sync is not answered
+(as Samsung, §71). Reminders get Samsung's no-Reminder-app
 answer (REMINDER.md).
 
 ## 53. Contacts (2026-11-22)
@@ -819,18 +820,23 @@ Snooze, although we send `snz` 1; the top side button also sent `dismiss-alarm`.
 the watch decides this itself. Not `unlimitedSnooze`: sending 3 (a newer Samsung Clock's version)
 instead of -1 changed nothing.
 
-**Sending photos and music to the watch: fails (open).** First test on a real watch. The batch
-start works: the watch answers `gallerytransfer-manual-start-rsp {"result":"success",
-"sendDelay":3000,"list":[],"version":3}` (music likewise). The file's `filetransfer-setup-req`
-then gets no answer, and the send fails with reason 4 after the 10 s setup timer (Samsung's too).
-Contacts files over the same SAFT code reach the watch in under a second. Ruled out: waiting the
-watch's `sendDelay` first (Samsung ignores it); sending the real local path instead of the
-synthetic one; image format, resolution and size (the setup carries only name, path and size, and
-a watch over its limit answers with error 11). The watch agents are the ones discovery reports
-(gallery 16604, contacts 16605, music 16606). Remaining difference: contacts go to a background
-service, photos and music to the Gallery and Music apps; how Tizen routes a setup to them is not in
-any code we have. Next step: a capture of a Samsung phone sending a photo to a Watch3. Transfers
-now log their setup fields and the watch's gallery replies.
+**Sending photos and music to the watch: works.** The watch's Gallery and Music apps did take
+the file, but our sender threw away their answer. They save the incoming file hidden, as
+`.<name>` (for example `.42.jpg` in the watch's `media/Images` folder), and the watch names the
+`filetransfer-setup-rsp` after that file: we send `"fileName":"42.jpg"` and get back
+`{"msgId":"filetransfer-setup-rsp","fileName":".42.jpg","reason":-1,"result":0}`. Our sender
+matched the answer by name, so it ignored it and failed with reason 4 after the 10 s setup timer.
+The watch's package manager keeps the name we send, which is why contacts files and package
+installs worked. Samsung's sender (`FTProviderImpl`) never looks at the name in a setup answer: it
+takes it for the file in progress. `Saft.java` now does the same for the setup answer, the
+`complete-req` and a `cancel-req`. Verified on the watch: a photo shows in the watch's Gallery and
+a song plays in its Music app; each takes about a second. Found by reading the watch's own log:
+on a retail watch `dlogutil` is refused, but the sdb shell user is in group `log` and can read
+`/dev/log_main` and `/dev/log_system`.
+
+Also from the log: with auto-sync off, Samsung never answers the watch's
+`gallerytransfer-start-req` (`SAGalleryTransferFTService`), so we no longer answer it either. Music
+still answers its start request as disabled.
 
 **Share with.** Photos and songs shared from any app ("Send to watch" in the share sheet,
 `ShareActivity`, as Samsung's `SAGAlleryShareActivity`) go through the same path as the Photos

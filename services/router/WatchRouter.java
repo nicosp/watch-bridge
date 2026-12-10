@@ -486,7 +486,10 @@ public final class WatchRouter {
         String id = strField(s, "msgId"); if (id == null) return;
         switch (id) {
             case GalleryCodec.MANUAL_START_RSP: { List<String> f = new ArrayList<>(); for (GalleryCodec.Item i : GalleryCodec.parseList(s)) f.add(i.filename); actions.pushDuplicates(P_GALLERY_TX, f); break; }
-            case GalleryCodec.START_REQ: replier.reply(P_GALLERY_TX, GalleryCodec.startRspDisabled(GalleryCodec.tidOf(s))); break;
+            // Auto-sync request (the watch also sends it during a manual send). With auto-sync off Samsung
+            // never answers: it ignores it while sending, else closes the connection (TX:419-447). A
+            // "disable" answer mid-send made a real Watch3 ignore the file that followed (GALLERY.md §6a).
+            case GalleryCodec.START_REQ: break;
             case GalleryCodec.END_RSP: case GalleryCodec.MANUAL_END_RSP: actions.pushEnded(P_GALLERY_TX); break;
             case GalleryCodec.CANCEL_REQ: actions.pushCancelled(P_GALLERY_TX, strField(s, "reason")); break;
             case GalleryCodec.SEND_REQ: break;                              // auto-sync request: we offered nothing

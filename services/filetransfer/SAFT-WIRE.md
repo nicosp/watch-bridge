@@ -34,7 +34,7 @@ names are internal:
 | OpCodes 500..509 (`MSG_FT_SETUP_REQ=500` …) are wire values | **Wrong.** They are Android `Handler` `Message.what` codes inside the Accessory Service process (`FTProviderImpl.EventHandler.handleMessage` switches on `message.what`). They never go on air. | VERIFIED |
 | Param keys `FileName, FileSize, SourcePath, DestinationPath, FileURI, PeerId, AccessoryId` | These are the **IPC** keys (`SendFileRequestV2`). The on-air keys are `msgId, transId, fileName, filePath, fileSize, peerId, containerId, accId` (+ optional `fileLastModified`, `fileAuthor`). No `id`, `accepted`, `progress` (as an IPC key), `errorCode` or `errorMsg` exist on air. Acceptance is `result:0` and the error code is `reason`. | VERIFIED |
 | `setupRequest(...)` carries a destination path | **Wrong.** `SetupRequest.toJson()` does not serialize `destinationFilePath`. The receiver chooses where to store the file. | VERIFIED |
-| `setupResponse(id, accepted)` | Wrong shape. The real one is `{"msgId":"filetransfer-setup-rsp","result":0\|1,"reason":int,"fileName":str}`. There is no id; responses are matched by **fileName**. | VERIFIED |
+| `setupResponse(id, accepted)` | Wrong shape. The real one is `{"msgId":"filetransfer-setup-rsp","result":0\|1,"reason":int,"fileName":str}`. There is no id. Samsung's sender takes a setup answer for the file in progress without checking `fileName` (a Watch3's Gallery and Music answer with a hidden `.<name>`, FINDINGS §71); cancel answers are checked by name. | VERIFIED |
 | `cancel(id)` | Wrong shape. The real one is `{"msgId":"filetransfer-cancel-req","reason":int,"fileName":str}`. | VERIFIED |
 | Data frame = `[0x01][chunk bytes]` | **Right.** Max payload is 32767 bytes on BT/mobile and 61608 bytes on Wi-Fi, so the frame is at most 32768 or 61609 bytes. | VERIFIED |
 | Chunk size depends on the transport | Right (see §2.3). | VERIFIED |
@@ -100,7 +100,7 @@ The current engine follows §2 for the control plane and keeps the `0x01` data f
 - **transId:** a signed 32-bit int.
   - The Accessory Service uses `rng.nextInt()` (`ST/core/SAFTManager.java:375-381`), unless the source path ends in `_tx<N>`, in which case it uses N (`SAFTManager(re):1072-1077`).
   - The SDK has its own `getUniqueId()`, `mRng.setSeed(currentTimeMillis); return mRng.nextInt();` (`SDK/SAFileTransfer.java` near `getUniqueId`).
-  - transId appears **only in the setup request**. Every later message is correlated by `fileName` (`ST/FileTransferUtil.java:556-570`: `return ctrlResponse.getFileName().equals(setupRequest.getFileName());`).
+  - transId appears **only in the setup request**. Later messages carry `fileName`, and some are checked against it (`ST/FileTransferUtil.java:556-570`: `return ctrlResponse.getFileName().equals(setupRequest.getFileName());`, used for cancel requests and answers). The sender does not check it on the setup answer (`FTProviderImpl` builds it with its own request's name). A Watch3's Gallery and Music answer with the hidden name they save to, `.<name>` (FINDINGS §71), so a sender must not match the setup answer by name.
 
   **VERIFIED**
 - **fileName:** the basename of the source file (`file.getName()`, `SDKMgr(re):346`; `SAFTManager(re):1086`). **VERIFIED**

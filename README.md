@@ -14,8 +14,7 @@ interoperability. This project is not affiliated with or endorsed by Samsung.
 > **Status: experimental.** Everything is unit-tested and runs against a
 > simulated watch on the Android emulator. One real watch so far, a Galaxy
 > Watch3 on the emulator: setup and most everyday features work, some are
-> still untried and sending photos or music to the watch fails (see the
-> table below and [FINDINGS.md §71](FINDINGS.md)). Expect rough edges. Read
+> still untried (see the table below and [FINDINGS.md §71](FINDINGS.md)). Expect rough edges. Read
 > [Safety](#safety) before connecting a watch you care about.
 
 ## Supported phones
@@ -68,7 +67,7 @@ The last column is what has been tried on a real Galaxy Watch3 (FINDINGS.md §71
 | Contacts | Encrypted contact sync | Works |
 | Calendar | Events, edits from the watch, alerts and reminders | Events and live changes work; edits from the watch and alerts not tried |
 | Weather | Open-Meteo forecast pushed to the watch's weather app; Celsius or Fahrenheit from Android's setting | Works |
-| Media | Music control, music / photo transfer to the watch (also from any app's Share menu), voice memos and photos from the watch | Music control works; **sending photos or music to the watch fails**; from the watch not tried |
+| Media | Music control, music / photo transfer to the watch (also from any app's Share menu), voice memos and photos from the watch | Music control, and sending photos and music to the watch, work; from the watch not tried |
 | Location | Phone GPS for the watch (opt-in) | Not checked |
 | Internet | Web proxy through the phone (local-network destinations blocked) | Not tried |
 | Health | Samsung Health data mapped to Health Connect (partial) | Sync runs; no data recorded yet |

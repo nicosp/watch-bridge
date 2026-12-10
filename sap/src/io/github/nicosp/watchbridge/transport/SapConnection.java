@@ -485,7 +485,8 @@ public class SapConnection {
             }
             sendOnSession(s, SapMessages.capResponse(3, 1, providers), false);
             int nsvc = 0; for (CapProvider p : providers) nsvc += p.services.size();
-            Log.i(T, "answered capability query (" + nsvc + " services in " + providers.size() + " application records)");
+            Log.i(T, "answered capability query (" + nsvc + " services in " + providers.size() + " application records)"
+                    + (asked.isEmpty() ? "" : " for " + asked));
             if (s.sessionId == SapProtocol.CAP_RESERVED_SESSION && !capQuerySent) sendCapQuery(s);   // Samsung: then asks in turn
             if (s.sessionId == SapProtocol.CAP_RESERVED_SESSION) { capAnswered = true; openConsumersWhenReady(false); }
         } else if (type == SapProtocol.CAP_RESPONSE) {

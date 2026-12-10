@@ -317,8 +317,9 @@ public class WatchRouterTests {
         w.route(WatchRouter.P_GALLERY_TX, u("{\"msgId\":\"gallerytransfer-manual-start-rsp\",\"result\":\"success\",\"list\":[{\"filename\":\"/storage/emulated/0/DCIM/a.jpg\",\"size\":9}]}"));
         w.route(WatchRouter.P_GALLERY_TX, u("{\"msgId\":\"gallerytransfer-manual-end-rsp\"}"));
         ok("gallery send: duplicates and end reported", r.push.contains("/app/gallery/transfer:dup[/storage/emulated/0/DCIM/a.jpg];") && r.push.contains("/app/gallery/transfer:end;"));
+        int before = r.replies.size();
         w.route(WatchRouter.P_GALLERY_TX, u("{\"msgId\":\"gallerytransfer-start-req\",\"tID\":7}"));
-        ok("auto-sync request -> start-rsp disable", r.replies.get(r.replies.size() - 1).equals(T + "{\"msgId\":\"gallerytransfer-start-rsp\",\"tID\":7,\"result\":\"disable\",\"reason\":\"disable\",\"list\":[],\"version\":3}"));
+        ok("auto-sync request -> no answer (as Samsung with auto-sync off)", r.replies.size() == before && !String.join(";", r.ev).contains("gallerytransfer-start-req"));
         ok("manual-start-ind (no tID), face data empty, stop, end", new String(GalleryCodec.manualStartInd(java.util.Arrays.asList(new GalleryCodec.Item("/x/a.jpg", 5))), java.nio.charset.StandardCharsets.UTF_8)
                 .equals("{\"msgId\":\"gallerytransfer-manual-start-ind\",\"result\":\"success\",\"reason\":\"enable\",\"list\":[{\"size\":5,\"filename\":\"/x/a.jpg\"}],\"version\":3}")
             && new String(GalleryCodec.faceDataEmpty(4, "/x/a.jpg"), java.nio.charset.StandardCharsets.UTF_8).equals("{\"msgId\":\"gallerytransfer-send-face-data\",\"tID\":4,\"filename\":\"/x/a.jpg\",\"orientation\":\"\",\"width\":\"\",\"height\":\"\",\"count\":\"0\",\"list\":[]}")

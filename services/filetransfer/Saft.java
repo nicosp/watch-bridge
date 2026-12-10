@@ -86,18 +86,27 @@ public final class Saft {
         String id = o.optString("msgId"), name = o.optString("fileName", null);
         try {
             if (id.equalsIgnoreCase(SETUP_REQ)) onSetupReq(o);
-            else if (id.equalsIgnoreCase(SETUP_RSP)) { Job j = sending; if (j != null && eq(name, j.name)) { j.result = o.optInt("result", 1); j.reason = o.optInt("reason", R_NONE); j.setupDone.countDown(); } }
+            // Sender side: the answers belong to the one file being sent, whatever name they carry. A
+            // Watch3's Gallery and Music receive into a hidden ".<name>" and answer with that name;
+            // Samsung's sender (FTProviderImpl) likewise ignores it and uses its own.
+            else if (id.equalsIgnoreCase(SETUP_RSP)) {
+                Job j = sending;
+                if (j != null) {
+                    if (!eq(name, j.name)) log.log("saft: setup answer names " + name + " for " + j.name + " (taken: one file at a time)");
+                    j.result = o.optInt("result", 1); j.reason = o.optInt("reason", R_NONE); j.setupDone.countDown();
+                }
+            }
             else if (id.equalsIgnoreCase(PROGRESS)) { Job j = sending; if (j != null) j.listener.progress(o.optLong("progress")); }
             else if (id.equalsIgnoreCase(COMPLETE_REQ)) {
-                Job j = sending; boolean ok = j != null && eq(name, j.name) && j.sentAll;
-                link.ctrl(rsp(COMPLETE_RSP, ok, ok ? R_NONE : R_INVALID, name));
+                Job j = sending; boolean ok = j != null && j.sentAll;
+                link.ctrl(rsp(COMPLETE_RSP, ok, ok ? R_NONE : R_INVALID, j != null ? j.name : name));
                 if (ok) j.completed.countDown();
             } else if (id.equalsIgnoreCase(COMPLETE_RSP)) { In r = receiving; if (r != null && eq(name, r.s.fileName)) finishReceive(r, true, R_NONE); }
             else if (id.equalsIgnoreCase(CANCEL_REQ)) {
                 int reason = o.optInt("reason", R_USER_CANCEL);
                 Job j = sending; In r = receiving;
-                if (j != null && eq(name, j.name)) { link.ctrl(rsp(CANCEL_RSP, true, reason, name)); j.cancelReason = reason; j.setupDone.countDown(); j.completed.countDown(); }
-                else if (r != null && eq(name, r.s.fileName)) { link.ctrl(rsp(CANCEL_RSP, true, reason, name)); finishReceive(r, false, reason); }
+                if (r != null && eq(name, r.s.fileName)) { link.ctrl(rsp(CANCEL_RSP, true, reason, name)); finishReceive(r, false, reason); }
+                else if (j != null) { link.ctrl(rsp(CANCEL_RSP, true, reason, j.name)); j.cancelReason = reason; j.setupDone.countDown(); j.completed.countDown(); }
                 else log.log("saft: cancel for unknown file " + name);   // Samsung: ignored unless the name matches
             } else if (id.equalsIgnoreCase(ALIVE_REQ)) link.ctrl(rsp(ALIVE_RSP, true, R_NONE, name));
             // cancel-rsp, appalive-rsp and anything else: nothing to do

@@ -287,20 +287,17 @@ the chosen albums → `send-req` → send. Also honour `cancel-req`.
 
 **Implemented:** `services/gallery/GalleryCodec.java` (tests `GalleryTests`), routed by
 `WatchRouter` for both services; sends from the phone are manual (Photo Picker or the share sheet, `MediaPush`), and
-the watch's auto-sync start request is answered as disabled (`startRspDisabled`). Pictures and
+the watch's auto-sync start request gets no answer, as from Samsung with auto-sync off. Pictures and
 videos from the watch arrive over SAFT into the app's cache (`getCacheDir()/gallery/`) and are
 saved by `MediaSaver` to `Pictures/Watch` (videos to `Movies/Watch`), replacing our previous copy
 of the same name, as Samsung does.
 
-## 6a. On a real Watch3: the file is not taken (open)
+## 6a. On a real Watch3
 
-Sending a photo from the phone fails on a real Galaxy Watch3 (FINDINGS §71). `send-start-ind` and
-`manual-start-ind` are answered (`manual-start-rsp`, see the table above), but the file's
-`filetransfer-setup-req` (peerId = the watch's `/app/gallery/transfer` agent) gets no answer at all, and the
-send fails after the 10 s setup timer. Music (`/system/musictransfer`) fails the same way, while contacts files
-over the same SAFT code are taken at once. Ruled out: waiting `sendDelay` first, the real local path instead of
-the synthetic one, and the image's format, resolution and size. How the watch routes a setup to its Gallery and
-Music apps is not in any code we have; a capture from a Samsung phone is the next step.
+Sending works (FINDINGS §71). The watch's Gallery saves the incoming file hidden as `.<name>` in
+the watch's `media/Images` folder, and its `filetransfer-setup-rsp` carries that name
+(`".42.jpg"` for `"42.jpg"`). The sender must take the answer for the file in progress whatever
+its name, as Samsung's does; our sender used to match by name and timed out.
 
 ## 7. History: our first code (`services/media/MediaTransfer.java` and `services/filetransfer/SaftCodec.java`, deleted; `MEDIA.md`, superseded)
 * RIGHT: channel 4444 for gallery, and plain UTF-8 JSON with `"msgId"` (no header byte; now built by `GalleryCodec`).

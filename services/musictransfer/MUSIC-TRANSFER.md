@@ -235,9 +235,9 @@ routed by `WatchRouter`; files go over SAFT (`filetransfer/Saft.java`, `app/.../
 the phone answers the watch's auto-sync setting and start requests as disabled
 (`settingInd(false)`, `startRspDisabled`), as with auto-sync off.
 
-**On a real Watch3 the file is not taken (open).** The watch answers `musictransfer-manual-start-rsp`,
-but never answers the track's `filetransfer-setup-req`, so the send fails after the 10 s setup timer.
-Photos fail the same way; see services/gallery/GALLERY.md §6a and FINDINGS §71.
+**On a real Watch3 it works** (FINDINGS §71). The watch's Music app answers the track's
+`filetransfer-setup-req` with the hidden name it saves to (`".song.mp3"` for `"song.mp3"`); the
+sender takes the answer for the file in progress whatever its name, as Samsung's does.
 
 ## Part C — History: our first code (deleted), right / wrong (music)
 

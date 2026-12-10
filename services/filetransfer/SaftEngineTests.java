@@ -17,13 +17,19 @@ public class SaftEngineTests {
         final List<Integer> dataSizes = Collections.synchronizedList(new ArrayList<>());
         final ExecutorService toA = Executors.newSingleThreadExecutor(), toB = Executors.newSingleThreadExecutor();
         Saft a, b; volatile boolean dropData;
+        /** Rewrites what the receiver (b) sends before the sender sees it, e.g. a Watch3's ".name". */
+        volatile java.util.function.UnaryOperator<String> bRewrite;
         Pair(Saft.Receiver ra, Saft.Receiver rb) {
             a = new Saft(new Saft.Link() {
                 public void ctrl(byte[] j) { aCtrl.add(s(j)); toB.execute(() -> b.onMessage(j)); }
                 public void data(byte[] f) { dataSizes.add(f.length); if (!dropData) toB.execute(() -> b.onMessage(f)); }
             }, ra, null);
             b = new Saft(new Saft.Link() {
-                public void ctrl(byte[] j) { bCtrl.add(s(j)); toA.execute(() -> a.onMessage(j)); }
+                public void ctrl(byte[] j) {
+                    bCtrl.add(s(j));
+                    byte[] w = bRewrite == null ? j : bRewrite.apply(s(j)).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    toA.execute(() -> a.onMessage(w));
+                }
                 public void data(byte[] f) { toA.execute(() -> a.onMessage(f)); }
             }, rb, null);
             a.pacingMs = 0; b.pacingMs = 0;
@@ -63,6 +69,14 @@ public class SaftEngineTests {
             p.bCtrl.get(p.bCtrl.size() - 2).contains("\"progress\":" + file.length) && p.bCtrl.get(p.bCtrl.size() - 1).startsWith("{\"msgId\":\"filetransfer-complete-req\"")
             && p.aCtrl.get(p.aCtrl.size() - 1).equals("{\"msgId\":\"filetransfer-complete-rsp\",\"result\":0,\"reason\":-1,\"fileName\":\"song.mp3\"}"));
         ok("first sender message is the setup-req (no data before setup-rsp)", p.aCtrl.get(0).startsWith("{\"msgId\":\"filetransfer-setup-req\""));
+
+        // ---- a Watch3's Gallery/Music answer with a hidden ".<name>" (FINDINGS §71): still this file
+        Sink wd = new Sink(); Pair pd = new Pair(null, wd); Result rd = new Result();
+        pd.bRewrite = j -> j.replace("\"fileName\":\"42.jpg\"", "\"fileName\":\".42.jpg\"");
+        byte[] photo = new byte[40000]; new Random(2).nextBytes(photo);
+        pd.a.send("42.jpg", "/storage/emulated/0/DCIM/Camera/42.jpg", new ByteArrayInputStream(photo), photo.length, "16604", "14098", 1, rd);
+        ok("answers named \".42.jpg\" still complete the send of 42.jpg", rd.done.await(5, TimeUnit.SECONDS) && rd.ok && wd.done.await(5, TimeUnit.SECONDS) && wd.ok
+            && Arrays.equals(wd.out.toByteArray(), photo) && pd.aCtrl.get(pd.aCtrl.size() - 1).equals("{\"msgId\":\"filetransfer-complete-rsp\",\"result\":0,\"reason\":-1,\"fileName\":\"42.jpg\"}"));
 
         // progress every 5th chunk
         byte[] f2 = new byte[1000 * 11]; Sink w2 = new Sink(); Pair p2 = new Pair(null, w2); p2.a.chunk = 1000; Result r2 = new Result();
