@@ -65,6 +65,17 @@
         <activity android:name=".app.EcgActivity" android:exported="false" android:label="@string/ecg_title"/>
         <activity android:name=".app.EcgConsentActivity" android:exported="false" android:label="@string/ecg_title"/>
         <activity android:name=".app.EcgRecordingActivity" android:exported="false" android:label="@string/ecg_title"/>
+        <!-- "Share with": photos and music from any app (Samsung: SAGAlleryShareActivity) -->
+        <activity android:name=".app.ShareActivity" android:exported="true" android:label="@string/share_label"
+                  android:theme="@android:style/Theme.NoDisplay" android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <action android:name="android.intent.action.SEND_MULTIPLE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="image/*"/>
+                <data android:mimeType="audio/*"/>
+            </intent-filter>
+        </activity>
         <activity android:name=".app.WatchFacesActivity" android:exported="false" android:label="@string/main_watch_faces"/>
         <activity android:name=".app.CameraActivity" android:exported="false" android:label="@string/camera_title"
                   android:screenOrientation="portrait" android:excludeFromRecents="true" android:taskAffinity=".camera"/>

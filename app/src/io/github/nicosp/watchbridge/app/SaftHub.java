@@ -100,6 +100,8 @@ final class SaftHub {
             Saft e = senderEngine();
             // peerId = the watch's agent for the target app, containerId = ours (SAFT-WIRE §1.2); agent-id string format is UNKNOWN: decimal
             android.content.Context cx = WatchService.appContext();
+            Log.i(TAG, "send " + f.getName() + " (" + f.length() + " B) for " + appProfile + " as " + filePath + ": watch agent "
+                    + (watchAgent == null ? "UNKNOWN" : Compat.agentId(cx, watchAgent)) + ", ours " + Compat.agentId(cx, app.agentId));
             e.send(f.getName(), filePath, new FileInputStream(f), f.length(), watchAgent == null ? "" : Compat.agentId(cx, watchAgent), Compat.agentId(cx, app.agentId), Compat.accId(cx), l);
         } catch (Exception ex) { Log.w(TAG, "send " + f.getName() + ": " + ex); l.done(false, Saft.R_CHANNEL_IO); }
     }

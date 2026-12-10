@@ -195,6 +195,8 @@ public class WatchService extends Service {
             @Override public void onData(SapService svc, SapConnection.Session s, byte[] payload) {
                 if (svc.profile.equals("/system/filetransfer")) { SaftHub.onData(svc, payload); return; }   // SAFT engines, not the router
                 if (svc.profile.equals(FeatureExchange.PROFILE)) { onFeatureExchange(c, svc, payload); return; }
+                if (svc.profile.equals("/app/gallery/transfer") && payload.length < 600)              // photo sends: the whole control message
+                    Log.i(TAG, "gallery from watch: " + new String(payload, java.nio.charset.StandardCharsets.UTF_8));
                 if (svc.profile.equals("/system/calendar") || svc.profile.equals("/system/fmp")) {   // which requests the watch makes
                     java.util.regex.Matcher mm = java.util.regex.Pattern.compile("\"msgId\"\\s*:\\s*\"([^\"]+)\"").matcher(new String(payload, java.nio.charset.StandardCharsets.UTF_8));
                     Log.i(TAG, svc.profile.substring(svc.profile.lastIndexOf('/') + 1) + " from watch: " + (mm.find() ? mm.group(1) : "(no msgId)"));

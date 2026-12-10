@@ -812,6 +812,23 @@ Snooze, although we send `snz` 1; the top side button also sent `dismiss-alarm`.
 the watch decides this itself. Not `unlimitedSnooze`: sending 3 (a newer Samsung Clock's version)
 instead of -1 changed nothing.
 
+**Sending photos and music to the watch: fails (open).** First test on a real watch. The batch
+start works: the watch answers `gallerytransfer-manual-start-rsp {"result":"success",
+"sendDelay":3000,"list":[],"version":3}` (music likewise). The file's `filetransfer-setup-req`
+then gets no answer, and the send fails with reason 4 after the 10 s setup timer (Samsung's too).
+Contacts files over the same SAFT code reach the watch in under a second. Ruled out: waiting the
+watch's `sendDelay` first (Samsung ignores it); sending the real local path instead of the
+synthetic one; image format, resolution and size (the setup carries only name, path and size, and
+a watch over its limit answers with error 11). The watch agents are the ones discovery reports
+(gallery 16604, contacts 16605, music 16606). Remaining difference: contacts go to a background
+service, photos and music to the Gallery and Music apps; how Tizen routes a setup to them is not in
+any code we have. Next step: a capture of a Samsung phone sending a photo to a Watch3. Transfers
+now log their setup fields and the watch's gallery replies.
+
+**Share with.** Photos and songs shared from any app ("Send to watch" in the share sheet,
+`ShareActivity`, as Samsung's `SAGAlleryShareActivity`) go through the same path as the Photos
+and Music buttons. Verified from Google Photos up to the transfer above.
+
 **Weather unit.** Watch Bridge now honours Android's own temperature preference (Regional
 preferences, the locale's `mu` extension) before falling back to the region; before, an English
 (United States) phone always got Fahrenheit.

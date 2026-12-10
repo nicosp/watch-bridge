@@ -94,7 +94,7 @@ final class WatchActions implements WatchRouter.Actions {
     @Override public void galleryOpenSendUi() {
         try { ctx.startActivity(new android.content.Intent(ctx, MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) { Log.w(TAG, "open UI: " + e.getMessage()); }
     }
-    @Override public void pushDuplicates(String profile, java.util.List<String> f) { MediaPush.onDuplicates(f); }
+    @Override public void pushDuplicates(String profile, java.util.List<String> f) { Log.i("MediaPush", "watch ready on " + profile + ", already has " + f.size() + " of the files"); MediaPush.onDuplicates(f); }
     @Override public void pushEnded(String profile) { MediaPush.onEnded(); }
     @Override public void pushCancelled(String profile, String reason) { MediaPush.onCancelled(reason); }
     @Override public void musicWatchInfo(String json) { Log.i(TAG, "music transfer: " + trim(json)); }

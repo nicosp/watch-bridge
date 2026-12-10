@@ -263,6 +263,18 @@
 
     <!-- Transfers -->
     <string name="media_busy">Already sending to the watch</string>
+    <string name="share_label">Send to watch</string>
+    <string name="share_not_connected">The watch isn\'t connected</string>
+    <string name="share_photos_off">Sending photos to the watch is switched off in Watch Bridge</string>
+    <string name="share_music_off">Sending music to the watch is switched off in Watch Bridge</string>
+    <plurals name="share_sending_photos">
+        <item quantity="one">Sending %d photo to the watch</item>
+        <item quantity="other">Sending %d photos to the watch</item>
+    </plurals>
+    <plurals name="share_sending_music">
+        <item quantity="one">Sending %d song to the watch</item>
+        <item quantity="other">Sending %d songs to the watch</item>
+    </plurals>
     <string name="media_failed">Sending to the watch failed</string>
     <string name="media_full">Watch storage is full</string>
     <string name="media_photos_sent">Photos sent to the watch</string>
