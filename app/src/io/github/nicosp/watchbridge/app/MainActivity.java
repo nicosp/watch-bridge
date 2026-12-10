@@ -153,8 +153,9 @@ public class MainActivity extends Activity {
                 v -> startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + getPackageName())))));
         if (Features.enabled(this, "/system/watch_pedometer") && HealthBridge.available(this) && checkSelfPermission("android.permission.health.WRITE_STEPS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
             rows.add(() -> item(R.string.check_health, R.string.check_health_action, v -> {
-                try { startActivity(new Intent(android.health.connect.HealthConnectManager.ACTION_MANAGE_HEALTH_PERMISSIONS).putExtra(Intent.EXTRA_PACKAGE_NAME, getPackageName())); }
-                catch (Exception e) { Ui.toast(this, getString(R.string.check_health_unavailable, e.getMessage())); }
+                // Health Connect permissions are asked for like runtime permissions (Android 14+).
+                // ACTION_MANAGE_HEALTH_PERMISSIONS needs GRANT_RUNTIME_PERMISSIONS: system apps only.
+                requestPermissions(HEALTH_PERMISSIONS, REQ_HEALTH);
             }));
         if (Features.enabled(this, "/system/lbs-server")) {
             if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED)
@@ -232,8 +233,25 @@ public class MainActivity extends Activity {
         for (int i = 0; i < names.length; i++) names[i] = safeName(watches.get(i)) + "  (" + watches.get(i).getAddress() + ")";
         new android.app.AlertDialog.Builder(this).setTitle(R.string.setup_which_watch).setItems(names, (dl, w) -> associate(watches.get(w).getAddress())).show();
     }
+    static final String[] HEALTH_PERMISSIONS = {
+        "android.permission.health.WRITE_STEPS", "android.permission.health.WRITE_HEART_RATE",
+        "android.permission.health.WRITE_ACTIVE_CALORIES_BURNED", "android.permission.health.WRITE_EXERCISE",
+        "android.permission.health.WRITE_SLEEP", "android.permission.health.WRITE_DISTANCE",
+        "android.permission.health.WRITE_FLOORS_CLIMBED" };
+    private static final int REQ_HEALTH = 13;
+
     @Override public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
         super.onRequestPermissionsResult(req, perms, res);
+        if (req == REQ_HEALTH) {
+            boolean any = false;
+            for (int r : res) any |= r == android.content.pm.PackageManager.PERMISSION_GRANTED;
+            if (!any) {   // denied, or Android no longer shows the dialog: Health Connect's own settings
+                try { startActivity(new Intent("android.health.connect.action.HEALTH_HOME_SETTINGS")); }
+                catch (Exception e) { Ui.toast(this, getString(R.string.check_health_unavailable, e.getMessage())); }
+            }
+            renderChecklist();
+            return;
+        }
         if (req == REQ_BT_NEW) {
             if (res.length > 0 && res[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) associate(null);
             else toast(getString(R.string.setup_needs_nearby_new));
@@ -338,12 +356,11 @@ public class MainActivity extends Activity {
                                        android.Manifest.permission.CALL_PHONE,
                                        
                                        android.Manifest.permission.READ_CALENDAR, android.Manifest.permission.WRITE_CALENDAR, android.Manifest.permission.SEND_SMS, android.Manifest.permission.READ_SMS, android.Manifest.permission.READ_CONTACTS, android.Manifest.permission.WRITE_CONTACTS,
-                                       "android.permission.health.WRITE_STEPS", "android.permission.health.WRITE_HEART_RATE",
-                                       "android.permission.health.WRITE_ACTIVE_CALORIES_BURNED", "android.permission.health.WRITE_EXERCISE",
-                                       "android.permission.health.WRITE_SLEEP", "android.permission.health.WRITE_DISTANCE",
-                                       "android.permission.health.WRITE_FLOORS_CLIMBED" }) {
+                                       }) {
             if (checkSelfPermission(p) != android.content.pm.PackageManager.PERMISSION_GRANTED) need.add(p);
         }
+        for (String p : HEALTH_PERMISSIONS)
+            if (checkSelfPermission(p) != android.content.pm.PackageManager.PERMISSION_GRANTED) need.add(p);
         // Ask automatically once; afterwards only from the buttons (no prompt on every launch).
         android.content.SharedPreferences sp = getSharedPreferences("ui", MODE_PRIVATE);
         if (need.isEmpty() || (auto && sp.getBoolean("asked_permissions", false))) return;
