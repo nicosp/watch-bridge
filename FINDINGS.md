@@ -853,6 +853,23 @@ link loss ("Link loss", −111 dBm, watch log), not a protocol fault; the phone 
 Pictures from the watch use the same receive path; the Watch3's Gallery shows no "send to phone",
 so how to start one is still open.
 
+**Dismiss sync: works both ways.** A notification removed on the phone (snoozed, or a text
+message whose conversation was opened) disappears from the watch: Watch Bridge sends READ for its
+seq, as Samsung does. Clear all on the watch (type 9) clears the forwarded notifications on the
+phone. Once, after an 8 s link drop, the watch's INIT listed two test notifications as cleared and
+Watch Bridge removed them from the phone, as Samsung does with the INIT clear lists; whether they
+had been cleared on the watch is unknown, so the INIT log line now shows what the watch reports. "Show on phone" arrives as type 4; the test notification
+came from Android's shell, which has nothing to open, so opening an app is not confirmed yet. The
+watch shows text messages without that button. Watch Bridge now logs Show on phone and the
+removals it sends.
+
+Fixed in the process: Watch Bridge restarted its seq numbers at 229378 after every restart (an
+update, a crash), as Samsung's in-memory counter does. A new notification then took the number of a
+card still on the watch and replaced that card. The last seq is now kept across restarts. A
+notification re-sent after a restart under a new seq still shows once on the watch, which
+supports the spec's guess that the watch recognises repeats by their window id. One update posted
+two minutes after a reconnect was not forwarded and could not be reproduced (later updates were).
+
 **Camera remote.** Not testable on this watch: the Watch3 has no Camera Controller app, which the
 watch's side of the camera remote needs, and the Galaxy Store on the watch lists no apps any more
 (below). A watch that still has the app installed is needed.

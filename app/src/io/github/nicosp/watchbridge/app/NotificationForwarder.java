@@ -40,7 +40,10 @@ final class NotificationForwarder {
     private static final ExecutorService EX = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "noti-forward"); t.setDaemon(true); return t; });
 
     // process-wide (Samsung: in-memory DB)
-    private static int seq = 0;
+    // The last seq survives a restart (Samsung keeps it in memory only): restarting at 229378 gave a
+    // new notification the number of a card still on the watch, which then replaced that card.
+    private static int seq = -1;
+    private static final String STATE_PREFS = "noti_state", SEQ_KEY = "last_seq";
     private static final Map<Integer, String> seqToKey = new HashMap<>();
     private static final Map<String, Integer> keyToSeq = new HashMap<>();
     private static final Map<Integer, List<Notification.Action>> sentActions = new HashMap<>();
@@ -67,7 +70,9 @@ final class NotificationForwarder {
             Integer s = keyToSeq.remove(sbn.getKey());
             if (s == null) return;
             seqToKey.remove(s); sentActions.remove(s);
-            if (initDone) send(NotificationCodec.read(s, sbn.getKey()));   // Samsung: READ, not REMOVED
+            if (!initDone) return;                                       // the next INIT re-sync clears it
+            Log.i(TAG, "-> watch seq " + s + " gone from the phone");
+            send(NotificationCodec.read(s, sbn.getKey()));                  // Samsung: READ, not REMOVED
         });
     }
 
@@ -126,7 +131,10 @@ final class NotificationForwarder {
         Integer old = keyToSeq.get(key);                                      // swapped only once the new packet exists
 
         NotificationCodec.Noti m = new NotificationCodec.Noti();
+        SharedPreferences sp = ctx.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE);
+        if (seq < 0) seq = sp.getInt(SEQ_KEY, 0);
         do seq = NotificationCodec.nextSeq(seq); while (seqToKey.containsKey(seq));   // never reuse a live seq after wrapping
+        sp.edit().putInt(SEQ_KEY, seq).apply();
         m.seq = seq; m.appId = appId(pkg);
         m.pkg = pkg; m.key = key; m.id = sbn.getId(); m.when = n.when != 0 ? n.when : sbn.getPostTime();
         m.hasContentIntent = n.contentIntent != null;
@@ -218,9 +226,10 @@ final class NotificationForwarder {
             case NotificationCodec.T_SHOW_ON_DEVICE: {
                 String launch = in.attrString(NotificationCodec.A_LAUNCH_APP);
                 StatusBarNotification sbn = find(l, key);
-                if (launch != null && !launch.isEmpty()) launchApp(launch);
-                else if (sbn != null && sbn.getNotification().contentIntent != null) sendIntent(sbn.getNotification().contentIntent, null);
-                else if (appIdPkg.containsKey(in.appId)) launchApp(appIdPkg.get(in.appId));
+                if (launch != null && !launch.isEmpty()) { Log.i(TAG, "watch: show on phone -> app " + launch); launchApp(launch); }
+                else if (sbn != null && sbn.getNotification().contentIntent != null) { Log.i(TAG, "watch: show on phone -> " + key); sendIntent(sbn.getNotification().contentIntent, null); }
+                else if (appIdPkg.containsKey(in.appId)) { Log.i(TAG, "watch: show on phone -> app " + appIdPkg.get(in.appId)); launchApp(appIdPkg.get(in.appId)); }
+                else Log.i(TAG, "watch: show on phone for seq " + in.seq + ", nothing to open");
                 return;
             }
             case NotificationCodec.T_LAUNCH_APP: if (appIdPkg.containsKey(in.appId)) launchApp(appIdPkg.get(in.appId)); return;
@@ -240,10 +249,12 @@ final class NotificationForwarder {
     }
 
     private static void onInit(PhoneNotificationListener l, NotificationCodec.Init init) {
-        Log.i(TAG, "watch INIT: features " + init.features + ", " + init.unread.size() + " unread, " + init.blockedAppIds.size() + " blocked");
+        Log.i(TAG, "watch INIT: features " + init.features + ", " + init.unread.size() + " unread, " + init.blockedAppIds.size() + " blocked"
+            + (init.clearAll ? ", cleared all" : "") + (init.clearedPackages.isEmpty() ? "" : ", cleared apps " + init.clearedPackages)
+            + (init.clearedSeqs.isEmpty() ? "" : ", cleared seqs " + init.clearedSeqs));
         HostManagerSession hm = WatchService.hostManagerSession();
         if (hm != null && NotificationCodec.isGearSModel(hm.watchModel)) {     // Gear S plugin: the create time, once per watch
-            SharedPreferences sp = l.getSharedPreferences("noti_state", Context.MODE_PRIVATE);
+            SharedPreferences sp = l.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE);
             String key = "create_time_sent_" + WatchService.connectedAddress();
             if (!sp.getBoolean(key, false)) {
                 long created = sp.getLong("created", 0); if (created == 0) { created = System.currentTimeMillis(); sp.edit().putLong("created", created).apply(); }
@@ -357,7 +368,8 @@ final class NotificationForwarder {
     private static void launchApp(String pkg) {
         Context ctx = WatchService.appContext(); if (ctx == null) return;
         Intent i = ctx.getPackageManager().getLaunchIntentForPackage(pkg);
-        if (i != null) try { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) { Log.w(TAG, "launch " + pkg + ": " + e.getMessage()); }
+        if (i == null) { Log.i(TAG, pkg + " has no screen to open"); return; }
+        try { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) { Log.w(TAG, "launch " + pkg + ": " + e.getMessage()); }
     }
     private static void send(byte[] p) {
         ServiceChannel ch = WatchService.notificationChannel();

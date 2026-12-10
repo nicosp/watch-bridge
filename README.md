@@ -61,7 +61,7 @@ The last column is what has been tried on a real Galaxy Watch3 (FINDINGS.md §71
 |---|---|---|
 | Transport | SAP over RFCOMM, WSM mutual authentication, AppCipher encryption, multi-channel services | Works, with Samsung's library and with the open-source WSM |
 | Setup | Pair via Android's companion-device "watch" profile; optional first-time setup (OOBE) for a factory-reset watch | Works, including setup of a factory-reset watch |
-| Notifications | Forwarding with icons, dismiss sync both ways, actions / quick replies | Forwarding and reply work; dismiss sync not tried |
+| Notifications | Forwarding with icons, dismiss sync both ways, actions / quick replies | Forwarding, reply and dismiss sync both ways work; "Show on phone" reaches the phone, opening an app not yet confirmed |
 | Calls | Incoming call alerts, answer / reject, call log sync | Alert with the caller's name and call log work; answering not testable on the emulator |
 | Messages | SMS list and reply | Replying to an SMS notification works; the watch's Messages app not tried |
 | Contacts | Encrypted contact sync | Works |

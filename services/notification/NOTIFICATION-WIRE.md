@@ -103,6 +103,9 @@ A re-post with the same key first deletes the old row (`DBMemory.java:81`
 REMOVED for the old seq (`NS/sap/ForwardManager.java:160-186`). INFERRED: the watch
 dedupes updates by the WINDOW_ID attribute. Seq values 0x40000 and 0x40001 would not survive the
 watch→phone 2-bit decode (§1.2). That is a Samsung edge-case bug, so avoid those two values.
+Samsung's counter lives in memory, so it restarts at 229378 with the process; Watch Bridge keeps the
+last value across restarts, because a reused seq replaced another card still on a real Watch3
+(FINDINGS §71). A notification re-sent under a new seq after a restart showed once on that watch.
 
 ---
 
