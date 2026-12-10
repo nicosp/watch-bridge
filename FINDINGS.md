@@ -20,7 +20,8 @@ watch models and its screen tests. On 2026-12-10 it set up a factory-reset Galax
 (SM-R850) from the Android emulator and then connected to it normally (§71). Checked one by one
 on that watch: notifications and replies, calendar, contacts, call log, incoming calls, find my
 phone, alarms (no snooze offered), watch faces, weather, music control, installing a watch face,
-sending photos and music to the watch, voice memos from the watch; the rest is untried (README.md feature table). It covers every
+sending photos and music to the watch, voice memos from the watch, dismiss sync, location, steps,
+heart rate and blood oxygen to Health Connect; the rest is untried (README.md feature table). It covers every
 service services/SERVICES.md marks implemented, including ECG behind consent, and has an experimental
 open-source WSM v2 (§68), which logged in to the real Watch3 as well (§71). The protocol is expected to work on all Tizen watches from the Gear S2
 on (§63–§64).
@@ -869,6 +870,25 @@ card still on the watch and replaced that card. The last seq is now kept across 
 notification re-sent after a restart under a new seq still shows once on the watch, which
 supports the spec's guess that the watch recognises repeats by their window id. One update posted
 two minutes after a reconnect was not forwarded and could not be reproduced (later updates were).
+
+**Location: works.** Location sharing on, with background location allowed. After each
+connection the watch asks for GPS and network positions (`/system/lbs-server`). With a test
+position set on the emulator, the first GPS fix went to the watch 4.5 s later and the watch then
+stopped asking; the network request stopped at once (the emulator has no network location). Watch
+Bridge now logs the first fix of each request and how many it sent, never the position.
+
+**Health: steps work.** The first syncs returned 0 records while the watch had none. After a short
+walk the next sync returned 3 records with one step bin; Watch Bridge wrote them to Health Connect,
+which shows 16 steps from Watch Bridge, the same count as the watch. A heart-rate and a blood
+oxygen measurement on the watch came in the next sync: 81 bpm reached Health Connect, but the
+oxygen reading sat in a table Watch Bridge did not read, `com.samsung.shealth.tracker.oxygen_saturation`
+(its value is `spo2`, a percentage, per Samsung Health's data manifest). Watch Bridge now writes it
+as an OxygenSaturationRecord (92 % on this test) and logs the names and row counts of the tables in
+each sync, never their values. Sleep and exercise are not checked yet.
+
+**ECG: not testable on this watch.** It has no ECG app, and it announces no ECG service
+(`/app/health/samd/ecg`) when it connects. Samsung's ECG Monitor was offered only in some countries
+and is activated from Samsung Health Monitor on the phone.
 
 **Camera remote.** Not testable on this watch: the Watch3 has no Camera Controller app, which the
 watch's side of the camera remote needs, and the Galaxy Store on the watch lists no apps any more

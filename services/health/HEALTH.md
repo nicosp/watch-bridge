@@ -74,6 +74,7 @@ health store, which FOSS apps and Gadgetbridge also read and write.
 | sleep + sleep stages (codes 40001–40004) | SleepSessionRecord with stages |
 | exercise | ExerciseSessionRecord (+ its calories) |
 | floors climbed | FloorsClimbedRecord |
+| blood oxygen (`tracker.oxygen_saturation`, `spo2` 0–100) | OxygenSaturationRecord |
 | stress | no Health Connect type: not written |
 
 `HealthMapping` / `HealthSample` (with `HealthMappingTests`) are the original neutral mapping;

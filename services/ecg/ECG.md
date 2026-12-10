@@ -14,7 +14,8 @@ Source: Samsung Health Monitor 1.5.3.011 (phone), decompiled with jadx into
 `information`, sends terms/profile/wrist and acknowledges a 30 s recording, all encrypted); the
 screen tests (`app/test/ui-smoke.sh`: consent gate, a recording, its screen, export,
 withdrawal; also in CI on Android 13); Health Connect writes checked by hand on the Android 17
-emulator. **Not yet tried with a real watch.**
+emulator. **Not yet tried with a real watch:** the Galaxy Watch3 we test with has no ECG app and
+announces no ECG service (FINDINGS §71); ECG Monitor was offered only in some countries.
 
 **Watch Bridge is not a medical device.** It does not analyse ECGs. It stores and shows what the
 watch recorded, with the watch's own classification label, and exports it. The feature is off by

@@ -9,6 +9,7 @@ import android.health.connect.datatypes.*;
 import android.health.connect.datatypes.Record;
 import android.health.connect.datatypes.units.Energy;
 import android.health.connect.datatypes.units.Length;
+import android.health.connect.datatypes.units.Percentage;
 import android.os.OutcomeReceiver;
 import android.util.Log;
 
@@ -62,6 +63,7 @@ public final class HealthWriter {
                         if (r.value > 0) rs.add(new ActiveCaloriesBurnedRecord.Builder(md(id + "#c"), a, b, Energy.fromCalories(r.value * 1000)).setStartZoneOffset(z).setEndZoneOffset(z).build());
                         break;
                     }
+                    case OXYGEN: rs.add(new OxygenSaturationRecord.Builder(md(id), a, Percentage.fromValue(r.value)).setZoneOffset(z).build()); break;
                     default: break;                                   // STRESS: no Health Connect type
                 }
             } catch (IllegalArgumentException e) { Log.w(TAG, "skip invalid " + r + ": " + e.getMessage()); }

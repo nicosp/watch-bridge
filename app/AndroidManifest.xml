@@ -49,6 +49,7 @@
     <uses-permission android:name="android.permission.health.WRITE_ACTIVE_CALORIES_BURNED"/>
     <uses-permission android:name="android.permission.health.WRITE_EXERCISE"/>
     <uses-permission android:name="android.permission.health.WRITE_FLOORS_CLIMBED"/>
+    <uses-permission android:name="android.permission.health.WRITE_OXYGEN_SATURATION"/>
 
     <!-- To read Samsung's WSM library from Samsung Accessory Service when it is installed (WsmLibrary). -->
     <queries><package android:name="com.samsung.accessory"/></queries>

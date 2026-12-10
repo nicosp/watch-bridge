@@ -49,14 +49,15 @@ public class ShealthSyncTests {
     static JSONObject syncPart(String decodedBody, String wrapper, int i, String key) throws Exception { return new JSONObject(decodedBody).getJSONArray(wrapper).getJSONObject(i).getJSONArray(key).getJSONObject(0); }
 
     static final String STEPS = "com.samsung.shealth.tracker.pedometer_step_count", HR = "com.samsung.shealth.tracker.heart_rate", SLEEP = "com.samsung.shealth.sleep",
-        STAGE = "com.samsung.health.sleep_stage", EXER = "com.samsung.shealth.exercise", FLOORS = "com.samsung.health.floors_climbed", STRESS = "com.samsung.shealth.stress";
+        STAGE = "com.samsung.health.sleep_stage", EXER = "com.samsung.shealth.exercise", FLOORS = "com.samsung.health.floors_climbed", STRESS = "com.samsung.shealth.stress",
+        SPO2 = "com.samsung.shealth.tracker.oxygen_saturation";
 
     public static void main(String[] a) throws Exception {
         System.out.println("Samsung Health side (SHEALTH-SIDE.md):");
         ok("sync manager address (WearableConstants.java:69-70)", ShealthSync.SYNC_MANAGER.equals("com.samsung.android.app.shealth.wearable.syncmanager"));
         ok("node id (e.java:597)", ShealthSync.NODE.equals("com.sec.android.app.shealth"));
         ok("manifest ids (section 4)", ShealthSync.T_STEPS.equals(STEPS) && ShealthSync.T_HR.equals(HR) && ShealthSync.T_SLEEP.equals(SLEEP)
-            && ShealthSync.T_STAGE.equals(STAGE) && ShealthSync.T_EXERCISE.equals(EXER) && ShealthSync.T_FLOORS.equals(FLOORS) && ShealthSync.T_STRESS.equals(STRESS));
+            && ShealthSync.T_STAGE.equals(STAGE) && ShealthSync.T_EXERCISE.equals(EXER) && ShealthSync.T_FLOORS.equals(FLOORS) && ShealthSync.T_STRESS.equals(STRESS) && ShealthSync.T_SPO2.equals(SPO2));
 
         // ================= capability (1.1, 1.2)
         System.out.println("capability:");
@@ -324,6 +325,9 @@ public class ShealthSyncTests {
         ok("exercise: distance (m) -> DISTANCE id#d; none when absent", of(ex, Kind.DISTANCE).size() == 1 && of(ex, Kind.DISTANCE).get(0).id.equals("e1#d") && of(ex, Kind.DISTANCE).get(0).value == 4200);
         ok("exercise without calorie still a session (hiking 13001)", exs.size() == 2 && exs.get(1).exerciseType == 13001 && exs.get(1).value == 0);
         List<Rec> fl = recs("{\"SYNC_REQUEST\":[{\"" + FLOORS + "\":[{\"datauuid\":\"f1\",\"start_time\":1,\"end_time\":2,\"floor\":3.5},{\"datauuid\":\"f0\",\"start_time\":1,\"floor\":0}]}]}");
+        List<Rec> ox = recs("{\"SYNC_REQUEST\":[{\"" + SPO2 + "\":[{\"datauuid\":\"o1\",\"start_time\":5,\"end_time\":5,\"spo2\":97.0},"
+            + "{\"datauuid\":\"o0\",\"start_time\":5,\"spo2\":0},{\"datauuid\":\"o2\",\"start_time\":5,\"spo2\":101}]}]}");
+        ok("oxygen: spo2 percent; 0 and over 100 dropped", ox.size() == 1 && ox.get(0).kind == Kind.OXYGEN && ox.get(0).value == 97.0 && ox.get(0).id.equals("o1"));
         ok("floors: floor value; zero dropped (4.7)", fl.size() == 1 && fl.get(0).kind == Kind.FLOORS && fl.get(0).value == 3.5 && fl.get(0).id.equals("f1"));
         List<Rec> sx = recs("{\"SYNC_REQUEST\":[{\"" + STRESS + "\":[{\"datauuid\":\"x1\",\"start_time\":1,\"end_time\":2,\"score\":42.5,\"min\":10,\"max\":60}]}]}");
         ok("stress: score (4.5)", sx.size() == 1 && sx.get(0).kind == Kind.STRESS && sx.get(0).value == 42.5);

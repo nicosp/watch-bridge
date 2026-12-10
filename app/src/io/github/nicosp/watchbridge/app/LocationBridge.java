@@ -67,7 +67,7 @@ final class LocationBridge {
         ctx.getSystemService(LocationManager.class).removeUpdates(l); listeners[method] = null;
         flushNow();
         if (!tracking(1) && !tracking(2)) { setBatching(0); WatchService.locationInUse(false); }
-        Log.i(TAG, "stopped method " + method);
+        Log.i(TAG, "stopped method " + method + " after " + l.fixes + " fix(es)");
     }
     static synchronized void stopAll(Context ctx) { stop(ctx, 1); stop(ctx, 2); }
     static synchronized void changeInterval(Context ctx, int method, int intervalS) {
@@ -96,8 +96,9 @@ final class LocationBridge {
     }
 
     private static final class Listener implements LocationListener {
-        final int method; Listener(int m) { method = m; }
+        final int method; int fixes; Listener(int m) { method = m; }
         @Override public void onLocationChanged(Location l) {
+            if (fixes++ == 0) Log.i(TAG, "first " + l.getProvider() + " fix for the watch (accuracy " + Math.round(l.getAccuracy()) + " m)");   // never the position
             LbsCodec.Fix f = new LbsCodec.Fix(method, l.getTime(), l.getLatitude(), l.getLongitude(), l.getAltitude(), l.getSpeed(), l.getBearing(), l.getAccuracy());
             synchronized (LocationBridge.class) { if (batchingS > 0) { batch.add(f); return; } }
             send(LbsCodec.fix(f));

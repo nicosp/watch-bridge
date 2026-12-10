@@ -22,7 +22,8 @@ public final class ShealthSync {
     public static final String NODE = "com.sec.android.app.shealth";
     public static final String T_STEPS = "com.samsung.shealth.tracker.pedometer_step_count", T_HR = "com.samsung.shealth.tracker.heart_rate",
         T_SLEEP = "com.samsung.shealth.sleep", T_STAGE = "com.samsung.health.sleep_stage", T_EXERCISE = "com.samsung.shealth.exercise",
-        T_FLOORS = "com.samsung.health.floors_climbed", T_STRESS = "com.samsung.shealth.stress";
+        T_FLOORS = "com.samsung.health.floors_climbed", T_STRESS = "com.samsung.shealth.stress",
+        T_SPO2 = "com.samsung.shealth.tracker.oxygen_saturation";   // a Watch3 sends this one (FINDINGS §71)
 
     // ---- negotiated per watch (from its capability)
     public double protocolVersion = 4.51, messageVersion = 5.03;
@@ -256,7 +257,7 @@ public final class ShealthSync {
     }
 
     // ================================================================ rows -> records
-    public enum Kind { STEPS, DISTANCE, ACTIVE_CALORIES, HEART_RATE, SLEEP, EXERCISE, FLOORS, STRESS }
+    public enum Kind { STEPS, DISTANCE, ACTIVE_CALORIES, HEART_RATE, SLEEP, EXERCISE, FLOORS, STRESS, OXYGEN }
     /** Neutral record; id = the watch row's datauuid (+ suffix) for Health Connect upsert. */
     public static final class Rec {
         public Kind kind; public String id; public long start, end; public int offsetMs; public double value; public int exerciseType;
@@ -312,6 +313,7 @@ public final class ShealthSync {
                     }
                     case T_FLOORS: { double f = r.optDouble("floor", 0); if (f > 0 && f <= 10000) out.add(rec(Kind.FLOORS, id, st, en, off, f)); break; }
                     case T_STRESS: out.add(rec(Kind.STRESS, id, st, en, off, r.optDouble("score", 0))); break;
+                    case T_SPO2: { double v = r.optDouble("spo2", 0); if (v > 0 && v <= 100) out.add(rec(Kind.OXYGEN, id, st, en, off, v)); break; }   // manifest: float 0..100
                     default: break;                                    // other tables: kept raw by the app
                 }
             }

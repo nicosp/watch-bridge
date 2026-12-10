@@ -32,6 +32,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.json.JSONObject;
+
 /** Android side effects for everything the watch sends (WatchRouter.Actions). */
 final class WatchActions implements WatchRouter.Actions {
     private static final String TAG = "WatchActions";
@@ -145,6 +147,11 @@ final class WatchActions implements WatchRouter.Actions {
     @Override public String countryIso() { return Locale.getDefault().getCountry().toLowerCase(Locale.ROOT); }
     @Override public void healthRecords(List<ShealthSync.Rec> recs, ShealthSync.Sync raw) {
         HealthBridge.onSyncRecords(ctx, recs);
+        if (!raw.tables.isEmpty()) {
+            StringBuilder b = new StringBuilder();                     // names and row counts only, never values
+            for (Map.Entry<String, List<JSONObject>> t : raw.tables.entrySet()) b.append(b.length() == 0 ? "" : ", ").append(t.getKey()).append(" x").append(t.getValue().size());
+            Log.i(TAG, "watch health tables: " + b);
+        }
         for (String table : raw.tables.keySet())                       // keep every table raw too (stress, oxygen, ...)
             dump("health-table-" + table, raw.tables.get(table).toString().getBytes(StandardCharsets.UTF_8));
     }

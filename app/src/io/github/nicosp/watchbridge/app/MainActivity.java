@@ -260,7 +260,7 @@ public class MainActivity extends Activity {
         "android.permission.health.WRITE_STEPS", "android.permission.health.WRITE_HEART_RATE",
         "android.permission.health.WRITE_ACTIVE_CALORIES_BURNED", "android.permission.health.WRITE_EXERCISE",
         "android.permission.health.WRITE_SLEEP", "android.permission.health.WRITE_DISTANCE",
-        "android.permission.health.WRITE_FLOORS_CLIMBED" };
+        "android.permission.health.WRITE_FLOORS_CLIMBED", "android.permission.health.WRITE_OXYGEN_SATURATION" };
     private static final int REQ_HEALTH = 13;
 
     @Override public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
