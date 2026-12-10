@@ -809,7 +809,8 @@ the three flags, and also picks up an alarm already ringing when the listener co
 the watch: the alarm shows (`alarm-alert-ind` on), Dismiss on the watch (`dismiss-alarm`) presses the
 clock's own Dismiss and the alarm stops, and the watch is told it ended. The watch offered no
 Snooze, although we send `snz` 1; the top side button also sent `dismiss-alarm`. Cause unknown:
-the watch decides this itself; a candidate is `unlimitedSnooze`, which we always send as -1.
+the watch decides this itself. Not `unlimitedSnooze`: sending 3 (a newer Samsung Clock's version)
+instead of -1 changed nothing.
 
 **Weather unit.** Watch Bridge now honours Android's own temperature preference (Regional
 preferences, the locale's `mu` extension) before falling back to the region; before, an English
