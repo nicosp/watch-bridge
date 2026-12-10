@@ -105,3 +105,13 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-metrics
           script: STRICT=1 ./run-all-tests.sh
+      - name: Keep the simulated-watch logs of a failing run
+        # sim-test/out holds each run's log, and the whole emulator log of any failing run
+        # (out/failed); without them a FAIL line on CI can't be explained.
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sim-test-logs
+          path: sim-test/out/
+          if-no-files-found: ignore
+          retention-days: 14

@@ -55,10 +55,15 @@ KS="$HERE/debug.keystore"                                              # a throw
 run_mode(){ MODE="$1"; PROF="${2:-watch3}"; TAG="$MODE-$PROF${SIM_WSM:+-$SIM_WSM}"
 "$ADB" shell am force-stop "$PKG" >/dev/null 2>&1; sleep 0.5
 "$ADB" logcat -c
+# Stream our tags to a file from the start. Reading the ring buffer afterwards (logcat -d) lost the
+# first lines on CI, whose emulator logs everything at verbose level and fills 2 MB in seconds.
+mkdir -p "$HERE/out"; RUNLOG="$HERE/out/sim-$TAG.log"; : > "$RUNLOG"
+"$ADB" logcat -v threadtime -s 'WBSIM:*' 'SAP:*' 'WsmService:*' > "$RUNLOG" 2>/dev/null & LCPID=$!
 "$ADB" shell am start -n "$PKG/.PhoneActivity" -e mode "$MODE" -e profile "$PROF" -e wsm "${SIM_WSM:-library}" >/dev/null
-for _ in $(seq 1 60); do "$ADB" logcat -d -s WBSIM:* | grep -q "SIM_DONE\|SIM FAIL\|PHONE FAIL" && break; sleep 0.5; done
+for _ in $(seq 1 60); do grep -q "SIM_DONE\|SIM FAIL\|PHONE FAIL" "$RUNLOG" && break; sleep 0.5; done
 sleep 1
-LOG="$("$ADB" logcat -d -s WBSIM:* SAP:* WsmService:*)"; mkdir -p "$HERE/out"; echo "$LOG" > "$HERE/out/sim-$TAG.log"
+kill "$LCPID" 2>/dev/null; wait "$LCPID" 2>/dev/null
+LOG="$(cat "$RUNLOG")"
 echo "=== sim watch: $MODE, profile $PROF"
 echo "$LOG" | sed -E 's/^[0-9-]+ [0-9:.]+ +[0-9]+ +[0-9]+ //' | grep -vE "^-----" | sed 's/^/    /'
 echo "----"
