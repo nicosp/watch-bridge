@@ -4,6 +4,9 @@ Galaxy Wearable installed Galaxy Store downloads on Tizen watches by sending the
 file to the watch; the watch checks and installs it. Samsung's store for these watches
 stopped all downloads on 30 September 2025, so Watch Bridge offers the same mechanism for
 package files a user already has (`.tpk` native, `.wgt` web; watch faces are either).
+On a Galaxy Watch3 in December 2026 the store app on the watch still opened and listed watch
+faces (no apps), but installing needs a Samsung account signed in on the watch, which only
+Samsung's phone apps provide, so it asked to connect the phone (FINDINGS §71).
 Code: `TizenPackage.java` (reading a package), `HostManagerSession.installRequest` and the
 `Installs` callbacks (the exchange), `app/.../PackageInstall.java` (the app side).
 Status: matches all five plugins and the simulated watch. **Works on a real Galaxy Watch3**

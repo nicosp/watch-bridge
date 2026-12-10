@@ -854,9 +854,16 @@ Pictures from the watch use the same receive path; the Watch3's Gallery shows no
 so how to start one is still open.
 
 **Camera remote.** Not testable on this watch: the Watch3 has no Camera Controller app, which the
-watch's side of the camera remote needs, and it can no longer be installed (the Galaxy Store
-stopped downloads on 30 September 2025, services/packages/INSTALL.md). A watch that still has the
-app installed is needed.
+watch's side of the camera remote needs, and the Galaxy Store on the watch lists no apps any more
+(below). A watch that still has the app installed is needed.
+
+**Galaxy Store on the watch.** Opens and works as a catalogue: over the watch's own Wi-Fi it
+reached Samsung's servers (every request HTTP 200) and listed watch faces, but no apps. Installing
+fails: the store asks the watch's Samsung Account app for a token, and there is no account on the
+watch ("Samsung account not signed in host"), so it asks to connect the phone over Bluetooth,
+although the watch is connected. With Samsung's apps, the phone's Samsung account is signed in on
+the watch; Watch Bridge doesn't do that, as it would mean signing in to Samsung's account servers.
+Faces can be installed from a file instead (services/packages/INSTALL.md).
 
 **Watch faces.** Work: the list comes from the watch (`mgr_apps_info_res` clock list), and a
 tap switches the face (`mgr_clock_set_idle_req`, confirmed by `mgr_clock_set_idle_res`).
