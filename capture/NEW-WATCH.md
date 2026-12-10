@@ -7,7 +7,7 @@ up. **Never your current watch.** Spec: services/hostmanager/OOBE.md, OOBE-WEARA
 - [ ] The watch shows its first-time screen ("Install Galaxy Wearable" / phone icon) = pairing mode.
 - [ ] If it was used before: Reactivation Lock must have been OFF before the reset. If it's on, Watch
       Bridge detects it and stops (unlocking needs Samsung's servers).
-- [ ] Watch Bridge installed (capture/switch-to-watchbridge.sh), "Record raw Bluetooth frames" and "Log every watch message Watch Bridge handles" ON (menu -> Developer options).
+- [ ] Watch Bridge installed (capture/switch-to-watchbridge.sh), "Record raw Bluetooth frames" ON (menu -> Developer options); leave "Log every watch message Watch Bridge handles" on (the default).
 
 ## Steps
 1. Watch Bridge menu -> **Set up a new watch…** -> Continue -> allow "nearby devices".

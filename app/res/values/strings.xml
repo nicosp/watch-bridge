@@ -131,7 +131,7 @@
     <string name="dev_record_frames">Record raw Bluetooth frames (includes message contents)</string>
     <string name="dev_record_frames_note">Recordings go into Export diagnostics; read them with capture/decode-frames.sh.</string>
     <string name="dev_log_handled">Log every watch message Watch Bridge handles</string>
-    <string name="dev_log_handled_note">Off: the log keeps messages Watch Bridge doesn\'t understand, and events such as pictures arriving. On: it also records each message it understood and handled, to follow a conversation with the watch in Export diagnostics.</string>
+    <string name="dev_log_handled_note">On by default: the log records each message Watch Bridge understood and handled, to follow a conversation with the watch in Export diagnostics. Off: it keeps only messages Watch Bridge doesn\'t understand, and events such as pictures arriving.</string>
     <string name="dev_compat">Compatibility options</string>
     <string name="dev_compat_note">Each starts as Samsung does it. Change one only when a maintainer asks you to.</string>
     <string name="dev_handshake_note">Without the setup handshake most watches won\'t stay connected; switch it off only to test.</string>

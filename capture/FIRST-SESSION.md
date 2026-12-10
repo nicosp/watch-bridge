@@ -31,7 +31,8 @@ Both accept `--dry-run` to show what they would do. The Bluetooth pairing itself
 On the phone, in Watch Bridge:
 - [ ] in the menu, **Developer options**: switch on **Record raw Bluetooth frames** (needed if anything fails at
       a low level; it includes message contents, so never post the full export publicly; see CONTRIBUTING.md),
-      and **Log every watch message Watch Bridge handles** (shows which messages worked, not only the ones that didn't);
+      and leave **Log every watch message Watch Bridge handles** on, as it is by default (it shows which
+      messages worked, not only the ones that didn't);
 - [ ] Samsung's security library: usually not needed, since the open-source WSM (on by default) serves
       WSM v2 watches. Only if the status card asks for it (a WSM v1 watch), tap **Add the library** ->
       **Use Samsung Accessory Service on this phone** (or another option in GET-SAMSUNG-LIBRARY.md).

@@ -25,8 +25,8 @@ final class Compat {
     static boolean wsmJava(Context c) { return c == null || p(c).getBoolean("wsm_java", true); }
     static void setWsmJava(Context c, boolean on) { p(c).edit().putBoolean("wsm_java", on).apply(); }
     static void setFrameCapture(Context c, boolean on) { p(c).edit().putBoolean("frame_capture", on).apply(); }
-    /** Log every watch message Watch Bridge understands and handles (off: only the ones it doesn't). */
-    static boolean logHandled(Context c) { return c != null && p(c).getBoolean("log_handled", false); }
+    /** Log every watch message Watch Bridge understands and handles; on by default (off: only the ones it doesn't). */
+    static boolean logHandled(Context c) { return c == null || p(c).getBoolean("log_handled", true); }
     static void setLogHandled(Context c, boolean on) { p(c).edit().putBoolean("log_handled", on).apply(); }
     static String summary(Context c) {
         StringBuilder b = new StringBuilder();

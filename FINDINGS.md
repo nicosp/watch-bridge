@@ -817,8 +817,10 @@ answered all three, but none showed in the watch's log. The next call, with the 
 got them all. Whether Samsung's phone fares better there is unknown. The mute query comes when a
 call is answered: with the emulated call accepted on the phone (`adb emu gsm accept`), the call
 app ran `sendRequestGetMuteStatus` on `offhook`, got `MUTE_BUTTON_STATUS` "false" and applied it
-(`call_consumer_set_mute_to_cm() [0]`). Tapping mute on the watch (a set, which Watch Bridge
-can't carry out) is untested. The
+(`call_consumer_set_mute_to_cm() [0]`). Tapping mute on the watch during that call logged
+`callMute` and one request to the phone, but the watch handles mute on its own HFP microphone: with
+the emulator's Bluetooth carrying no call audio (`SCO NOT OPENED`, `isEndedByScoNotOpened[1]`) it
+closed its call screen and showed "Check on phone". Mute from the watch needs a real phone to test. The
 rest need Samsung's own phone software (HD voice, network caller name, Smart Call spam ID) and are
 left unanswered quietly, as is `MUTE_BUTTON_STATUS` with a value: another app can't mute the
 phone's call. Answering from the watch was not testable here: the watch sent no
