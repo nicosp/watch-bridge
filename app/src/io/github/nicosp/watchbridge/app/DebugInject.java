@@ -3,11 +3,25 @@ package io.github.nicosp.watchbridge.app;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 
+import io.github.nicosp.watchbridge.services.EcgProtocol;
+import io.github.nicosp.watchbridge.services.WatchFaces;
 import io.github.nicosp.watchbridge.services.WatchRouter;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.FileWriter;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.TimeZone;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * Test hook: feed a message "from the watch" through the app's real router, with replies logged
@@ -24,13 +38,13 @@ public final class DebugInject extends BroadcastReceiver {
         if (i.hasExtra("crash")) {                                       // --es crash main|event|show: test CrashLog and reports
             if ("show".equals(i.getStringExtra("crash"))) { for (String l : CrashLog.text(ctx).split("\n")) Log.i(TAG, "crashes: " + l); return; }
             if ("event".equals(i.getStringExtra("crash"))) CrashLog.event(ctx, "test event from DebugInject");
-            else new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> { throw new IllegalStateException("test crash from DebugInject"); });
+            else new Handler(Looper.getMainLooper()).post(() -> { throw new IllegalStateException("test crash from DebugInject"); });
             return;
         }
         if (i.hasExtra("faces")) {                                       // --es faces '<ClockList>...' [--es current pkg]: the saved list; "" clears it
             String xml = i.getStringExtra("faces");
             if (xml == null || xml.isEmpty()) { FaceCache.forget(ctx, "debug"); Log.i(TAG, "faces cleared"); return; }
-            io.github.nicosp.watchbridge.services.WatchFaces f = new io.github.nicosp.watchbridge.services.WatchFaces();
+            WatchFaces f = new WatchFaces();
             f.setList(xml); f.setCurrent(i.getStringExtra("current"));
             FaceCache.saveLater(ctx, "debug", f); Log.i(TAG, "faces saved: " + f.list().size()); return;
         }
@@ -40,23 +54,23 @@ public final class DebugInject extends BroadcastReceiver {
         }
         if (i.hasExtra("ecg_export")) {                                  // --es ecg_export <id>: PDF and CSV into cache/ecg-test (tests)
             try {
-                io.github.nicosp.watchbridge.services.EcgProtocol.Recording r = EcgStore.load(ctx, i.getStringExtra("ecg_export"));
+                EcgProtocol.Recording r = EcgStore.load(ctx, i.getStringExtra("ecg_export"));
                 if (r == null) { Log.w(TAG, "ecg export: no such recording"); return; }
-                java.io.File d = new java.io.File(ctx.getCacheDir(), "ecg-test"); d.mkdirs();
-                java.io.File pdf = new java.io.File(d, "t.pdf"), csv = new java.io.File(d, "t.csv");
-                try (java.io.FileOutputStream o = new java.io.FileOutputStream(pdf)) { EcgExport.pdf(ctx, r, o); }
-                try (java.io.FileOutputStream o = new java.io.FileOutputStream(csv)) { EcgExport.csv(r, o); }
+                File d = new File(ctx.getCacheDir(), "ecg-test"); d.mkdirs();
+                File pdf = new File(d, "t.pdf"), csv = new File(d, "t.csv");
+                try (FileOutputStream o = new FileOutputStream(pdf)) { EcgExport.pdf(ctx, r, o); }
+                try (FileOutputStream o = new FileOutputStream(csv)) { EcgExport.csv(r, o); }
                 byte[] head = new byte[5];
-                try (java.io.FileInputStream in = new java.io.FileInputStream(pdf)) { in.read(head); }
-                int lines = new String(java.nio.file.Files.readAllBytes(csv.toPath()), java.nio.charset.StandardCharsets.UTF_8).split("\n").length;
-                Log.i(TAG, "ecg export: pdf " + pdf.length() + " bytes starts " + new String(head, java.nio.charset.StandardCharsets.US_ASCII) + ", csv " + lines + " lines");
+                try (FileInputStream in = new FileInputStream(pdf)) { in.read(head); }
+                int lines = new String(Files.readAllBytes(csv.toPath()), StandardCharsets.UTF_8).split("\n").length;
+                Log.i(TAG, "ecg export: pdf " + pdf.length() + " bytes starts " + new String(head, StandardCharsets.US_ASCII) + ", csv " + lines + " lines");
                 pdf.delete(); csv.delete();
             } catch (Exception x) { Log.w(TAG, "ecg export: " + x); }
             return;
         }
         if (i.hasExtra("ecg")) {                                         // --es ecg <id>: a synthetic 30 s recording "from the watch" (ECG.md)
             try {
-                org.json.JSONArray wave = new org.json.JSONArray();
+                JSONArray wave = new JSONArray();
                 for (int k = 0; k < 15000; k++) {                         // a made-up PQRST shape at 72 bpm, not a real ECG
                     double t = (k / 500.0) % (60.0 / 72);
                     double v = 0.12 * Math.exp(-Math.pow((t - 0.12) / 0.025, 2)) - 0.1 * Math.exp(-Math.pow((t - 0.2) / 0.008, 2))
@@ -64,13 +78,13 @@ public final class DebugInject extends BroadcastReceiver {
                              + 0.3 * Math.exp(-Math.pow((t - 0.5) / 0.05, 2));
                     wave.put(Math.round(v * 1000) / 1000.0);
                 }
-                org.json.JSONObject rec = new org.json.JSONObject().put("datauuid", i.getStringExtra("ecg")).put("start_time", System.currentTimeMillis() - 30000)
-                    .put("time_offset", java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis())).put("sample_rate", 500.0).put("avg_hr", 72)
-                    .put("classification", i.getIntExtra("classification", 1)).put("ecg_app_version", "debug").put("report", new org.json.JSONObject().put("value", wave).toString());
-                io.github.nicosp.watchbridge.services.EcgProtocol.Envelope e = new io.github.nicosp.watchbridge.services.EcgProtocol.Envelope();
-                e.sender = io.github.nicosp.watchbridge.services.EcgProtocol.WATCH_ID; e.receiver = io.github.nicosp.watchbridge.services.EcgProtocol.PHONE_ID; e.type = "DATA"; e.seq = 30;
-                e.body = new org.json.JSONObject().put("message_info", new org.json.JSONObject().put("action", "SYNC_DATA").put("type", "REQUEST").put("id", 1))
-                    .put("data", new org.json.JSONArray().put(new org.json.JSONObject().put("com.samsung.health.ecg", new org.json.JSONArray().put(rec))));
+                JSONObject rec = new JSONObject().put("datauuid", i.getStringExtra("ecg")).put("start_time", System.currentTimeMillis() - 30000)
+                    .put("time_offset", TimeZone.getDefault().getOffset(System.currentTimeMillis())).put("sample_rate", 500.0).put("avg_hr", 72)
+                    .put("classification", i.getIntExtra("classification", 1)).put("ecg_app_version", "debug").put("report", new JSONObject().put("value", wave).toString());
+                EcgProtocol.Envelope e = new EcgProtocol.Envelope();
+                e.sender = EcgProtocol.WATCH_ID; e.receiver = EcgProtocol.PHONE_ID; e.type = "DATA"; e.seq = 30;
+                e.body = new JSONObject().put("message_info", new JSONObject().put("action", "SYNC_DATA").put("type", "REQUEST").put("id", 1))
+                    .put("data", new JSONArray().put(new JSONObject().put("com.samsung.health.ecg", new JSONArray().put(rec))));
                 EcgBridge.onMessage(ctx, e.toBytes());
                 Log.i(TAG, "ecg injected; stored recordings: " + EcgStore.count(ctx));
             } catch (Exception x) { Log.w(TAG, "ecg: " + x); }
@@ -84,8 +98,8 @@ public final class DebugInject extends BroadcastReceiver {
             String k = i.getStringExtra("calllog");
             if (k.equals("initial")) CallLogBridge.initialSync(ctx); else if (k.equals("delta")) CallLogBridge.delta(ctx);
             else new Thread(() -> { try {
-                java.io.File f = new java.io.File(ctx.getCacheDir(), "up.dat");
-                try (java.io.FileWriter w = new java.io.FileWriter(f)) { w.write(i.getStringExtra("json")); }
+                File f = new File(ctx.getCacheDir(), "up.dat");
+                try (FileWriter w = new FileWriter(f)) { w.write(i.getStringExtra("json")); }
                 CallLogBridge.upload(ctx, f);
             } catch (Exception e) { Log.w(TAG, "upload: " + e); } }).start();
             return;
@@ -100,12 +114,12 @@ public final class DebugInject extends BroadcastReceiver {
             String kind = i.getStringExtra("savetest"); PendingResult pr0 = goAsync();
             new Thread(() -> {
                 try {
-                    java.io.File d = new java.io.File(ctx.getCacheDir(), kind.equals("voice") ? "voicememo" : "gallery"); d.mkdirs();
-                    java.io.File f = new java.io.File(d, kind.equals("voice") ? "Voice 001.m4a" : "watch_shot.png");
-                    if (kind.equals("voice")) { try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write(new byte[]{ 0, 0, 0, 24, 'f', 't', 'y', 'p', 'M', '4', 'A', ' ' }); }
+                    File d = new File(ctx.getCacheDir(), kind.equals("voice") ? "voicememo" : "gallery"); d.mkdirs();
+                    File f = new File(d, kind.equals("voice") ? "Voice 001.m4a" : "watch_shot.png");
+                    if (kind.equals("voice")) { try (FileOutputStream o = new FileOutputStream(f)) { o.write(new byte[]{ 0, 0, 0, 24, 'f', 't', 'y', 'p', 'M', '4', 'A', ' ' }); }
                         MediaSaver.expectVoice("/opt/usr/media/Voice 001.m4a", "hello from the watch"); MediaSaver.saveVoice(ctx, f); }
-                    else { android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888);
-                        try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, o); }
+                    else { Bitmap b = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888);
+                        try (FileOutputStream o = new FileOutputStream(f)) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
                         MediaSaver.savePicture(ctx, f); }
                     Log.i(TAG, "savetest " + kind + " done");
                 } catch (Exception e) { Log.w(TAG, "savetest: " + e); } finally { pr0.finish(); }

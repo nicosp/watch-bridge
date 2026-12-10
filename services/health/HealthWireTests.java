@@ -1,15 +1,19 @@
 import io.github.nicosp.watchbridge.services.HealthWireCodec;
 import io.github.nicosp.watchbridge.services.HealthWireCodec.Kind;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Iterator;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.zip.GZIPOutputStream;
 
 public class HealthWireTests {
     // Works with both desktop org.json and Android's built-in copy (no keySet() or similar() there).
-    static java.util.Set<String> keysOf(JSONObject o) { java.util.Set<String> s = new java.util.TreeSet<>(); for (java.util.Iterator<String> i = o.keys(); i.hasNext(); ) s.add(i.next()); return s; }
+    static Set<String> keysOf(JSONObject o) { Set<String> s = new TreeSet<>(); for (Iterator<String> i = o.keys(); i.hasNext(); ) s.add(i.next()); return s; }
     static boolean eq(Object a, Object b) {
         try {
             if (a instanceof JSONObject && b instanceof JSONObject) {
@@ -18,8 +22,8 @@ public class HealthWireTests {
                 for (String k : keysOf(x)) if (!eq(x.get(k), y.get(k))) return false;
                 return true;
             }
-            if (a instanceof org.json.JSONArray && b instanceof org.json.JSONArray) {
-                org.json.JSONArray x = (org.json.JSONArray) a, y = (org.json.JSONArray) b;
+            if (a instanceof JSONArray && b instanceof JSONArray) {
+                JSONArray x = (JSONArray) a, y = (JSONArray) b;
                 if (x.length() != y.length()) return false;
                 for (int i = 0; i < x.length(); i++) if (!eq(x.get(i), y.get(i))) return false;
                 return true;
@@ -32,9 +36,9 @@ public class HealthWireTests {
     static void ok(String n, boolean c) { if (c) { pass++; System.out.println("  PASS " + n); } else { fail++; System.out.println("  FAIL " + n); } }
     static byte[] u(String s) { return s.getBytes(StandardCharsets.UTF_8); }
     static String s(byte[] b) { return new String(b, StandardCharsets.UTF_8); }
-    static boolean throwsIo(byte[] p) { try { HealthWireCodec.decompress(p); return false; } catch (java.io.IOException e) { return true; } catch (Exception e) { return false; } }
+    static boolean throwsIo(byte[] p) { try { HealthWireCodec.decompress(p); return false; } catch (IOException e) { return true; } catch (Exception e) { return false; } }
     static byte[] cat(byte[] a, byte[] b) { byte[] r = Arrays.copyOf(a, a.length + b.length); System.arraycopy(b, 0, r, a.length, b.length); return r; }
-    static byte[] gz(byte[] d) throws Exception { ByteArrayOutputStream o = new ByteArrayOutputStream(); try (java.util.zip.GZIPOutputStream g = new java.util.zip.GZIPOutputStream(o)) { g.write(d); } return o.toByteArray(); }
+    static byte[] gz(byte[] d) throws Exception { ByteArrayOutputStream o = new ByteArrayOutputStream(); try (GZIPOutputStream g = new GZIPOutputStream(o)) { g.write(d); } return o.toByteArray(); }
     static Set<String> keys(JSONObject o) { return new TreeSet<>(keysOf(o)); }
 
     public static void main(String[] a) throws Exception {

@@ -2,6 +2,8 @@ package io.github.nicosp.watchbridge.services;
 
 import java.nio.charset.StandardCharsets;
 
+import org.json.JSONObject;
+
 /**
  * /system/voicememo: the watch's voice recordings to the phone (SAVoiceRecorderProviderImpl).
  * UTF-8 JSON {"msgId":...}, plain send(), replies on ch 2738; dispatch by substring in Samsung's
@@ -43,7 +45,7 @@ public final class VoiceMemoCodec {
      *  the size with getInt; we use getLong so files over 2 GB don't fail to parse. */
     public static SizeReq parseSize(String json) {
         SizeReq r = new SizeReq();
-        try { org.json.JSONObject o = new org.json.JSONObject(json); r.path = o.getString("transfer_filepath"); r.size = o.getLong("transfer_filesize"); r.stt = o.has("stt_data") ? o.optString("stt_data") : null; }
+        try { JSONObject o = new JSONObject(json); r.path = o.getString("transfer_filepath"); r.size = o.getLong("transfer_filesize"); r.stt = o.has("stt_data") ? o.optString("stt_data") : null; }
         catch (Exception e) { if (r.path == null) return null; }
         return r;
     }

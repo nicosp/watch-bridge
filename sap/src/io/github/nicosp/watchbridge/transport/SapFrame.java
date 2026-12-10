@@ -1,5 +1,6 @@
 package io.github.nicosp.watchbridge.transport;
 
+import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -30,7 +31,7 @@ public final class SapFrame {
     public static void write(OutputStream out, byte[] payload, int lenSize, boolean crc) throws IOException {
         int len = payload.length;
         if (lenSize == 1 && len > 0xFF) throw new IOException("payload too long for 1-byte length: " + len);
-        java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream(len + 8);
+        ByteArrayOutputStream b = new ByteArrayOutputStream(len + 8);
         byte[] lenB = (lenSize == 1) ? new byte[]{ (byte) len } : new byte[]{ (byte) (len >> 8), (byte) len };
         b.write(lenB);
         if (crc) {

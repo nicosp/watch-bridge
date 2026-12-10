@@ -1,12 +1,34 @@
 package io.github.nicosp.watchbridge.app;
 
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Context;
+import android.content.Intent;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.Settings;
 import android.util.Log;
 
+import io.github.nicosp.watchbridge.services.AlarmCodec;
+import io.github.nicosp.watchbridge.services.CalendarCodec;
+import io.github.nicosp.watchbridge.services.ContactsCodec;
+import io.github.nicosp.watchbridge.services.HealthWireCodec;
+import io.github.nicosp.watchbridge.services.HmFraming;
+import io.github.nicosp.watchbridge.services.HostManagerSession;
+import io.github.nicosp.watchbridge.services.MessagesCodec;
+import io.github.nicosp.watchbridge.services.MusicControlCodec;
+import io.github.nicosp.watchbridge.services.NotificationCodec;
+import io.github.nicosp.watchbridge.services.ShealthSync;
+import io.github.nicosp.watchbridge.services.VoiceMemoCodec;
 import io.github.nicosp.watchbridge.services.WatchRouter;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -20,7 +42,7 @@ final class WatchActions implements WatchRouter.Actions {
 
     WatchActions(Context ctx) { this.ctx = ctx.getApplicationContext(); }
 
-    @Override public void notificationPacket(io.github.nicosp.watchbridge.services.NotificationCodec.In in) {
+    @Override public void notificationPacket(NotificationCodec.In in) {
         Log.i(TAG, "notification from watch: v" + in.version + " type " + in.type + (in.seq >= 0 ? " seq " + in.seq : "") + (in.error != null ? " (" + in.error + ")" : ""));
         NotificationForwarder.fromWatch(in);
     }
@@ -41,30 +63,30 @@ final class WatchActions implements WatchRouter.Actions {
         Log.i(TAG, "pedometer data " + raw.length + " B: " + hex(raw, 32));
         dump("pedometer", raw);
     }
-    @Override public io.github.nicosp.watchbridge.services.AlarmCodec.Ringing currentAlarm() { return AlarmMirror.current(); }
+    @Override public AlarmCodec.Ringing currentAlarm() { return AlarmMirror.current(); }
     @Override public void alarmAction(int id, String action) { AlarmMirror.action(ctx, id, action); }
     @Override public void muteAlarm() { AlarmMirror.mute(ctx); }
-    @Override public io.github.nicosp.watchbridge.services.MusicControlCodec.NowPlaying nowPlaying() { return MediaBridge.snapshot(ctx); }
+    @Override public MusicControlCodec.NowPlaying nowPlaying() { return MediaBridge.snapshot(ctx); }
     @Override public void musicSubscribed(boolean on) { MediaBridge.setSubscribed(on); }
     @Override public void musicKey(int keyCode, boolean pressed) { MediaBridge.key(ctx, keyCode, pressed); }
     @Override public void musicVolume(String mute, String volume) { MediaBridge.volume(ctx, mute, volume); }
     @Override public void musicSelectQueueItem(String id) { MediaBridge.selectQueueItem(id); }
     @Override public String deviceName() {
-        String n = android.provider.Settings.Global.getString(ctx.getContentResolver(), "device_name");
-        return n != null ? n : android.os.Build.MODEL;
+        String n = Settings.Global.getString(ctx.getContentResolver(), "device_name");
+        return n != null ? n : Build.MODEL;
     }
     @Override public byte[] weatherData(boolean refresh) { return WeatherSource.data(ctx, refresh); }
     @Override public void weatherShowOnPhone(String flag) { Log.i(TAG, "watch asked to show weather on the phone (" + flag + ")"); }
-    @Override public io.github.nicosp.watchbridge.services.CalendarCodec.Sync calendarSync() { CalendarBridge.start(ctx, this); return CalendarBridge.SYNC; }
-    @Override public java.util.List<io.github.nicosp.watchbridge.services.CalendarCodec.Instance> calendarInstances(long start, long end) { return CalendarBridge.instances(ctx, start, end); }
+    @Override public CalendarCodec.Sync calendarSync() { CalendarBridge.start(ctx, this); return CalendarBridge.SYNC; }
+    @Override public List<CalendarCodec.Instance> calendarInstances(long start, long end) { return CalendarBridge.instances(ctx, start, end); }
     @Override public void calendarUpdateAcked() { CalendarBridge.acked(); }
     @Override public void camera(byte[] message) { CameraBridge.onMessage(ctx, this, message); }
     @Override public void ecg(byte[] message) { EcgBridge.onMessage(ctx, message); }
     @Override public void calendarOpenEvent(long id, long start, long end) { CalendarBridge.open(ctx, id, start, end); }
-    @Override public void messagesAttached(java.util.List<String> f) { SmsBridge.features.clear(); SmsBridge.features.addAll(f); Log.i(TAG, "messages: watch features " + f); }
+    @Override public void messagesAttached(List<String> f) { SmsBridge.features.clear(); SmsBridge.features.addAll(f); Log.i(TAG, "messages: watch features " + f); }
     @Override public boolean messagesFeature(String f) { return SmsBridge.features.contains(f); }
     @Override public long messagesInitialSyncTime() { return SmsBridge.initialSyncTime(ctx); }
-    @Override public void smsSend(io.github.nicosp.watchbridge.services.MessagesCodec.Send m) { SmsBridge.send(ctx, m); }
+    @Override public void smsSend(MessagesCodec.Send m) { SmsBridge.send(ctx, m); }
     @Override public void smsRetry(int id) { SmsBridge.retry(ctx, id); }
     @Override public void smsShowOnDevice(long id, String type, String number) { SmsBridge.showOnPhone(ctx, number); }
     @Override public void messagesAcked(long sendId) { SmsBridge.acked(sendId); }
@@ -75,26 +97,26 @@ final class WatchActions implements WatchRouter.Actions {
     @Override public boolean contactsResume() { return ContactsBridge.resume(ctx); }
     @Override public void contactsReset() { ContactsBridge.reset(ctx); }
     @Override public boolean contactsPhoto(long rawId, int size) { return ContactsBridge.photo(ctx, rawId, size); }
-    @Override public boolean contactsAdd(java.util.List<java.util.List<java.util.Map<String, String>>> l) { return ContactsBridge.add(ctx, l); }
+    @Override public boolean contactsAdd(List<List<Map<String, String>>> l) { return ContactsBridge.add(ctx, l); }
     @Override public void contactsCreateOnPhone(String number) { ContactsBridge.createOnPhone(ctx, number); }
-    @Override public void contactsWatchFeatures(String json) { CallLogBridge.setMaxCount(io.github.nicosp.watchbridge.services.ContactsCodec.callMaxCount(json)); }
+    @Override public void contactsWatchFeatures(String json) { CallLogBridge.setMaxCount(ContactsCodec.callMaxCount(json)); }
     @Override public void logsInitialSync() { CallLogBridge.initialSync(ctx); }
-    @Override public java.util.List<Long> logIds() { return CallLogBridge.allIds(ctx); }
-    @Override public void logRecords(java.util.List<Long> ids) { CallLogBridge.records(ctx, ids); }
+    @Override public List<Long> logIds() { return CallLogBridge.allIds(ctx); }
+    @Override public void logRecords(List<Long> ids) { CallLogBridge.records(ctx, ids); }
     @Override public void logsActivate(boolean on) { CallLogBridge.setEnabled(ctx, on); }
     @Override public int voiceMemoTransferState() { return ctx.getSharedPreferences("voicememo", Context.MODE_PRIVATE).getInt("transfer_state", 0); }
-    @Override public long voiceMemoFreeBytes() { return android.os.Environment.getExternalStorageDirectory().getUsableSpace(); }
+    @Override public long voiceMemoFreeBytes() { return Environment.getExternalStorageDirectory().getUsableSpace(); }
     @Override public void voiceMemoExpect(String path, long size, String transcript) { Log.i(TAG, "voice memo coming: " + path + " (" + size + " B)"); MediaSaver.expectVoice(path, transcript); }
     @Override public void voiceMemoEvent(String kind, String json) {
         Log.i(TAG, "voice memo: " + kind + " " + trim(json));
-        if (kind.equals(io.github.nicosp.watchbridge.services.VoiceMemoCodec.NO_FILES)) Notify.post(ctx, ctx.getString(io.github.nicosp.watchbridge.R.string.voice_none), "");
+        if (kind.equals(VoiceMemoCodec.NO_FILES)) Notify.post(ctx, ctx.getString(io.github.nicosp.watchbridge.R.string.voice_none), "");
     }
-    @Override public void galleryIncoming(int count) { Log.i(TAG, "watch sends " + count + " picture(s)"); SaftHub.expectCount(io.github.nicosp.watchbridge.services.WatchRouter.P_GALLERY_RX, count); }
-    @Override public void galleryIncomingDone(int reason) { SaftHub.expectCount(io.github.nicosp.watchbridge.services.WatchRouter.P_GALLERY_RX, 0); Log.i(TAG, "watch pictures done, reason " + reason); }
+    @Override public void galleryIncoming(int count) { Log.i(TAG, "watch sends " + count + " picture(s)"); SaftHub.expectCount(WatchRouter.P_GALLERY_RX, count); }
+    @Override public void galleryIncomingDone(int reason) { SaftHub.expectCount(WatchRouter.P_GALLERY_RX, 0); Log.i(TAG, "watch pictures done, reason " + reason); }
     @Override public void galleryOpenSendUi() {
-        try { ctx.startActivity(new android.content.Intent(ctx, MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) { Log.w(TAG, "open UI: " + e.getMessage()); }
+        try { ctx.startActivity(new Intent(ctx, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) { Log.w(TAG, "open UI: " + e.getMessage()); }
     }
-    @Override public void pushDuplicates(String profile, java.util.List<String> f) { Log.i("MediaPush", "watch ready on " + profile + ", already has " + f.size() + " of the files"); MediaPush.onDuplicates(f); }
+    @Override public void pushDuplicates(String profile, List<String> f) { Log.i("MediaPush", "watch ready on " + profile + ", already has " + f.size() + " of the files"); MediaPush.onDuplicates(f); }
     @Override public void pushEnded(String profile) { MediaPush.onEnded(); }
     @Override public void pushCancelled(String profile, String reason) { MediaPush.onCancelled(reason); }
     @Override public void musicWatchInfo(String json) { Log.i(TAG, "music transfer: " + trim(json)); }
@@ -108,43 +130,43 @@ final class WatchActions implements WatchRouter.Actions {
     @Override public boolean lbsPermitted(int m) { return LocationBridge.permitted(ctx, m); }
     @Override public long[] lbsNtp() { return new AndroidHost(ctx, null).ntp(); }
     @Override public void calendarWatchEdit(String json) { Log.i(TAG, "watch calendar edit: " + trim(json)); }
-    @Override public void calendarApplyEdits(java.util.List<io.github.nicosp.watchbridge.services.CalendarCodec.Edit> e) { CalendarBridge.applyEdits(ctx, this, e); }
+    @Override public void calendarApplyEdits(List<CalendarCodec.Edit> e) { CalendarBridge.applyEdits(ctx, this, e); }
     @Override public void calendarPushChanges() { CalendarBridge.pushNow(); }
     @Override public void calendarAlertAction(long id, int notifyId, boolean dismiss) { CalendarBridge.alertAction(ctx, id, notifyId, dismiss); }
-    @Override public void healthSummary(io.github.nicosp.watchbridge.services.HealthWireCodec.Summary s) { HealthBridge.onSummary(ctx, s); }
-    @Override public void healthMessage(io.github.nicosp.watchbridge.services.HealthWireCodec.Kind kind, String json) {
+    @Override public void healthSummary(HealthWireCodec.Summary s) { HealthBridge.onSummary(ctx, s); }
+    @Override public void healthMessage(HealthWireCodec.Kind kind, String json) {
         Log.i(TAG, "health " + kind + " for Samsung Health (not decoded yet): " + trim(json));
-        dump("health-" + kind.name().toLowerCase(java.util.Locale.ROOT), json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        dump("health-" + kind.name().toLowerCase(Locale.ROOT), json.getBytes(StandardCharsets.UTF_8));
     }
     @Override public boolean healthReportInstalled() { return Features.healthFull(ctx); }
-    @Override public io.github.nicosp.watchbridge.services.ShealthSync shealthSync() { return HealthBridge.SYNC; }
-    @Override public String phoneModel() { return android.os.Build.MODEL; }
-    @Override public int sdkInt() { return android.os.Build.VERSION.SDK_INT; }
-    @Override public String countryIso() { return java.util.Locale.getDefault().getCountry().toLowerCase(java.util.Locale.ROOT); }
-    @Override public void healthRecords(java.util.List<io.github.nicosp.watchbridge.services.ShealthSync.Rec> recs, io.github.nicosp.watchbridge.services.ShealthSync.Sync raw) {
+    @Override public ShealthSync shealthSync() { return HealthBridge.SYNC; }
+    @Override public String phoneModel() { return Build.MODEL; }
+    @Override public int sdkInt() { return Build.VERSION.SDK_INT; }
+    @Override public String countryIso() { return Locale.getDefault().getCountry().toLowerCase(Locale.ROOT); }
+    @Override public void healthRecords(List<ShealthSync.Rec> recs, ShealthSync.Sync raw) {
         HealthBridge.onSyncRecords(ctx, recs);
         for (String table : raw.tables.keySet())                       // keep every table raw too (stress, oxygen, ...)
-            dump("health-table-" + table, raw.tables.get(table).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            dump("health-table-" + table, raw.tables.get(table).toString().getBytes(StandardCharsets.UTF_8));
     }
     @Override public void healthSyncComplete() { Log.i(TAG, "watch health sync complete"); }
-    @Override public io.github.nicosp.watchbridge.services.HostManagerSession hostManagerSession() { return WatchService.hostManagerSession(); }
-    @Override public io.github.nicosp.watchbridge.services.HmFraming.Reader hostManagerReader() { return WatchService.hostManagerReader(); }
+    @Override public HostManagerSession hostManagerSession() { return WatchService.hostManagerSession(); }
+    @Override public HmFraming.Reader hostManagerReader() { return WatchService.hostManagerReader(); }
     @Override public void hostManagerStopped(String reason) {
         Log.e(TAG, "host manager stopped: " + reason);
-        android.app.NotificationManager nm = ctx.getSystemService(android.app.NotificationManager.class);
+        NotificationManager nm = ctx.getSystemService(NotificationManager.class);
         if (nm.getNotificationChannel("watch_compat") == null)
-            nm.createNotificationChannel(new android.app.NotificationChannel("watch_compat", ctx.getString(io.github.nicosp.watchbridge.R.string.channel_compat), android.app.NotificationManager.IMPORTANCE_HIGH));
-        nm.notify(0x5E7, new android.app.Notification.Builder(ctx, "watch_compat").setSmallIcon(android.R.drawable.stat_notify_error)
+            nm.createNotificationChannel(new NotificationChannel("watch_compat", ctx.getString(io.github.nicosp.watchbridge.R.string.channel_compat), NotificationManager.IMPORTANCE_HIGH));
+        nm.notify(0x5E7, new Notification.Builder(ctx, "watch_compat").setSmallIcon(android.R.drawable.stat_notify_error)
             .setContentTitle(ctx.getString(reason.contains("Reactivation") || reason.contains("lock state") ? io.github.nicosp.watchbridge.R.string.oobe_cant_set_up : io.github.nicosp.watchbridge.R.string.oobe_reset))
-            .setContentText(reason).setStyle(new android.app.Notification.BigTextStyle().bigText(reason)).build());
+            .setContentText(reason).setStyle(new Notification.BigTextStyle().bigText(reason)).build());
         if (reason.contains("Reactivation") || reason.contains("lock state")) WatchStore.setNewWatch(ctx, null);   // don't retry a locked watch
     }
-    @Override public void hostManagerSetupState(io.github.nicosp.watchbridge.services.HostManagerSession.State st) {
+    @Override public void hostManagerSetupState(HostManagerSession.State st) {
         WatchService.onSetupState(st);
-        boolean done = st == io.github.nicosp.watchbridge.services.HostManagerSession.State.OOBE_DONE;
-        android.app.PendingIntent pi = android.app.PendingIntent.getActivity(ctx, 0, new android.content.Intent(ctx, MainActivity.class), android.app.PendingIntent.FLAG_IMMUTABLE);
+        boolean done = st == HostManagerSession.State.OOBE_DONE;
+        PendingIntent pi = PendingIntent.getActivity(ctx, 0, new Intent(ctx, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         Notify.post(ctx, ctx.getString(done ? io.github.nicosp.watchbridge.R.string.oobe_done_title : io.github.nicosp.watchbridge.R.string.oobe_ready_title), ctx.getString(done ? io.github.nicosp.watchbridge.R.string.oobe_done_text : io.github.nicosp.watchbridge.R.string.oobe_ready_text));
-        if (!done) try { ctx.startActivity(new android.content.Intent(ctx, MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) {}
+        if (!done) try { ctx.startActivity(new Intent(ctx, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) {}
     }
     @Override public void unhandled(String profile, String reason, byte[] payload) {
         Log.w(TAG, "unhandled from watch on " + profile + ": " + reason + " (" + (payload == null ? 0 : payload.length) + " B) " + hex(payload, 48));

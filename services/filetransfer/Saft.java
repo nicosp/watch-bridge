@@ -3,9 +3,16 @@ package io.github.nicosp.watchbridge.services;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+
+import org.json.JSONObject;
 
 /**
  * SAP File Transfer (/system/filetransfer) as Samsung's Accessory Service does it
@@ -45,7 +52,7 @@ public final class Saft {
     /** A parsed setup request (all 8 core keys are mandatory, as Samsung's parser). */
     public static final class Setup {
         public int transId; public String fileName, filePath, peerId, containerId; public long fileSize, accId;
-        public static Setup parse(org.json.JSONObject o) throws Exception {
+        public static Setup parse(JSONObject o) throws Exception {
             Setup s = new Setup(); s.transId = o.getInt("transId"); s.fileName = o.getString("fileName"); s.filePath = o.getString("filePath");
             s.fileSize = o.getLong("fileSize"); s.peerId = o.getString("peerId"); s.containerId = o.getString("containerId"); s.accId = o.getLong("accId");
             return s;
@@ -59,10 +66,10 @@ public final class Saft {
         /** compress=false: Samsung's sendUncompressed for zip/mp3/jpeg/jpg/tar/gz/rar/7z (FTProviderImpl:525-533). */
         default void data(byte[] frame, boolean compress) throws Exception { data(frame); }
     }
-    static final java.util.Set<String> NO_COMPRESS = new java.util.HashSet<>(java.util.Arrays.asList("zip", "mp3", "jpeg", "jpg", "tar", "gz", "rar", "7z"));
+    static final Set<String> NO_COMPRESS = new HashSet<>(Arrays.asList("zip", "mp3", "jpeg", "jpg", "tar", "gz", "rar", "7z"));
     public static boolean compressible(String fileName) {
         int i = fileName == null ? -1 : fileName.lastIndexOf('.');
-        return i < 0 || !NO_COMPRESS.contains(fileName.substring(i + 1).toLowerCase(java.util.Locale.ROOT));
+        return i < 0 || !NO_COMPRESS.contains(fileName.substring(i + 1).toLowerCase(Locale.ROOT));
     }
     public interface Log { void log(String s); }
     /** Receiver side: the app decides where a file goes (or rejects with a reason). */
@@ -81,8 +88,8 @@ public final class Saft {
     public void onMessage(byte[] m) {
         if (m == null || m.length == 0) return;
         if (m[0] == 1) { onData(m); return; }
-        org.json.JSONObject o;
-        try { o = new org.json.JSONObject(new String(m, StandardCharsets.UTF_8)); } catch (Exception e) { log.log("saft: not JSON (" + m.length + " bytes)"); return; }
+        JSONObject o;
+        try { o = new JSONObject(new String(m, StandardCharsets.UTF_8)); } catch (Exception e) { log.log("saft: not JSON (" + m.length + " bytes)"); return; }
         String id = o.optString("msgId"), name = o.optString("fileName", null);
         try {
             if (id.equalsIgnoreCase(SETUP_REQ)) onSetupReq(o);
@@ -117,7 +124,7 @@ public final class Saft {
     private final class In { final Setup s; final OutputStream out; long got; int chunks; boolean completeSent, done; long lastData = System.currentTimeMillis(); In(Setup s, OutputStream o) { this.s = s; out = o; } }
     private volatile In receiving;
 
-    private void onSetupReq(org.json.JSONObject o) throws Exception {
+    private void onSetupReq(JSONObject o) throws Exception {
         String name = o.optString("fileName", "");
         if (receiving != null) { link.ctrl(rsp(SETUP_RSP, false, R_PEER_BUSY, name)); return; }      // one at a time
         Setup s;
@@ -179,7 +186,7 @@ public final class Saft {
         volatile int result = -1, reason = R_NONE, cancelReason = 0; volatile boolean sentAll;
         Job(String n, String p, InputStream in, long size, String peer, String cont, long acc, SendListener l) {
             name = n; path = p; this.in = in; this.size = size; peerId = peer; containerId = cont; accId = acc; listener = l;
-            transId = new java.util.Random().nextInt();
+            transId = new Random().nextInt();
         }
     }
     private final LinkedBlockingQueue<Job> queue = new LinkedBlockingQueue<>();
@@ -227,7 +234,7 @@ public final class Saft {
             if (n <= 0) { link.ctrl(cancelReq(R_FILE_IO, j.name)); reason[0] = R_FILE_IO; return false; }   // file shorter than announced
             buf[0] = 1;
             if (sent + n >= j.size) j.sentAll = true;                         // before the last chunk: its complete-req may arrive at once
-            link.data(n == chunk ? buf.clone() : java.util.Arrays.copyOf(buf, 1 + n), compressible(j.name));
+            link.data(n == chunk ? buf.clone() : Arrays.copyOf(buf, 1 + n), compressible(j.name));
             sent += n;
             if (sent < j.size && pacingMs > 0) Thread.sleep(pacingMs);
         }

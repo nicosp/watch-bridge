@@ -2,6 +2,9 @@ import io.github.nicosp.watchbridge.services.LbsCodec;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 /** LbsCodec against services/location/LOCATION.md (expected bytes come from the spec, not the code). */
 public class LbsTests {
     static int pass = 0, fail = 0;
@@ -9,7 +12,7 @@ public class LbsTests {
     static String s(byte[] b) { return new String(b, StandardCharsets.UTF_8); }
     interface Body { void run() throws Exception; }
     static boolean noThrow(Body r) { try { r.run(); return true; } catch (Throwable t) { System.out.println("    threw " + t); return false; } }
-    static org.json.JSONObject j(byte[] b) { try { return new org.json.JSONObject(s(b)); } catch (Exception e) { System.out.println("    bad JSON: " + s(b)); return new org.json.JSONObject(); } }
+    static JSONObject j(byte[] b) { try { return new JSONObject(s(b)); } catch (Exception e) { System.out.println("    bad JSON: " + s(b)); return new JSONObject(); } }
     static LbsCodec.Req req(String json) { return LbsCodec.parseReq(json); }
     static final String RSP = "{\"msgId\":\"lbs-tracking-location-rsp\",";
 
@@ -66,20 +69,20 @@ public class LbsTests {
         ok("spec example, byte-exact", s(LbsCodec.fix(new LbsCodec.Fix(1, 1763800000000L, 52.37, 4.89, 12.0, 0.0, 0.0, 8.5))).equals(
             "{\"msgId\":\"lbs-tracking-location-rsp\",\"result\":1,\"reason\":0,\"method\":1,\"timestamp\":1763800000000,\"latitude\":52.37,\"longitude\":4.89,\"altitude\":12.0,\"speed\":0.0,\"bearing\":0.0,\"h_accuracy\":8.5,\"v_accuracy\":-1.0}"));
         LbsCodec.Fix syd = new LbsCodec.Fix(2, 1795000000123L, -33.8688197, 151.2092955, -3.25, 1.5f, 359.9f, 1234.5f);
-        org.json.JSONObject fj = j(LbsCodec.fix(syd));
+        JSONObject fj = j(LbsCodec.fix(syd));
         ok("WPS fix: 12 keys, southern/eastern coords, negative altitude", fj.length() == 12 && fj.getInt("method") == 2 && fj.getLong("timestamp") == 1795000000123L
             && fj.getDouble("latitude") == -33.8688197 && fj.getDouble("longitude") == 151.2092955 && fj.getDouble("altitude") == -3.25);
         ok("float getters widened, values preserved (speed/bearing/accuracy)", fj.getDouble("speed") == (double) 1.5f && fj.getDouble("bearing") == (double) 359.9f && fj.getDouble("h_accuracy") == (double) 1234.5f);
         ok("v_accuracy always -1, result 1, reason 0", fj.getDouble("v_accuracy") == -1.0 && fj.getInt("result") == 1 && fj.getInt("reason") == 0);
         ok("no provider string (method replaces it)", !fj.has("provider"));
         ok("key order as LocRsp.toJSON", s(LbsCodec.fix(syd)).matches("\\{\"msgId\":[^,]+,\"result\":1,\"reason\":0,\"method\":2,\"timestamp\":\\d+,\"latitude\":[^,]+,\"longitude\":[^,]+,\"altitude\":[^,]+,\"speed\":[^,]+,\"bearing\":[^,]+,\"h_accuracy\":[^,]+,\"v_accuracy\":-1.0\\}"));
-        org.json.JSONObject ex = j(LbsCodec.fix(new LbsCodec.Fix(1, 0, 90, -180, 8848.86, 0, 0, 0)));
+        JSONObject ex = j(LbsCodec.fix(new LbsCodec.Fix(1, 0, 90, -180, 8848.86, 0, 0, 0)));
         ok("extreme coordinates 90/-180", ex.getDouble("latitude") == 90.0 && ex.getDouble("longitude") == -180.0 && ex.getDouble("altitude") == 8848.86);
         double tiny = 1e-7, prec = 52.123456789012345;
-        org.json.JSONObject pj = j(LbsCodec.fix(new LbsCodec.Fix(1, 0, prec, tiny, 1e15, 1e20, -0.0, 3.0)));
+        JSONObject pj = j(LbsCodec.fix(new LbsCodec.Fix(1, 0, prec, tiny, 1e15, 1e20, -0.0, 3.0)));
         ok("full double precision kept; exponent forms still valid JSON", pj.getDouble("latitude") == prec && pj.getDouble("longitude") == tiny && pj.getDouble("altitude") == 1e15 && pj.getDouble("speed") == 1e20);
         ok("-0.0 bearing stays a valid number", pj.getDouble("bearing") == 0.0);
-        org.json.JSONObject nj = j(LbsCodec.fix(new LbsCodec.Fix(1, 5, Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NaN, Double.NaN, Double.NaN)));
+        JSONObject nj = j(LbsCodec.fix(new LbsCodec.Fix(1, 5, Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NaN, Double.NaN, Double.NaN)));
         ok("NaN / Infinity never reach the wire (sent as 0.0, valid JSON)", nj.length() == 12 && nj.getDouble("latitude") == 0.0 && nj.getDouble("longitude") == 0.0 && nj.getDouble("altitude") == 0.0 && nj.getDouble("h_accuracy") == 0.0);
         ok("Long.MAX_VALUE timestamp kept", j(LbsCodec.fix(new LbsCodec.Fix(1, Long.MAX_VALUE, 0, 0, 0, 0, 0, 0))).getLong("timestamp") == Long.MAX_VALUE);
 
@@ -88,7 +91,7 @@ public class LbsTests {
         ok("enabled notice: result 2 reason 3 (sent on connect/START)", s(LbsCodec.status(LbsCodec.GPS, LbsCodec.R_ENABLED)).equals(RSP + "\"result\":2,\"reason\":3,\"method\":1," + zeros));
         ok("disabled (provider off or user toggle off): reason 2", s(LbsCodec.status(LbsCodec.WPS, LbsCodec.R_DISABLED)).equals(RSP + "\"result\":2,\"reason\":2,\"method\":2," + zeros));
         ok("no provider: reason 4", s(LbsCodec.status(LbsCodec.GPS, LbsCodec.R_NO_SERVICE)).equals(RSP + "\"result\":2,\"reason\":4,\"method\":1," + zeros));
-        org.json.JSONObject sj = j(LbsCodec.status(1, 2));
+        JSONObject sj = j(LbsCodec.status(1, 2));
         ok("status has the same 12 keys as a fix", sj.length() == 12 && sj.toString().replaceAll(":[^,}]+", "").equals(fj.toString().replaceAll(":[^,}]+", "")));
 
         System.out.println("Batch rsp (LOCATION.md 2.2b):");
@@ -98,14 +101,14 @@ public class LbsTests {
         ok("one entry exact: per-entry method, no msgId/result/reason inside", s(LbsCodec.batch(Arrays.asList(g1), true)).equals(RSP + "\"result\":1,\"reason\":0,\"method\":3,\"locationInfo\":["
             + "{\"method\":1,\"timestamp\":1000,\"latitude\":52.37,\"longitude\":4.89,\"altitude\":12.0,\"speed\":0.0,\"bearing\":0.0,\"h_accuracy\":8.5,\"v_accuracy\":-1.0}]}"));
         List<LbsCodec.Fix> mixed = Arrays.asList(g1, syd, new LbsCodec.Fix(1, 3000, Double.NaN, 1, 1, 1, 1, 1));
-        org.json.JSONObject bj = j(LbsCodec.batch(mixed, true));
-        org.json.JSONArray li = bj.getJSONArray("locationInfo");
+        JSONObject bj = j(LbsCodec.batch(mixed, true));
+        JSONArray li = bj.getJSONArray("locationInfo");
         ok("mixed GPS/WPS batch round trip", bj.getInt("method") == 3 && li.length() == 3 && li.getJSONObject(0).getInt("method") == 1 && li.getJSONObject(1).getInt("method") == 2
             && li.getJSONObject(1).getDouble("latitude") == -33.8688197 && li.getJSONObject(1).getLong("timestamp") == 1795000000123L && li.getJSONObject(0).length() == 9);
         ok("NaN inside a batch still valid JSON", li.getJSONObject(2).getDouble("latitude") == 0.0);
         List<LbsCodec.Fix> lots = new ArrayList<>();
         for (int i = 0; i < 5000; i++) lots.add(new LbsCodec.Fix(1, i, i * 1e-3, -i * 1e-3, i, 0, 0, 5));
-        org.json.JSONObject lj = j(LbsCodec.batch(lots, true));
+        JSONObject lj = j(LbsCodec.batch(lots, true));
         ok("5000-fix batch parses, order kept", lj.getJSONArray("locationInfo").length() == 5000 && lj.getJSONArray("locationInfo").getJSONObject(4999).getLong("timestamp") == 4999);
 
         System.out.println("Setting check / switch / NTP (LOCATION.md 2.3-2.5):");
@@ -119,7 +122,7 @@ public class LbsTests {
         ok("ntp any negative time -> failure", j(LbsCodec.ntp(Long.MIN_VALUE, 0)).getInt("result") == 2);
         ok("all outputs plain UTF-8 JSON without header", noThrow(() -> {
             for (byte[] b : new byte[][]{ LbsCodec.fix(g1), LbsCodec.status(1, 3), LbsCodec.batch(mixed, false), LbsCodec.settingCheck(true, true), LbsCodec.switchNotSupported(), LbsCodec.ntp(1, 1) }) {
-                if (b[0] != '{') throw new AssertionError("header byte"); new org.json.JSONObject(s(b)); }
+                if (b[0] != '{') throw new AssertionError("header byte"); new JSONObject(s(b)); }
         }));
 
         System.out.println(); System.out.println("RESULT: " + pass + " passed, " + fail + " failed");

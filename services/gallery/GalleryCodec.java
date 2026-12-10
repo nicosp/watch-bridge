@@ -4,6 +4,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 /**
  * Gallery (ch 4444): /app/gallery/transfer (phone photos -> watch) and /app/gallery/receiver
  * (watch photos -> phone). UTF-8 JSON {"msgId",...}, plain send(), optional int "tID".
@@ -54,14 +57,14 @@ public final class GalleryCodec {
     public static List<Item> parseList(String json) {
         List<Item> out = new ArrayList<>();
         try {
-            org.json.JSONObject o = new org.json.JSONObject(json);
+            JSONObject o = new JSONObject(json);
             if ("disable".equals(o.optString("result"))) return out;
-            org.json.JSONArray a = o.optJSONArray("list");
-            if (a != null) for (int i = 0; i < a.length(); i++) { org.json.JSONObject e = a.optJSONObject(i); if (e != null) out.add(new Item(e.optString("filename"), e.optLong("size"))); }
+            JSONArray a = o.optJSONArray("list");
+            if (a != null) for (int i = 0; i < a.length(); i++) { JSONObject e = a.optJSONObject(i); if (e != null) out.add(new Item(e.optString("filename"), e.optLong("size"))); }
         } catch (Exception ignored) {}
         return out;
     }
-    public static int tidOf(String json) { try { return new org.json.JSONObject(json).optInt("tID", -1); } catch (Exception e) { return -1; } }
+    public static int tidOf(String json) { try { return new JSONObject(json).optInt("tID", -1); } catch (Exception e) { return -1; } }
     private static byte[] u(String s) { return s.getBytes(StandardCharsets.UTF_8); }
 
     /** Samsung sends manual-start-ind (the duplicate check) only to a watch whose gallery

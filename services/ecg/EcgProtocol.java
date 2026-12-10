@@ -5,10 +5,19 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.math.BigDecimal;
+import java.math.MathContext;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
@@ -249,7 +258,7 @@ public final class EcgProtocol {
         }
         public static final String APP_VERSION = "1.5.3.011";      // Samsung Health Monitor's; the watch may check it
         private final Host host;
-        private final java.util.concurrent.atomic.AtomicInteger seq = new java.util.concurrent.atomic.AtomicInteger(1);
+        private final AtomicInteger seq = new AtomicInteger(1);
         public Phone(Host host) { this.host = host; }
 
         public void onMessage(byte[] m) {
@@ -288,9 +297,9 @@ public final class EcgProtocol {
     // ---------------------------------------------------------------- export
     /** The recording's start in its own time zone, ISO 8601 with offset (e.g. 2026-11-24T14:00:00+02:00). */
     public static String isoTime(long ms, long offsetMs) {
-        java.time.ZoneOffset z = java.time.ZoneOffset.ofTotalSeconds((int) Math.max(-18 * 3600, Math.min(18 * 3600, offsetMs / 1000)));
-        return java.time.OffsetDateTime.ofInstant(java.time.Instant.ofEpochMilli(ms), z)
-            .truncatedTo(java.time.temporal.ChronoUnit.SECONDS).format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME);
+        ZoneOffset z = ZoneOffset.ofTotalSeconds((int) Math.max(-18 * 3600, Math.min(18 * 3600, offsetMs / 1000)));
+        return OffsetDateTime.ofInstant(Instant.ofEpochMilli(ms), z)
+            .truncatedTo(ChronoUnit.SECONDS).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
     }
     public static double durationSeconds(Recording r) { return r.sampleRate > 0 ? r.samples.length / r.sampleRate : 0; }
 
@@ -308,7 +317,7 @@ public final class EcgProtocol {
         b.append("time_s,mV\n");
         double dt = r.sampleRate > 0 ? 1 / r.sampleRate : 0;
         for (int i = 0; i < r.samples.length; i++)
-            b.append(String.format(java.util.Locale.ROOT, "%.4f", i * dt)).append(',').append(fmt(r.samples[i])).append('\n');
+            b.append(String.format(Locale.ROOT, "%.4f", i * dt)).append(',').append(fmt(r.samples[i])).append('\n');
         return b.toString();
     }
     static String csvField(String s) {
@@ -316,7 +325,7 @@ public final class EcgProtocol {
     }
     public static String fmt(double v) {
         if (v == Math.rint(v) && Math.abs(v) < 1e15) return Long.toString((long) v);
-        return new java.math.BigDecimal(v).round(new java.math.MathContext(6)).stripTrailingZeros().toPlainString();
+        return new BigDecimal(v).round(new MathContext(6)).stripTrailingZeros().toPlainString();
     }
 
     /** A FHIR R4 Observation for Health Connect's medical records (Android 16+): category vital-signs

@@ -1,8 +1,10 @@
 package io.github.nicosp.watchbridge.app;
 
 import android.app.ActivityManager;
+import android.app.Application;
 import android.app.ApplicationExitInfo;
 import android.content.Context;
+import android.os.Build;
 import android.util.Log;
 
 import java.io.File;
@@ -11,6 +13,7 @@ import java.io.InputStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.text.SimpleDateFormat;
 import java.util.Arrays;
 import java.util.Date;
@@ -55,8 +58,8 @@ public final class CrashLog {
 
     private static synchronized void write(Context ctx, String kind, String text) throws Exception {
         File d = dir(ctx); if (!d.isDirectory() && !d.mkdirs()) return;
-        String head = kind + " at " + now() + " in " + android.app.Application.getProcessName() + " (pid " + android.os.Process.myPid() + "), app "
-            + version(ctx) + ", Android " + android.os.Build.VERSION.RELEASE + "\n";
+        String head = kind + " at " + now() + " in " + Application.getProcessName() + " (pid " + android.os.Process.myPid() + "), app "
+            + version(ctx) + ", Android " + Build.VERSION.RELEASE + "\n";
         File f = new File(d, kind + "-" + System.currentTimeMillis() + ".txt");
         try (FileOutputStream o = new FileOutputStream(f)) { o.write((head + text).getBytes(StandardCharsets.UTF_8)); }
         File[] all = d.listFiles();
@@ -77,7 +80,7 @@ public final class CrashLog {
             Arrays.sort(all, (x, y) -> Long.compare(y.lastModified(), x.lastModified()));
             b.append("Recorded by Watch Bridge (newest first)\n\n");
             for (File f : all) {
-                try { b.append(new String(java.nio.file.Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)).append('\n'); }
+                try { b.append(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)).append('\n'); }
                 catch (Exception e) { b.append(f.getName()).append(": ").append(e).append("\n\n"); }
             }
         }

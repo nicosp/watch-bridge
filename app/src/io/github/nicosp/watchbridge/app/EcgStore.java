@@ -9,6 +9,7 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -38,7 +39,7 @@ final class EcgStore {
         if (f.exists()) return false;
         File tmp = new File(f.getPath() + ".tmp");
         try (FileOutputStream o = new FileOutputStream(tmp)) { o.write(r.raw.toString().getBytes(StandardCharsets.UTF_8)); o.getFD().sync(); }
-        if (!tmp.renameTo(f)) throw new java.io.IOException("rename failed");
+        if (!tmp.renameTo(f)) throw new IOException("rename failed");
         return true;
     }
     static Recording load(Context c, String id) {

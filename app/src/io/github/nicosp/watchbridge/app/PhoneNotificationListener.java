@@ -2,6 +2,7 @@ package io.github.nicosp.watchbridge.app;
 
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
+import android.util.Log;
 
 /**
  * Notification access: feeds posted/removed notifications to NotificationForwarder (the
@@ -16,7 +17,7 @@ public class PhoneNotificationListener extends NotificationListenerService {
         sInstance = this; MediaBridge.start(getApplicationContext());
         try {                                      // an alarm already ringing when we (re)start
             for (StatusBarNotification sbn : getActiveNotifications()) if (AlarmMirror.isAlarm(sbn)) AlarmMirror.onPosted(sbn);
-        } catch (RuntimeException e) { android.util.Log.w("AlarmMirror", "active notifications: " + e); }
+        } catch (RuntimeException e) { Log.w("AlarmMirror", "active notifications: " + e); }
     }
     @Override public void onListenerDisconnected() { sInstance = null; }
 

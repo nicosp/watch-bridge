@@ -8,19 +8,26 @@ import android.app.PendingIntent;
 import android.app.RemoteInput;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
 import android.graphics.Bitmap;
 import android.graphics.drawable.Icon;
+import android.os.Build;
 import android.os.Bundle;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
+import android.telecom.TelecomManager;
 import android.util.Log;
 
+import io.github.nicosp.watchbridge.services.HostManagerSession;
 import io.github.nicosp.watchbridge.services.NotificationCodec;
 import io.github.nicosp.watchbridge.services.WatchRouter;
 
 import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+
+import org.json.JSONObject;
 
 /**
  * Phone notifications -> watch, as Samsung's NotiConstructor/ForwardManager (NOTIFICATION-WIRE.md):
@@ -83,7 +90,7 @@ final class NotificationForwarder {
             StatusBarNotification[] all; try { all = l.getActiveNotifications(); } catch (Exception e) { return; }
             for (StatusBarNotification sbn : all) {
                 NotificationListenerService.Ranking rk = ranking(l, sbn);
-                if (rk == null || rk.getImportance() > android.app.NotificationManager.IMPORTANCE_LOW) continue;
+                if (rk == null || rk.getImportance() > NotificationManager.IMPORTANCE_LOW) continue;
                 try { forward(l, sbn, rk, true, false); } catch (Exception e) { Log.w(TAG, "option: " + e); }
             }
         });
@@ -93,7 +100,7 @@ final class NotificationForwarder {
     private static boolean skipQuiet(Context ctx, NotificationListenerService.Ranking rk) {
         if (rk == null || Features.forwardQuiet(ctx)) return false;
         int imp = rk.getImportance();
-        return imp != android.app.NotificationManager.IMPORTANCE_UNSPECIFIED && imp <= android.app.NotificationManager.IMPORTANCE_LOW;
+        return imp != NotificationManager.IMPORTANCE_UNSPECIFIED && imp <= NotificationManager.IMPORTANCE_LOW;
     }
     /** An incoming call from an app other than the phone dialer (the call service handles carrier calls). */
     private static boolean isVoipIncoming(Context ctx, StatusBarNotification sbn) {
@@ -101,7 +108,7 @@ final class NotificationForwarder {
         if (!Notification.CATEGORY_CALL.equals(n.category)) return false;
         String tpl = n.extras.getString(Notification.EXTRA_TEMPLATE);
         if (tpl == null || !tpl.contains("CallStyle") || n.extras.getInt(Notification.EXTRA_CALL_TYPE, 0) != 1) return false;   // 1 = incoming
-        try { android.telecom.TelecomManager tm = ctx.getSystemService(android.telecom.TelecomManager.class);
+        try { TelecomManager tm = ctx.getSystemService(TelecomManager.class);
               return tm == null || !sbn.getPackageName().equals(tm.getDefaultDialerPackage()); }
         catch (Exception e) { return true; }
     }
@@ -124,7 +131,7 @@ final class NotificationForwarder {
         m.pkg = pkg; m.key = key; m.id = sbn.getId(); m.when = n.when != 0 ? n.when : sbn.getPostTime();
         m.hasContentIntent = n.contentIntent != null;
         if (full) appDataSent.remove(m.appId);
-        android.content.pm.ApplicationInfo ai = x.getParcelable("android.appInfo", android.content.pm.ApplicationInfo.class);   // Notification.EXTRA_BUILDER_APPLICATION_INFO
+        ApplicationInfo ai = x.getParcelable("android.appInfo", ApplicationInfo.class);   // Notification.EXTRA_BUILDER_APPLICATION_INFO
         if (!appDataSent.contains(m.appId)) { m.includeAppData = true; m.appName = NotificationImages.appName(ctx, pkg, ai); m.thumbnail = NotificationImages.png(NotificationImages.appIcon(ctx, pkg, ai), 144, 144); appDataSent.add(m.appId); }
 
         // alert / popup (IsPopUp = alertType > 0; re-sync: no popup, no alert)
@@ -234,9 +241,9 @@ final class NotificationForwarder {
 
     private static void onInit(PhoneNotificationListener l, NotificationCodec.Init init) {
         Log.i(TAG, "watch INIT: features " + init.features + ", " + init.unread.size() + " unread, " + init.blockedAppIds.size() + " blocked");
-        io.github.nicosp.watchbridge.services.HostManagerSession hm = WatchService.hostManagerSession();
+        HostManagerSession hm = WatchService.hostManagerSession();
         if (hm != null && NotificationCodec.isGearSModel(hm.watchModel)) {     // Gear S plugin: the create time, once per watch
-            android.content.SharedPreferences sp = l.getSharedPreferences("noti_state", Context.MODE_PRIVATE);
+            SharedPreferences sp = l.getSharedPreferences("noti_state", Context.MODE_PRIVATE);
             String key = "create_time_sent_" + WatchService.connectedAddress();
             if (!sp.getBoolean(key, false)) {
                 long created = sp.getLong("created", 0); if (created == 0) { created = System.currentTimeMillis(); sp.edit().putLong("created", created).apply(); }
@@ -292,7 +299,7 @@ final class NotificationForwarder {
     /** v4 msgId JSON from the watch (block / unblock / history). */
     private static void control(PhoneNotificationListener l, String json) {
         try {
-            org.json.JSONObject o = new org.json.JSONObject(json); String id = o.optString("msgId"), pkg = o.optString("package_name", null);
+            JSONObject o = new JSONObject(json); String id = o.optString("msgId"), pkg = o.optString("package_name", null);
             if (pkg == null) return;
             if (id.equals("mgr_notification_gear_app_block_req")) setBlocked(appId(pkg), true);
             else if (id.equals("mgr_notification_gear_app_unblock_req")) setBlocked(appId(pkg), false);
@@ -343,7 +350,7 @@ final class NotificationForwarder {
     /** PendingIntent from the background: companion apps may start activities (opt in explicitly, API 34+). */
     private static void sendIntent(PendingIntent pi, Intent fill) throws Exception {
         Context ctx = WatchService.appContext();
-        Bundle opts = android.os.Build.VERSION.SDK_INT >= 34      // before 14 there is nothing to opt in to
+        Bundle opts = Build.VERSION.SDK_INT >= 34      // before 14 there is nothing to opt in to
             ? ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle() : null;
         pi.send(ctx, 0, fill, null, null, null, opts);
     }

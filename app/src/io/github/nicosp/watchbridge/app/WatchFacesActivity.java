@@ -5,6 +5,8 @@ import android.app.AlertDialog;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.Menu;
@@ -33,7 +35,7 @@ public final class WatchFacesActivity extends Activity {
     private TextView status;
     private String pending;                                            // the face being shown or removed
     private static final long ANSWER_MS = 15_000;                      // then: the watch didn't answer
-    private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable noAnswer = () -> {
         if (pending == null) return;
         status.setText(getString(R.string.faces_no_answer, nameOf(pending)));

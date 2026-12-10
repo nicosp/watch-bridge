@@ -1,10 +1,13 @@
 package io.github.nicosp.watchbridge.app;
 
+import android.bluetooth.BluetoothAdapter;
 import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
 import android.os.BatteryManager;
+import android.os.Build;
 import android.provider.Settings;
+import android.text.format.DateFormat;
 import android.util.DisplayMetrics;
 
 import io.github.nicosp.watchbridge.services.HostManagerSession;
@@ -22,19 +25,19 @@ final class AndroidHost implements HostManagerSession.Host {
 
     @Override public String phoneBtMac() { return phoneBtMac; }                 // what Samsung sends (02:00... on non-Samsung)
     @Override public String phoneBtName() {
-        try { String n = android.bluetooth.BluetoothAdapter.getDefaultAdapter().getName(); return n != null ? n : "none"; } catch (SecurityException e) { return "none"; }
+        try { String n = BluetoothAdapter.getDefaultAdapter().getName(); return n != null ? n : "none"; } catch (SecurityException e) { return "none"; }
     }
-    @Override public String model() { return android.os.Build.MODEL; }
-    @Override public String release() { return android.os.Build.VERSION.RELEASE; }
-    @Override public String display() { return android.os.Build.DISPLAY; }
-    @Override public int sdk() { return android.os.Build.VERSION.SDK_INT; }
+    @Override public String model() { return Build.MODEL; }
+    @Override public String release() { return Build.VERSION.RELEASE; }
+    @Override public String display() { return Build.DISPLAY; }
+    @Override public int sdk() { return Build.VERSION.SDK_INT; }
     @Override public String resolution() { DisplayMetrics d = ctx.getResources().getDisplayMetrics(); return d.widthPixels + "x" + d.heightPixels; }
-    @Override public String manufacturer() { return android.os.Build.MANUFACTURER; }
+    @Override public String manufacturer() { return Build.MANUFACTURER; }
     @Override public String locale() { String l = Locale.getDefault().toString(); return "fil_PH".equals(l) ? "tl_PH" : l; }
     @Override public TimeZone zone() { return TimeZone.getDefault(); }
-    @Override public boolean is24h() { return android.text.format.DateFormat.is24HourFormat(ctx); }
+    @Override public boolean is24h() { return DateFormat.is24HourFormat(ctx); }
     @Override public String dateFormat() {
-        char[] o = android.text.format.DateFormat.getDateFormatOrder(ctx);
+        char[] o = DateFormat.getDateFormatOrder(ctx);
         return o.length > 0 && o[0] == 'M' ? "MM-dd-yyyy" : o.length > 0 && o[0] == 'y' ? "yyyy-MM-dd" : "dd-MM-yyyy";
     }
     @Override public int autoTime() { return Settings.Global.getInt(ctx.getContentResolver(), Settings.Global.AUTO_TIME, 1); }

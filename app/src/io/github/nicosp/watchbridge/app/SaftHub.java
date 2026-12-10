@@ -13,8 +13,11 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * SAP file transfer for the app services (SAFT-WIRE.md). Two engines per watch connection:
@@ -54,7 +57,7 @@ final class SaftHub {
     }
 
     /** Off the SAP reader thread (SAFT sends can wait for acks only the reader processes), in order. */
-    private static final java.util.concurrent.ExecutorService RX = java.util.concurrent.Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "saft-rx"); t.setDaemon(true); return t; });
+    private static final ExecutorService RX = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "saft-rx"); t.setDaemon(true); return t; });
     /** A message on one of our /system/filetransfer sessions. */
     static void onData(SapService svc, byte[] payload) {
         Saft e = svc.role == SapProtocol.ROLE_PROVIDER ? senderEngine() : receiverEngine();
@@ -99,7 +102,7 @@ final class SaftHub {
             c.openService(ft, 15_000);
             Saft e = senderEngine();
             // peerId = the watch's agent for the target app, containerId = ours (SAFT-WIRE §1.2); agent-id string format is UNKNOWN: decimal
-            android.content.Context cx = WatchService.appContext();
+            Context cx = WatchService.appContext();
             Log.i(TAG, "send " + f.getName() + " (" + f.length() + " B) for " + appProfile + " as " + filePath + ": watch agent "
                     + (watchAgent == null ? "UNKNOWN" : Compat.agentId(cx, watchAgent)) + ", ours " + Compat.agentId(cx, app.agentId));
             e.send(f.getName(), filePath, new FileInputStream(f), f.length(), watchAgent == null ? "" : Compat.agentId(cx, watchAgent), Compat.agentId(cx, app.agentId), Compat.accId(cx), l);
@@ -138,7 +141,7 @@ final class SaftHub {
             if (c != null) for (String p : sinks.keySet()) { SapService svc = c.service(p); if (svc != null && Integer.toString(svc.agentId).equals(s.peerId)) return p; }
             for (Map.Entry<String, Integer> e : expectedCount.entrySet()) if (e.getValue() > 0) return e.getKey();
             if (b.startsWith("SALogs") || b.startsWith("SAContact")) return WatchRouter.P_CONTACTS;   // contacts-service uploads
-            String l = b.toLowerCase(java.util.Locale.ROOT);
+            String l = b.toLowerCase(Locale.ROOT);
             if (l.endsWith(".m4a") || l.endsWith(".amr")) return WatchRouter.P_VOICEMEMO;
             if (l.matches(".*\\.(jpe?g|png|gif|heic|webp|mp4)$")) return WatchRouter.P_GALLERY_RX;
             return null;

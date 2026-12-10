@@ -4,9 +4,11 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -75,7 +77,7 @@ public final class WatchFaces {
     /** Icons by file name; only those a face refers to are kept. Returns how many were kept. */
     public synchronized int addIcons(List<String> names, List<String> base64) {
         if (names == null || base64 == null) return 0;
-        java.util.Set<String> wanted = new java.util.HashSet<>();
+        Set<String> wanted = new HashSet<>();
         for (Face f : faces.values()) if (f.imageFile != null) wanted.add(f.imageFile);
         int n = 0;
         for (int i = 0; i < Math.min(names.size(), base64.size()); i++) {
@@ -113,7 +115,7 @@ public final class WatchFaces {
      *  newOrder isn't exactly the listed faces. */
     public synchronized String applyOrder(List<String> newOrder) {
         List<String> now = new ArrayList<>(); for (Face f : list()) now.add(f.packageName);
-        if (newOrder == null || newOrder.size() != now.size() || !new java.util.HashSet<>(newOrder).equals(new java.util.HashSet<>(now))) return null;
+        if (newOrder == null || newOrder.size() != now.size() || !new HashSet<>(newOrder).equals(new HashSet<>(now))) return null;
         order.clear(); order.addAll(newOrder);
         return orderXml();
     }

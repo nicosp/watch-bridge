@@ -7,14 +7,17 @@ import android.net.Uri;
 import android.provider.MediaStore;
 import android.util.Log;
 
+import io.github.nicosp.watchbridge.R;
 import io.github.nicosp.watchbridge.services.Saft;
 import io.github.nicosp.watchbridge.services.VoiceMemoCodec;
 import io.github.nicosp.watchbridge.services.WatchRouter;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileWriter;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -47,7 +50,7 @@ final class MediaSaver {
     }
 
     static void saveVoice(Context ctx, File f) {
-        String name = f.getName(); boolean emergency = name.toLowerCase(java.util.Locale.ROOT).endsWith(".amr");
+        String name = f.getName(); boolean emergency = name.toLowerCase(Locale.ROOT).endsWith(".amr");
         Uri u = insert(ctx, MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), f,
             emergency ? "Recordings/Emergency/" : "Recordings/Sounds/Gear/", emergency ? "audio/amr" : "audio/mp4", true);
         String t = transcripts.remove(name);
@@ -55,19 +58,19 @@ final class MediaSaver {
             String txt = name.replaceAll("\\.[^.]*$", "") + ".txt";
             try {
                 File tf = new File(ctx.getCacheDir(), "voicememo/" + txt);
-                try (java.io.FileWriter w = new java.io.FileWriter(tf)) { w.write(t); }
+                try (FileWriter w = new FileWriter(tf)) { w.write(t); }
                 insert(ctx, MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), tf, "Documents/Watch/", "text/plain", false);
                 tf.delete();
             } catch (Exception e) { Log.w(TAG, "transcript: " + e); }
         }
-        if (u != null) Notify.post(ctx, ctx.getString(io.github.nicosp.watchbridge.R.string.voice_saved), t != null ? ctx.getString(io.github.nicosp.watchbridge.R.string.voice_saved_transcript, name) : name);
+        if (u != null) Notify.post(ctx, ctx.getString(R.string.voice_saved), t != null ? ctx.getString(R.string.voice_saved_transcript, name) : name);
     }
     static void savePicture(Context ctx, File f) {
-        String n = f.getName().toLowerCase(java.util.Locale.ROOT);
+        String n = f.getName().toLowerCase(Locale.ROOT);
         String mime = n.endsWith(".png") ? "image/png" : n.endsWith(".gif") ? "image/gif" : n.endsWith(".mp4") ? "video/mp4" : n.endsWith(".webp") ? "image/webp" : "image/jpeg";
         Uri col = mime.startsWith("video") ? MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) : MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
         Uri u = insert(ctx, col, f, mime.startsWith("video") ? "Movies/Watch/" : "Pictures/Watch/", mime, false);
-        if (u != null) Notify.post(ctx, ctx.getString(io.github.nicosp.watchbridge.R.string.picture_saved), f.getName());
+        if (u != null) Notify.post(ctx, ctx.getString(R.string.picture_saved), f.getName());
     }
 
     /** Insert pending, copy, publish; replace a previous copy of ours with the same name. */

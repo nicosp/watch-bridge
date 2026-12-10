@@ -26,6 +26,7 @@ import io.github.nicosp.watchbridge.transport.*;
 import io.github.nicosp.watchbridge.transport.SapMessages.*;
 
 import java.io.*;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
@@ -343,7 +344,7 @@ public final class FrameDecoder {
     /** A WatchRouter whose Android side records calls instead of acting. Methods that only
      *  read phone state (no arguments, a return value) aren't listed. */
     WatchRouter newRouter() {
-        WatchRouter.Actions actions = (WatchRouter.Actions) java.lang.reflect.Proxy.newProxyInstance(
+        WatchRouter.Actions actions = (WatchRouter.Actions) Proxy.newProxyInstance(
             FrameDecoder.class.getClassLoader(), new Class<?>[]{ WatchRouter.Actions.class }, (proxy, m, args) -> {
                 if (m.getDeclaringClass() == Object.class) {
                     switch (m.getName()) { case "hashCode": return 0; case "equals": return proxy == args[0]; default: return "decoder-actions"; }

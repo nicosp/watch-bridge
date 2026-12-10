@@ -4,16 +4,21 @@ import io.github.nicosp.watchbridge.services.ShealthSync.Rec;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
 import java.util.TreeSet;
+import java.util.zip.GZIPOutputStream;
 
 public class ShealthSyncTests {
     // Works with both desktop org.json and Android's built-in copy (no keySet() or similar() there).
-    static java.util.Set<String> keysOf(JSONObject o) { java.util.Set<String> s = new java.util.TreeSet<>(); for (java.util.Iterator<String> i = o.keys(); i.hasNext(); ) s.add(i.next()); return s; }
+    static Set<String> keysOf(JSONObject o) { Set<String> s = new TreeSet<>(); for (Iterator<String> i = o.keys(); i.hasNext(); ) s.add(i.next()); return s; }
     static boolean eq(Object a, Object b) {
         try {
             if (a instanceof JSONObject && b instanceof JSONObject) {
@@ -34,7 +39,7 @@ public class ShealthSyncTests {
     }
     static int pass = 0, fail = 0;
     static void ok(String n, boolean c) { if (c) { pass++; System.out.println("  PASS " + n); } else { fail++; System.out.println("  FAIL " + n); } }
-    static String b64gz(String s) throws Exception { ByteArrayOutputStream o = new ByteArrayOutputStream(); try (java.util.zip.GZIPOutputStream g = new java.util.zip.GZIPOutputStream(o)) { g.write(s.getBytes(StandardCharsets.UTF_8)); } return Base64.getEncoder().encodeToString(o.toByteArray()); }
+    static String b64gz(String s) throws Exception { ByteArrayOutputStream o = new ByteArrayOutputStream(); try (GZIPOutputStream g = new GZIPOutputStream(o)) { g.write(s.getBytes(StandardCharsets.UTF_8)); } return Base64.getEncoder().encodeToString(o.toByteArray()); }
     static boolean same(String a, String b) { try { return a.trim().startsWith("[") ? eq(new JSONArray(a), new JSONArray(b)) : eq(new JSONObject(a), new JSONObject(b)); } catch (Exception e) { return false; } }
     static List<Rec> of(List<Rec> l, Kind k) { List<Rec> r = new ArrayList<>(); for (Rec x : l) if (x.kind == k) r.add(x); return r; }
     static List<Rec> recs(String body) { return ShealthSync.records(ShealthSync.parseSyncBody(body)); }
@@ -138,7 +143,7 @@ public class ShealthSyncTests {
         ok("REQUEST_DATA body = SHEALTH-SIDE 6.2", same(e1.getString("body"), "{\"SYNC_REQUEST\":[{\"device_info\":[{\"device\":\"SM-G990B\",\"device_type\":0,\"version\":4.51,\"last_sync_time\":0}]},"
             + "{\"message_info\":[{\"action\":\"REQUEST_DATA\"}]}]}"));
         ok("sequence increments", new JSONObject(s.request("{}")).getInt("sequence_num") == 2 && new JSONObject(s.request("{}")).getInt("sequence_num") == 3);
-        java.lang.reflect.Field sf = ShealthSync.class.getDeclaredField("seq"); sf.setAccessible(true); sf.setInt(s, Integer.MAX_VALUE - 1);
+        Field sf = ShealthSync.class.getDeclaredField("seq"); sf.setAccessible(true); sf.setInt(s, Integer.MAX_VALUE - 1);
         ok("sequence wraps to 1, never 0/negative (HC/HealthConnectivityMessage:129-131)", new JSONObject(s.request("{}")).getInt("sequence_num") == 1);
         ShealthSync cv = new ShealthSync(); cv.onCapability("{\"device_type\":10051,\"wearable_message\":{\"message_version\":5.02,\"message_compression\":true}}");
         JSONObject e2 = new JSONObject(cv.request(cv.requestDataBody("P")));
@@ -349,7 +354,7 @@ public class ShealthSyncTests {
                 + "{\"datauuid\":\"c\",\"start_time\":1,\"end_time\":2,\"count\":5000000000}]},"
                 + "{\"" + HR + "\":[{\"datauuid\":\"h\",\"start_time\":1,\"end_time\":2,\"heart_rate\":301}]},"
                 + "{\"" + FLOORS + "\":[{\"datauuid\":\"f\",\"start_time\":1,\"end_time\":2,\"floor\":10001}]}]"));
-            java.util.Set<String> ids = new java.util.HashSet<>(); for (ShealthSync.Rec x : got) ids.add(x.kind + ":" + x.id);
+            Set<String> ids = new HashSet<>(); for (ShealthSync.Rec x : got) ids.add(x.kind + ":" + x.id);
             ok("range edges kept (count 12000, distance 18000)", ids.contains("STEPS:a") && ids.contains("DISTANCE:a#d"));
             ok("out of range dropped (count 12001, 5e9; distance 18001; heart rate 301; floor 10001)",
                ids.size() == 2);

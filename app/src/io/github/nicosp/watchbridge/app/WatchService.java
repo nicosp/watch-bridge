@@ -1,5 +1,6 @@
 package io.github.nicosp.watchbridge.app;
 
+import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -10,26 +11,49 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
 import android.os.Build;
+import io.github.nicosp.watchbridge.services.EcgProtocol;
 import io.github.nicosp.watchbridge.services.FeatureExchange;
 import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.util.Log;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
+import io.github.nicosp.watchbridge.services.HmFraming;
+import io.github.nicosp.watchbridge.services.HostManagerSession;
+import io.github.nicosp.watchbridge.services.ShealthSync;
+import io.github.nicosp.watchbridge.services.VoiceMemoCodec;
+import io.github.nicosp.watchbridge.services.WebProxy;
 import io.github.nicosp.watchbridge.transport.PeerHandshake;
 import io.github.nicosp.watchbridge.transport.SapConnection;
 import io.github.nicosp.watchbridge.transport.SapListener;
+import io.github.nicosp.watchbridge.transport.SapProtocol;
 import io.github.nicosp.watchbridge.transport.SapService;
 import android.bluetooth.BluetoothSocket;
+import android.widget.Toast;
 import io.github.nicosp.watchbridge.app.secure.RemoteWsmCrypto;
 import io.github.nicosp.watchbridge.services.SaCallCodec;
 import io.github.nicosp.watchbridge.services.FmpCodec;
 import io.github.nicosp.watchbridge.services.AlarmCodec;
 import io.github.nicosp.watchbridge.services.WeatherCodec;
 import io.github.nicosp.watchbridge.services.WatchRouter;
+import io.github.nicosp.watchbridge.transport.secure.JavaWsmCrypto;
+import io.github.nicosp.watchbridge.transport.secure.WsmCrypto;
 
 /**
  * Foreground service that owns the watch connection and SILENTLY keeps a
@@ -53,14 +77,14 @@ public class WatchService extends Service {
 
     private SapConnection conn;
     private ServiceChannel notificationCh, callCh, fmpCh, alarmCh, musicCh, weatherCh, calendarCh, healthCh, lbsCh, messagesCh;
-    private volatile io.github.nicosp.watchbridge.services.HostManagerSession hmSession;
-    private volatile io.github.nicosp.watchbridge.services.HmFraming.Reader hmReader;
-    static io.github.nicosp.watchbridge.services.HostManagerSession hostManagerSession() { return sInstance != null ? sInstance.hmSession : null; }
+    private volatile HostManagerSession hmSession;
+    private volatile HmFraming.Reader hmReader;
+    static HostManagerSession hostManagerSession() { return sInstance != null ? sInstance.hmSession : null; }
     /** The Watch faces screen, while it shows (router thread). */
     static volatile Runnable facesUi;
-    static volatile java.util.function.BiConsumer<String, Boolean> faceRemovedUi;
-    static volatile java.util.function.Consumer<Boolean> faceOrderUi;
-    static io.github.nicosp.watchbridge.services.HmFraming.Reader hostManagerReader() { return sInstance != null ? sInstance.hmReader : null; }
+    static volatile BiConsumer<String, Boolean> faceRemovedUi;
+    static volatile Consumer<Boolean> faceOrderUi;
+    static HmFraming.Reader hostManagerReader() { return sInstance != null ? sInstance.hmReader : null; }
     private BroadcastReceiver aclReceiver;
     private final SapListener listener = new SapListener();
 
@@ -120,7 +144,7 @@ public class WatchService extends Service {
     }
 
     private final Object bondLock = new Object();
-    private final Handler ui = new Handler(android.os.Looper.getMainLooper());
+    private final Handler ui = new Handler(Looper.getMainLooper());
     private boolean bonded(String addr) {
         try { return BluetoothAdapter.getDefaultAdapter().getRemoteDevice(addr).getBondState() == BluetoothDevice.BOND_BONDED; }
         catch (SecurityException e) { return true; }                   // no permission to ask: let the connect report it
@@ -132,10 +156,10 @@ public class WatchService extends Service {
     private void onBondChanged(String addr, int state, int previous) {
         if (state == BluetoothDevice.BOND_BONDED) {
             Log.i(TAG, "bonded with " + addr + ": connecting");
-            ui.post(() -> android.widget.Toast.makeText(this, io.github.nicosp.watchbridge.R.string.pair_paired, android.widget.Toast.LENGTH_SHORT).show());
+            ui.post(() -> Toast.makeText(this, io.github.nicosp.watchbridge.R.string.pair_paired, Toast.LENGTH_SHORT).show());
         } else if (state == BluetoothDevice.BOND_NONE && previous == BluetoothDevice.BOND_BONDING) {
             Log.w(TAG, "pairing with " + addr + " failed or was cancelled");
-            ui.post(() -> android.widget.Toast.makeText(this, io.github.nicosp.watchbridge.R.string.pair_failed, android.widget.Toast.LENGTH_LONG).show());
+            ui.post(() -> Toast.makeText(this, io.github.nicosp.watchbridge.R.string.pair_failed, Toast.LENGTH_LONG).show());
         }
         synchronized (bondLock) { bondLock.notifyAll(); }
     }
@@ -177,8 +201,8 @@ public class WatchService extends Service {
         String phoneAddr = BluetoothAdapter.getDefaultAdapter().getAddress();
         // The ECG service is advertised only while ECG is on (after consent): with it off the watch's
         // ECG app sees no phone app, as without Samsung Health Monitor (services/ecg/ECG.md).
-        java.util.List<SapService> services = new java.util.ArrayList<>(SapService.defaults());
-        if (!EcgConsent.active(this)) services.removeIf(sv -> sv.profile.equals(io.github.nicosp.watchbridge.services.EcgProtocol.PROFILE));
+        List<SapService> services = new ArrayList<>(SapService.defaults());
+        if (!EcgConsent.active(this)) services.removeIf(sv -> sv.profile.equals(EcgProtocol.PROFILE));
         SapConnection c = new SapConnection(watchAddr, phoneAddr, services);
         if (Compat.frameCapture(this)) c.setFrameTap(FrameRecorder.start(this));   // before the first byte (handshake + auth)
         c.setGated(CaptureConfig.FORCE_AUTH_MODE, CaptureConfig.PEER_VERSION_OFFSET, CaptureConfig.PEER_AUTHMODE_OFFSET);
@@ -230,7 +254,7 @@ public class WatchService extends Service {
             if (!useJava && !WsmLibrary.available(this)) {               // blob-free build, library not added yet
                 libraryMissing = true;
                 try { c.close(); } catch (Exception ignored) {}
-                throw new java.io.IOException("the watch needs Samsung's security library, which hasn't been added");
+                throw new IOException("the watch needs Samsung's security library, which hasn't been added");
             }
             libraryMissing = false;
             String remoteId = Compat.wsmUseMac(this) ? watchAddr : c.wsmRemoteIdentity();   // watch peer id (v>=770), as Samsung; option: BT address
@@ -238,24 +262,24 @@ public class WatchService extends Service {
             Log.i(TAG, "WSM identities: remote=" + remoteId + " local=" + localId + (useJava ? " (open-source WSM)" : ""));
             // Samsung's library (RemoteWsmCrypto) runs in an isolated process for this connection
             // (secure/WsmService); c.close() at disconnect releases it. JavaWsmCrypto runs in-process.
-            io.github.nicosp.watchbridge.transport.secure.WsmCrypto crypto = useJava
-                ? new io.github.nicosp.watchbridge.transport.secure.JavaWsmCrypto(remoteId, localId, null)
+            WsmCrypto crypto = useJava
+                ? new JavaWsmCrypto(remoteId, localId, null)
                 : new RemoteWsmCrypto(this, WsmLibrary.engineFile(this), remoteId, localId, null, v);
             try { c.authenticate(crypto); }
             catch (Exception e) { crypto.close(); throw e; }
             wsmUsed = "v" + c.authProtocolVersion() + " " + (useJava ? "open-source" : "Samsung's library");
         }
         boolean setup = watchAddr.equalsIgnoreCase(WatchStore.newWatchAddress(this));            // only the watch the user chose to set up
-        hmSession = new io.github.nicosp.watchbridge.services.HostManagerSession(watchAddr, new AndroidHost(this, phoneAddr), setup, Compat.oobeAllowUnknownLock(this));
+        hmSession = new HostManagerSession(watchAddr, new AndroidHost(this, phoneAddr), setup, Compat.oobeAllowUnknownLock(this));
         if (setup) { Log.i(TAG, "connecting " + watchAddr + " in NEW-WATCH SETUP mode"); scheduleOobeIconTimeout(); }
-        final io.github.nicosp.watchbridge.services.HostManagerSession hm0 = hmSession;
+        final HostManagerSession hm0 = hmSession;
         hm0.facesChanged = () -> {                                     // keep the last list (FaceCache), then tell the screen
             FaceCache.saveLater(this, watchAddr, hm0.faces);
             Runnable ui = facesUi; if (ui != null) ui.run();
         };
-        hm0.orderAnswered = took -> { java.util.function.Consumer<Boolean> ui = faceOrderUi; if (ui != null) ui.accept(took); };
-        hm0.faceRemoved = (pkg, ok) -> { java.util.function.BiConsumer<String, Boolean> ui = faceRemovedUi; if (ui != null) ui.accept(pkg, ok); };
-        hmReader = new io.github.nicosp.watchbridge.services.HmFraming.Reader();
+        hm0.orderAnswered = took -> { Consumer<Boolean> ui = faceOrderUi; if (ui != null) ui.accept(took); };
+        hm0.faceRemoved = (pkg, ok) -> { BiConsumer<String, Boolean> ui = faceRemovedUi; if (ui != null) ui.accept(pkg, ok); };
+        hmReader = new HmFraming.Reader();
         c.start();
         conn = c;
         NotificationForwarder.onConnected();                           // nothing is sent before the watch's INIT
@@ -271,14 +295,14 @@ public class WatchService extends Service {
         messagesCh     = new ServiceChannel(c, service("/app/minimessage"), 674);
         final SapService wpSvc = service("/system/webproxy");
         if (webProxy != null) webProxy.closeAll();
-        webProxy = new io.github.nicosp.watchbridge.services.WebProxy(
+        webProxy = new WebProxy(
             frame -> c.send(wpSvc, 502, frame),                        // direct + blocking = back-pressure
-            LocalNetworkGuard.wrap(this, io.github.nicosp.watchbridge.services.WebProxy.publicOnly()), m -> Log.i("WebProxy", m));
+            LocalNetworkGuard.wrap(this, WebProxy.publicOnly()), m -> Log.i("WebProxy", m));
         healthCh       = new ServiceChannel(c, service("/system/watch_pedometer"), 999);
         pushes.start(weatherCh, healthCh, Features.available(this, Features.HEALTH));
     }
 
-    private final java.util.concurrent.ExecutorService router = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final ExecutorService router = Executors.newSingleThreadExecutor();
     private WatchRouter routerFor(SapConnection c) {
         return new WatchRouter(new WatchActions(this), new WatchRouter.Replier() {
             @Override public void reply(String profile, byte[] reply) throws Exception { SapService d = c.service(profile); reply(profile, reply, d != null && d.secure); }
@@ -296,7 +320,7 @@ public class WatchService extends Service {
     // ---- /system/bcmservice feature exchange (services/bcm/BCMSERVICE.md); system plumbing, no feature switch
     private static boolean bcmV2(SapConnection c) {
         Integer v = c.remoteProviderVersion(FeatureExchange.PROFILE);
-        return v != null && v == io.github.nicosp.watchbridge.transport.SapProtocol.aspVersion(2, 0);
+        return v != null && v == SapProtocol.aspVersion(2, 0);
     }
     private void startFeatureExchange(SapConnection c, SapService svc) {
         byte[] req = FeatureExchange.openingRequests(bcmV2(c));
@@ -304,7 +328,7 @@ public class WatchService extends Service {
         catch (Exception e) { Log.w(TAG, "feature exchange: " + e); }
     }
     private void onFeatureExchange(SapConnection c, SapService svc, byte[] payload) {
-        java.util.List<FeatureExchange.Record> in = FeatureExchange.parse(payload);
+        List<FeatureExchange.Record> in = FeatureExchange.parse(payload);
         Log.i(TAG, "feature exchange: watch sent " + in + (FeatureExchange.succeeded(in, bcmV2(c)) ? " (complete)" : ""));
         FeatureExchange.PhoneInfo me = new FeatureExchange.PhoneInfo();
         me.platformVersion = String.valueOf(Build.VERSION.SDK_INT);
@@ -356,9 +380,9 @@ public class WatchService extends Service {
         // Phone time zone / time / locale changed while connected: tell the watch, as Samsung's HostManager does.
         settingsReceiver = new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) {
-                io.github.nicosp.watchbridge.services.HostManagerSession hm = hmSession; SapConnection sc = conn;
+                HostManagerSession hm = hmSession; SapConnection sc = conn;
                 if (hm == null || sc == null || i.getAction() == null) return;
-                java.util.List<io.github.nicosp.watchbridge.services.HostManagerSession.Out> outs;
+                List<HostManagerSession.Out> outs;
                 switch (i.getAction()) {
                     case Intent.ACTION_TIMEZONE_CHANGED: outs = hm.phoneTimeZoneChanged(); break;
                     case Intent.ACTION_TIME_CHANGED: case Intent.ACTION_DATE_CHANGED: outs = hm.phoneDateTimeChanged(); break;
@@ -386,12 +410,12 @@ public class WatchService extends Service {
             .setContentText(getString(locationFgs ? io.github.nicosp.watchbridge.R.string.fgs_location : io.github.nicosp.watchbridge.R.string.fgs_connected))
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .build();
-        int type = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE;
-        if (locationFgs && checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED)
-            type |= android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION;
+        int type = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE;
+        if (locationFgs && checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED)
+            type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION;
         try { startForeground(1, n, type); return true; }
         catch (Exception e) { Log.w(TAG, "foreground type " + type + ": " + e.getMessage()); }
-        try { startForeground(1, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE); return true; }
+        try { startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE); return true; }
         catch (Exception e) {
             // Android refuses a "connected device" service without Bluetooth permission or a companion
             // association (e.g. before setup, or after the user revoked them): stop instead of crashing.
@@ -409,10 +433,10 @@ public class WatchService extends Service {
     public static ServiceChannel alarmChannel()        { return sInstance != null ? sInstance.alarmCh : null; }
     public static ServiceChannel musicChannel()        { return sInstance != null ? sInstance.musicCh : null; }
     public static ServiceChannel calendarChannel()     { return sInstance != null ? sInstance.calendarCh : null; }
-    private volatile io.github.nicosp.watchbridge.services.WebProxy webProxy;
-    private static final java.util.concurrent.ExecutorService WEBPROXY_RX = java.util.concurrent.Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "webproxy-rx"); t.setDaemon(true); return t; });
+    private volatile WebProxy webProxy;
+    private static final ExecutorService WEBPROXY_RX = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "webproxy-rx"); t.setDaemon(true); return t; });
     static void webProxy(byte[] frame) {
-        WatchService w = sInstance; io.github.nicosp.watchbridge.services.WebProxy p = w == null ? null : w.webProxy;
+        WatchService w = sInstance; WebProxy p = w == null ? null : w.webProxy;
         if (p != null) WEBPROXY_RX.execute(() -> p.onMessage(frame));
     }
     /** A channel on any registered service (main channel), e.g. gallery transfer / music transfer. */
@@ -422,7 +446,7 @@ public class WatchService extends Service {
     }
     // ---------------------------------------------------------------- new-watch setup (OOBE.md)
     /** Host-manager messages from outside the router (they still pass its never-send guard). */
-    static boolean sendHostManager(java.util.List<io.github.nicosp.watchbridge.services.HostManagerSession.Out> outs) {
+    static boolean sendHostManager(List<HostManagerSession.Out> outs) {
         WatchService w = sInstance; if (w == null || w.conn == null || w.hmSession == null) return false;
         SapConnection c = w.conn;
         w.router.execute(() -> { try { w.routerFor(c).hostManagerSend(outs); } catch (Exception e) { Log.w(TAG, "host manager send: " + e); } });
@@ -431,7 +455,7 @@ public class WatchService extends Service {
     /** The watch is ready: the user confirmed on the phone -> the two messages that end its setup. */
     static boolean finishNewWatchSetup() {
         WatchService w = sInstance; if (w == null || w.conn == null || w.hmSession == null) return false;
-        java.util.List<io.github.nicosp.watchbridge.services.HostManagerSession.Out> outs = w.hmSession.oobeFinish();
+        List<HostManagerSession.Out> outs = w.hmSession.oobeFinish();
         if (outs.isEmpty()) return false;
         SapConnection c = w.conn;
         w.router.execute(() -> { try { w.routerFor(c).hostManagerSend(outs); Log.i(TAG, "new-watch setup: end-of-setup messages sent"); } catch (Exception e) { Log.w(TAG, "finish setup: " + e); } });
@@ -440,29 +464,29 @@ public class WatchService extends Service {
     /** OOBE.md §2.2: if the watch's icons never come, move on after 120 s. */
     void scheduleOobeIconTimeout() {
         SapConnection c = conn;
-        new Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-            io.github.nicosp.watchbridge.services.HostManagerSession hm = hmSession;
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            HostManagerSession hm = hmSession;
             if (hm == null || c != conn) return;
-            java.util.List<io.github.nicosp.watchbridge.services.HostManagerSession.Out> outs = hm.oobeIconTimeout();
+            List<HostManagerSession.Out> outs = hm.oobeIconTimeout();
             if (!outs.isEmpty()) router.execute(() -> { try { routerFor(c).hostManagerSend(outs); } catch (Exception e) { Log.w(TAG, "icon timeout: " + e); } });
         }, 120_000);
     }
-    static void onSetupState(io.github.nicosp.watchbridge.services.HostManagerSession.State st) {
+    static void onSetupState(HostManagerSession.State st) {
         WatchService w = sInstance; if (w == null) return;
-        if (st == io.github.nicosp.watchbridge.services.HostManagerSession.State.OOBE_DONE) WatchStore.setNewWatch(w, null);   // done: normal mode from now on
+        if (st == HostManagerSession.State.OOBE_DONE) WatchStore.setNewWatch(w, null);   // done: normal mode from now on
     }
 
     /** Services whose requests from the watch are logged by msgId (FINDINGS 71), and the one whose
      *  short control messages are logged whole (photo sends to the watch, still failing). */
-    private static final java.util.Set<String> LOG_MSG_ID = java.util.Set.of("/system/calendar", "/system/fmp");
+    private static final Set<String> LOG_MSG_ID = Set.of("/system/calendar", "/system/fmp");
     private static final String LOG_WHOLE = "/app/gallery/transfer";
-    private static final java.util.regex.Pattern MSG_ID = java.util.regex.Pattern.compile("\"msgId\"\\s*:\\s*\"([^\"]+)\"");
+    private static final Pattern MSG_ID = Pattern.compile("\"msgId\"\\s*:\\s*\"([^\"]+)\"");
     private static void logFromWatch(String profile, byte[] payload) {
         boolean whole = profile.equals(LOG_WHOLE) && payload.length < 600;
         if (!whole && !LOG_MSG_ID.contains(profile)) return;
-        String s = new String(payload, java.nio.charset.StandardCharsets.UTF_8), name = profile.substring(profile.lastIndexOf('/') + 1);
+        String s = new String(payload, StandardCharsets.UTF_8), name = profile.substring(profile.lastIndexOf('/') + 1);
         if (whole) { Log.i(TAG, name + " from watch: " + s); return; }
-        java.util.regex.Matcher m = MSG_ID.matcher(s);
+        Matcher m = MSG_ID.matcher(s);
         Log.i(TAG, name + " from watch: " + (m.find() ? m.group(1) : "(no msgId)"));
     }
 
@@ -470,8 +494,8 @@ public class WatchService extends Service {
 
     /** "Transfer now": ask the watch to send its voice memos. */
     static void voiceMemosNow() {
-        ServiceChannel ch = channelFor(io.github.nicosp.watchbridge.services.WatchRouter.P_VOICEMEMO);
-        if (ch != null) ch.send(io.github.nicosp.watchbridge.services.VoiceMemoCodec.transferNow());
+        ServiceChannel ch = channelFor(WatchRouter.P_VOICEMEMO);
+        if (ch != null) ch.send(VoiceMemoCodec.transferNow());
     }
     public static ServiceChannel messagesChannel()     { return sInstance != null ? sInstance.messagesCh : null; }
     public static ServiceChannel lbsChannel()          { return sInstance != null ? sInstance.lbsCh : null; }
@@ -480,10 +504,10 @@ public class WatchService extends Service {
     static void locationInUse(boolean on) {
         WatchService w = sInstance; if (w == null) return;
         w.locationFgs = on;
-        new Handler(android.os.Looper.getMainLooper()).post(w::startForegroundNotice);
+        new Handler(Looper.getMainLooper()).post(w::startForegroundNotice);
     }
     private volatile boolean locationFgs;
-    static android.content.Context appContext()        { return sInstance != null ? sInstance.getApplicationContext() : null; }
+    static Context appContext()        { return sInstance != null ? sInstance.getApplicationContext() : null; }
 
     /** Human-readable connection state for the status screen and diagnostics. */
     static boolean isRunning() { return sInstance != null; }
@@ -511,14 +535,14 @@ public class WatchService extends Service {
                         .append(" (watch ").append(c.peerVersion()).append(")")
                         .append(", compression ").append(c.compressionEnabled() ? "on" : "off")
                         .append(", WSM ").append(c.needsAuth() ? (w.wsmUsed != null ? w.wsmUsed : "pending") : "not used").append('\n');
-        io.github.nicosp.watchbridge.services.HostManagerSession hm = w.hmSession;
+        HostManagerSession hm = w.hmSession;
         if (hm != null) {
             b.append("Setup handshake: ").append(hm.state).append(hm.watchModel != null ? " (" + hm.watchModel + (hm.watchSw != null ? " " + hm.watchSw : "") + ")" : "").append('\n');
             if (hm.stopReason != null) b.append("STOPPED: ").append(hm.stopReason).append('\n');
-            if (hm.setupMode) b.append("New-watch setup: ").append(hm.state == io.github.nicosp.watchbridge.services.HostManagerSession.State.OOBE_WAIT_USER ? "ready - tap Finish setting up"
-                : hm.state == io.github.nicosp.watchbridge.services.HostManagerSession.State.OOBE_DONE ? "finished" : hm.oobe ? "exchanging data with the watch..." : "waiting for the watch").append('\n');
+            if (hm.setupMode) b.append("New-watch setup: ").append(hm.state == HostManagerSession.State.OOBE_WAIT_USER ? "ready - tap Finish setting up"
+                : hm.state == HostManagerSession.State.OOBE_DONE ? "finished" : hm.oobe ? "exchanging data with the watch..." : "waiting for the watch").append('\n');
         }
-        io.github.nicosp.watchbridge.services.ShealthSync sh = HealthBridge.SYNC;
+        ShealthSync sh = HealthBridge.SYNC;
         b.append("Health: ").append(sh.capabilityReceived ? "watch capability received, last watch sync " + sh.watchLastSyncTime : "no capability from the watch yet").append('\n');
         b.append("Remembered watches: ").append(WatchStore.remembered(ctx)).append('\n');
         return b.toString();

@@ -3,6 +3,7 @@ package io.github.nicosp.watchbridge.app;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -11,7 +12,9 @@ import io.github.nicosp.watchbridge.R;
 import io.github.nicosp.watchbridge.services.EcgProtocol;
 import io.github.nicosp.watchbridge.services.EcgProtocol.Recording;
 
+import java.io.IOException;
 import java.io.OutputStream;
+import java.util.Collections;
 
 /** One recording: the watch's result, the waveform on ECG paper, export (PDF, CSV), Health Connect, delete. */
 public final class EcgRecordingActivity extends Activity {
@@ -51,7 +54,7 @@ public final class EcgRecordingActivity extends Activity {
         Ui.button(this, root, getString(R.string.ecg_export_pdf), v -> create("application/pdf", EcgExport.fileName(rec, "pdf"), REQ_PDF));
         Ui.button(this, root, getString(R.string.ecg_export_csv), v -> create("text/csv", EcgExport.fileName(rec, "csv"), REQ_CSV));
         if (EcgHealthConnect.permitted(this))
-            Ui.button(this, root, getString(R.string.ecg_hc_save), v -> EcgHealthConnect.write(this, java.util.Collections.singletonList(rec),
+            Ui.button(this, root, getString(R.string.ecg_hc_save), v -> EcgHealthConnect.write(this, Collections.singletonList(rec),
                 err -> runOnUiThread(() -> Ui.toast(this, err == null ? getString(R.string.ecg_hc_written, 1) : getString(R.string.ecg_hc_failed, err)))));
         Ui.button(this, root, getString(R.string.ecg_delete), v -> new AlertDialog.Builder(this)
             .setMessage(R.string.ecg_delete_confirm)
@@ -66,10 +69,10 @@ public final class EcgRecordingActivity extends Activity {
     }
     @Override protected void onActivityResult(int req, int res, Intent data) {
         if (res != RESULT_OK || data == null || data.getData() == null || rec == null) return;
-        android.net.Uri uri = data.getData();
+        Uri uri = data.getData();
         new Thread(() -> {
             try (OutputStream o = getContentResolver().openOutputStream(uri, "wt")) {
-                if (o == null) throw new java.io.IOException("cannot open");
+                if (o == null) throw new IOException("cannot open");
                 if (req == REQ_PDF) EcgExport.pdf(this, rec, o); else EcgExport.csv(rec, o);
                 runOnUiThread(() -> Ui.toast(this, getString(R.string.ecg_exported)));
             } catch (Exception e) { runOnUiThread(() -> Ui.toast(this, getString(R.string.ecg_export_failed, String.valueOf(e.getMessage())))); }

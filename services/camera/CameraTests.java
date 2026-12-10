@@ -1,5 +1,6 @@
 import io.github.nicosp.watchbridge.services.CameraRemote;
 
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -153,7 +154,7 @@ public class CameraTests {
     static final class CameraRemoteAccess {
         static void check() {
             try {
-                java.lang.reflect.Method flash = CameraRemote.class.getDeclaredMethod("flashMode", String.class),
+                Method flash = CameraRemote.class.getDeclaredMethod("flashMode", String.class),
                     secs = CameraRemote.class.getDeclaredMethod("seconds", String.class);
                 flash.setAccessible(true); secs.setAccessible(true);
                 ok("flash: on / 1 / flash_on", (int) flash.invoke(null, "on") == 1 && (int) flash.invoke(null, "1") == 1 && (int) flash.invoke(null, "FLASH_ON") == 1);

@@ -5,9 +5,15 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.zip.DataFormatException;
+import java.util.zip.Deflater;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
+import java.util.zip.Inflater;
 
 /**
  * Health channel (/system/watch_pedometer, ch 999; phone = consumer) as the plugin's
@@ -29,40 +35,40 @@ public final class HealthWireCodec {
     // ---------------------------------------------------------------- COMP
     /** DataCompressor: "COMP" u8 version, 2 length bytes (plugin reads a*10+b; Samsung Health writes big-endian
      *  u16 — identical for real headers such as 00 0B), ASCII codec name, stream. null = not COMP. */
-    public static byte[] decompress(byte[] p) throws java.io.IOException {
+    public static byte[] decompress(byte[] p) throws IOException {
         if (p.length < 7 || p[0] != 'C' || p[1] != 'O' || p[2] != 'M' || p[3] != 'P') return null;
         int headerLen = (p[5] & 0xFF) * 10 + (p[6] & 0xFF);
-        if (headerLen < 7 || headerLen > p.length) throw new java.io.IOException("bad COMP header length " + headerLen);
+        if (headerLen < 7 || headerLen > p.length) throw new IOException("bad COMP header length " + headerLen);
         String codec = new String(p, 7, headerLen - 7, StandardCharsets.US_ASCII).trim();
         ByteArrayOutputStream out = new ByteArrayOutputStream(); byte[] buf = new byte[8192];
         if (codec.equalsIgnoreCase("gzip")) {
-            try (java.util.zip.GZIPInputStream g = new java.util.zip.GZIPInputStream(new ByteArrayInputStream(p, headerLen, p.length - headerLen))) {
-                int n; while ((n = g.read(buf)) > 0) { out.write(buf, 0, n); if (out.size() > 16 << 20) throw new java.io.IOException("COMP payload too large"); }
+            try (GZIPInputStream g = new GZIPInputStream(new ByteArrayInputStream(p, headerLen, p.length - headerLen))) {
+                int n; while ((n = g.read(buf)) > 0) { out.write(buf, 0, n); if (out.size() > 16 << 20) throw new IOException("COMP payload too large"); }
             }
         } else if (codec.equalsIgnoreCase("zlib")) {
-            java.util.zip.Inflater inf = new java.util.zip.Inflater();
+            Inflater inf = new Inflater();
             try {
                 inf.setInput(p, headerLen, p.length - headerLen);
                 while (!inf.finished()) {
                     int n = inf.inflate(buf);
-                    if (n == 0 && (inf.needsInput() || inf.needsDictionary())) throw new java.io.IOException("COMP zlib: truncated stream");
-                    out.write(buf, 0, n); if (out.size() > 16 << 20) throw new java.io.IOException("COMP payload too large");
+                    if (n == 0 && (inf.needsInput() || inf.needsDictionary())) throw new IOException("COMP zlib: truncated stream");
+                    out.write(buf, 0, n); if (out.size() > 16 << 20) throw new IOException("COMP payload too large");
                 }
-            } catch (java.util.zip.DataFormatException e) { throw new java.io.IOException("COMP zlib: " + e.getMessage()); }
+            } catch (DataFormatException e) { throw new IOException("COMP zlib: " + e.getMessage()); }
             finally { inf.end(); }
-        } else throw new java.io.IOException("unknown COMP codec " + codec);
+        } else throw new IOException("unknown COMP codec " + codec);
         return out.toByteArray();
     }
     /** Build a COMP header (for tests / sending): "COMP", version 1, headerLen digits, codec. */
-    public static byte[] compress(byte[] data, String codec) throws java.io.IOException {
+    public static byte[] compress(byte[] data, String codec) throws IOException {
         int headerLen = 7 + codec.length();
         ByteArrayOutputStream o = new ByteArrayOutputStream();
         // Samsung Health writes the header length as big-endian u16 (00 0B); the plugin's reader
         // (byte5*10 + byte6) decodes that the same, so this form satisfies both.
         o.write(new byte[]{ 'C', 'O', 'M', 'P', 1, (byte) (headerLen >> 8), (byte) headerLen });
         o.write(codec.getBytes(StandardCharsets.US_ASCII));
-        if (codec.equals("gzip")) { try (java.util.zip.GZIPOutputStream g = new java.util.zip.GZIPOutputStream(o)) { g.write(data); } }
-        else { java.util.zip.Deflater d = new java.util.zip.Deflater(); d.setInput(data); d.finish(); byte[] b = new byte[8192];
+        if (codec.equals("gzip")) { try (GZIPOutputStream g = new GZIPOutputStream(o)) { g.write(data); } }
+        else { Deflater d = new Deflater(); d.setInput(data); d.finish(); byte[] b = new byte[8192];
                while (!d.finished()) { int n = d.deflate(b); o.write(b, 0, n); } d.end(); }
         return o.toByteArray();
     }

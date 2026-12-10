@@ -7,6 +7,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.view.View;
 
+import io.github.nicosp.watchbridge.R;
 import io.github.nicosp.watchbridge.services.EcgProtocol.Recording;
 
 /**
@@ -18,7 +19,7 @@ final class EcgWaveView extends View {
     static final float ROW_MM = 30;                                       // +-1.5 mV around the row's baseline
     private Recording rec;
 
-    EcgWaveView(Context c) { super(c); setContentDescription(c.getString(io.github.nicosp.watchbridge.R.string.ecg_wave_description)); }
+    EcgWaveView(Context c) { super(c); setContentDescription(c.getString(R.string.ecg_wave_description)); }
     void show(Recording r) { rec = r; requestLayout(); invalidate(); }
 
     static int rows(Recording r, int secondsPerRow) {

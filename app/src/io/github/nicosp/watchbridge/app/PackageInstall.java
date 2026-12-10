@@ -16,6 +16,7 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -48,7 +49,7 @@ final class PackageInstall {
     static String describe(Context c, TizenPackage p) {
         StringBuilder b = new StringBuilder();
         String what = c.getString(p.watchFace ? R.string.pkg_watch_face : R.string.pkg_watch_app);
-        b.append(p.kind == TizenPackage.Kind.UNKNOWN ? what : c.getString(R.string.pkg_kind, what, p.kind.name().toLowerCase(java.util.Locale.ROOT))).append('\n');
+        b.append(p.kind == TizenPackage.Kind.UNKNOWN ? what : c.getString(R.string.pkg_kind, what, p.kind.name().toLowerCase(Locale.ROOT))).append('\n');
         if (p.label != null) b.append(c.getString(R.string.pkg_name, p.label)).append('\n');
         if (p.packageId != null) b.append(p.version != null ? c.getString(R.string.pkg_package_version, p.packageId, p.version) : c.getString(R.string.pkg_package, p.packageId)).append('\n');
         if (p.requiredVersion != null) b.append(c.getString(R.string.pkg_needs_tizen, p.requiredVersion)).append('\n');
@@ -144,7 +145,7 @@ final class PackageInstall {
         File dir = new File(ctx.getFilesDir(), "PM_backup/" + ext);
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IllegalStateException("can't create " + dir);
         String base = displayName == null ? "package" : displayName.replaceAll("[^A-Za-z0-9._-]", "_");
-        if (!base.toLowerCase(java.util.Locale.ROOT).endsWith("." + ext)) base += "." + ext;
+        if (!base.toLowerCase(Locale.ROOT).endsWith("." + ext)) base += "." + ext;
         File f = new File(dir, "tizenapp_" + System.currentTimeMillis() + "_" + base);
         try (InputStream in = ctx.getContentResolver().openInputStream(uri); OutputStream out = new FileOutputStream(f)) {
             if (in == null) throw new IllegalStateException("no data");

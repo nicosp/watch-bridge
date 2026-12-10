@@ -6,21 +6,26 @@ import android.util.Log;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.Writer;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 import java.util.concurrent.LinkedBlockingQueue;
+
+import io.github.nicosp.watchbridge.transport.SapConnection;
 
 /**
  * Raw SAP frame capture for diagnostics: "<ms> <in|out> <len> <hex>" per frame, into
  * files/watch-data/frames-<time>.txt (exported with Export diagnostics). Off by default: plain frames
  * carry message contents (notification text, SMS). Written on its own thread; stops at 32 MB.
  */
-final class FrameRecorder implements io.github.nicosp.watchbridge.transport.SapConnection.FrameTap {
+final class FrameRecorder implements SapConnection.FrameTap {
     private static final long MAX = 32L * 1024 * 1024;
     private final LinkedBlockingQueue<String> q = new LinkedBlockingQueue<>(20000);
     private volatile long written; private volatile boolean stopped;
 
     static FrameRecorder start(Context ctx) {
         File dir = new File(ctx.getFilesDir(), "watch-data"); dir.mkdirs();
-        File f = new File(dir, "frames-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.ROOT).format(new java.util.Date()) + ".txt");
+        File f = new File(dir, "frames-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date()) + ".txt");
         FrameRecorder r = new FrameRecorder();
         Thread t = new Thread(() -> {
             try (Writer w = new FileWriter(f)) {

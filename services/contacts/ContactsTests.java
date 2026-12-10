@@ -7,6 +7,10 @@ import java.util.*;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
+import javax.crypto.Cipher;
+import javax.crypto.spec.IvParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
+
 public class ContactsTests {
     static int pass, fail;
     static void ok(String n, boolean c) { if (c) pass++; else { fail++; System.out.println("  FAIL " + n); } }
@@ -37,8 +41,8 @@ public class ContactsTests {
         byte[] file = ContactsCodec.encodeFile(f, key, true, name);
         ZipInputStream z = new ZipInputStream(new ByteArrayInputStream(file)); ZipEntry e = z.getNextEntry();
         byte[] inner = z.readAllBytes();
-        javax.crypto.Cipher c = javax.crypto.Cipher.getInstance("AES/CBC/PKCS5Padding");
-        c.init(javax.crypto.Cipher.DECRYPT_MODE, new javax.crypto.spec.SecretKeySpec(key, "AES"), new javax.crypto.spec.IvParameterSpec(new byte[16]));
+        Cipher c = Cipher.getInstance("AES/CBC/PKCS5Padding");
+        c.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new IvParameterSpec(new byte[16]));
         String back = new String(c.doFinal(Base64.getMimeDecoder().decode(new String(inner, StandardCharsets.US_ASCII).trim())), StandardCharsets.UTF_8);
         ok("zip with one .dat entry; Base64(AES-CBC zero IV) decrypts back", name.equals("SAContactJSONFile1700000000000.zip") && e.getName().equals("SAContactJSONFile1700000000000.dat") && back.equals(f) && z.getNextEntry() == null);
         ok("crypt off: plain .dat", ContactsCodec.fileName("SAContactJSONFile", 5, false).endsWith(".dat") && new String(ContactsCodec.encodeFile(f, key, false, "x.dat"), StandardCharsets.UTF_8).equals(f));
@@ -58,7 +62,7 @@ public class ContactsTests {
         ok("callMaxCount from the feature string", ContactsCodec.callMaxCount("{\"feature\":\"[{\\\"callMaxCount\\\":120},{\\\"msgMaxCount\\\":5}]\"}") == 120 && ContactsCodec.callMaxCount("{}") == 500);
         Map<String, List<Map<String, String>>> up = ContactsCodec.parseLogUpload("{\"delete\":{\"rows\":[{\"_id\":\"x\"}],\"table\":\"logs\"},\"insert\":{\"rows\":[{\"date\":\"1\",\"type\":\"2\",\"number\":\"+1\",\"duration\":\"3\",\"presentation\":\"1\"}],\"table\":\"logs\"}}");
         ok("watch upload parsed", up.get("delete").get(0).get("_id").equals("x") && up.get("insert").get(0).get("number").equals("+1"));
-                { java.util.List<Object[]> ph = new java.util.ArrayList<>(); ph.add(new Object[]{ 7L, 70L, 3, "QUJD" });
+                { List<Object[]> ph = new ArrayList<>(); ph.add(new Object[]{ 7L, 70L, 3, "QUJD" });
           String with = ContactsCodec.photoFile(ph), without = ContactsCodec.photoFile(ph, false);
           ok("photo rows: data_id/version by default, without them for Gear S below 4.0",
              with.contains("\"data_id\":\"70\",\"version\":\"3\"") && !without.contains("data_id") && !without.contains("\"version\"")

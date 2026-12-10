@@ -2,7 +2,12 @@ package io.github.nicosp.watchbridge.services;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.List;
+import java.util.Map;
+import java.util.TimeZone;
+
+import org.json.JSONObject;
 
 /**
  * Routes every complete message from the watch (after decrypt / inflate /
@@ -83,9 +88,9 @@ public final class WatchRouter {
         /** Calendar: per-watch sync state (lives as long as the app, not the message). */
         default CalendarCodec.Sync calendarSync() { return null; }
         /** vcs strings for all instances in [start,end] (selection + caps applied by the router). */
-        default List<CalendarCodec.Instance> calendarInstances(long start, long end) { return new java.util.ArrayList<>(); }
-        default java.util.TimeZone localZone() { return java.util.TimeZone.getDefault(); }
-        default int firstDayOfWeek() { return java.util.Calendar.getInstance().getFirstDayOfWeek(); }
+        default List<CalendarCodec.Instance> calendarInstances(long start, long end) { return new ArrayList<>(); }
+        default TimeZone localZone() { return TimeZone.getDefault(); }
+        default int firstDayOfWeek() { return Calendar.getInstance().getFirstDayOfWeek(); }
         /** Start the 5 s x3 retry of an update-ind until calendar-update-ack. */
         default void calendarUpdateSent(byte[] updateInd) {}
         default void calendarUpdateAcked() {}
@@ -140,7 +145,7 @@ public final class WatchRouter {
         /** Send the high-resolution photo file; @return false if there is none. */
         default boolean contactsPhoto(long rawContactId, int size) { return false; }
         /** Insert contacts created on the watch; @return success. */
-        default boolean contactsAdd(List<List<java.util.Map<String, String>>> contacts) { return false; }
+        default boolean contactsAdd(List<List<Map<String, String>>> contacts) { return false; }
         default void contactsCreateOnPhone(String number) {}
         /** Call logs (part of the contacts service). */
         default void contactsWatchFeatures(String json) {}
@@ -176,9 +181,9 @@ public final class WatchRouter {
         switch (profile) {
             case P_NOTIFICATION: notification(p); break;
             case P_WEBPROXY: actions.webProxy(p); break;
-            case P_VOICEMEMO: voiceMemo(new String(p, java.nio.charset.StandardCharsets.UTF_8)); break;
-            case P_MESSAGES: messages(new String(p, java.nio.charset.StandardCharsets.UTF_8)); break;
-            case P_LBS: lbs(new String(p, java.nio.charset.StandardCharsets.UTF_8)); break;
+            case P_VOICEMEMO: voiceMemo(new String(p, StandardCharsets.UTF_8)); break;
+            case P_MESSAGES: messages(new String(p, StandardCharsets.UTF_8)); break;
+            case P_LBS: lbs(new String(p, StandardCharsets.UTF_8)); break;
             case P_CALL:         call(p); break;
             case P_FMP:          fmp(p); break;
             case P_HOSTMANAGER:  hostManager(p); break;
@@ -187,11 +192,11 @@ public final class WatchRouter {
             case P_MUSIC_CONTROL: music(p); break;
             case P_WEATHER:      weather(p); break;
             case P_CALENDAR:     calendar(p); break;
-            case P_MUSIC:        musicTransfer(new String(p, java.nio.charset.StandardCharsets.UTF_8)); break;
-            case P_CONTACTS:     contacts(new String(p, java.nio.charset.StandardCharsets.UTF_8)); break;
-            case P_REMINDER:     reminder(new String(p, java.nio.charset.StandardCharsets.UTF_8)); break;
-            case P_GALLERY_RX:   galleryReceiver(new String(p, java.nio.charset.StandardCharsets.UTF_8)); break;
-            case P_GALLERY_TX:   galleryTransfer(new String(p, java.nio.charset.StandardCharsets.UTF_8)); break;
+            case P_MUSIC:        musicTransfer(new String(p, StandardCharsets.UTF_8)); break;
+            case P_CONTACTS:     contacts(new String(p, StandardCharsets.UTF_8)); break;
+            case P_REMINDER:     reminder(new String(p, StandardCharsets.UTF_8)); break;
+            case P_GALLERY_RX:   galleryReceiver(new String(p, StandardCharsets.UTF_8)); break;
+            case P_GALLERY_TX:   galleryTransfer(new String(p, StandardCharsets.UTF_8)); break;
             case P_CAMERA:       actions.camera(p); break;
             case P_ECG:          actions.ecg(p); break;
             default:             actions.unhandled(profile, "no handler for this service", p);
@@ -200,14 +205,14 @@ public final class WatchRouter {
 
     /** JSON boolean (true / "true"); false if absent or malformed. */
     static boolean boolField(String json, String k) {
-        try { Object v = new org.json.JSONObject(json).opt(k); return Boolean.TRUE.equals(v) || "true".equalsIgnoreCase(String.valueOf(v)); } catch (Exception e) { return false; }
+        try { Object v = new JSONObject(json).opt(k); return Boolean.TRUE.equals(v) || "true".equalsIgnoreCase(String.valueOf(v)); } catch (Exception e) { return false; }
     }
 
     private void notification(byte[] p) {
         NotificationCodec.In in = NotificationCodec.parse(p);
         if (in.error != null) actions.unhandled(P_NOTIFICATION, "notification packet: " + in.error, p);
         if (in.version == NotificationCodec.V_JSON && in.json != null) {          // msgId control (block/unblock...)
-            String id = HmJsonCodec.peekMsgId(in.json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            String id = HmJsonCodec.peekMsgId(in.json.getBytes(StandardCharsets.UTF_8));
             if (id != null) actions.hostManager(id, in.json);
         }
         actions.notificationPacket(in);
@@ -413,7 +418,7 @@ public final class WatchRouter {
     /** Current vcs for the window (selection caps + reminder option from the last list request). */
     public static List<String> vcsFor(Actions actions, CalendarCodec.Sync sync, long start, long end) {
         List<String> out = new ArrayList<>();
-        java.util.TimeZone tz = actions.localZone();
+        TimeZone tz = actions.localZone();
         for (CalendarCodec.Instance i : CalendarCodec.select(actions.calendarInstances(start, end), sync.maxEvents, sync.maxAllday))
             out.add(CalendarCodec.vcs(i, sync.reminders, tz));
         return out;
@@ -424,7 +429,7 @@ public final class WatchRouter {
     private void contacts(String s) throws Exception {
         actions.contactsCrypt(ContactsCodec.cryptFlag(s));                // every message re-decides the file mode
         String k = ContactsCodec.kind(s);
-        if (k == null) { actions.unhandled(P_CONTACTS, "contacts message", s.getBytes(java.nio.charset.StandardCharsets.UTF_8)); return; }
+        if (k == null) { actions.unhandled(P_CONTACTS, "contacts message", s.getBytes(StandardCharsets.UTF_8)); return; }
         String rid = ContactsCodec.requestId(s);
         switch (k) {
             case ContactsCodec.INITIAL: replier.reply(P_CONTACTS, ContactsCodec.bare(ContactsCodec.INITIAL_RSP)); actions.contactsInitialSync(); break;   // reply first, files follow
@@ -460,8 +465,8 @@ public final class WatchRouter {
         else if (id.equalsIgnoreCase("reminder-synctime-req")) rsp = "reminder-synctime-rsp";
         else if (id.equalsIgnoreCase("reminder-list-req")) rsp = "reminder-list-rsp";
         else if (id.equalsIgnoreCase("reminder-gear-update-ind")) rsp = "reminder-gear-update-ack";
-        if (rsp != null) replier.reply(P_REMINDER, ("{\"msgId\":\"" + rsp + "\",\"support\":false,\"reason\":2}").getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        else actions.unhandled(P_REMINDER, "reminder message without Samsung Reminder: " + id, s.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        if (rsp != null) replier.reply(P_REMINDER, ("{\"msgId\":\"" + rsp + "\",\"support\":false,\"reason\":2}").getBytes(StandardCharsets.UTF_8));
+        else actions.unhandled(P_REMINDER, "reminder message without Samsung Reminder: " + id, s.getBytes(StandardCharsets.UTF_8));
     }
 
     /** SAGalleryReceiverFTService: watch pictures to the phone. */
@@ -478,7 +483,7 @@ public final class WatchRouter {
                 break;
             }
             case GalleryCodec.GEAR_MANUAL_IND: replier.reply(P_GALLERY_RX, GalleryCodec.gearManualRsp(new ArrayList<>())); break;
-            default: actions.unhandled(P_GALLERY_RX, "unknown gallery receiver message " + id, s.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            default: actions.unhandled(P_GALLERY_RX, "unknown gallery receiver message " + id, s.getBytes(StandardCharsets.UTF_8));
         }
     }
     /** SAGalleryTransferFTService: replies to our sends; no auto-sync on our side. */
@@ -493,7 +498,7 @@ public final class WatchRouter {
             case GalleryCodec.END_RSP: case GalleryCodec.MANUAL_END_RSP: actions.pushEnded(P_GALLERY_TX); break;
             case GalleryCodec.CANCEL_REQ: actions.pushCancelled(P_GALLERY_TX, strField(s, "reason")); break;
             case GalleryCodec.SEND_REQ: break;                              // auto-sync request: we offered nothing
-            default: actions.unhandled(P_GALLERY_TX, "unknown gallery message " + id, s.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            default: actions.unhandled(P_GALLERY_TX, "unknown gallery message " + id, s.getBytes(StandardCharsets.UTF_8));
         }
     }
     /** samusictransfer TransferService: auto-sync off; manual sends are driven by the app. */
@@ -508,14 +513,14 @@ public final class WatchRouter {
             case MusicTransferCodec.SEND_REQ: break;                        // auto-sync: nothing offered
             case MusicTransferCodec.CANCEL_REQ: actions.pushCancelled(P_MUSIC, strField(s, "reason")); break;
             case MusicTransferCodec.LAUNCH_SETTING_REQ: actions.galleryOpenSendUi(); break;
-            default: actions.unhandled(P_MUSIC, "unknown music transfer message " + id, s.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            default: actions.unhandled(P_MUSIC, "unknown music transfer message " + id, s.getBytes(StandardCharsets.UTF_8));
         }
     }
 
     /** SAVoiceRecorderProviderImpl.onDataReceivedThroughChannel; replies on ch 2738. */
     private void voiceMemo(String s) throws Exception {
         String k = VoiceMemoCodec.kind(s);
-        if (k == null) { actions.unhandled(P_VOICEMEMO, "unknown voice memo message", s.getBytes(java.nio.charset.StandardCharsets.UTF_8)); return; }
+        if (k == null) { actions.unhandled(P_VOICEMEMO, "unknown voice memo message", s.getBytes(StandardCharsets.UTF_8)); return; }
         switch (k) {
             case VoiceMemoCodec.AUTO_REQ: replier.reply(P_VOICEMEMO, VoiceMemoCodec.autoRsp(actions.voiceMemoTransferState())); break;
             case VoiceMemoCodec.CNT: actions.voiceMemoEvent(k, s); replier.reply(P_VOICEMEMO, VoiceMemoCodec.ok()); break;
@@ -535,7 +540,7 @@ public final class WatchRouter {
     /** SASapServiceManager, as it behaves on a non-Samsung phone (isSecDevice()==false). */
     private void messages(String s) throws Exception {
         String a = MessagesCodec.action(s);
-        if (a == null) { actions.unhandled(P_MESSAGES, "invalid action", s.getBytes(java.nio.charset.StandardCharsets.UTF_8)); return; }
+        if (a == null) { actions.unhandled(P_MESSAGES, "invalid action", s.getBytes(StandardCharsets.UTF_8)); return; }
         switch (a) {
             case MessagesCodec.SEND: {
                 MessagesCodec.Send m = MessagesCodec.parseSend(s);
@@ -546,7 +551,7 @@ public final class WatchRouter {
             }
             case MessagesCodec.RETRY: actions.smsRetry(intField(s, "id")); return;
             case MessagesCodec.ATTACHED: case MessagesCodec.SUPPORT: {
-                java.util.List<String> f = MessagesCodec.features(s);
+                List<String> f = MessagesCodec.features(s);
                 actions.messagesAttached(f);
                 replier.reply(P_MESSAGES, MessagesCodec.supportFeatures());
                 replier.reply(P_MESSAGES, MessagesCodec.initialSyncTime(actions.messagesInitialSyncTime()));
@@ -554,7 +559,7 @@ public final class WatchRouter {
             }
             case MessagesCodec.ACK: actions.messagesAcked(MessagesCodec.ackSendId(s)); return;
             case MessagesCodec.SHOW: actions.smsShowOnDevice(longField(s, "msgid"), strField(s, "msgtype"), strField(s, "number")); return;
-            default: actions.unhandled(P_MESSAGES, "not supported on a non-Samsung phone (as Samsung): " + a, s.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            default: actions.unhandled(P_MESSAGES, "not supported on a non-Samsung phone (as Samsung): " + a, s.getBytes(StandardCharsets.UTF_8));
         }
     }
 
@@ -596,7 +601,7 @@ public final class WatchRouter {
             }, "lbs-ntp").start();
             return;
         }
-        actions.unhandled(P_LBS, "lbs request not supported (gps-plus/here-map/exercise/pdc)", s.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        actions.unhandled(P_LBS, "lbs request not supported (gps-plus/here-map/exercise/pdc)", s.getBytes(StandardCharsets.UTF_8));
     }
 
     private void weather(byte[] p) throws Exception {

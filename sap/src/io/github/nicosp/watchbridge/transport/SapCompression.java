@@ -1,5 +1,10 @@
 package io.github.nicosp.watchbridge.transport;
 
+import java.util.Arrays;
+import java.util.zip.DataFormatException;
+import java.util.zip.Deflater;
+import java.util.zip.Inflater;
+
 /**
  * Message compression exactly as Samsung Accessory Service (SACodec +
  * SAFrameworkConnection.write + SAFCServiceConnectionHelper.sendDataToApp):
@@ -22,19 +27,19 @@ public final class SapCompression {
 
     /** Deflated bytes, or null when compression would not help / failed. */
     public static byte[] deflate(byte[] d) {
-        java.util.zip.Deflater def = new java.util.zip.Deflater();
+        Deflater def = new Deflater();
         try {
             def.setInput(d); def.finish();
             byte[] out = new byte[MAX_OUTPUT];
             int n = def.deflate(out);
             if (!def.finished() || n > d.length) return null;
-            return java.util.Arrays.copyOf(out, n);
+            return Arrays.copyOf(out, n);
         } finally { def.end(); }
     }
 
     /** Inflated bytes, or null if corrupt, incomplete, or larger than MAX_OUTPUT. */
     public static byte[] inflate(byte[] d) {
-        java.util.zip.Inflater inf = new java.util.zip.Inflater();
+        Inflater inf = new Inflater();
         try {
             inf.setInput(d);
             byte[] out = new byte[MAX_OUTPUT + 1];
@@ -45,8 +50,8 @@ public final class SapCompression {
                 n += k;
             }
             if (!inf.finished() || n > MAX_OUTPUT) return null;
-            return java.util.Arrays.copyOf(out, n);
-        } catch (java.util.zip.DataFormatException e) {
+            return Arrays.copyOf(out, n);
+        } catch (DataFormatException e) {
             return null;
         } finally { inf.end(); }
     }

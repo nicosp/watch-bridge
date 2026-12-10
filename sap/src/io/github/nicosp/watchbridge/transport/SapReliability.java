@@ -1,5 +1,6 @@
 package io.github.nicosp.watchbridge.transport;
 
+import java.io.IOException;
 import java.util.*;
 
 /**
@@ -163,7 +164,7 @@ public final class SapReliability {
         }
         /** NAK: frames before the first missing seq are acknowledged; return the bodies to resend.
          *  @throws java.io.IOException when a frame exceeded TX_MAX_RETRY. */
-        public synchronized List<byte[]> onNak(List<int[]> ranges) throws java.io.IOException {
+        public synchronized List<byte[]> onNak(List<int[]> ranges) throws IOException {
             if (ranges.isEmpty()) return Collections.emptyList();
             int first = ranges.get(0)[0];
             if (window.containsKey(first)) onAck(prevInWindow(first));
@@ -173,17 +174,17 @@ public final class SapReliability {
             return out;
         }
         /** Ack timeout: resend everything still in flight, in order. */
-        public synchronized List<byte[]> onTimeout() throws java.io.IOException {
+        public synchronized List<byte[]> onTimeout() throws IOException {
             List<byte[]> out = new ArrayList<>();
             for (Map.Entry<Integer, byte[]> e : window.entrySet()) { bump(e.getKey()); out.add(e.getValue()); }
             return out;
         }
         /** Block until there's room in the window (or timeout). */
-        public synchronized void awaitRoom(long ms) throws java.io.IOException, InterruptedException {
+        public synchronized void awaitRoom(long ms) throws IOException, InterruptedException {
             long end = System.currentTimeMillis() + ms;
             while (full()) {
                 long left = end - System.currentTimeMillis();
-                if (left <= 0) throw new java.io.IOException("watch is not acknowledging (window of " + WINDOW + " full)");
+                if (left <= 0) throw new IOException("watch is not acknowledging (window of " + WINDOW + " full)");
                 wait(left);
             }
         }
@@ -194,9 +195,9 @@ public final class SapReliability {
             for (int k : window.keySet()) { if (k == seq) break; p = k; }
             return p;
         }
-        private void bump(int seq) throws java.io.IOException {
+        private void bump(int seq) throws IOException {
             int n = retries.getOrDefault(seq, 0) + 1;
-            if (n > TX_MAX_RETRY) throw new java.io.IOException("frame " + seq + " not acknowledged after " + TX_MAX_RETRY + " retries");
+            if (n > TX_MAX_RETRY) throw new IOException("frame " + seq + " not acknowledged after " + TX_MAX_RETRY + " retries");
             retries.put(seq, n);
         }
     }

@@ -2,6 +2,9 @@ package io.github.nicosp.watchbridge.app;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
+import android.content.res.TypedArray;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.View;
@@ -11,6 +14,8 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.function.Consumer;
+
 /** Small view helpers shared by the screens (no layout XML in this app; text is in app/res/values/strings.xml). */
 final class Ui {
     private Ui() {}
@@ -18,15 +23,15 @@ final class Ui {
     /** Follow the system's dark / light setting (call before super.onCreate). Chosen in code because the
      *  app defines no theme resources; a theme change recreates the activity. */
     static void applyTheme(Activity a) {
-        int night = a.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
-        a.setTheme(night == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        int night = a.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        a.setTheme(night == Configuration.UI_MODE_NIGHT_YES
             ? android.R.style.Theme_DeviceDefault : android.R.style.Theme_DeviceDefault_Light_DarkActionBar);
     }
     static int dp(Activity a, int v) { return (int) (v * a.getResources().getDisplayMetrics().density); }
 
     /** The theme's primary text colour (a plain TextView defaults to the secondary one). */
-    static android.content.res.ColorStateList primary(Activity a) {
-        android.content.res.TypedArray t = a.obtainStyledAttributes(new int[]{ android.R.attr.textColorPrimary });
+    static ColorStateList primary(Activity a) {
+        TypedArray t = a.obtainStyledAttributes(new int[]{ android.R.attr.textColorPrimary });
         try { return t.getColorStateList(0); } finally { t.recycle(); }
     }
     static LinearLayout column(Activity a) {
@@ -45,7 +50,7 @@ final class Ui {
     static Button button(Activity a, LinearLayout root, String t, View.OnClickListener l) {
         Button b = new Button(a); b.setText(t); b.setAllCaps(false); b.setOnClickListener(l); root.addView(b); return b;
     }
-    static Switch switchRow(Activity a, LinearLayout root, String t, boolean on, java.util.function.Consumer<Boolean> change) {
+    static Switch switchRow(Activity a, LinearLayout root, String t, boolean on, Consumer<Boolean> change) {
         Switch s = new Switch(a); s.setText(t); s.setTextSize(15); s.setChecked(on);
         s.setPadding(0, dp(a, 6), 0, dp(a, 6)); s.setOnCheckedChangeListener((x, c) -> change.accept(c)); root.addView(s); return s;
     }

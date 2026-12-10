@@ -4,6 +4,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 
+import org.json.JSONObject;
+
 /**
  * /system/lbs-server (ch 169): phone location for the watch. Plain UTF-8 JSON, no header,
  * dispatch by msgId substring (SALbsServerProviderImpl). Spec: services/location/LOCATION.md.
@@ -23,7 +25,7 @@ public final class LbsCodec {
     public static final class Req { public int method, cmd, interval, batching; }
     public static Req parseReq(String json) {
         try {
-            org.json.JSONObject o = new org.json.JSONObject(json); Req r = new Req();
+            JSONObject o = new JSONObject(json); Req r = new Req();
             r.method = o.getInt("method");
             r.interval = o.has("interval") ? o.getInt("interval") : (r.method == GPS ? 5 : r.method == WPS ? 20 : 0);
             r.batching = o.has("batchingInterval") ? o.getInt("batchingInterval") : 0;

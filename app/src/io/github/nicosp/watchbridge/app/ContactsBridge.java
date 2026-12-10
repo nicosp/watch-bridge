@@ -1,10 +1,14 @@
 package io.github.nicosp.watchbridge.app;
 
+import android.Manifest;
 import android.content.ContentProviderOperation;
 import android.content.ContentResolver;
+import android.content.ContentUris;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.res.AssetFileDescriptor;
 import android.database.ContentObserver;
 import android.database.Cursor;
 import android.graphics.Bitmap;
@@ -18,6 +22,7 @@ import android.util.Base64;
 import android.util.Log;
 
 import io.github.nicosp.watchbridge.services.ContactsCodec;
+import io.github.nicosp.watchbridge.services.HostManagerSession;
 import io.github.nicosp.watchbridge.services.Saft;
 import io.github.nicosp.watchbridge.services.WatchRouter;
 
@@ -25,6 +30,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.security.SecureRandom;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -54,7 +60,7 @@ final class ContactsBridge {
         String k = p.getString("key", null), owner = p.getString("key_owner", null);
         if (k != null && addr == null) return Base64.decode(k, Base64.NO_WRAP);   // no watch right now: keep the key
         if (k == null || addr == null || !addr.equals(owner)) {
-            byte[] nk = new byte[32]; new java.security.SecureRandom().nextBytes(nk);
+            byte[] nk = new byte[32]; new SecureRandom().nextBytes(nk);
             p.edit().putString("key", Base64.encodeToString(nk, Base64.NO_WRAP)).putString("key_owner", addr).apply();
             if (addr != null && !addr.equals(owner)) resetState(ctx);
             return nk;
@@ -84,7 +90,7 @@ final class ContactsBridge {
     private static void resetState(Context ctx) { prefs(ctx).edit().remove("last_ts").remove("ids").putString("watch", WatchService.connectedAddress()).apply(); }
     private static boolean allowed(Context ctx) {
         if (!Features.enabled(ctx, WatchRouter.P_CONTACTS)) return false;
-        if (ctx.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) { Log.w(TAG, "READ_CONTACTS not granted"); return false; }
+        if (ctx.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) { Log.w(TAG, "READ_CONTACTS not granted"); return false; }
         return true;
     }
 
@@ -196,7 +202,7 @@ final class ContactsBridge {
         List<Long> photoIds = new ArrayList<>(); for (ContactsCodec.Raw r : d.insert) if (r.hasPhoto) photoIds.add(r.id); for (ContactsCodec.Raw r : d.update) if (r.hasPhoto) photoIds.add(r.id);
         for (int i = 0; i < photoIds.size(); i += ContactsCodec.PHOTO_BATCH) {
             List<Object[]> photos = thumbnails(ctx.getContentResolver(), photoIds.subList(i, Math.min(photoIds.size(), i + ContactsCodec.PHOTO_BATCH)));
-            io.github.nicosp.watchbridge.services.HostManagerSession hm = WatchService.hostManagerSession();
+            HostManagerSession hm = WatchService.hostManagerSession();
             boolean ids = hm == null || hm.platformVersion == null || hm.platformAtLeast(4);   // Gear S below 4.0: no ids
             if (!photos.isEmpty()) sendFile(ctx, "SAContactJSONFile", ContactsCodec.photoFile(photos, ids));
         }
@@ -222,8 +228,8 @@ final class ContactsBridge {
 
     /** HD photo: display_photo scaled to size x size, JPEG q100 (ContactPhotoSyncManager). The size comes from the watch: clamped. */
     static boolean photo(Context ctx, long rawId, int size) {
-        Uri u = Uri.withAppendedPath(android.content.ContentUris.withAppendedId(ContactsContract.RawContacts.CONTENT_URI, rawId), ContactsContract.RawContacts.DisplayPhoto.CONTENT_DIRECTORY);
-        try (android.content.res.AssetFileDescriptor fd = ctx.getContentResolver().openAssetFileDescriptor(u, "r")) { if (fd == null) return false; }
+        Uri u = Uri.withAppendedPath(ContentUris.withAppendedId(ContactsContract.RawContacts.CONTENT_URI, rawId), ContactsContract.RawContacts.DisplayPhoto.CONTENT_DIRECTORY);
+        try (AssetFileDescriptor fd = ctx.getContentResolver().openAssetFileDescriptor(u, "r")) { if (fd == null) return false; }
         catch (Exception e) { return false; }
         int sz = Math.max(16, Math.min(size, 1024));
         WORK.execute(() -> {                                                    // off the router thread
@@ -240,7 +246,7 @@ final class ContactsBridge {
     private static void resendPending(Context ctx) {
         File[] left = new File(ctx.getExternalFilesDir(null), "send").listFiles();
         if (left == null) return;
-        java.util.Arrays.sort(left);
+        Arrays.sort(left);
         for (File f : left) if (f.getName().startsWith("SAContactJSONFile") || f.getName().startsWith("SALogsJSONFile")) queueSend(ctx, f);
     }
     private static void dropPending(Context ctx) {
@@ -276,7 +282,7 @@ final class ContactsBridge {
     // ------------------------------------------------------------------ watch -> phone
     /** contacts-addcontacts-req: insert into the local (device) account: name + phone rows. */
     static boolean add(Context ctx, List<List<Map<String, String>>> contacts) {
-        if (ctx.checkSelfPermission(android.Manifest.permission.WRITE_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return false;
+        if (ctx.checkSelfPermission(Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED) return false;
         ArrayList<ContentProviderOperation> ops = new ArrayList<>();
         for (List<Map<String, String>> one : contacts) {
             int back = ops.size();

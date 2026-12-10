@@ -1,7 +1,9 @@
 package io.github.nicosp.watchbridge.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.widget.LinearLayout;
@@ -9,6 +11,10 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import io.github.nicosp.watchbridge.R;
+import io.github.nicosp.watchbridge.app.secure.WsmHost;
+
+import java.io.InputStream;
+import java.util.concurrent.Callable;
 
 /** "Samsung's security library": what it is, whether it's there, and adding or removing it. */
 public class WsmLibraryActivity extends Activity {
@@ -32,7 +38,7 @@ public class WsmLibraryActivity extends Activity {
         boolean bundled = WsmLibrary.bundled(this), added = WsmLibrary.added(this), engineOnly = WsmLibrary.engineOnly(this);
         LinearLayout card = Ui.card(this, root, bundled || added ? Ui.OK : Ui.WARN);
         TextView t = Ui.text(this, card, getString(bundled ? R.string.lib_included : added ? R.string.lib_added : R.string.lib_not_added));
-        t.setTextSize(19); t.setTypeface(null, android.graphics.Typeface.BOLD);
+        t.setTextSize(19); t.setTypeface(null, Typeface.BOLD);
         Ui.text(this, card, getString(engineOnly ? R.string.lib_explain_engine : R.string.lib_explain));
         Ui.note(this, card, getString(R.string.lib_checked_only));
 
@@ -59,13 +65,13 @@ public class WsmLibraryActivity extends Activity {
     }
 
     /** Adds in the background, then loads the library once to prove it works. */
-    private void run(java.util.concurrent.Callable<String> add) {
+    private void run(Callable<String> add) {
         Ui.toast(this, getString(R.string.lib_adding));
         new Thread(() -> {
             String err;
             try { err = add.call(); } catch (Exception e) { err = e.toString(); }
             if (err == null) {
-                try { io.github.nicosp.watchbridge.app.secure.WsmHost.check(this, WsmLibrary.engineFile(this)); }   // in the isolated process
+                try { WsmHost.check(this, WsmLibrary.engineFile(this)); }   // in the isolated process
                 catch (Throwable e) { err = getString(R.string.lib_doesnt_load, e.getMessage()); WsmLibrary.remove(this); }
             }
             String msg = err;
@@ -75,7 +81,7 @@ public class WsmLibraryActivity extends Activity {
                     Ui.toast(this, getString(R.string.lib_added_toast));
                     if (WatchService.isRunning()) startForegroundService(new Intent(this, WatchService.class));   // reconnect now
                     render();
-                } else new android.app.AlertDialog.Builder(this).setTitle(R.string.lib_not_added_title).setMessage(msg).setPositiveButton(android.R.string.ok, null)
+                } else new AlertDialog.Builder(this).setTitle(R.string.lib_not_added_title).setMessage(msg).setPositiveButton(android.R.string.ok, null)
                     .setNeutralButton(R.string.lib_how_to_get, (d, w) -> openHelp()).show();
             });
         }, "wsm-add").start();
@@ -91,7 +97,7 @@ public class WsmLibraryActivity extends Activity {
         super.onActivityResult(req, res, data);
         if (req != REQ_PICK || res != RESULT_OK || data == null || data.getData() == null) return;
         Uri u = data.getData();
-        run(() -> { try (java.io.InputStream in = getContentResolver().openInputStream(u)) { return WsmLibrary.addFromStream(this, in); } });
+        run(() -> { try (InputStream in = getContentResolver().openInputStream(u)) { return WsmLibrary.addFromStream(this, in); } });
     }
     @Override public boolean onNavigateUp() { finish(); return true; }
 }

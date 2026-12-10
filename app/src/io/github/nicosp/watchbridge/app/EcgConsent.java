@@ -5,6 +5,12 @@ import android.content.SharedPreferences;
 
 import io.github.nicosp.watchbridge.services.EcgProtocol;
 
+import java.util.Calendar;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+
 /**
  * The ECG feature's switch and the user's consent (services/ecg/ECG.md). Off by default; it can be
  * turned on only after the user accepted the terms (EcgConsentActivity) and gave a date of birth
@@ -28,8 +34,8 @@ final class EcgConsent {
     }
     static boolean oldEnough(Context c) {
         int[] d = dob(c); if (d == null) return false;
-        java.util.Calendar now = java.util.Calendar.getInstance();
-        return EcgProtocol.oldEnough(d[0], d[1], d[2], now.get(java.util.Calendar.YEAR), now.get(java.util.Calendar.MONTH), now.get(java.util.Calendar.DAY_OF_MONTH));
+        Calendar now = Calendar.getInstance();
+        return EcgProtocol.oldEnough(d[0], d[1], d[2], now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH));
     }
     static boolean leftWrist(Context c) { return p(c).getBoolean("left", true); }
     /** ECG is on: switched on, terms accepted, old enough. */
@@ -58,9 +64,9 @@ final class EcgConsent {
     static boolean healthConnect(Context c) { return p(c).getBoolean("hc", false); }
     static void setHealthConnect(Context c, boolean on) { SharedPreferences.Editor e = p(c).edit().putBoolean("hc", on); if (!on) e.remove("hc_pending"); e.apply(); }
     /** Recordings (EcgStore ids) that should be in Health Connect but aren't yet (a write failed). */
-    static java.util.Set<String> hcPending(Context c) { return new java.util.HashSet<>(p(c).getStringSet("hc_pending", java.util.Collections.emptySet())); }
-    static synchronized void hcPending(Context c, java.util.Collection<String> add, java.util.Collection<String> remove) {
-        java.util.Set<String> s = hcPending(c); s.addAll(add); s.removeAll(remove);
+    static Set<String> hcPending(Context c) { return new HashSet<>(p(c).getStringSet("hc_pending", Collections.emptySet())); }
+    static synchronized void hcPending(Context c, Collection<String> add, Collection<String> remove) {
+        Set<String> s = hcPending(c); s.addAll(add); s.removeAll(remove);
         p(c).edit().putStringSet("hc_pending", s).apply();
     }
     static String hcSource(Context c) { return p(c).getString("hc_source", null); }

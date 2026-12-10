@@ -1,6 +1,8 @@
 package com.example.wsmtest;
 import android.app.Service; import android.content.Intent; import android.os.IBinder; import android.util.Log;
 import com.sec.android.WSM.*;
+
+import java.util.Arrays;
 public class ServerService extends Service {
     static final String T="WSMTEST";
     static final String SERVER="34:14:5F:00:11:22", CLIENT="AA:BB:CC:DD:EE:FF";
@@ -32,7 +34,7 @@ public class ServerService extends Service {
             try {
                 AppCipher sc = new AppCipher(server, 1L, new long[]{2L});
                 byte[] ct = Chan.recv("d1", 10000);
-                byte[] dbuf = java.util.Arrays.copyOf(ct, ct.length);
+                byte[] dbuf = Arrays.copyOf(ct, ct.length);
                 int plen = sc.decrypt(dbuf, 0, ct.length);
                 String ptext = new String(dbuf, 0, plen);
                 Log.i(T,"[server] decrypted client msg: \""+ptext+"\"");
@@ -41,7 +43,7 @@ public class ServerService extends Service {
                 byte[] rep = "hello-from-server".getBytes();
                 byte[] rbuf = new byte[rep.length+128]; System.arraycopy(rep,0,rbuf,0,rep.length);
                 int rlen = sc.encrypt(rbuf, 0, rep.length);
-                Chan.send("d2", java.util.Arrays.copyOf(rbuf, rlen));
+                Chan.send("d2", Arrays.copyOf(rbuf, rlen));
                 sc.destroy();
             } catch(Throwable e){ Log.e(T,"[server] data channel FAIL: "+e, e); }
             server.destroy();

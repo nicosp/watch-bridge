@@ -9,6 +9,7 @@ import io.github.nicosp.watchbridge.transport.SapCompression;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.zip.Deflater;
 
 /** Every peer-description flavour Samsung supports, against a scripted fake watch. */
 public class PeerHandshakeTests {
@@ -161,7 +162,7 @@ public class PeerHandshakeTests {
         byte[] z = SapCompression.deflate(big);
         ok("zlib stream (0x78 header), smaller", z != null && (z[0] & 0xFF) == 0x78 && z.length < big.length);
         ok("round-trip", Arrays.equals(SapCompression.inflate(z), big));
-        java.util.zip.Deflater d = new java.util.zip.Deflater(); d.setInput(big); d.finish(); byte[] jz = new byte[4000]; int jn = d.deflate(jz); d.end();
+        Deflater d = new Deflater(); d.setInput(big); d.finish(); byte[] jz = new byte[4000]; int jn = d.deflate(jz); d.end();
         ok("inflates a plain java.util.zip stream (what the watch side uses)", Arrays.equals(SapCompression.inflate(Arrays.copyOf(jz, jn)), big));
         byte[] rnd = new byte[1000]; new Random(1).nextBytes(rnd);
         ok("incompressible -> null (send uncompressed)", SapCompression.deflate(rnd) == null);
@@ -169,7 +170,7 @@ public class PeerHandshakeTests {
         ok("corrupt -> null (message dropped)", SapCompression.inflate(bad) == null);
         ok("truncated -> null", SapCompression.inflate(Arrays.copyOf(z, z.length - 4)) == null);
         byte[] bomb = SapCompression.deflate(new byte[60000]); byte[] huge = new byte[200000];
-        java.util.zip.Deflater d2 = new java.util.zip.Deflater(); d2.setInput(huge); d2.finish(); byte[] hz = new byte[4000]; int hn = d2.deflate(hz); d2.end();
+        Deflater d2 = new Deflater(); d2.setInput(huge); d2.finish(); byte[] hz = new byte[4000]; int hn = d2.deflate(hz); d2.end();
         ok("60000 B inflates (under the 65531 cap)", bomb != null && SapCompression.inflate(bomb).length == 60000);
         ok("bomb 200000 B -> null (capped at 65531)", SapCompression.inflate(Arrays.copyOf(hz, hn)) == null);
 

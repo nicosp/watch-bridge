@@ -1,15 +1,17 @@
 import io.github.nicosp.watchbridge.services.MusicControlCodec;
 import java.nio.charset.StandardCharsets;
 
+import org.json.JSONObject;
+
 /** MusicControlCodec against services/music/MUSIC-CONTROL.md (§1 header, §3 messages, §6 example frames). */
 public class MusicControlTests {
     static int pass = 0, fail = 0;
     static void ok(String n, boolean c) { if (c) { pass++; System.out.println("  PASS " + n); } else { fail++; System.out.println("  FAIL " + n); } }
     static String s(byte[] b) { return new String(b, StandardCharsets.UTF_8); }
-    static org.json.JSONObject j(byte[] b) { try { return new org.json.JSONObject(s(b)); } catch (Exception e) { return null; } }
+    static JSONObject j(byte[] b) { try { return new JSONObject(s(b)); } catch (Exception e) { return null; } }
     static boolean noThrow(Runnable r) { try { r.run(); return true; } catch (Throwable t) { System.out.println("    threw " + t); return false; } }
     /** §1 common header: msgId string, result string, reason int 0, appId string. */
-    static boolean header(org.json.JSONObject o, String msgId, String result, String appId) {
+    static boolean header(JSONObject o, String msgId, String result, String appId) {
         try { return o != null && msgId.equals(o.get("msgId")) && result.equals(o.get("result")) && Integer.valueOf(0).equals(o.get("reason")) && appId.equals(o.get("appId")); }
         catch (Exception e) { return false; }
     }
@@ -48,11 +50,11 @@ public class MusicControlTests {
         ok("music-setattribute-rsp", s(MusicControlCodec.setAttribute()).equals("{\"msgId\":\"music-setattribute-rsp\",\"result\":\"success\",\"reason\":0,\"appId\":\"\"}"));
 
         System.out.println("Field types and variants (§3):");
-        org.json.JSONObject md = j(MusicControlCodec.media(n));
+        JSONObject md = j(MusicControlCodec.media(n));
         ok("media: index/audioId are strings, duration a number (§3.2)", md != null && md.get("index") instanceof String && md.get("audioId") instanceof String && md.get("duration") instanceof Number);
         ok("media: no albumArt/artistId/albumId/favoriteStatus/playstatus keys (§3.2)", !md.has("albumArt") && !md.has("artistId") && !md.has("albumId") && !md.has("favoriteStatus") && !md.has("playstatus"));
         MusicControlCodec.NowPlaying e = new MusicControlCodec.NowPlaying();
-        org.json.JSONObject me = j(MusicControlCodec.media(e));
+        JSONObject me = j(MusicControlCodec.media(e));
         ok("media empty form: appId \"\", index/audioId \"-1\", texts \"\", duration 0 (§3.2)", header(me, "music-mediachanged-ind", "success", "") && "-1".equals(me.get("index"))
             && "-1".equals(me.get("audioId")) && "".equals(me.get("title")) && "".equals(me.get("artist")) && "".equals(me.get("album")) && me.getLong("duration") == 0);
         ok("state empty form: playstate 2, position 0 (§3.4)", s(MusicControlCodec.state(e)).equals("{\"msgId\":\"music-playstatechange-rsp\",\"result\":\"success\",\"reason\":0,\"appId\":\"\",\"playstate\":2,\"position\":0}"));
@@ -67,7 +69,7 @@ public class MusicControlTests {
         MusicControlCodec.QueueItem q1 = new MusicControlCodec.QueueItem(); q1.id = "5"; q1.title = "Next \"One\""; q1.artist = "Bé";
         MusicControlCodec.QueueItem q2 = new MusicControlCodec.QueueItem(); q2.id = "9223372036854775807"; q2.title = null; q2.artist = null;
         n.queue.add(q1); n.queue.add(q2);
-        org.json.JSONObject qo = j(MusicControlCodec.queue(n));
+        JSONObject qo = j(MusicControlCodec.queue(n));
         ok("queue: count == list length, queueID string (§3.10)", qo != null && qo.getInt("count") == 2 && qo.getJSONArray("list").length() == 2
             && "5".equals(qo.getJSONArray("list").getJSONObject(0).get("queueID")) && "9223372036854775807".equals(qo.getJSONArray("list").getJSONObject(1).get("queueID")));
         ok("queue item title/artist escaped, null -> \"\"", "Next \"One\"".equals(qo.getJSONArray("list").getJSONObject(0).getString("title"))
@@ -75,7 +77,7 @@ public class MusicControlTests {
         ok("queue item key order queueID,title,artist", s(MusicControlCodec.queue(n)).contains("{\"queueID\":\"5\",\"title\":\"Next \\\"One\\\"\",\"artist\":\"Bé\"}"));
         n.queue.clear();
         ok("appcount: no session -> result \"false\", appId \"\" (§3.13)", s(MusicControlCodec.appCount(e)).equals("{\"msgId\":\"music-appcountchanged-ind\",\"result\":\"false\",\"reason\":0,\"appId\":\"\"}"));
-        org.json.JSONObject al = j(MusicControlCodec.appList(n));
+        JSONObject al = j(MusicControlCodec.appList(n));
         ok("applist-rsp: no appId in header, count 1, list [{appId,appName}] (§3.14)", al != null && !al.has("appId") && "success".equals(al.get("result"))
             && Integer.valueOf(0).equals(al.get("reason")) && al.getInt("count") == 1 && "com.spotify.music".equals(al.getJSONArray("list").getJSONObject(0).getString("appId"))
             && "Spotify".equals(al.getJSONArray("list").getJSONObject(0).getString("appName")));
@@ -91,7 +93,7 @@ public class MusicControlTests {
         System.out.println("Round trips (metadata text survives JSON):");
         MusicControlCodec.NowPlaying u = spotify();
         u.title = "Café \"del\" Mar \\ — 日本語 🎵\n(Live)\t</b>"; u.artist = "Αλκηστις & Би"; u.album = "\u0000\u001f ";
-        org.json.JSONObject ur = j(MusicControlCodec.media(u));
+        JSONObject ur = j(MusicControlCodec.media(u));
         ok("title/artist/album unicode, emoji, quotes, controls", ur != null && u.title.equals(ur.getString("title")) && u.artist.equals(ur.getString("artist")) && u.album.equals(ur.getString("album")));
         StringBuilder art = new StringBuilder(); for (int i = 0; i < 60000; i++) art.append("ABC/+=xyz0"); u.artJpegBase64 = art.toString();
         ok("600 KB base64 art intact", art.toString().equals(j(MusicControlCodec.media(u)).getString("image")));
@@ -117,7 +119,7 @@ public class MusicControlTests {
 
                 // MUSIC-CONTROL.md: "If there is no bitmap, the value is \"\"" and the empty form has image:"".
         { MusicControlCodec.NowPlaying np = new MusicControlCodec.NowPlaying();
-          String js = new String(MusicControlCodec.media(np), java.nio.charset.StandardCharsets.UTF_8);
+          String js = new String(MusicControlCodec.media(np), StandardCharsets.UTF_8);
           ok("media without art still sends image:\"\"", js.contains(",\"image\":\"\"") && js.endsWith("}")); }
 System.out.println(); System.out.println("RESULT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);

@@ -1,5 +1,6 @@
 package io.github.nicosp.watchbridge.app;
 
+import android.Manifest;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -31,7 +32,7 @@ public class CallMonitor extends BroadcastReceiver {
         if (state != null) last = state;
         ServiceChannel ch = WatchService.callChannel();
         if (ch == null) return;
-        boolean acceptable = ctx.checkSelfPermission(android.Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED;
+        boolean acceptable = ctx.checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED;
         ch.send(SaCallCodec.callStateChange(wire, number, acceptable));
         Log.i(TAG, "call state -> watch: " + wire);
     }

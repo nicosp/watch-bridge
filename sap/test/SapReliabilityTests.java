@@ -1,6 +1,7 @@
 import io.github.nicosp.watchbridge.transport.SapReliability;
 import io.github.nicosp.watchbridge.transport.SapReliability.*;
 
+import java.io.IOException;
 import java.util.*;
 
 public class SapReliabilityTests {
@@ -48,14 +49,14 @@ public class SapReliabilityTests {
         Sender tx = new Sender();
         for (int i = 0; i < 10; i++) { int s = tx.allocate(); tx.sent(s, m(s)); }
         ok("seq starts at 1; window of 10 fills", tx.full() && tx.inFlight() == 10);
-        boolean blocked = false; try { tx.awaitRoom(50); } catch (java.io.IOException e) { blocked = true; }
+        boolean blocked = false; try { tx.awaitRoom(50); } catch (IOException e) { blocked = true; }
         ok("full window blocks the next send (then times out)", blocked);
         ok("BlockAck(4) frees 1..4", tx.onAck(4) && tx.inFlight() == 6 && !tx.full());
         ok("stale/duplicate BlockAck ignored", !tx.onAck(3) && tx.inFlight() == 6);
         List<byte[]> again = tx.onNak(Arrays.asList(new int[]{6, 7}));
         ok("NAK [6..7]: 5 acknowledged, resend 6 and 7", tx.inFlight() == 5 && again.size() == 2 && again.get(0)[0] == 6 && again.get(1)[0] == 7);
         again = tx.onTimeout(); ok("timeout -> resend all in flight, in order", again.size() == 5 && again.get(0)[0] == 6);
-        boolean failed = false; try { for (int i = 0; i < 20; i++) tx.onTimeout(); } catch (java.io.IOException e) { failed = true; }
+        boolean failed = false; try { for (int i = 0; i < 20; i++) tx.onTimeout(); } catch (IOException e) { failed = true; }
         ok("> 10 retries -> link failure", failed);
         Sender wrap = new Sender(); int last = 0; for (int i = 0; i < 65536; i++) last = wrap.allocate();
         ok("sender wraps 65535 -> 1", last == 1);

@@ -6,6 +6,7 @@ import android.os.Binder;
 import android.os.IBinder;
 import android.os.Parcel;
 import android.os.ParcelFileDescriptor;
+import android.os.RemoteException;
 import android.util.Log;
 
 import io.github.nicosp.watchbridge.transport.secure.CipherChannel;
@@ -40,7 +41,7 @@ public class WsmService extends Service {
     private int protocol = -1;                                         // set once the library is loaded
 
     private final Binder binder = new Binder() {
-        @Override protected boolean onTransact(int code, Parcel in, Parcel out, int flags) throws android.os.RemoteException {
+        @Override protected boolean onTransact(int code, Parcel in, Parcel out, int flags) throws RemoteException {
             if (code < LOAD || code > CLOSE_SESSION) return super.onTransact(code, in, out, flags);
             in.enforceInterface(DESCRIPTOR);
             try {

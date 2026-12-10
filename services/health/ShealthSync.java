@@ -5,8 +5,11 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
 
 /**
  * Samsung Health's side of the Watch3 health sync (services/health/SHEALTH-SIDE.md):
@@ -100,9 +103,9 @@ public final class ShealthSync {
         if (!compress) return json;
         try {
             ByteArrayOutputStream o = new ByteArrayOutputStream();
-            try (java.util.zip.GZIPOutputStream g = new java.util.zip.GZIPOutputStream(o)) { g.write(json.getBytes(StandardCharsets.UTF_8)); }
+            try (GZIPOutputStream g = new GZIPOutputStream(o)) { g.write(json.getBytes(StandardCharsets.UTF_8)); }
             return Base64.getEncoder().encodeToString(o.toByteArray());
-        } catch (java.io.IOException e) { return json; }
+        } catch (IOException e) { return json; }
     }
     /** Try base64+gunzip, else the raw string (W/message/g.java). */
     public static String decodeBody(String body) {
@@ -111,7 +114,7 @@ public final class ShealthSync {
         if (t.startsWith("{") || t.startsWith("[")) return t;
         try {
             byte[] z = Base64.getDecoder().decode(t);
-            try (java.util.zip.GZIPInputStream g = new java.util.zip.GZIPInputStream(new ByteArrayInputStream(z))) {
+            try (GZIPInputStream g = new GZIPInputStream(new ByteArrayInputStream(z))) {
                 ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[8192]; int n;
                 while ((n = g.read(b)) > 0) { o.write(b, 0, n); if (o.size() > 32 << 20) return body; }
                 return o.toString("UTF-8");

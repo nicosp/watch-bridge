@@ -4,6 +4,7 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.function.UnaryOperator;
 
 /** SAFT engine (SAFT-WIRE.md): exact JSON, and two engines back to back (phone sender <-> watch receiver). */
 public class SaftEngineTests {
@@ -18,7 +19,7 @@ public class SaftEngineTests {
         final ExecutorService toA = Executors.newSingleThreadExecutor(), toB = Executors.newSingleThreadExecutor();
         Saft a, b; volatile boolean dropData;
         /** Rewrites what the receiver (b) sends before the sender sees it, e.g. a Watch3's ".name". */
-        volatile java.util.function.UnaryOperator<String> bRewrite;
+        volatile UnaryOperator<String> bRewrite;
         Pair(Saft.Receiver ra, Saft.Receiver rb) {
             a = new Saft(new Saft.Link() {
                 public void ctrl(byte[] j) { aCtrl.add(s(j)); toB.execute(() -> b.onMessage(j)); }
@@ -27,7 +28,7 @@ public class SaftEngineTests {
             b = new Saft(new Saft.Link() {
                 public void ctrl(byte[] j) {
                     bCtrl.add(s(j));
-                    byte[] w = bRewrite == null ? j : bRewrite.apply(s(j)).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    byte[] w = bRewrite == null ? j : bRewrite.apply(s(j)).getBytes(StandardCharsets.UTF_8);
                     toA.execute(() -> a.onMessage(w));
                 }
                 public void data(byte[] f) { toA.execute(() -> a.onMessage(f)); }
@@ -149,7 +150,7 @@ public class SaftEngineTests {
         dead.send("late", "/late", new ByteArrayInputStream(new byte[3]), 3, "1", "2", 0, r13);
         ok("send on a closed engine completes with 'connection lost' (no hang)", r13.done.await(2, TimeUnit.SECONDS) && !r13.ok && r13.reason == Saft.R_CONNECTION_LOST);
         boolean[] failOnce = { true }; Sink w14 = new Sink(); List<String> s14 = Collections.synchronizedList(new ArrayList<>());
-        Saft rx14 = new Saft(new Saft.Link() { public void ctrl(byte[] j) throws Exception { if (failOnce[0]) { failOnce[0] = false; throw new java.io.IOException("link"); } s14.add(s(j)); } public void data(byte[] f) {} }, w14, null);
+        Saft rx14 = new Saft(new Saft.Link() { public void ctrl(byte[] j) throws Exception { if (failOnce[0]) { failOnce[0] = false; throw new IOException("link"); } s14.add(s(j)); } public void data(byte[] f) {} }, w14, null);
         rx14.onMessage(Saft.setupReq(1, "j", "/j", 4, "1", "2", 0));
         rx14.onMessage(Saft.setupReq(2, "k", "/k", 4, "1", "2", 0));
         ok("failed setup-rsp send does not leave the receiver busy", w14.done.getCount() == 0 && !s14.isEmpty() && s14.get(0).contains("\"result\":0") && s14.get(0).contains("\"fileName\":\"k\""));

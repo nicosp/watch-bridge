@@ -3,7 +3,11 @@ package io.github.nicosp.watchbridge.app;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Context;
+
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Small user-facing notices (file received, transfer finished). */
 final class Notify {
@@ -11,7 +15,7 @@ final class Notify {
     private Notify() {}
     static void post(Context ctx, String title, String text) { post(ctx, title, text, null); }
     /** tap: what tapping the notice opens, or null. */
-    static void post(Context ctx, String title, String text, android.app.PendingIntent tap) {
+    static void post(Context ctx, String title, String text, PendingIntent tap) {
         NotificationManager nm = ctx.getSystemService(NotificationManager.class); if (nm == null) return;
         if (nm.getNotificationChannel(CH) == null) nm.createNotificationChannel(new NotificationChannel(CH, ctx.getString(io.github.nicosp.watchbridge.R.string.channel_transfers), NotificationManager.IMPORTANCE_LOW));
         Notification n = new Notification.Builder(ctx, CH).setSmallIcon(android.R.drawable.stat_sys_download_done)
@@ -20,7 +24,7 @@ final class Notify {
     }
 
     private static final String ALERT_CHANNEL = "watch_compat";
-    private static final java.util.Set<String> unsupportedShown = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final Set<String> unsupportedShown = ConcurrentHashMap.newKeySet();
     /** Tell the user, once per reason, that this watch can't be served (instead of silent retries). */
     static void watchUnsupported(Context ctx, String addr, String reason) {
         if (!unsupportedShown.add(addr + "|" + reason)) return;

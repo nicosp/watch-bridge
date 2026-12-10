@@ -1,6 +1,7 @@
 package io.github.nicosp.watchbridge.app;
 
 import android.content.Context;
+import android.os.Build;
 
 import io.github.nicosp.watchbridge.services.HealthWireCodec;
 import io.github.nicosp.watchbridge.services.ShealthSync;
@@ -40,7 +41,7 @@ final class PeriodicPushes {
             healthCh.send(HealthWireCodec.tileRequest().getBytes(StandardCharsets.UTF_8));
             ShealthSync sh = HealthBridge.SYNC;
             if (Features.healthFull(ctx) && sh.capabilityReceived)       // ask for history, as Samsung Health's periodic job
-                healthCh.send(sh.request(sh.requestDataBody(android.os.Build.MODEL)).getBytes(StandardCharsets.UTF_8));
+                healthCh.send(sh.request(sh.requestDataBody(Build.MODEL)).getBytes(StandardCharsets.UTF_8));
         }, 1, 30, TimeUnit.MINUTES);
     }
 

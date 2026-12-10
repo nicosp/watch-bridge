@@ -4,6 +4,8 @@ import org.json.JSONObject;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Camera remote (/wearable/cameracontrol, ch 127, phone = provider): the watch's Camera Controller
@@ -239,7 +241,7 @@ public final class CameraRemote {
     /** The first number in the value, in seconds ("3", "3s", "timer_10"); 0 for off / none. */
     static int seconds(String v) {
         if (v == null) return 0;
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)").matcher(v);
+        Matcher m = Pattern.compile("(\\d+)").matcher(v);
         if (!m.find()) return 0;
         int n = Integer.parseInt(m.group(1));
         return n > 60 ? 0 : n;                                             // not a plausible timer: treat as off

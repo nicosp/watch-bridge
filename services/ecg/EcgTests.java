@@ -7,8 +7,12 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.zip.GZIPOutputStream;
 
 /** The ECG service (services/ecg/ECG.md): envelope, control messages, data sync, waveform. */
@@ -104,7 +108,7 @@ public class EcgTests {
         ok("duration 3 s at 500 Hz", EcgProtocol.durationSeconds(x) == 3.0);
         String csv = EcgProtocol.csv(x);
         String[] lines = csv.split("\n");
-        int head = java.util.Arrays.asList(lines).indexOf("time_s,mV");
+        int head = Arrays.asList(lines).indexOf("time_s,mV");
         ok("CSV: metadata, then time_s,mV and one line per sample", head > 0 && lines.length == head + 1 + 1500
             && lines[head + 1].equals("0.0000,0") && lines[head + 2].startsWith("0.0020,"));
         ok("CSV: classification and quoted symptoms", csv.contains("Classification (as reported by the watch),Sinus rhythm\n")
@@ -121,8 +125,8 @@ public class EcgTests {
 
         // --- the phone's conversation (EcgProtocol.Phone)
         final boolean[] active = { false };
-        final java.util.List<Envelope> sent = new java.util.ArrayList<>();
-        final java.util.Set<String> kept = new java.util.HashSet<>();
+        final List<Envelope> sent = new ArrayList<>();
+        final Set<String> kept = new HashSet<>();
         final int[] notified = { 0 };
         EcgProtocol.Phone ph = new EcgProtocol.Phone(new EcgProtocol.Phone.Host() {
             public boolean active() { return active[0]; }

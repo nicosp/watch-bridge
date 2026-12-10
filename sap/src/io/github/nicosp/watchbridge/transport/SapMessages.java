@@ -3,6 +3,8 @@ package io.github.nicosp.watchbridge.transport;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -120,7 +122,7 @@ public final class SapMessages {
             w.u8(configCode).u32(apdu).u16(ssdu).u16(sessions).u16(timeout).u8(tlMode).u16(tlWindow).u8(clMode);
             w.str(cap32(product)).str(cap32(manufacturer)).str(cap32(name)).str(profile);
             if (uniqueId != null) {
-                byte[] u = java.util.Arrays.copyOf(uniqueId.getBytes(StandardCharsets.UTF_8), 36); w.raw(u);
+                byte[] u = Arrays.copyOf(uniqueId.getBytes(StandardCharsets.UTF_8), 36); w.raw(u);
             }
             if (trailer && protocolVersion >= 769) w.u8(Math.max(devCategory, 0));
             if (trailer && protocolVersion >= 771) w.u8(Math.max(compression, 0)).u8(Math.max(serviceCount, 0));
@@ -213,7 +215,7 @@ public final class SapMessages {
                 w.u16(csdu).u32(apdu).raw(pad(product, 16)).raw(pad(manufacturer, 16)).raw(pad(name, 16));
                 return w.bytes();
             }
-            List<Integer> t = tlvs == null ? java.util.Collections.emptyList() : tlvs;
+            List<Integer> t = tlvs == null ? Collections.emptyList() : tlvs;
             w.u8(t.size());
             for (int tag : t) {
                 w.u8(tag);
@@ -249,7 +251,7 @@ public final class SapMessages {
             w.u8(n); w.b.write(b, 0, n);
         }
         private static byte[] pad(String v, int n) {
-            return java.util.Arrays.copyOf((v == null ? "" : v).getBytes(StandardCharsets.UTF_8), n);
+            return Arrays.copyOf((v == null ? "" : v).getBytes(StandardCharsets.UTF_8), n);
         }
     }
 
@@ -261,7 +263,7 @@ public final class SapMessages {
     }
     public static int securityType(byte[] f)     { return f[0] & 0xFF; }
     public static int securityAuthType(byte[] f) { return f[1] & 0xFF; }
-    public static byte[] securityPayload(byte[] f) { return java.util.Arrays.copyOfRange(f, 2, f.length); }
+    public static byte[] securityPayload(byte[] f) { return Arrays.copyOfRange(f, 2, f.length); }
 
     // --------------------------------------------- service connection (session 0x3FF)
     public static final class ChannelReq {

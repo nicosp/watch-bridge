@@ -4,12 +4,14 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import org.json.JSONObject;
+
 /** GalleryCodec against services/gallery/GALLERY.md (§1 framing, §1b catalogue, §4 minimum set). */
 public class GalleryTests {
     static int pass = 0, fail = 0;
     static void ok(String n, boolean c) { if (c) { pass++; System.out.println("  PASS " + n); } else { fail++; System.out.println("  FAIL " + n); } }
     static String s(byte[] b) { return new String(b, StandardCharsets.UTF_8); }
-    static org.json.JSONObject j(byte[] b) { try { return new org.json.JSONObject(s(b)); } catch (Exception e) { return null; } }
+    static JSONObject j(byte[] b) { try { return new JSONObject(s(b)); } catch (Exception e) { return null; } }
     static boolean noThrow(Runnable r) { try { r.run(); return true; } catch (Throwable t) { System.out.println("    threw " + t); return false; } }
     static List<GalleryCodec.Item> items(Object... fs) { List<GalleryCodec.Item> l = new ArrayList<>(); for (int i = 0; i < fs.length; i += 2) l.add(new GalleryCodec.Item((String) fs[i], (Long) fs[i + 1])); return l; }
 
@@ -39,7 +41,7 @@ public class GalleryTests {
         ok("cmd-res odd key echoed intact (valid JSON)", j(GalleryCodec.cmdRes(2, weird)) != null && weird.equals(j(GalleryCodec.cmdRes(2, weird)).optString("key")));
         ok("gear-manual-start-rsp 'nothing duplicated' exact (§4 rx step 5)",
             s(GalleryCodec.gearManualRsp(Collections.emptyList())).equals("{\"msgId\":\"gallerytransfer-gear-manual-start-rsp\",\"result\":\"success\",\"reason\":\"disable\",\"list\":[],\"version\":3}"));
-        org.json.JSONObject gm = j(GalleryCodec.gearManualRsp(items("a.jpg", 3L)));
+        JSONObject gm = j(GalleryCodec.gearManualRsp(items("a.jpg", 3L)));
         ok("gear-manual-start-rsp with entries: reason enable, list, no tID", gm != null && "enable".equals(gm.optString("reason")) && "success".equals(gm.optString("result"))
             && gm.getJSONArray("list").length() == 1 && "a.jpg".equals(gm.getJSONArray("list").getJSONObject(0).getString("filename"))
             && gm.getJSONArray("list").getJSONObject(0).getLong("size") == 3 && !gm.has("tID") && gm.getInt("version") == 3);
@@ -51,7 +53,7 @@ public class GalleryTests {
             .equals("{\"msgId\":\"gallerytransfer-manual-start-ind\",\"result\":\"success\",\"reason\":\"enable\",\"list\":[{\"size\":10,\"filename\":\"/s/DCIM/a.jpg\"},{\"size\":20,\"filename\":\"/s/DCIM/b.png\"}],\"version\":3}"));
         ok("manual-start-ind empty -> reason disable", s(GalleryCodec.manualStartInd(Collections.emptyList()))
             .equals("{\"msgId\":\"gallerytransfer-manual-start-ind\",\"result\":\"success\",\"reason\":\"disable\",\"list\":[],\"version\":3}"));
-        org.json.JSONObject fd = j(GalleryCodec.faceDataEmpty(9, "/s/IMG_1_123.jpg"));
+        JSONObject fd = j(GalleryCodec.faceDataEmpty(9, "/s/IMG_1_123.jpg"));
         ok("face-data: orientation/width/height/count are strings, list array (§1b, §2.3)", fd != null && fd.get("orientation") instanceof String && fd.get("width") instanceof String
             && fd.get("height") instanceof String && "0".equals(fd.get("count")) && fd.getJSONArray("list").length() == 0 && fd.getInt("tID") == 9);
         ok("face-data without tID", !s(GalleryCodec.faceDataEmpty(-1, "/x")).contains("tID"));

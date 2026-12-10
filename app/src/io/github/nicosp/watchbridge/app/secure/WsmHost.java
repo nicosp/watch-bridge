@@ -14,6 +14,8 @@ import java.io.IOException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
+import io.github.nicosp.watchbridge.app.CrashLog;
+
 /**
  * The app's side of the isolated WSM process (WsmService): binds it when the first user needs it,
  * loads the library there once, and unbinds when the last user is done, which ends the process and
@@ -45,7 +47,7 @@ public final class WsmHost {
                     }
                     @Override public void onServiceDisconnected(ComponentName n) {
                         Log.w(TAG, "the WSM process ended unexpectedly (crash?); open sessions fail and reconnect");
-                        io.github.nicosp.watchbridge.app.CrashLog.event(app, "The isolated WSM process (Samsung's library) ended unexpectedly; the watch connection reconnects.");
+                        CrashLog.event(app, "The isolated WSM process (Samsung's library) ended unexpectedly; the watch connection reconnects.");
                         synchronized (WsmHost.class) { binder = null; loaded = false; }
                     }
                 };

@@ -8,6 +8,8 @@ import android.util.Log;
 
 import io.github.nicosp.watchbridge.services.AlarmCodec;
 
+import java.util.Locale;
+
 /**
  * Mirrors the phone's RINGING alarm to the watch (services/alarm/ALARM.md). Works
  * with any clock app: while an alarm rings it posts a CATEGORY_ALARM notification
@@ -86,7 +88,7 @@ final class AlarmMirror {
     private static Notification.Action find(Notification n, String word) {
         if (n.actions == null) return null;
         for (Notification.Action a : n.actions)
-            if (a.title != null && a.title.toString().toLowerCase(java.util.Locale.ROOT).contains(word)) return a;
+            if (a.title != null && a.title.toString().toLowerCase(Locale.ROOT).contains(word)) return a;
         return null;
     }
     private static void push(byte[] msg) {

@@ -1,8 +1,10 @@
 package io.github.nicosp.watchbridge.app;
 
+import android.Manifest;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.database.ContentObserver;
 import android.database.Cursor;
 import android.os.Handler;
@@ -16,10 +18,13 @@ import io.github.nicosp.watchbridge.services.Saft;
 import io.github.nicosp.watchbridge.services.WatchRouter;
 
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+
+import org.json.JSONObject;
 
 /**
  * Call history for the watch (part of /system/b2contacts), as SAContactB2LogsModelLoader on a
@@ -40,7 +45,7 @@ final class CallLogBridge {
     static void setEnabled(Context c, boolean on) { prefs(c).edit().putBoolean("sync_log_enabled", on).apply(); }
     private static boolean allowed(Context c) {
         if (!Features.enabled(c, WatchRouter.P_CONTACTS) || !enabled(c)) return false;
-        if (c.checkSelfPermission(android.Manifest.permission.READ_CALL_LOG) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        if (c.checkSelfPermission(Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) {
             Log.w(TAG, "READ_CALL_LOG not granted (associate the watch as a companion device, or install with adb)"); return false;
         }
         return true;
@@ -65,13 +70,13 @@ final class CallLogBridge {
     /** id -> cached name the watch has. */
     private static Map<Long, String> sent(Context c) {
         Map<Long, String> m = new HashMap<>();
-        try { org.json.JSONObject o = new org.json.JSONObject(prefs(c).getString("map", "{}"));
+        try { JSONObject o = new JSONObject(prefs(c).getString("map", "{}"));
               for (Iterator<String> it = o.keys(); it.hasNext(); ) { String k = it.next(); m.put(Long.parseLong(k), o.getString(k)); } }
         catch (Exception ignored) {}
         return m;
     }
     private static void save(Context c, Map<Long, String> m, long lastTs) {
-        org.json.JSONObject o = new org.json.JSONObject();
+        JSONObject o = new JSONObject();
         try { for (Map.Entry<Long, String> e : m.entrySet()) o.put(Long.toString(e.getKey()), e.getValue()); } catch (Exception ignored) {}
         prefs(c).edit().putString("map", o.toString()).putLong("last_ts", lastTs).apply();
     }
@@ -144,8 +149,8 @@ final class CallLogBridge {
     /** SALogsJSONFileUpload*.dat (plain JSON): delete by _id, insert rows; updates dropped (non-Samsung, as Samsung). */
     static void upload(Context c, File f) {
         try {
-            Map<String, List<Map<String, String>>> up = ContactsCodec.parseLogUpload(new String(Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8));
-            if (c.checkSelfPermission(android.Manifest.permission.WRITE_CALL_LOG) != android.content.pm.PackageManager.PERMISSION_GRANTED) { Log.w(TAG, "WRITE_CALL_LOG not granted: watch changes ignored"); return; }
+            Map<String, List<Map<String, String>>> up = ContactsCodec.parseLogUpload(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
+            if (c.checkSelfPermission(Manifest.permission.WRITE_CALL_LOG) != PackageManager.PERMISSION_GRANTED) { Log.w(TAG, "WRITE_CALL_LOG not granted: watch changes ignored"); return; }
             int d = 0, i = 0;
             for (Map<String, String> r : up.getOrDefault("delete", Collections.emptyList()))
                 d += c.getContentResolver().delete(CallLog.Calls.CONTENT_URI, CallLog.Calls._ID + "=?", new String[]{ r.get("_id") });

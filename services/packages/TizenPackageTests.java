@@ -5,6 +5,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -20,15 +25,15 @@ public class TizenPackageTests {
     /** A PEM-less base64 certificate with this subject CN (and, optionally, a device-id SAN). */
     static String cert(String cn, String deviceIds) throws Exception {
         File ks = new File(tmp, "k" + System.nanoTime() + ".p12");
-        java.util.List<String> cmd = new java.util.ArrayList<>(java.util.List.of("keytool", "-genkeypair", "-keystore", ks.getPath(), "-storepass", "testpass",
+        List<String> cmd = new ArrayList<>(List.of("keytool", "-genkeypair", "-keystore", ks.getPath(), "-storepass", "testpass",
             "-alias", "a", "-keyalg", "EC", "-groupname", "secp256r1", "-dname", "CN=" + cn + ", O=Test", "-validity", "2"));
         if (deviceIds != null) { cmd.add("-ext"); cmd.add("SAN=" + deviceIds); }
         run(cmd);
         File out = new File(tmp, "c" + System.nanoTime() + ".der");
-        run(java.util.List.of("keytool", "-exportcert", "-keystore", ks.getPath(), "-storepass", "testpass", "-alias", "a", "-file", out.getPath()));
-        return java.util.Base64.getMimeEncoder().encodeToString(Files.readAllBytes(out.toPath()));
+        run(List.of("keytool", "-exportcert", "-keystore", ks.getPath(), "-storepass", "testpass", "-alias", "a", "-file", out.getPath()));
+        return Base64.getMimeEncoder().encodeToString(Files.readAllBytes(out.toPath()));
     }
-    static void run(java.util.List<String> cmd) throws Exception {
+    static void run(List<String> cmd) throws Exception {
         Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
         String o = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         if (p.waitFor() != 0) throw new IllegalStateException(String.join(" ", cmd) + ": " + o);
@@ -58,8 +63,8 @@ public class TizenPackageTests {
 
     /** The test certificates: made with keytool here, or (on Android, which has no keytool) read from a file
      *  made beforehand with --make-certs <file> on a desktop JVM. */
-    static java.util.Map<String, String> certs(String file) throws Exception {
-        java.util.Map<String, String> m = new java.util.LinkedHashMap<>();
+    static Map<String, String> certs(String file) throws Exception {
+        Map<String, String> m = new LinkedHashMap<>();
         if (file != null && new File(file).isFile()) {
             for (String l : Files.readAllLines(new File(file).toPath())) { int i = l.indexOf('='); if (i > 0) m.put(l.substring(0, i), l.substring(i + 1)); }
             return m;
@@ -67,7 +72,7 @@ public class TizenPackageTests {
         m.put("store", cert("GEAR2 PROD Public Distributor", null)); m.put("storeCa", cert("GEAR2 PROD Public CA", null));
         m.put("dev", cert("Samsung Tizen DEVELOPER Public Distributor", "uri:URN:tizen:deviceid=AAAA1111,uri:URN:tizen:deviceid=BBBB2222"));
         m.put("vd", cert("VD DEVELOPER Public Distributor", null)); m.put("tizenDefault", cert("Tizen Distributor", null)); m.put("other", cert("Someone Else", null));
-        for (java.util.Map.Entry<String, String> e : m.entrySet()) e.setValue(e.getValue().replaceAll("\\s", ""));
+        for (Map.Entry<String, String> e : m.entrySet()) e.setValue(e.getValue().replaceAll("\\s", ""));
         return m;
     }
 
@@ -75,12 +80,12 @@ public class TizenPackageTests {
         tmp = Files.createTempDirectory("tpk").toFile();
         if (a.length == 2 && a[0].equals("--make-certs")) {
             StringBuilder b = new StringBuilder();
-            for (java.util.Map.Entry<String, String> e : certs(null).entrySet()) b.append(e.getKey()).append('=').append(e.getValue()).append('\n');
+            for (Map.Entry<String, String> e : certs(null).entrySet()) b.append(e.getKey()).append('=').append(e.getValue()).append('\n');
             Files.write(new File(a[1]).toPath(), b.toString().getBytes(StandardCharsets.UTF_8));
             return;
         }
         try {
-            java.util.Map<String, String> c = certs(a.length > 0 ? a[0] : null);
+            Map<String, String> c = certs(a.length > 0 ? a[0] : null);
             String store = c.get("store"), storeCa = c.get("storeCa"), dev = c.get("dev"), vd = c.get("vd"), tizenDefault = c.get("tizenDefault"), other = c.get("other");
 
             TizenPackage f = read(zip("tizen-manifest.xml", TPK_FACE, "signature1.xml", sig(store, storeCa), "author-signature.xml", "<x/>", "bin/face", "ELF"));
@@ -91,7 +96,7 @@ public class TizenPackageTests {
 
             TizenPackage t = read(zip("tizen-manifest.xml", TPK_APP, "signature1.xml", sig(dev)));
             ok("tpk app: single-quoted attributes, not a face", !t.watchFace && "org.example.timer".equals(t.packageId) && "2.3.2".equals(t.requiredVersion) && "Timer".equals(t.label));
-            ok("developer certificate -> DEVICES with its device ids", t.signature == TizenPackage.Signature.DEVICES && t.deviceIds.equals(java.util.List.of("AAAA1111", "BBBB2222")));
+            ok("developer certificate -> DEVICES with its device ids", t.signature == TizenPackage.Signature.DEVICES && t.deviceIds.equals(List.of("AAAA1111", "BBBB2222")));
             ok("summary says how many watches", t.summary().contains("Signed for 2 watches"));
 
             TizenPackage w = read(zip("config.xml", WGT_FACE, "signature1.xml", sig(vd)));

@@ -1,12 +1,16 @@
 package io.github.nicosp.watchbridge.app;
 
 import android.content.Context;
+import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.media.ExifInterface;
+import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.provider.OpenableColumns;
 import android.util.Log;
 
+import io.github.nicosp.watchbridge.R;
 import io.github.nicosp.watchbridge.services.GalleryCodec;
 import io.github.nicosp.watchbridge.services.MusicTransferCodec;
 import io.github.nicosp.watchbridge.services.Saft;
@@ -46,11 +50,11 @@ final class MediaPush {
     static void sendMusic(Context ctx, List<Uri> uris) { start(ctx, WatchRouter.P_MUSIC, uris); }
 
     private static void start(Context ctx, String profile, List<Uri> uris) {
-        if (running) { Notify.post(ctx, ctx.getString(io.github.nicosp.watchbridge.R.string.media_busy), ""); return; }
+        if (running) { Notify.post(ctx, ctx.getString(R.string.media_busy), ""); return; }
         running = true;
         new Thread(() -> {
             try { run(ctx.getApplicationContext(), profile, uris); }
-            catch (Exception e) { Log.w(TAG, "send: " + e); Notify.post(ctx, ctx.getString(io.github.nicosp.watchbridge.R.string.media_failed), String.valueOf(e.getMessage())); }
+            catch (Exception e) { Log.w(TAG, "send: " + e); Notify.post(ctx, ctx.getString(R.string.media_failed), String.valueOf(e.getMessage())); }
             finally {
                 running = false;
                 File[] left = new File(ctx.getCacheDir(), "push").listFiles();       // temp copies, also after errors
@@ -98,7 +102,7 @@ final class MediaPush {
             if (r[0] == 1) ok++;
             else {
                 fail++; Log.w(TAG, "SAFT failed for " + i.file.getName() + ": reason " + r[1]);
-                if (r[1] == Saft.R_SPACE) { cancelReason = "no-space"; Notify.post(ctx, ctx.getString(io.github.nicosp.watchbridge.R.string.media_full), ""); }
+                if (r[1] == Saft.R_SPACE) { cancelReason = "no-space"; Notify.post(ctx, ctx.getString(R.string.media_full), ""); }
                 if (!gallery) { ch.send(MusicTransferCodec.cancelReq("sending-error", ok, fail)); break; }
             }
             if (gallery) Thread.sleep(50);                                         // next file 50 ms later on BT
@@ -109,8 +113,8 @@ final class MediaPush {
             try { ended.get(5, TimeUnit.SECONDS); } catch (Exception ignored) {}
         } else if (fail == 0 && cancelReason == null) ch.send(MusicTransferCodec.sendStopInd(ok));
         for (Item i : items) i.file.delete();
-        Notify.post(ctx, ctx.getString(gallery ? io.github.nicosp.watchbridge.R.string.media_photos_sent : io.github.nicosp.watchbridge.R.string.media_music_sent), ctx.getString(io.github.nicosp.watchbridge.R.string.media_result, ok)
-            + (skipped > 0 ? ctx.getString(io.github.nicosp.watchbridge.R.string.media_result_skipped, skipped) : "") + (fail > 0 ? ctx.getString(io.github.nicosp.watchbridge.R.string.media_result_failed, fail) : ""));
+        Notify.post(ctx, ctx.getString(gallery ? R.string.media_photos_sent : R.string.media_music_sent), ctx.getString(R.string.media_result, ok)
+            + (skipped > 0 ? ctx.getString(R.string.media_result_skipped, skipped) : "") + (fail > 0 ? ctx.getString(R.string.media_result_failed, fail) : ""));
     }
 
     /** Copy, then resize as Samsung: long side 720 when both sides > 730; panorama short side 360; GIF untouched; EXIF kept. */
@@ -144,18 +148,18 @@ final class MediaPush {
         File f = unique(dir, name, names); copy(ctx, u, f);
         if (f.length() == 0) { f.delete(); return null; }
         Item it = new Item(); it.file = f; it.size = f.length(); it.filename = "/storage/emulated/0/Music/" + f.getName();
-        try (android.media.MediaMetadataRetriever m = new android.media.MediaMetadataRetriever()) {
-            m.setDataSource(f.getPath()); it.title = m.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_TITLE);
+        try (MediaMetadataRetriever m = new MediaMetadataRetriever()) {
+            m.setDataSource(f.getPath()); it.title = m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE);
         } catch (Exception ignored) {}
         if (it.title == null || it.title.isEmpty()) it.title = name.replaceAll("\\.[^.]*$", "");
         return it;
     }
     private static void copyExif(File from, File to) {
         try {
-            android.media.ExifInterface a = new android.media.ExifInterface(from.getPath()), b = new android.media.ExifInterface(to.getPath());
-            for (String tag : new String[]{ android.media.ExifInterface.TAG_DATETIME, android.media.ExifInterface.TAG_DATETIME_ORIGINAL, android.media.ExifInterface.TAG_ORIENTATION,
-                    android.media.ExifInterface.TAG_GPS_LATITUDE, android.media.ExifInterface.TAG_GPS_LATITUDE_REF, android.media.ExifInterface.TAG_GPS_LONGITUDE,
-                    android.media.ExifInterface.TAG_GPS_LONGITUDE_REF, android.media.ExifInterface.TAG_GPS_ALTITUDE, android.media.ExifInterface.TAG_GPS_ALTITUDE_REF }) {
+            ExifInterface a = new ExifInterface(from.getPath()), b = new ExifInterface(to.getPath());
+            for (String tag : new String[]{ ExifInterface.TAG_DATETIME, ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.TAG_GPS_LATITUDE, ExifInterface.TAG_GPS_LATITUDE_REF, ExifInterface.TAG_GPS_LONGITUDE,
+                    ExifInterface.TAG_GPS_LONGITUDE_REF, ExifInterface.TAG_GPS_ALTITUDE, ExifInterface.TAG_GPS_ALTITUDE_REF }) {
                 String v = a.getAttribute(tag); if (v != null) b.setAttribute(tag, v);
             }
             b.saveAttributes();
@@ -167,7 +171,7 @@ final class MediaPush {
         return new File(dir, n);
     }
     private static String displayName(Context ctx, Uri u) {
-        try (android.database.Cursor c = ctx.getContentResolver().query(u, new String[]{ OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+        try (Cursor c = ctx.getContentResolver().query(u, new String[]{ OpenableColumns.DISPLAY_NAME }, null, null, null)) {
             if (c != null && c.moveToFirst()) return c.getString(0);
         } catch (Exception ignored) {}
         return u.getLastPathSegment();

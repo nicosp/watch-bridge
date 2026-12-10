@@ -1,10 +1,15 @@
 package io.github.nicosp.watchbridge.services;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.*;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Host-manager connection sequence for an ALREADY SET-UP watch, mirroring the
@@ -68,10 +73,10 @@ public final class HostManagerSession {
     public final WatchFaces faces = new WatchFaces();
     public volatile Runnable facesChanged;
     /** Runs (router thread) when the watch answers a removeFace: the package, and whether it was removed. */
-    public volatile java.util.function.BiConsumer<String, Boolean> faceRemoved;
+    public volatile BiConsumer<String, Boolean> faceRemoved;
     private final Set<String> pendingRemovals = new HashSet<>();
     /** Runs (router thread) when the watch reports its order after a setFaceOrder: whether it is the one sent. */
-    public volatile java.util.function.Consumer<Boolean> orderAnswered;
+    public volatile Consumer<Boolean> orderAnswered;
     private List<String> expectedOrder;
     private void facesChanged() { Runnable r = facesChanged; if (r != null) r.run(); }
     private final Set<String> pendingInstalls = Collections.synchronizedSet(new HashSet<>());
@@ -92,7 +97,7 @@ public final class HostManagerSession {
     public boolean oobe;
     private boolean finishSent;
     /** One-shot releases of normally forbidden ids, created only by {@link #oobeFinish}; consumed by {@link #checkOutgoing}. */
-    private final java.util.List<String> released = new java.util.ArrayList<>();
+    private final List<String> released = new ArrayList<>();
     /** Second line of defence at the send point: the static guard, except an id this session released once. */
     public synchronized void checkOutgoing(String msgId) {
         if (msgId != null && released.remove(msgId)) return;
@@ -224,7 +229,7 @@ public final class HostManagerSession {
                 List<String> want = expectedOrder; expectedOrder = null;
                 if (want != null) {                                      // the check after our setFaceOrder
                     List<String> now = new ArrayList<>(); for (WatchFaces.Face f : faces.list()) now.add(f.packageName);
-                    java.util.function.Consumer<Boolean> l = orderAnswered;
+                    Consumer<Boolean> l = orderAnswered;
                     if (l != null) l.accept(now.equals(want));
                 }
                 break;
@@ -236,7 +241,7 @@ public final class HostManagerSession {
                 int reason = o.optInt("reason", 0), err = o.optInt("errorcode", 0);
                 boolean ok = reason == 1 || reason == 3 || err == 3;     // Samsung: anything else is a failure
                 if (ok) { faces.remove(pkg); facesChanged(); out.add(msg(false, "mgr_clockslist_req")); }
-                java.util.function.BiConsumer<String, Boolean> l = faceRemoved;
+                BiConsumer<String, Boolean> l = faceRemoved;
                 if (l != null) l.accept(pkg, ok);
                 break;
             }
@@ -384,7 +389,7 @@ public final class HostManagerSession {
         facesChanged();
         return List.of(msg(false, "mgr_clocks_order_res", "data", xml), msg(false, "mgr_clocks_order_req"));
     }
-    private static List<String> strings(org.json.JSONArray a) {
+    private static List<String> strings(JSONArray a) {
         List<String> out = new ArrayList<>(); if (a == null) return out;
         for (int i = 0; i < a.length(); i++) out.add(a.optString(i, ""));
         return out;
@@ -455,13 +460,13 @@ public final class HostManagerSession {
     }
     void parseFeatures(String xml) {
         if (xml == null) return;
-        java.util.regex.Matcher pv = java.util.regex.Pattern.compile("<devicePlatformVersion>([^<]*)</devicePlatformVersion>").matcher(xml);
+        Matcher pv = Pattern.compile("<devicePlatformVersion>([^<]*)</devicePlatformVersion>").matcher(xml);
         if (pv.find()) platformVersion = pv.group(1).trim();
         // per-app features: <featureN id="Messaging/ProtocolVer">2</featureN> inside each <app> (StatusParser)
-        java.util.regex.Matcher af = java.util.regex.Pattern.compile("<(feature[0-9]*)\\s+id=\"([^\"]*)\"[^>]*>([^<]*)</\\1>").matcher(xml);
+        Matcher af = Pattern.compile("<(feature[0-9]*)\\s+id=\"([^\"]*)\"[^>]*>([^<]*)</\\1>").matcher(xml);
         while (af.find()) appFeatures.put(af.group(2), af.group(3).trim());
         int a = xml.indexOf("<deviceFeature>"), z = xml.indexOf("</deviceFeature>"); if (a < 0 || z < a) return;
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("<([A-Za-z0-9_.\\-]+)>([^<]*)</\\1>").matcher(xml.substring(a, z));
+        Matcher m = Pattern.compile("<([A-Za-z0-9_.\\-]+)>([^<]*)</\\1>").matcher(xml.substring(a, z));
         while (m.find()) features.put(m.group(1), m.group(2));
     }
     /** The watch's DeviceStatus platform version is at least major (e.g. 4 for Tizen 4.0); unknown = false. */

@@ -1,16 +1,27 @@
 package io.github.nicosp.watchbridge.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.content.Intent;
+import android.database.Cursor;
+import android.graphics.Typeface;
+import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.OpenableColumns;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
 import io.github.nicosp.watchbridge.R;
+import io.github.nicosp.watchbridge.services.HostManagerSession;
+import io.github.nicosp.watchbridge.services.TizenPackage;
+
+import java.util.Locale;
 
 /**
  * Developer options: the detailed connection status, raw frame recording and the compatibility
@@ -20,7 +31,7 @@ import io.github.nicosp.watchbridge.R;
 public class DeveloperActivity extends Activity {
     private static final int REQ_EXPORT = 1, REQ_PACKAGE = 2;
     private TextView status;
-    private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() { @Override public void run() { status.setText(WatchService.statusText()); ui.postDelayed(this, 2000); } };
 
     @Override protected void onCreate(Bundle b) {
@@ -35,7 +46,7 @@ public class DeveloperActivity extends Activity {
 
         Ui.header(this, root, getString(R.string.dev_connection_details));
         LinearLayout card = Ui.card(this, root, Ui.NEUTRAL);
-        status = Ui.text(this, card, ""); status.setTextIsSelectable(true); status.setTypeface(android.graphics.Typeface.MONOSPACE); status.setTextSize(13);
+        status = Ui.text(this, card, ""); status.setTextIsSelectable(true); status.setTypeface(Typeface.MONOSPACE); status.setTextSize(13);
 
         Ui.header(this, root, getString(R.string.dev_testing));
         Ui.switchRow(this, root, getString(R.string.dev_record_frames), Compat.frameCapture(this), on -> Compat.setFrameCapture(this, on));
@@ -66,7 +77,7 @@ public class DeveloperActivity extends Activity {
         try {
             if (a != null) for (BluetoothDevice d : a.getBondedDevices()) {
                 String name = d.getName();
-                if (name == null || !name.toLowerCase(java.util.Locale.ROOT).matches(".*(galaxy|watch|gear).*")) continue;
+                if (name == null || !name.toLowerCase(Locale.ROOT).matches(".*(galaxy|watch|gear).*")) continue;
                 any = true;
                 LinearLayout c = Ui.card(this, root, Ui.NEUTRAL);
                 Ui.text(this, c, name + "  " + d.getAddress());
@@ -107,21 +118,21 @@ public class DeveloperActivity extends Activity {
         if (req == REQ_PACKAGE && res == RESULT_OK && data != null && data.getData() != null) confirmInstall(data.getData());
     }
 
-    private android.widget.TextView installStatus;
+    private TextView installStatus;
     /** Shows what the file is and how likely the watch is to accept it, then installs on confirmation. */
-    private void confirmInstall(android.net.Uri uri) {
+    private void confirmInstall(Uri uri) {
         installStatus.setText(R.string.install_reading);
         new Thread(() -> {
-            io.github.nicosp.watchbridge.services.TizenPackage p = PackageInstall.inspect(this, uri);
+            TizenPackage p = PackageInstall.inspect(this, uri);
             String name = displayName(uri);
-            io.github.nicosp.watchbridge.services.HostManagerSession hm = WatchService.hostManagerSession();
+            HostManagerSession hm = WatchService.hostManagerSession();
             StringBuilder msg = new StringBuilder(PackageInstall.describe(this, p));
-            if (hm != null && Boolean.FALSE.equals(io.github.nicosp.watchbridge.services.TizenPackage.versionAtLeast(hm.tizenVersion, p.requiredVersion)))
+            if (hm != null && Boolean.FALSE.equals(TizenPackage.versionAtLeast(hm.tizenVersion, p.requiredVersion)))
                 msg.append("\n\n").append(getString(R.string.install_too_old, hm.tizenVersion));
             if (hm == null || !hm.connected()) msg.append("\n\n").append(getString(R.string.install_not_connected));
             runOnUiThread(() -> {
                 installStatus.setText("");
-                android.app.AlertDialog.Builder d = new android.app.AlertDialog.Builder(this).setTitle(name).setMessage(msg.toString())
+                AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle(name).setMessage(msg.toString())
                     .setNegativeButton(android.R.string.cancel, null);
                 if (p.installable() && hm != null && hm.connected())
                     d.setPositiveButton(R.string.install_on_watch, (x, y) -> {
@@ -132,8 +143,8 @@ public class DeveloperActivity extends Activity {
             });
         }).start();
     }
-    private String displayName(android.net.Uri uri) {
-        try (android.database.Cursor c = getContentResolver().query(uri, new String[]{ android.provider.OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+    private String displayName(Uri uri) {
+        try (Cursor c = getContentResolver().query(uri, new String[]{ OpenableColumns.DISPLAY_NAME }, null, null, null)) {
             if (c != null && c.moveToFirst()) return c.getString(0);
         } catch (Exception ignored) {}
         String s = uri.getLastPathSegment(); return s != null ? s : "package";

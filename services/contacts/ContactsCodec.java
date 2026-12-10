@@ -3,11 +3,20 @@ package io.github.nicosp.watchbridge.services;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+
+import javax.crypto.Cipher;
+import javax.crypto.spec.IvParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * Contacts (/system/b2contacts, ch 109) as SAContactB2ContactProviderImpl (spec: services/contacts/
@@ -116,13 +125,13 @@ public final class ContactsCodec {
     }
 
     /** Android Base64.DEFAULT: 76-char lines and a trailing newline. */
-    public static String base64Default(byte[] b) { return java.util.Base64.getMimeEncoder(76, new byte[]{ '\n' }).encodeToString(b) + "\n"; }
+    public static String base64Default(byte[] b) { return Base64.getMimeEncoder(76, new byte[]{ '\n' }).encodeToString(b) + "\n"; }
     /** File bytes: Base64(AES/CBC/PKCS5, zero IV) when crypt, zipped (entry .dat) when crypt; else raw UTF-8. */
     public static byte[] encodeFile(String json, byte[] key, boolean crypt, String zipName) throws Exception {
         byte[] body = json.getBytes(StandardCharsets.UTF_8);
         if (!crypt) return body;
-        javax.crypto.Cipher c = javax.crypto.Cipher.getInstance("AES/CBC/PKCS5Padding");
-        c.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(key, "AES"), new javax.crypto.spec.IvParameterSpec(new byte[16]));
+        Cipher c = Cipher.getInstance("AES/CBC/PKCS5Padding");
+        c.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"), new IvParameterSpec(new byte[16]));
         byte[] enc = base64Default(c.doFinal(body)).getBytes(StandardCharsets.US_ASCII);
         ByteArrayOutputStream o = new ByteArrayOutputStream();
         try (ZipOutputStream z = new ZipOutputStream(o)) { z.putNextEntry(new ZipEntry(zipName.replace(".zip", ".dat"))); z.write(enc); z.closeEntry(); }
@@ -178,9 +187,9 @@ public final class ContactsCodec {
     }
     /** callMaxCount from contacts-getfeature-req ("feature" is a string holding a JSON array); default 500. */
     public static int callMaxCount(String json) {
-        try { String f = new org.json.JSONObject(json).optString("feature", null); if (f == null) return 500;
-              org.json.JSONArray a = new org.json.JSONArray(f);
-              for (int i = 0; i < a.length(); i++) { org.json.JSONObject o = a.optJSONObject(i); if (o != null && o.has("callMaxCount")) return o.getInt("callMaxCount"); } }
+        try { String f = new JSONObject(json).optString("feature", null); if (f == null) return 500;
+              JSONArray a = new JSONArray(f);
+              for (int i = 0; i < a.length(); i++) { JSONObject o = a.optJSONObject(i); if (o != null && o.has("callMaxCount")) return o.getInt("callMaxCount"); } }
         catch (Exception ignored) {}
         return 500;
     }
@@ -188,12 +197,12 @@ public final class ContactsCodec {
     public static Map<String, List<Map<String, String>>> parseLogUpload(String json) {
         Map<String, List<Map<String, String>>> out = new LinkedHashMap<>();
         try {
-            org.json.JSONObject o = new org.json.JSONObject(json);
+            JSONObject o = new JSONObject(json);
             for (String k : new String[]{ "insert", "update", "delete" }) {
-                org.json.JSONObject t = o.optJSONObject(k); if (t == null) continue;
-                org.json.JSONArray rows = t.optJSONArray("rows"); List<Map<String, String>> l = new ArrayList<>();
-                if (rows != null) for (int i = 0; i < rows.length(); i++) { org.json.JSONObject r = rows.getJSONObject(i); Map<String, String> m = new LinkedHashMap<>();
-                    for (java.util.Iterator<String> it = r.keys(); it.hasNext(); ) { String c = it.next(); m.put(c, String.valueOf(r.get(c))); } l.add(m); }
+                JSONObject t = o.optJSONObject(k); if (t == null) continue;
+                JSONArray rows = t.optJSONArray("rows"); List<Map<String, String>> l = new ArrayList<>();
+                if (rows != null) for (int i = 0; i < rows.length(); i++) { JSONObject r = rows.getJSONObject(i); Map<String, String> m = new LinkedHashMap<>();
+                    for (Iterator<String> it = r.keys(); it.hasNext(); ) { String c = it.next(); m.put(c, String.valueOf(r.get(c))); } l.add(m); }
                 out.put(k, l);
             }
         } catch (Exception ignored) {}
@@ -204,15 +213,15 @@ public final class ContactsCodec {
     public static List<List<Map<String, String>>> parseAdd(String json) {
         List<List<Map<String, String>>> out = new ArrayList<>();
         try {
-            org.json.JSONObject o = new org.json.JSONObject(json), rc = o.optJSONObject("rawContacts");
-            org.json.JSONArray l = rc == null ? null : rc.optJSONArray("raw_contact_list");
+            JSONObject o = new JSONObject(json), rc = o.optJSONObject("rawContacts");
+            JSONArray l = rc == null ? null : rc.optJSONArray("raw_contact_list");
             if (l != null) for (int i = 0; i < l.length(); i++) {
                 List<Map<String, String>> one = new ArrayList<>();
-                org.json.JSONArray dl = l.getJSONObject(i).optJSONArray("data_list");
+                JSONArray dl = l.getJSONObject(i).optJSONArray("data_list");
                 if (dl != null) for (int j = 0; j < dl.length(); j++) {
-                    org.json.JSONObject d = dl.getJSONObject(j).optJSONObject("data"); if (d == null) continue;
+                    JSONObject d = dl.getJSONObject(j).optJSONObject("data"); if (d == null) continue;
                     Map<String, String> m = new LinkedHashMap<>();
-                    for (java.util.Iterator<String> it = d.keys(); it.hasNext(); ) { String k = it.next(); m.put(k, String.valueOf(d.get(k))); }
+                    for (Iterator<String> it = d.keys(); it.hasNext(); ) { String k = it.next(); m.put(k, String.valueOf(d.get(k))); }
                     one.add(m);
                 }
                 out.add(one);
@@ -222,7 +231,7 @@ public final class ContactsCodec {
     }
     /** requestId as a string (Samsung echoes it as a string); null if missing. */
     public static String requestId(String json) {
-        try { org.json.JSONObject o = new org.json.JSONObject(json); return o.has("requestId") ? String.valueOf(o.get("requestId")) : null; } catch (Exception e) { return null; }
+        try { JSONObject o = new JSONObject(json); return o.has("requestId") ? String.valueOf(o.get("requestId")) : null; } catch (Exception e) { return null; }
     }
     static String q(String s) { return AlarmCodec.quote(s == null ? "" : s); }
     private static byte[] u(String s) { return s.getBytes(StandardCharsets.UTF_8); }

@@ -1,7 +1,9 @@
 package io.github.nicosp.watchbridge.transport;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * A phone-side SAP service we register + advertise in capability discovery.
@@ -39,7 +41,7 @@ public final class SapService {
      *  Samsung picks randomly and persists; we derive a STABLE id from profile+role
      *  (same stability without storage), avoiding collisions within our set. */
     public static final int COMPONENT_ID_MIN = 256, COMPONENT_ID_MAX = 65279;
-    public static int componentId(String profile, int role, java.util.Set<Integer> taken) {
+    public static int componentId(String profile, int role, Set<Integer> taken) {
         int span = COMPONENT_ID_MAX - COMPONENT_ID_MIN + 1;
         int id = COMPONENT_ID_MIN + Math.floorMod((profile + "#" + role).hashCode(), span);
         while (taken.contains(id)) id = (id == COMPONENT_ID_MAX) ? COMPONENT_ID_MIN : id + 1;
@@ -61,7 +63,7 @@ public final class SapService {
         int REL = SapProtocol.QOS_RELIABILITY_ENABLE, NOREL = SapProtocol.QOS_RELIABILITY_DISABLE;
         int L = SapProtocol.RATE_LOW, H = SapProtocol.RATE_HIGH, PL = SapProtocol.PRIO_LOW, PH = SapProtocol.PRIO_HIGH;
         int BIN = SapProtocol.PAYLOAD_BINARY, JSON = SapProtocol.PAYLOAD_JSON;
-        java.util.Set<Integer> t = new java.util.HashSet<>();
+        Set<Integer> t = new HashSet<>();
         List<SapService> s = new ArrayList<>();
         s.add(new SapService(componentId("/system/hostmanager", P, t), "/system/hostmanager", "HostManager", P, 103, NOREL, L, PH, JSON, SapProtocol.aspVersion(1, 0), 0));
         s.add(new SapService(componentId("/system/NotificationService", P, t), "/system/NotificationService", "NotificationService", P, 104, REL, L, PL, BIN, SapProtocol.aspVersion(2, 0), 0));

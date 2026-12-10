@@ -3,6 +3,7 @@ package io.github.nicosp.watchbridge.app;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
 import android.util.Log;
 
 import io.github.nicosp.watchbridge.R;
@@ -37,7 +38,7 @@ final class EcgBridge {
             public boolean oldEnough() { return EcgConsent.oldEnough(ctx); }
             public boolean leftWrist() { return EcgConsent.leftWrist(ctx); }
             public boolean store(Recording r) throws Exception { return EcgStore.save(ctx, r); }
-            public String phoneModel() { return android.os.Build.MODEL; }
+            public String phoneModel() { return Build.MODEL; }
             public void log(String m) { Log.i(TAG, m); }
             public void send(byte[] message) {
                 ServiceChannel ch = WatchService.channelFor(EcgProtocol.PROFILE);

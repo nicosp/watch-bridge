@@ -1,16 +1,21 @@
 import io.github.nicosp.watchbridge.services.MessagesCodec;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+
+import org.json.JSONObject;
 
 /** MessagesCodec against services/messages/MESSAGES.md (§1 framing, §2.1 dispatch, §2.2 replies, §3.3 send). */
 public class MessagesTests {
     static int pass = 0, fail = 0;
     static void ok(String n, boolean c) { if (c) { pass++; System.out.println("  PASS " + n); } else { fail++; System.out.println("  FAIL " + n); } }
     static String s(byte[] b) { return new String(b, StandardCharsets.UTF_8); }
-    static org.json.JSONObject j(byte[] b) { try { return new org.json.JSONObject(s(b)); } catch (Exception e) { return null; } }
+    static JSONObject j(byte[] b) { try { return new JSONObject(s(b)); } catch (Exception e) { return null; } }
     static boolean noThrow(Runnable r) { try { r.run(); return true; } catch (Throwable t) { System.out.println("    threw " + t); return false; } }
     /** JSON string literal built independently of the codec (org.json's own quoting). */
-    static String q(String v) { return org.json.JSONObject.quote(v); }
+    static String q(String v) { return JSONObject.quote(v); }
     static String send(String recipients, String body) { return "{\"action\":\"send_message\",\"recipients\":" + q(recipients) + ",\"body\":" + q(body) + ",\"msgid\":1,\"sendId\":2}"; }
     static MessagesCodec.Send ps(String recipients, String body) { return MessagesCodec.parseSend(send(recipients, body)); }
     static boolean bodyIntact(String body) { MessagesCodec.Send m = ps("+15551234", body); return m != null && body.equals(m.body); }
@@ -65,11 +70,11 @@ public class MessagesTests {
         ok("missing body -> null (getString, :68)", MessagesCodec.parseSend("{\"action\":\"send_message\",\"recipients\":\"+1\"}") == null);
         ok("empty recipients -> no recipients (router drops, JX_SSM:1378)", ps("", "x") != null && ps("", "x").recipients.isEmpty());
         ok("only separators/blanks -> no recipients", ps(" ; ;;", "x").recipients.isEmpty());
-        ok("empty segments skipped, surrounding blanks trimmed", ps(";+15551234; ;+15556789;", "x").recipients.equals(java.util.Arrays.asList("+15551234", "+15556789")));
+        ok("empty segments skipped, surrounding blanks trimmed", ps(";+15551234; ;+15556789;", "x").recipients.equals(Arrays.asList("+15551234", "+15556789")));
         ok("inner spaces/punctuation of a number kept", ps(" +44 20 7946 0958 ", "x").recipients.get(0).equals("+44 20 7946 0958")
             && ps("(555) 123-4567", "x").recipients.get(0).equals("(555) 123-4567"));
         ok("leading zeros, short codes, *#, alphanumeric kept as text", ps("00302101234567;12345;*#06#;MyBank", "x").recipients
-            .equals(java.util.Arrays.asList("00302101234567", "12345", "*#06#", "MyBank")));
+            .equals(Arrays.asList("00302101234567", "12345", "*#06#", "MyBank")));
         ok("e-mail style recipient kept", ps("a.b@example.com", "x").recipients.get(0).equals("a.b@example.com"));
         ok("empty body allowed", bodyIntact(""));
         ok("ASCII punctuation / quotes / backslash", bodyIntact("He said \"hi\" \\ 'ok' {x}[y]: ;,/<>&%$#@!~`"));
@@ -94,7 +99,7 @@ public class MessagesTests {
         System.out.println("peer_attached / support_features (§2.1, SAGearMessageSettingModel:74-104):");
         List<String> f = MessagesCodec.features("{\"action\":\"peer_attached\",\"status\":1,\"feature\":{\"features\":[\"supportReadAndDeleteAck\",\"GroupMessage\",\"supportResetMsg\"]}}");
         ok("feature.features list", f.size() == 3 && f.get(0).equals("supportReadAndDeleteAck") && f.contains("supportResetMsg"));
-        ok("bare support_features with top-level features", MessagesCodec.features("{\"action\":\"support_features\",\"features\":[\"supportDeleteSync\"]}").equals(java.util.Arrays.asList("supportDeleteSync")));
+        ok("bare support_features with top-level features", MessagesCodec.features("{\"action\":\"support_features\",\"features\":[\"supportDeleteSync\"]}").equals(Arrays.asList("supportDeleteSync")));
         ok("no feature key -> empty", MessagesCodec.features("{\"action\":\"peer_attached\",\"status\":1}").isEmpty());
         ok("features wrong type -> empty", MessagesCodec.features("{\"feature\":{\"features\":\"GroupMessage\"}}").isEmpty() && MessagesCodec.features("{\"feature\":\"x\"}").isEmpty());
         ok("non-JSON / null -> empty, no throw", MessagesCodec.features("??").isEmpty() && noThrow(() -> MessagesCodec.features(null)) && MessagesCodec.features(null).isEmpty());
@@ -110,16 +115,16 @@ public class MessagesTests {
         ok("ack sendId Long.MAX exact", s(MessagesCodec.ack(Long.MAX_VALUE, null)).contains("\"sendId\":9223372036854775807}"));
         ok("respond_message_status exact (§2.2 key order)", s(MessagesCodec.status(12, 77, MessagesCodec.ST_SENT, "On my way", 301, 1700000000123L))
             .equals("{\"action\":\"respond_message_status\",\"id\":12,\"sendId\":77,\"status\":2,\"body\":\"On my way\",\"itemId\":301,\"application\":\"sms\",\"dateTime\":1700000000123}"));
-        org.json.JSONObject st = j(MessagesCodec.status(3, 4, MessagesCodec.ST_NO_SERVICE, null, -1, 0));
+        JSONObject st = j(MessagesCodec.status(3, 4, MessagesCodec.ST_NO_SERVICE, null, -1, 0));
         ok("status: null body -> \"\", itemId -1, status 8", st != null && "".equals(st.getString("body")) && st.getLong("itemId") == -1 && st.getInt("status") == 8);
 
         System.out.println("Round trips:");
         String hard = "Café \"quoted\" \\ back\nnew\tline 😀🇬🇷 中文 \u0000\u001f  </script>";
-        org.json.JSONObject rt = j(MessagesCodec.status(1, 2, 5, hard, 3, 4));
+        JSONObject rt = j(MessagesCodec.status(1, 2, 5, hard, 3, 4));
         ok("status body survives JSON (unicode, emoji, quotes, controls)", rt != null && hard.equals(rt.getString("body")));
         ok("status body long text survives", lng.toString().equals(j(MessagesCodec.status(1, 2, 2, lng.toString(), 3, 4)).getString("body")));
         MessagesCodec.Send in = ps("+306912345678", hard);
-        org.json.JSONObject echo = j(MessagesCodec.status(in.msgid, 99, 2, in.body, 7, 8));
+        JSONObject echo = j(MessagesCodec.status(in.msgid, 99, 2, in.body, 7, 8));
         ok("watch body -> parseSend -> status body identical", echo != null && hard.equals(echo.getString("body")) && echo.getInt("id") == 1);
         ok("ack -> ackSendId", MessagesCodec.ackSendId(s(MessagesCodec.ack(123456789012345L, "send_message"))) == 123456789012345L);
         ok("ack type string survives", "AlertNotificationItemMessage".equals(j(MessagesCodec.ack(1, "AlertNotificationItemMessage")).getString("type")));
@@ -133,7 +138,7 @@ public class MessagesTests {
             && MessagesCodec.ackSendId("{\"sendId\":\"x\"}") == -1 && MessagesCodec.ackSendId("x") == -1 && MessagesCodec.ackSendId(null) == -1);
 
                 // Resend until acked only for Messaging/ProtocolVer >= 2 (isScsRetrySupported); unknown status = yes.
-        { java.util.Map<String, String> pf = new java.util.HashMap<>();
+        { Map<String, String> pf = new HashMap<>();
           ok("retry: unknown watch status -> yes", MessagesCodec.retrySupported(null));
           ok("retry: feature absent -> no", !MessagesCodec.retrySupported(pf));
           pf.put("Messaging/ProtocolVer", "1"); boolean one = MessagesCodec.retrySupported(pf);

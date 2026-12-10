@@ -46,12 +46,12 @@ public class WatchRouterTests {
         final CalendarCodec.Sync calSync = new CalendarCodec.Sync(); final List<CalendarCodec.Instance> cal = new ArrayList<>(); String calEdit; int updatesSent;
         public CalendarCodec.Sync calendarSync() { return calSync; }
         public List<CalendarCodec.Instance> calendarInstances(long s, long e) { List<CalendarCodec.Instance> o = new ArrayList<>(); for (CalendarCodec.Instance i : cal) if (i.end > s && i.begin < e) o.add(i); return o; }
-        public java.util.TimeZone localZone() { return java.util.TimeZone.getTimeZone("Europe/Athens"); }
+        public TimeZone localZone() { return TimeZone.getTimeZone("Europe/Athens"); }
         public void calendarWatchEdit(String j) { calEdit = j; }
         String con = ""; Boolean crypt; String logs = "";
         public void logsInitialSync() { logs += "initial;"; }
-        public java.util.List<Long> logIds() { return java.util.Arrays.asList(3L, 4L); }
-        public void logRecords(java.util.List<Long> ids) { logs += "rec" + ids + ";"; }
+        public List<Long> logIds() { return Arrays.asList(3L, 4L); }
+        public void logRecords(List<Long> ids) { logs += "rec" + ids + ";"; }
         public void logsActivate(boolean on) { logs += "act" + on + ";"; }
         public byte[] contactsKey() { byte[] k = new byte[32]; k[0] = 7; return k; }
         public void contactsCrypt(boolean c) { crypt = c; }
@@ -59,12 +59,12 @@ public class WatchRouterTests {
         public void contactsInitialSync() { con += "initial;"; }
         public boolean contactsResume() { con += "resume;"; return true; }
         public boolean contactsPhoto(long id, int size) { con += "photo" + id + "/" + size + ";"; return true; }
-        public boolean contactsAdd(java.util.List<java.util.List<java.util.Map<String, String>>> l) { con += "add" + l.size() + ";"; return true; }
+        public boolean contactsAdd(List<List<Map<String, String>>> l) { con += "add" + l.size() + ";"; return true; }
         String gal = "", push = "";
         public void galleryIncoming(int n) { gal += "in" + n + ";"; }
         public void galleryIncomingDone(int r) { gal += "done" + r + ";"; }
         public void galleryOpenSendUi() { gal += "ui;"; }
-        public void pushDuplicates(String p, java.util.List<String> f) { push += p + ":dup" + f + ";"; }
+        public void pushDuplicates(String p, List<String> f) { push += p + ":dup" + f + ";"; }
         public void pushEnded(String p) { push += p + ":end;"; }
         public void pushCancelled(String p, String r) { push += p + ":cancel:" + r + ";"; }
         String vmExpect, vmEv = ""; int vmState = 1;
@@ -72,14 +72,14 @@ public class WatchRouterTests {
         public long voiceMemoFreeBytes() { return 100_000_000L; }
         public void voiceMemoExpect(String p, long size, String t) { vmExpect = p + "|" + size + "|" + t; }
         public void voiceMemoEvent(String k, String j) { vmEv += k + ";"; }
-        MessagesCodec.Send sms; java.util.List<String> feats; long msgAck = -1; String shown;
+        MessagesCodec.Send sms; List<String> feats; long msgAck = -1; String shown;
         public void smsSend(MessagesCodec.Send m) { sms = m; }
-        public void messagesAttached(java.util.List<String> f) { feats = f; }
+        public void messagesAttached(List<String> f) { feats = f; }
         public boolean messagesFeature(String f) { return feats != null && feats.contains(f); }
         public long messagesInitialSyncTime() { return 1700000000000L; }
         public void messagesAcked(long id) { msgAck = id; }
         public void smsShowOnDevice(long id, String t, String n) { shown = id + "/" + t + "/" + n; }
-        String lbs = ""; boolean lbsPerm = true; int lbsState = LbsCodec.R_ENABLED; java.util.Set<Integer> lbsOn = new java.util.HashSet<>();
+        String lbs = ""; boolean lbsPerm = true; int lbsState = LbsCodec.R_ENABLED; Set<Integer> lbsOn = new HashSet<>();
         public void lbsStart(int m, int i, int b) { lbs += "start" + m + "/" + i + "/" + b + ";"; lbsOn.add(m); }
         public void lbsStop(int m) { lbs += "stop" + m + ";"; lbsOn.remove(m); }
         public void lbsChangeInterval(int m, int i) { lbs += "int" + m + "/" + i + ";"; }
@@ -210,7 +210,7 @@ public class WatchRouterTests {
         ok("flag priority (SHOW_ON_PHONE beats FETCH_REQ, as Samsung)", pr != null && pr.flag.equals("SHOW_ON_PHONE"));
 
         System.out.println("Calendar (sacalendar protocol):");
-        java.util.TimeZone ath = java.util.TimeZone.getTimeZone("Europe/Athens");
+        TimeZone ath = TimeZone.getTimeZone("Europe/Athens");
         CalendarCodec.Instance ev = new CalendarCodec.Instance(); ev.eventId = 42; ev.begin = 1795000000000L; ev.end = ev.begin + 3600000;
         ev.title = "Dentist"; ev.location = "Main St"; ev.description = "line1\nline2"; ev.color = -16738680; ev.timezone = "Europe/Athens";
         ev.selfAttendeeStatus = 1; ev.editable = true; ev.deletable = true; ev.organizer = "me@x"; ev.reminders.add(new int[]{1, 10}); ev.reminders.add(new int[]{1, 60});
@@ -219,7 +219,7 @@ public class WatchRouterTests {
             "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:42\r\nDESCRIPTION:line1\r\n line2\r\nDTEND:" + CalendarCodec.dateTime(ev.end, ath) + "\r\nDTSTART:" + CalendarCodec.dateTime(ev.begin, ath)
             + "\r\nLOCATION:Main St\r\nSUMMARY:Dentist\r\nCOLOR:-16738680\r\nALLDAY:0\r\nTIMEZONE:Europe/Athens\r\nSTATUS:CONFIRMED\r\nORIGINALSTART:1795000000000\r\n"
             + "BEGIN:VALARM\r\nACTION:1\r\nTRIGGER:-PT60M\r\nACTION:1\r\nTRIGGER:-PT10M\r\nEND:VALARM\r\nREPEAT:0\r\nEDITABLE:1\r\nDELETABLE:1\r\nORGANIZER:me@x\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n\r\n"));
-        ok("local wall-clock time with a literal Z (Samsung quirk): 1795000000000 in Athens", CalendarCodec.dateTime(1795000000000L, ath).equals(CalendarCodec.dateTime(1795000000000L + 7200000L, java.util.TimeZone.getTimeZone("UTC"))));
+        ok("local wall-clock time with a literal Z (Samsung quirk): 1795000000000 in Athens", CalendarCodec.dateTime(1795000000000L, ath).equals(CalendarCodec.dateTime(1795000000000L + 7200000L, TimeZone.getTimeZone("UTC"))));
         ok("no VALARM unless reminder:on", !CalendarCodec.vcs(ev, false, ath).contains("VALARM"));
         CalendarCodec.Instance lng = new CalendarCodec.Instance(); lng.eventId = 1; lng.title = "x".repeat(150); lng.organizer = null;
         ok("texts cut to 101; null organizer printed as 'null'", CalendarCodec.vcs(lng, false, ath).contains("SUMMARY:" + "x".repeat(101) + "\r\n") && CalendarCodec.vcs(lng, false, ath).contains("ORGANIZER:null"));
@@ -268,9 +268,9 @@ public class WatchRouterTests {
         ok("malformed watch edit -> failure reply", r.replies.get(r.replies.size() - 1).contains("calendar-gearchange-rsp\",\"result\":\"failure\""));
         CalendarCodec.Sync cs = new CalendarCodec.Sync(); cs.reset(true);
         String v1 = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:42\r\nSUMMARY:A\r\n", v2 = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:42\r\nSUMMARY:B\r\n", o = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:420\r\n";
-        cs.list(0, 10, java.util.Arrays.asList(v1, o));
-        ok("conflict: unchanged phone copy -> apply", !cs.phoneChanged(42, java.util.Arrays.asList(v1, o + "X")));
-        ok("conflict: phone changed it since sync -> drop watch edit", cs.phoneChanged(42, java.util.Arrays.asList(v2, o)));
+        cs.list(0, 10, Arrays.asList(v1, o));
+        ok("conflict: unchanged phone copy -> apply", !cs.phoneChanged(42, Arrays.asList(v1, o + "X")));
+        ok("conflict: phone changed it since sync -> drop watch edit", cs.phoneChanged(42, Arrays.asList(v2, o)));
         // ---- contacts
         int c0 = r.replies.size();
         w.onServiceConnected(WatchRouter.P_CONTACTS);
@@ -320,11 +320,11 @@ public class WatchRouterTests {
         int before = r.replies.size();
         w.route(WatchRouter.P_GALLERY_TX, u("{\"msgId\":\"gallerytransfer-start-req\",\"tID\":7}"));
         ok("auto-sync request -> no answer (as Samsung with auto-sync off)", r.replies.size() == before && !String.join(";", r.ev).contains("gallerytransfer-start-req"));
-        ok("manual-start-ind (no tID), face data empty, stop, end", new String(GalleryCodec.manualStartInd(java.util.Arrays.asList(new GalleryCodec.Item("/x/a.jpg", 5))), java.nio.charset.StandardCharsets.UTF_8)
+        ok("manual-start-ind (no tID), face data empty, stop, end", new String(GalleryCodec.manualStartInd(Arrays.asList(new GalleryCodec.Item("/x/a.jpg", 5))), StandardCharsets.UTF_8)
                 .equals("{\"msgId\":\"gallerytransfer-manual-start-ind\",\"result\":\"success\",\"reason\":\"enable\",\"list\":[{\"size\":5,\"filename\":\"/x/a.jpg\"}],\"version\":3}")
-            && new String(GalleryCodec.faceDataEmpty(4, "/x/a.jpg"), java.nio.charset.StandardCharsets.UTF_8).equals("{\"msgId\":\"gallerytransfer-send-face-data\",\"tID\":4,\"filename\":\"/x/a.jpg\",\"orientation\":\"\",\"width\":\"\",\"height\":\"\",\"count\":\"0\",\"list\":[]}")
-            && new String(GalleryCodec.sendStopInd(4, true), java.nio.charset.StandardCharsets.UTF_8).equals("{\"msgId\":\"gallerytransfer-send-stop-ind\",\"tID\":4,\"reason\":\"complete\"}")
-            && new String(GalleryCodec.sendStartInd(-1), java.nio.charset.StandardCharsets.UTF_8).equals("{\"msgId\":\"gallerytransfer-send-start-ind\"}"));
+            && new String(GalleryCodec.faceDataEmpty(4, "/x/a.jpg"), StandardCharsets.UTF_8).equals("{\"msgId\":\"gallerytransfer-send-face-data\",\"tID\":4,\"filename\":\"/x/a.jpg\",\"orientation\":\"\",\"width\":\"\",\"height\":\"\",\"count\":\"0\",\"list\":[]}")
+            && new String(GalleryCodec.sendStopInd(4, true), StandardCharsets.UTF_8).equals("{\"msgId\":\"gallerytransfer-send-stop-ind\",\"tID\":4,\"reason\":\"complete\"}")
+            && new String(GalleryCodec.sendStartInd(-1), StandardCharsets.UTF_8).equals("{\"msgId\":\"gallerytransfer-send-start-ind\"}"));
         w.route(WatchRouter.P_MUSIC, u("{\"msgId\":\"capability-feature-ind\",\"features\":[{\"id\":\"musictransfer/freeSpace\",\"freeSpace\":1000}]}"));
         ok("music capability -> setting-ind auto off", r.replies.get(r.replies.size() - 1).equals(M + "{\"msgId\":\"musictransfer-setting-ind\",\"auto\":\"off\"}"));
         w.route(WatchRouter.P_MUSIC, u("{\"msgId\":\"musictransfer-manual-start-rsp\",\"list\":[{\"filename\":\"/m/a.mp3\",\"size\":1,\"title\":\"A\",\"albumid\":2}],\"sendDelay\":0}"));
@@ -332,10 +332,10 @@ public class WatchRouterTests {
         ok("music duplicates + watch cancel", r.push.contains("/system/musictransfer:dup[/m/a.mp3];") && r.push.contains("/system/musictransfer:cancel:cooldown;"));
         w.route(WatchRouter.P_MUSIC, u("{\"msgId\":\"musictransfer-start-req\"}"));
         ok("music auto-sync -> start-rsp disable", r.replies.get(r.replies.size() - 1).equals(M + "{\"msgId\":\"musictransfer-start-rsp\",\"result\":\"success\",\"reason\":\"disable\",\"list\":[],\"playlist\":[],\"version\":2}"));
-        ok("music manual-start-ind track json; stop/cancel", new String(MusicTransferCodec.manualStartInd(java.util.Arrays.asList(new MusicTransferCodec.Track("/m/a.mp3", "A", 10, 3))), java.nio.charset.StandardCharsets.UTF_8)
+        ok("music manual-start-ind track json; stop/cancel", new String(MusicTransferCodec.manualStartInd(Arrays.asList(new MusicTransferCodec.Track("/m/a.mp3", "A", 10, 3))), StandardCharsets.UTF_8)
                 .equals("{\"msgId\":\"musictransfer-manual-start-ind\",\"list\":[{\"size\":10,\"filename\":\"/m/a.mp3\",\"title\":\"A\",\"albumid\":3}]}")
-            && new String(MusicTransferCodec.sendStopInd(2), java.nio.charset.StandardCharsets.UTF_8).equals("{\"msgId\":\"musictransfer-send-stop-ind\",\"reason\":\"complete\",\"success\":\"2\",\"fail\":0}")
-            && new String(MusicTransferCodec.cancelReq("user-cancel", 1, 0), java.nio.charset.StandardCharsets.UTF_8).equals("{\"msgId\":\"musictransfer-cancel-req\",\"reason\":\"user-cancel\",\"success\":\"1\",\"fail\":\"0\"}"));
+            && new String(MusicTransferCodec.sendStopInd(2), StandardCharsets.UTF_8).equals("{\"msgId\":\"musictransfer-send-stop-ind\",\"reason\":\"complete\",\"success\":\"2\",\"fail\":0}")
+            && new String(MusicTransferCodec.cancelReq("user-cancel", 1, 0), StandardCharsets.UTF_8).equals("{\"msgId\":\"musictransfer-cancel-req\",\"reason\":\"user-cancel\",\"success\":\"1\",\"fail\":\"0\"}"));
 
         // ---- voice memo
         w.route(WatchRouter.P_VOICEMEMO, u("{\"msgId\":\"voicememo-autotransfer-req\"}"));
@@ -371,7 +371,7 @@ public class WatchRouterTests {
         ok("mark-read (nested action) recognised, ignored as on non-Samsung", r.ev.stream().anyMatch(x -> x.contains("NotificationUpdateParam")));
         w.route(WatchRouter.P_MESSAGES, u("{\"action\":\"show_on_device_request\",\"msgid\":44,\"msgtype\":\"sms\",\"number\":\"+1555\"}"));
         ok("show on device", "44/sms/+1555".equals(r.shown));
-        ok("respond_message_status json", new String(MessagesCodec.status(12, 77, 2, "On my way", 301, 1700000000123L), java.nio.charset.StandardCharsets.UTF_8)
+        ok("respond_message_status json", new String(MessagesCodec.status(12, 77, 2, "On my way", 301, 1700000000123L), StandardCharsets.UTF_8)
             .equals("{\"action\":\"respond_message_status\",\"id\":12,\"sendId\":77,\"status\":2,\"body\":\"On my way\",\"itemId\":301,\"application\":\"sms\",\"dateTime\":1700000000123}"));
 
         // ---- camera remote: handed to the app as is (CameraRemote, tested in CameraTests)
@@ -406,11 +406,11 @@ public class WatchRouterTests {
         w.route(WatchRouter.P_LBS, u("{\"msgId\":\"lbs-ntp-time-req\",\"method\":1,\"timeout\":3000}"));
         for (int k = 0; k < 50 && !r.replies.get(r.replies.size() - 1).contains("lbs-ntp-time-rsp"); k++) Thread.sleep(20);   // answered asynchronously
         ok("ntp rsp", r.replies.get(r.replies.size() - 1).matches("/system/lbs-server \\{\"msgId\":\"lbs-ntp-time-rsp\",\"result\":1,\"reason\":1,\"method\":1,\"ntptime\":20\\d\\d,\"uncertainty\":\\d+\\}"));
-        ok("fix json", new String(LbsCodec.fix(new LbsCodec.Fix(1, 1763800000000L, 52.37, 4.89, 12, 0, 0, 8.5)), java.nio.charset.StandardCharsets.UTF_8)
+        ok("fix json", new String(LbsCodec.fix(new LbsCodec.Fix(1, 1763800000000L, 52.37, 4.89, 12, 0, 0, 8.5)), StandardCharsets.UTF_8)
             .equals("{\"msgId\":\"lbs-tracking-location-rsp\",\"result\":1,\"reason\":0,\"method\":1,\"timestamp\":1763800000000,\"latitude\":52.37,\"longitude\":4.89,\"altitude\":12.0,\"speed\":0.0,\"bearing\":0.0,\"h_accuracy\":8.5,\"v_accuracy\":-1.0}"));
-        ok("batch json (method 3, locationInfo)", new String(LbsCodec.batch(java.util.Arrays.asList(new LbsCodec.Fix(1, 5, 1, 2, 3, 4, 5, 6)), true), java.nio.charset.StandardCharsets.UTF_8)
+        ok("batch json (method 3, locationInfo)", new String(LbsCodec.batch(Arrays.asList(new LbsCodec.Fix(1, 5, 1, 2, 3, 4, 5, 6)), true), StandardCharsets.UTF_8)
             .startsWith("{\"msgId\":\"lbs-tracking-location-rsp\",\"result\":1,\"reason\":0,\"method\":3,\"locationInfo\":[{\"method\":1,\"timestamp\":5,"));
-        ok("action-ind", new String(CalendarCodec.actionInd(42, 9, "V"), java.nio.charset.StandardCharsets.UTF_8).equals("{\"msgId\":\"calendar-action-ind\",\"id\":42,\"notifyId\":9,\"vcs\":\"V\"}"));
+        ok("action-ind", new String(CalendarCodec.actionInd(42, 9, "V"), StandardCharsets.UTF_8).equals("{\"msgId\":\"calendar-action-ind\",\"id\":42,\"notifyId\":9,\"vcs\":\"V\"}"));
 
         System.out.println("Others:");
         w.route(WatchRouter.P_HOSTMANAGER, u("{\"msgId\":\"mgr_status_battery\",\"level\":80}"));

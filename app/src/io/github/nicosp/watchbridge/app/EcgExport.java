@@ -13,6 +13,7 @@ import io.github.nicosp.watchbridge.services.EcgProtocol.Recording;
 
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
 /** A recording as CSV (EcgProtocol.csv) or as a PDF on ECG paper (A4 landscape, 25 mm/s, 10 mm/mV). */
 final class EcgExport {
@@ -63,7 +64,7 @@ final class EcgExport {
         Recording s = new Recording();
         s.sampleRate = r.sampleRate;
         from = Math.min(from, r.samples.length); to = Math.min(to, r.samples.length);
-        s.samples = java.util.Arrays.copyOfRange(r.samples, from, to);
+        s.samples = Arrays.copyOfRange(r.samples, from, to);
         return s;
     }
 }

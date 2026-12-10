@@ -4,6 +4,9 @@ import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.*;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 /**
  * Calendar (/system/calendar, channel 101), as the plugin's sacalendar provider
  * (services/calendar/CALENDAR.md): plain UTF-8 JSON with "msgId"; event bodies are
@@ -44,10 +47,10 @@ public final class CalendarCodec {
     public static List<Edit> parseGearChange(String json, TimeZone local) {
         List<Edit> out = new ArrayList<>();
         try {
-            org.json.JSONObject o = new org.json.JSONObject(json);
-            org.json.JSONArray l = o.optJSONArray("list"); if (l == null || o.optInt("count", l.length()) <= 0) return out;
+            JSONObject o = new JSONObject(json);
+            JSONArray l = o.optJSONArray("list"); if (l == null || o.optInt("count", l.length()) <= 0) return out;
             for (int i = 0; i < l.length(); i++) {
-                org.json.JSONObject e = l.optJSONObject(i); if (e == null) continue; Edit x = new Edit();
+                JSONObject e = l.optJSONObject(i); if (e == null) continue; Edit x = new Edit();
                 x.deleted = !e.isNull("ISDELETED") && !"0".equals(String.valueOf(e.opt("ISDELETED")));
                 // getLong like Samsung: a UID that isn't a number fails the whole message (failure
                 // reply) instead of turning an edit into an insert, i.e. a duplicate event.
@@ -60,8 +63,8 @@ public final class CalendarCodec {
                 if (!e.isNull("DTEND")) x.end = parseTime(e.optString("DTEND"), local);
                 x.summary = e.isNull("SUMMARY") ? null : e.optString("SUMMARY"); x.location = e.isNull("LOCATION") ? null : e.optString("LOCATION");
                 x.description = e.isNull("DESCRIPTION") ? null : e.optString("DESCRIPTION");
-                org.json.JSONArray al = e.optJSONArray("ALARM_LIST");
-                if (al != null) for (int j = 0; j < al.length(); j++) { org.json.JSONObject a = al.optJSONObject(j); if (a != null) x.alarms.add(new int[]{ a.optInt("ACTION", 1), a.optInt("TRIGGER", 0) }); }
+                JSONArray al = e.optJSONArray("ALARM_LIST");
+                if (al != null) for (int j = 0; j < al.length(); j++) { JSONObject a = al.optJSONObject(j); if (a != null) x.alarms.add(new int[]{ a.optInt("ACTION", 1), a.optInt("TRIGGER", 0) }); }
                 out.add(x);
             }
         } catch (Exception e) { return null; }
@@ -172,7 +175,7 @@ public final class CalendarCodec {
          *  event changed since we last sent it? Then the watch edit is dropped and the next diff re-sends it. */
         public synchronized boolean phoneChanged(long eventId, List<String> current) {
             String k = "\r\nUID:" + eventId + "\r\n";
-            java.util.Set<String> was = new java.util.HashSet<>(), now = new java.util.HashSet<>();
+            Set<String> was = new HashSet<>(), now = new HashSet<>();
             for (String v : snapshot) if (v.contains(k)) was.add(v);
             for (String v : current) if (v.contains(k)) now.add(v);
             return !was.equals(now);

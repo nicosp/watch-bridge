@@ -1,13 +1,17 @@
 package io.github.nicosp.watchbridge.app;
 
 import android.app.KeyguardManager;
+import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
+import io.github.nicosp.watchbridge.R;
 import io.github.nicosp.watchbridge.services.CameraRemote;
+
+import java.util.function.Consumer;
 
 /**
  * The watch's Camera Controller on this phone: CameraRemote speaks the protocol, CameraActivity is
@@ -63,7 +67,7 @@ final class CameraBridge {
     }
     static void linkLost() { REMOTE.linkLost(); }
 
-    private static void onScreen(java.util.function.Consumer<CameraActivity> f) {
+    private static void onScreen(Consumer<CameraActivity> f) {
         MAIN.post(() -> { CameraActivity s = screen; if (s != null) f.accept(s); });
     }
 
@@ -82,8 +86,8 @@ final class CameraBridge {
             launchTimeout = null;
             if (screen != null) return;
             Log.w(TAG, "the camera screen didn't open (background start blocked?)");
-            android.app.PendingIntent tap = android.app.PendingIntent.getActivity(c, 0, i, android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT);
-            Notify.post(c, c.getString(io.github.nicosp.watchbridge.R.string.camera_wanted), c.getString(io.github.nicosp.watchbridge.R.string.camera_wanted_text), tap);
+            PendingIntent tap = PendingIntent.getActivity(c, 0, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            Notify.post(c, c.getString(R.string.camera_wanted), c.getString(R.string.camera_wanted_text), tap);
             REMOTE.cameraFailed("phone-screen-not-opened");
         };
         MAIN.postDelayed(launchTimeout, 8000);

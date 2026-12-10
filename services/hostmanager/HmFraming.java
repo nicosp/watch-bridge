@@ -2,6 +2,7 @@ package io.github.nicosp.watchbridge.services;
 
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -33,7 +34,7 @@ public final class HmFraming {
             lastError = null;
             if (p == null || p.length < 2) { lastError = "short host-manager payload"; return null; }
             int h = (p[0] & 0xFF) | ((p[1] & 0xFF) << 8);
-            byte[] body = java.util.Arrays.copyOfRange(p, 2, p.length);
+            byte[] body = Arrays.copyOfRange(p, 2, p.length);
             if ((h & 1) == 0) { buf = null; expect = 1; return body; }          // not fragmented
             int idx = h >> 2; boolean last = (h & 2) != 0;
             if (idx == 1) { buf = new ByteArrayOutputStream(); expect = 1; }

@@ -3,6 +3,9 @@ import io.github.nicosp.watchbridge.services.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 public class HostManagerTests {
     static int pass = 0, fail = 0;
     static void ok(String n, boolean c) { if (c) { pass++; System.out.println("  PASS " + n); } else { fail++; System.out.println("  FAIL " + n); } }
@@ -26,7 +29,7 @@ public class HostManagerTests {
         final List<String> sent = new ArrayList<>(); final List<Boolean> secure = new ArrayList<>(); String stopped; final HmFraming.Reader outRd = new HmFraming.Reader();
         public HostManagerSession hostManagerSession() { return hm; } public HmFraming.Reader hostManagerReader() { return rd; }
         public void hostManagerStopped(String r) { stopped = r; }
-        public void notificationPacket(io.github.nicosp.watchbridge.services.NotificationCodec.In in) {} public void answerCall(boolean v) {} public void rejectCall(String n) {}
+        public void notificationPacket(NotificationCodec.In in) {} public void answerCall(boolean v) {} public void rejectCall(String n) {}
         public boolean startRinging(String t) { return true; } public void stopRinging() {} public void hostManager(String id, String j) {}
         public void pedometer(byte[] r) {} public void unhandled(String p, String w, byte[] b) {}
         public void reply(String p, byte[] b) { reply(p, b, true); }
@@ -63,8 +66,8 @@ public class HostManagerTests {
         int n = x.sent.size();
         w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_host_status_req\",\"type\":\"connect\"}"));
         ok("host_status_req -> host_status_res SECURE with DeviceStatus XML (escaped name)", x.sent.size() == n + 1 && x.last().contains("mgr_host_status_res") && x.secure.get(n)
-            && new org.json.JSONObject(x.last()).getString("data").contains("<deviceType>Host</deviceType>")
-            && new org.json.JSONObject(x.last()).getString("data").contains("<deviceName>Pixel &amp; Co</deviceName>") && x.last().contains("\"preinstalled\":\"true\""));
+            && new JSONObject(x.last()).getString("data").contains("<deviceType>Host</deviceType>")
+            && new JSONObject(x.last()).getString("data").contains("<deviceName>Pixel &amp; Co</deviceName>") && x.last().contains("\"preinstalled\":\"true\""));
         w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_status_exchange_done\",\"result\":\"connect\"}"));
         ok("status_exchange_done (sync 0) -> ready_for_restore_req (no reset prompt)", x.last().contains("mgr_wearable_ready_for_restore_req"));
         n = x.sent.size();
@@ -276,7 +279,7 @@ public class HostManagerTests {
                 public void finished(String id, boolean ok, int rc, String err, String pkg, boolean face) { ev.add("done:" + id + ":" + ok + ":" + rc + ":" + err + ":" + pkg + ":" + face); }
             };
             List<HostManagerSession.Out> req = ir.hm.installRequest("/data/x/tizenapp_1_face.tpk", "requestId_1", HostManagerSession.FROM_STORE);
-            org.json.JSONObject j = new org.json.JSONObject(req.get(0).json);
+            JSONObject j = new JSONObject(req.get(0).json);
             ok("install_req: plain, Samsung's fields (\"null\" package/appData, from 1, phone path, reqID)", req.size() == 1 && !req.get(0).secure
                 && "mgr_wapps_install_req".equals(j.getString("msgId")) && MAC.equals(j.getString("deviceid")) && "null".equals(j.getString("packageName"))
                 && "null".equals(j.getString("appData")) && j.getInt("from_where") == 1 && "/data/x/tizenapp_1_face.tpk".equals(j.getString("filePath")) && "requestId_1".equals(j.getString("reqID")));
@@ -313,19 +316,19 @@ public class HostManagerTests {
                 && rf.get(1).json.contains("mgr_clocks_order_req") && rf.get(2).json.contains("\"sync\":\"all\"") && !rf.get(0).secure && !rf.get(2).secure);
             String list = "<ClockList><item><AppName>A</AppName><PackageName>com.a</PackageName><ImageFileName>a.png</ImageFileName><PreLoad>true</PreLoad></item>"
                 + "<item><AppName>B</AppName><PackageName>com.b</PackageName><ImageFileName>b.png</ImageFileName></item></ClockList>";
-            wfW.route(WatchRouter.P_HOSTMANAGER, hm(new org.json.JSONObject().put("msgId", "mgr_clockslist_res").put("clocklistname", "clocklist.xml").put("clocklist", list).toString()));
+            wfW.route(WatchRouter.P_HOSTMANAGER, hm(new JSONObject().put("msgId", "mgr_clockslist_res").put("clocklistname", "clocklist.xml").put("clocklist", list).toString()));
             ok("clockslist_res -> faces + changed", wfR.hm.faces.list().size() == 2 && changed[0] == 1);
-            wfW.route(WatchRouter.P_HOSTMANAGER, hm(new org.json.JSONObject().put("msgId", "mgr_clocks_order_res").put("data", "<Items><PackageName>com.b</PackageName><PackageName>com.a</PackageName></Items>").toString()));
+            wfW.route(WatchRouter.P_HOSTMANAGER, hm(new JSONObject().put("msgId", "mgr_clocks_order_res").put("data", "<Items><PackageName>com.b</PackageName><PackageName>com.a</PackageName></Items>").toString()));
             ok("clocks_order_res -> order", wfR.hm.faces.list().get(0).packageName.equals("com.b") && changed[0] == 2);
-            wfW.route(WatchRouter.P_HOSTMANAGER, hm(new org.json.JSONObject().put("msgId", "mgr_apps_icon_res").put("imagenamearray", new org.json.JSONArray().put("a.png"))
-                .put("imagedataarray", new org.json.JSONArray().put(java.util.Base64.getEncoder().encodeToString(new byte[]{ 1, 2, 3 }))).toString()));
+            wfW.route(WatchRouter.P_HOSTMANAGER, hm(new JSONObject().put("msgId", "mgr_apps_icon_res").put("imagenamearray", new JSONArray().put("a.png"))
+                .put("imagedataarray", new JSONArray().put(Base64.getEncoder().encodeToString(new byte[]{ 1, 2, 3 }))).toString()));
             ok("apps_icon_res -> the face's icon", wfR.hm.faces.icon(wfR.hm.faces.list().get(1)) != null && changed[0] == 3);
             List<HostManagerSession.Out> s = wfR.hm.setFace("com.b");
             ok("setFace -> plain clock_set_idle_req {pkgName}", s.size() == 1 && !s.get(0).secure && s.get(0).json.contains("\"msgId\":\"mgr_clock_set_idle_req\"") && s.get(0).json.contains("\"pkgName\":\"com.b\""));
             wfW.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_clock_set_idle_res\",\"pkgName\":\"com.b\"}"));
             ok("clock_set_idle_res -> current", "com.b".equals(wfR.hm.faces.current()) && changed[0] == 4);
             int fn0 = wfR.sent.size();
-            wfW.route(WatchRouter.P_HOSTMANAGER, hm(new org.json.JSONObject().put("msgId", "mgr_clocks_list_req").put("clocklist", list.replace("<AppName>B</AppName>", "<AppName>B2</AppName>")).toString()));
+            wfW.route(WatchRouter.P_HOSTMANAGER, hm(new JSONObject().put("msgId", "mgr_clocks_list_req").put("clocklist", list.replace("<AppName>B</AppName>", "<AppName>B2</AppName>")).toString()));
             ok("the watch's clocks_list_req -> list updated + success reply", wfR.hm.faces.list().get(0).name.equals("B2") && wfR.sent.size() == fn0 + 1
                 && wfR.last().contains("mgr_clocks_list_res") && wfR.last().contains("\"result\":\"success\""));
 
@@ -335,15 +338,15 @@ public class HostManagerTests {
                 && ord.get(0).json.contains("<Items><PackageName>com.a<\\/PackageName><PackageName>com.b<\\/PackageName><\\/Items>") && wfR.hm.faces.list().get(0).packageName.equals("com.a"));
             ok("setFaceOrder refuses a wrong list", wfR.hm.setFaceOrder(List.of("com.a")).isEmpty());
             final Boolean[] took = { null }; wfR.hm.orderAnswered = t -> took[0] = t;
-            wfW.route(WatchRouter.P_HOSTMANAGER, hm(new org.json.JSONObject().put("msgId", "mgr_clocks_order_res").put("data", "<Items><PackageName>com.a</PackageName><PackageName>com.b</PackageName></Items>").toString()));
+            wfW.route(WatchRouter.P_HOSTMANAGER, hm(new JSONObject().put("msgId", "mgr_clocks_order_res").put("data", "<Items><PackageName>com.a</PackageName><PackageName>com.b</PackageName></Items>").toString()));
             ok("the watch's order matches -> orderAnswered(true)", Boolean.TRUE.equals(took[0]));
             wfR.hm.setFaceOrder(List.of("com.b", "com.a")); took[0] = null;
-            wfW.route(WatchRouter.P_HOSTMANAGER, hm(new org.json.JSONObject().put("msgId", "mgr_clocks_order_res").put("data", "<Items><PackageName>com.a</PackageName><PackageName>com.b</PackageName></Items>").toString()));
+            wfW.route(WatchRouter.P_HOSTMANAGER, hm(new JSONObject().put("msgId", "mgr_clocks_order_res").put("data", "<Items><PackageName>com.a</PackageName><PackageName>com.b</PackageName></Items>").toString()));
             ok("the watch kept its own order -> orderAnswered(false), the list shows the watch's", Boolean.FALSE.equals(took[0]) && wfR.hm.faces.list().get(0).packageName.equals("com.a"));
             took[0] = null;
-            wfW.route(WatchRouter.P_HOSTMANAGER, hm(new org.json.JSONObject().put("msgId", "mgr_clocks_order_res").put("data", "<Items><PackageName>com.b</PackageName><PackageName>com.a</PackageName></Items>").toString()));
+            wfW.route(WatchRouter.P_HOSTMANAGER, hm(new JSONObject().put("msgId", "mgr_clocks_order_res").put("data", "<Items><PackageName>com.b</PackageName><PackageName>com.a</PackageName></Items>").toString()));
             ok("an order the watch sends on its own isn't a check", took[0] == null);
-            wfR.hm.setFaceOrder(List.of("com.a", "com.b")); wfW.route(WatchRouter.P_HOSTMANAGER, hm(new org.json.JSONObject().put("msgId", "mgr_clocks_order_res").put("data", "<Items><PackageName>com.a</PackageName><PackageName>com.b</PackageName></Items>").toString()));
+            wfR.hm.setFaceOrder(List.of("com.a", "com.b")); wfW.route(WatchRouter.P_HOSTMANAGER, hm(new JSONObject().put("msgId", "mgr_clocks_order_res").put("data", "<Items><PackageName>com.a</PackageName><PackageName>com.b</PackageName></Items>").toString()));
             ok("removeFace refuses the face showing, a preinstalled or unknown one", wfR.hm.removeFace("com.b").isEmpty() && wfR.hm.removeFace("com.a").isEmpty() && wfR.hm.removeFace("x").isEmpty());
             boolean genericBlocked; try { HostManagerSession.guard("mgr_wapps_uninstall_req"); genericBlocked = false; } catch (SecurityException e) { genericBlocked = true; }
             ok("mgr_wapps_uninstall_req stays forbidden for everything else", genericBlocked);
@@ -363,7 +366,7 @@ public class HostManagerTests {
             wfW.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_wapps_uninstall_res\",\"result\":\"com.b\",\"reason\":1,\"errorcode\":0}"));
             ok("uninstall_res reason 1 -> removed, listener told, list asked again", "com.b".equals(removed[0]) && removedOk[0] && wfR.hm.faces.list().size() == 1
                 && wfR.sent.size() == rn0 + 1 && wfR.last().contains("mgr_clockslist_req"));
-            wfW.route(WatchRouter.P_HOSTMANAGER, hm(new org.json.JSONObject().put("msgId", "mgr_clockslist_res").put("clocklist", list).toString()));
+            wfW.route(WatchRouter.P_HOSTMANAGER, hm(new JSONObject().put("msgId", "mgr_clockslist_res").put("clocklist", list).toString()));
             removed[0] = null; wfR.hm.removeFace("com.b");
             wfW.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_wapps_uninstall_res\",\"result\":\"com.b\",\"reason\":2,\"errorcode\":5}"));
             ok("uninstall_res failure -> kept, listener told", "com.b".equals(removed[0]) && !removedOk[0] && wfR.hm.faces.removable("com.b"));

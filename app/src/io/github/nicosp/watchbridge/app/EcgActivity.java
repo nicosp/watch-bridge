@@ -4,9 +4,12 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.os.Bundle;
+import android.view.View;
+import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
+import android.widget.TextView;
 
 import io.github.nicosp.watchbridge.R;
 import io.github.nicosp.watchbridge.services.EcgProtocol;
@@ -22,8 +25,8 @@ public final class EcgActivity extends Activity {
     private static final int REQ_CONSENT = 1, REQ_HC = 2;
     private LinearLayout root, list;
     private Switch on, hc;
-    private android.widget.Button withdraw, hcRetry;
-    private android.widget.TextView hcStatus;
+    private Button withdraw, hcRetry;
+    private TextView hcStatus;
 
     @Override protected void onCreate(Bundle b) {
         Ui.applyTheme(this);
@@ -46,7 +49,7 @@ public final class EcgActivity extends Activity {
         });
         Ui.note(this, root, getString(EcgHealthConnect.available(this) ? R.string.ecg_hc_note : R.string.ecg_hc_unavailable));
         hcStatus = Ui.note(this, root, "");
-        hcStatus.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        hcStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         hcRetry = Ui.button(this, root, getString(R.string.ecg_hc_retry), v -> {
             v.setEnabled(false); EcgHealthConnect.retryPending(this, false, () -> runOnUiThread(this::render));
         });
@@ -97,12 +100,12 @@ public final class EcgActivity extends Activity {
     private void render() {
         boolean accepted = EcgConsent.accepted(this);
         hc.setEnabled(EcgHealthConnect.available(this) && accepted);        // after consent only
-        withdraw.setVisibility(accepted ? android.view.View.VISIBLE : android.view.View.GONE);
+        withdraw.setVisibility(accepted ? View.VISIBLE : View.GONE);
         boolean lost = EcgConsent.healthConnect(this) && EcgHealthConnect.available(this) && !EcgHealthConnect.permitted(this);
         int pending = EcgConsent.healthConnect(this) ? EcgConsent.hcPending(this).size() : 0;
         hcStatus.setText(lost ? getString(R.string.ecg_hc_permission_lost) : pending > 0 ? getString(R.string.ecg_hc_pending, pending) : "");
-        hcStatus.setVisibility(lost || pending > 0 ? android.view.View.VISIBLE : android.view.View.GONE);
-        hcRetry.setVisibility(!lost && pending > 0 ? android.view.View.VISIBLE : android.view.View.GONE);
+        hcStatus.setVisibility(lost || pending > 0 ? View.VISIBLE : View.GONE);
+        hcRetry.setVisibility(!lost && pending > 0 ? View.VISIBLE : View.GONE);
         hcRetry.setEnabled(true);
         list.removeAllViews();
         new Thread(() -> {

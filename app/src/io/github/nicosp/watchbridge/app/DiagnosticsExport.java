@@ -2,6 +2,7 @@ package io.github.nicosp.watchbridge.app;
 
 import android.content.Context;
 import android.net.Uri;
+import android.os.Build;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -23,7 +24,7 @@ final class DiagnosticsExport {
         int n = 0;
         try (OutputStream os = ctx.getContentResolver().openOutputStream(dest); ZipOutputStream z = new ZipOutputStream(os)) {
             put(z, "status.txt", (WatchService.statusText() + "\n\nFeatures:\n" + Features.summary(ctx) + "\nCompatibility:\n" + Compat.summary(ctx)
-                    + "\nAndroid " + android.os.Build.VERSION.RELEASE + " (SDK " + android.os.Build.VERSION.SDK_INT + "), " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL
+                    + "\nAndroid " + Build.VERSION.RELEASE + " (SDK " + Build.VERSION.SDK_INT + "), " + Build.MANUFACTURER + " " + Build.MODEL
                     + "\nApp " + ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName + "\n").getBytes(StandardCharsets.UTF_8)); n++;
             Process p = new ProcessBuilder("logcat", "-d", "-v", "threadtime").redirectErrorStream(true).start();   // own process only (Android policy)
             try (InputStream in = p.getInputStream()) { z.putNextEntry(new ZipEntry("logcat.txt")); copy(in, z); z.closeEntry(); n++; }

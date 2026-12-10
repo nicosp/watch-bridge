@@ -1,6 +1,8 @@
 package io.github.nicosp.watchbridge.transport;
 
+import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -31,7 +33,7 @@ public final class SapFragments {
         List<byte[]> out = new ArrayList<>();
         if (data.length <= piece) { out.add(data); return out; }
         for (int off = 0; off < data.length; off += piece)
-            out.add(java.util.Arrays.copyOfRange(data, off, Math.min(data.length, off + piece)));
+            out.add(Arrays.copyOfRange(data, off, Math.min(data.length, off + piece)));
         return out;
     }
 
@@ -47,7 +49,7 @@ public final class SapFragments {
     /** Per-session reassembly (Samsung data mode). Not thread-safe; one per session. */
     public static final class Reassembler {
         private final int maxSize;
-        private java.io.ByteArrayOutputStream buf;
+        private ByteArrayOutputStream buf;
         public String lastError;
         public Reassembler(long maxSize) { this.maxSize = (int) Math.min(Integer.MAX_VALUE - 8, Math.max(1, maxSize)); }
 
@@ -60,7 +62,7 @@ public final class SapFragments {
                     buf = null;
                     return piece;
                 case 1:
-                    if (buf == null) buf = new java.io.ByteArrayOutputStream();
+                    if (buf == null) buf = new ByteArrayOutputStream();
                     if (buf.size() + piece.length > maxSize) { lastError = "reassembly exceeds APDU " + maxSize; buf = null; return null; }
                     buf.write(piece, 0, piece.length);
                     return null;

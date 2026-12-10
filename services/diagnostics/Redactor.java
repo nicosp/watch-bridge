@@ -8,6 +8,10 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
 /**
  * Removes personal data from what Watch Bridge shares in a report. Best effort, so the app shows the
  * result before it is sent.
@@ -62,24 +66,24 @@ public final class Redactor {
     public static String maskJson(String json) {
         try {
             String t = json.trim();
-            Object v = t.startsWith("[") ? new org.json.JSONArray(t) : new org.json.JSONObject(t);
+            Object v = t.startsWith("[") ? new JSONArray(t) : new JSONObject(t);
             return String.valueOf(mask(v, null));
         } catch (Exception e) { return null; }
     }
-    static Object mask(Object v, String key) throws org.json.JSONException {
-        if (v instanceof org.json.JSONObject) {
-            org.json.JSONObject in = (org.json.JSONObject) v, out = new org.json.JSONObject();
+    static Object mask(Object v, String key) throws JSONException {
+        if (v instanceof JSONObject) {
+            JSONObject in = (JSONObject) v, out = new JSONObject();
             for (Iterator<String> i = in.keys(); i.hasNext(); ) { String k = i.next(); out.put(k, mask(in.get(k), k)); }
             return out;
         }
-        if (v instanceof org.json.JSONArray) {
-            org.json.JSONArray in = (org.json.JSONArray) v, out = new org.json.JSONArray();
+        if (v instanceof JSONArray) {
+            JSONArray in = (JSONArray) v, out = new JSONArray();
             int n = Math.min(in.length(), 5);
             for (int i = 0; i < n; i++) out.put(mask(in.get(i), key));
             if (in.length() > n) out.put("<" + (in.length() - n) + " more>");
             return out;
         }
-        if (v instanceof Boolean || v == null || v == org.json.JSONObject.NULL) return v;
+        if (v instanceof Boolean || v == null || v == JSONObject.NULL) return v;
         boolean protocolKey = key != null && PROTOCOL_KEYS.contains(key);
         if (v instanceof Number) return protocolKey ? v : "<number>";
         String s = String.valueOf(v);

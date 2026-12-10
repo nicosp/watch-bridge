@@ -2,6 +2,7 @@ package io.github.nicosp.watchbridge.app;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.DatePicker;
@@ -13,6 +14,8 @@ import android.widget.TextView;
 
 import io.github.nicosp.watchbridge.R;
 import io.github.nicosp.watchbridge.services.EcgProtocol;
+
+import java.util.Calendar;
 
 /**
  * Before ECG can be turned on: the terms, the date of birth (the watch's ECG app is for adults 22
@@ -42,8 +45,8 @@ public final class EcgConsentActivity extends Activity {
 
         Ui.header(this, root, getString(R.string.ecg_wrist_heading));
         RadioGroup wrist = new RadioGroup(this);
-        RadioButton left = new RadioButton(this); left.setText(R.string.ecg_wrist_left); left.setId(android.view.View.generateViewId());
-        RadioButton right = new RadioButton(this); right.setText(R.string.ecg_wrist_right); right.setId(android.view.View.generateViewId());
+        RadioButton left = new RadioButton(this); left.setText(R.string.ecg_wrist_left); left.setId(View.generateViewId());
+        RadioButton right = new RadioButton(this); right.setText(R.string.ecg_wrist_right); right.setId(View.generateViewId());
         wrist.addView(left); wrist.addView(right);
         wrist.check(EcgConsent.leftWrist(this) ? left.getId() : right.getId());
         root.addView(wrist);
@@ -52,11 +55,11 @@ public final class EcgConsentActivity extends Activity {
         agree.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 12));
         root.addView(agree);
         TextView error = Ui.note(this, root, "");
-        error.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         Button accept = Ui.button(this, root, getString(R.string.ecg_accept), v -> {
-            java.util.Calendar now = java.util.Calendar.getInstance();
+            Calendar now = Calendar.getInstance();
             if (!EcgProtocol.oldEnough(dob.getYear(), dob.getMonth(), dob.getDayOfMonth(),
-                    now.get(java.util.Calendar.YEAR), now.get(java.util.Calendar.MONTH), now.get(java.util.Calendar.DAY_OF_MONTH))) {
+                    now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH))) {
                 error.setText(R.string.ecg_too_young); return;
             }
             EcgConsent.accept(this, dob.getYear(), dob.getMonth(), dob.getDayOfMonth(), wrist.getCheckedRadioButtonId() == left.getId());

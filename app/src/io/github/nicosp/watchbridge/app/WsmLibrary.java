@@ -3,6 +3,7 @@ package io.github.nicosp.watchbridge.app;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
 
+import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -12,8 +13,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -71,7 +74,7 @@ final class WsmLibrary {
         ApplicationInfo ai = installedSamsungApp(c);
         if (ai == null) return "Samsung Accessory Service is not installed on this phone.";
         Map<String, byte[]> found = new HashMap<>();
-        java.util.List<String> apks = new java.util.ArrayList<>(); apks.add(ai.sourceDir);
+        List<String> apks = new ArrayList<>(); apks.add(ai.sourceDir);
         if (ai.splitSourceDirs != null) Collections.addAll(apks, ai.splitSourceDirs);
         try {
             for (String apk : apks) try (InputStream in = new FileInputStream(apk)) { scan(in, found, 0); }
@@ -93,7 +96,7 @@ final class WsmLibrary {
 
     /** A picked file: a bare library (ELF; the hash check decides which one it is) or a zip. */
     static void read(InputStream in, Map<String, byte[]> found, Map<String, String> audited) throws IOException {
-        java.io.BufferedInputStream b = new java.io.BufferedInputStream(in);
+        BufferedInputStream b = new BufferedInputStream(in);
         b.mark(4); byte[] magic = new byte[4]; int n = b.read(magic); b.reset();
         if (n == 4 && magic[0] == 0x7f && magic[1] == 'E' && magic[2] == 'L' && magic[3] == 'F') {
             byte[] so = readAll(b, 32 << 20);

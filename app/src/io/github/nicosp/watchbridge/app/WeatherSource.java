@@ -5,6 +5,7 @@ import android.location.Address;
 import android.location.Geocoder;
 import android.location.Location;
 import android.location.LocationManager;
+import android.os.Build;
 import android.util.Log;
 
 import io.github.nicosp.watchbridge.services.OpenMeteo;
@@ -38,7 +39,7 @@ final class WeatherSource {
     private static byte[] build(long now) throws Exception {
         boolean c = usesCelsius();
         Log.i(TAG, "weather for the watch in " + (c ? "Celsius" : "Fahrenheit") + " (format locale " + Locale.getDefault(Locale.Category.FORMAT).toLanguageTag() + ")");
-        return WeatherCodec.data(cached, city, state, c, android.os.Build.VERSION.SDK_INT, now);
+        return WeatherCodec.data(cached, city, state, c, Build.VERSION.SDK_INT, now);
     }
 
     private static Location lastLocation(Context ctx) {

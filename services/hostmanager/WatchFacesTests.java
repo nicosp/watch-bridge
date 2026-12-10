@@ -1,5 +1,6 @@
 import io.github.nicosp.watchbridge.services.WatchFaces;
 
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 
@@ -39,7 +40,7 @@ public class WatchFacesTests {
         byte[] png = { (byte) 0x89, 'P', 'N', 'G' };
         String b64 = Base64.getEncoder().encodeToString(png);
         ok("icons: only the faces' are kept", w.addIcons(List.of("clock_info.png", "app_icon.png", "tj.png"), List.of(b64, b64, "!!bad!!")) == 1);
-        ok("icon by face; bad base64 ignored", java.util.Arrays.equals(w.icon(w.list().get(0)), png) && w.icon(w.list().get(1)) == null);
+        ok("icon by face; bad base64 ignored", Arrays.equals(w.icon(w.list().get(0)), png) && w.icon(w.list().get(1)) == null);
         ok("mismatched arrays / nulls don't throw", w.addIcons(List.of("x"), List.of()) == 0 && w.addIcons(null, null) == 0);
 
         w.setCurrent("org.example.tj");
@@ -67,7 +68,7 @@ public class WatchFacesTests {
         WatchFaces r = new WatchFaces();
         r.restore(w.listXml(), w.orderXml(), w.current(), w.icons());
         ok("restore: same faces, order, current, icons", r.list().toString().equals(w.list().toString()) && "org.example.tj".equals(r.current())
-            && java.util.Arrays.equals(r.icon(r.list().get(0)), png) && r.list().get(2).name.equals("Tom & Jerry") && r.list().get(0).preloaded && "digital".equals(r.list().get(0).type));
+            && Arrays.equals(r.icon(r.list().get(0)), png) && r.list().get(2).name.equals("Tom & Jerry") && r.list().get(0).preloaded && "digital".equals(r.list().get(0).type));
 
         w.remove("com.example.noname");
         ok("remove: gone from the list and the order", w.list().size() == 2 && !w.removable("com.example.noname") && !w.orderXml().contains("noname"));

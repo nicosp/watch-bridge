@@ -3,10 +3,15 @@ package io.github.nicosp.watchbridge.services;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * Notification service (/system/NotificationService, ch 104) as Samsung's plugin actually sends it
@@ -140,7 +145,7 @@ public final class NotificationCodec {
     /** Gear S2 (SM-R72x/R73x), Gear S3 (SM-R76x/R77x) and Gear Sport (SM-R600): Samsung's Gear S plugin. */
     public static boolean isGearSModel(String model) {
         if (model == null) return false;
-        String m = model.trim().toUpperCase(java.util.Locale.ROOT);
+        String m = model.trim().toUpperCase(Locale.ROOT);
         return m.startsWith("SM-R72") || m.startsWith("SM-R73") || m.startsWith("SM-R76") || m.startsWith("SM-R77") || m.startsWith("SM-R600");
     }
     /** v4 JSON control message: 0x40 + {"msgId":...}. */
@@ -223,7 +228,7 @@ public final class NotificationCodec {
                     for (int i = 0; i < n && o + 4 <= p.length; i++) {
                         int id = p[o] & 0xFF, len = ((p[o + 1] & 0xFF) << 16) | ((p[o + 2] & 0xFF) << 8) | (p[o + 3] & 0xFF);
                         o += 4; if (o + len > p.length) { r.error = "truncated attribute " + id; break; }
-                        r.attrs.put(id, java.util.Arrays.copyOfRange(p, o, o + len)); o += len;
+                        r.attrs.put(id, Arrays.copyOfRange(p, o, o + len)); o += len;
                     }
                     return r;
                 }
@@ -253,12 +258,12 @@ public final class NotificationCodec {
         if (o[0] + 4 <= p.length) { int k = i32(p, o); for (int i = 0; i < k; i++) { in.blockedAppIds.add(((p[o[0]] & 0xFF) << 8) | (p[o[0] + 1] & 0xFF)); o[0] += 2; } }
     }
     /** ACTION_REQUEST JSON: {"action_id":N,"results":[{"key","value"}]} -> id and key->value. */
-    public static int actionId(String json) { try { return new org.json.JSONObject(json).optInt("action_id", -1); } catch (Exception e) { return -1; } }
+    public static int actionId(String json) { try { return new JSONObject(json).optInt("action_id", -1); } catch (Exception e) { return -1; } }
     public static Map<String, String> actionResults(String json) {
         Map<String, String> m = new LinkedHashMap<>();
         try {
-            org.json.JSONArray a = new org.json.JSONObject(json).optJSONArray("results");
-            if (a != null) for (int i = 0; i < a.length(); i++) { org.json.JSONObject r = a.optJSONObject(i); if (r != null) m.put(r.optString("key"), r.optString("value")); }
+            JSONArray a = new JSONObject(json).optJSONArray("results");
+            if (a != null) for (int i = 0; i < a.length(); i++) { JSONObject r = a.optJSONObject(i); if (r != null) m.put(r.optString("key"), r.optString("value")); }
         } catch (Exception ignored) {}
         return m;
     }
@@ -295,7 +300,7 @@ public final class NotificationCodec {
     static byte[] truncUtf8(byte[] b, int max) {
         if (b.length <= max) return b; int n = Math.max(0, max);
         while (n > 0 && (b[n] & 0xC0) == 0x80) n--;               // don't cut inside a character
-        return java.util.Arrays.copyOf(b, n);
+        return Arrays.copyOf(b, n);
     }
     /** Samsung: empty string -> no bytes. */
     static byte[] utf8(String s) { return s == null || s.isEmpty() ? null : s.getBytes(StandardCharsets.UTF_8); }

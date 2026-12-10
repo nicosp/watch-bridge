@@ -239,6 +239,9 @@ Three layers, from fastest to closest to a real watch:
 - Keep Samsung material out of the repository: no APKs, `.so` files, decompiled
   sources or long code excerpts. Short excerpts quoted to explain a protocol
   detail, with a source reference, are fine in the specs.
+- Follow standard Java conventions: import the classes you use and write their
+  simple names. Write a fully qualified name only when two classes share a
+  simple name (for example `android.R` next to the app's own `R`).
 - Never add code that sends reset, lock, reactivation-lock, account or wipe
   messages. `services/hostmanager/HostManagerSession.java` blocks them and the
   tests check it.

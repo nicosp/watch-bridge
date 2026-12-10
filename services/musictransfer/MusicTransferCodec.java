@@ -4,6 +4,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 /**
  * /system/musictransfer (ch 1001): sending tracks to the watch. UTF-8 JSON {"msgId",...}, plain
  * send(); the files go over SAFT. Spec: services/musictransfer/MUSIC-TRANSFER.md.
@@ -38,8 +41,8 @@ public final class MusicTransferCodec {
 
     public static List<String> filenames(String json) {
         List<String> out = new ArrayList<>();
-        try { org.json.JSONArray a = new org.json.JSONObject(json).optJSONArray("list");
-              if (a != null) for (int i = 0; i < a.length(); i++) { org.json.JSONObject e = a.optJSONObject(i); if (e != null) out.add(e.optString("filename")); } }
+        try { JSONArray a = new JSONObject(json).optJSONArray("list");
+              if (a != null) for (int i = 0; i < a.length(); i++) { JSONObject e = a.optJSONObject(i); if (e != null) out.add(e.optString("filename")); } }
         catch (Exception ignored) {}
         return out;
     }

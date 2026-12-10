@@ -10,6 +10,7 @@ import io.github.nicosp.watchbridge.transport.secure.JavaWsmCrypto;
 import io.github.nicosp.watchbridge.transport.secure.WsmCrypto;
 
 import java.util.Arrays;
+import java.util.Locale;
 
 /**
  * Cost of running Samsung's WSM library in the isolated process (RemoteWsmCrypto) compared with
@@ -110,5 +111,5 @@ final class Bench {
         Thread.sleep(5000);                                                  // bench.sh reads dumpsys meanwhile
     }
     private static double ms(long since) { return (System.nanoTime() - since) / 1e6; }
-    private static void log(String f, Object... a) { Log.i(T, String.format(java.util.Locale.ROOT, f, a)); }
+    private static void log(String f, Object... a) { Log.i(T, String.format(Locale.ROOT, f, a)); }
 }

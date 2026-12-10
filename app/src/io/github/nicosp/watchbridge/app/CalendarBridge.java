@@ -1,8 +1,14 @@
 package io.github.nicosp.watchbridge.app;
 
+import android.Manifest;
+import android.content.BroadcastReceiver;
+import android.content.ContentProviderOperation;
+import android.content.ContentProviderResult;
 import android.content.ContentUris;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.database.ContentObserver;
 import android.database.Cursor;
 import android.net.Uri;
@@ -16,8 +22,10 @@ import io.github.nicosp.watchbridge.services.WatchRouter;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TimeZone;
 
 /** Calendar for the watch on the public CalendarContract API (services/calendar/CALENDAR.md). */
@@ -140,13 +148,13 @@ final class CalendarBridge {
 
     /** Apply the watch's edits as Samsung's EventContentProviderRepository, on the public API. */
     static void applyEdits(Context ctx, WatchRouter.Actions actions, List<CalendarCodec.Edit> edits) {
-        if (ctx.checkSelfPermission(android.Manifest.permission.WRITE_CALENDAR) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        if (ctx.checkSelfPermission(Manifest.permission.WRITE_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
             Log.w(TAG, "watch edited the calendar but WRITE_CALENDAR is not granted: ignored (as Samsung without permission)"); return;
         }
         List<String> current = SYNC.hasWindow() ? WatchRouter.vcsFor(actions, SYNC, SYNC.start, SYNC.end) : new ArrayList<>();
         boolean anyInsert = false; for (CalendarCodec.Edit e : edits) if (e.uid <= 0 && !e.deleted) anyInsert = true;
         long cal = anyInsert ? defaultCalendar(ctx) : -1;                     // only touch the default calendar when inserting
-        java.util.ArrayList<android.content.ContentProviderOperation> ops = new java.util.ArrayList<>();
+        ArrayList<ContentProviderOperation> ops = new ArrayList<>();
         List<Object[]> inserted = new ArrayList<>();                         // {op index, watch uid}
         for (CalendarCodec.Edit e : edits) {
             if (e.uid > 0 && SYNC.phoneChanged(e.uid, current)) { Log.i(TAG, "watch edit of " + e.uid + " dropped: changed on the phone since the last sync"); continue; }
@@ -154,44 +162,44 @@ final class CalendarBridge {
                 if (e.deleted || e.start < 0) continue;
                 if (e.end < 0) { Log.w(TAG, "watch created an event without an end time: skipped (would fail the whole batch)"); continue; }
                 int idx = ops.size();
-                ops.add(android.content.ContentProviderOperation.newInsert(CalendarContract.Events.CONTENT_URI).withValues(values(e, cal, true)).build());
-                for (int[] a : e.alarms) ops.add(android.content.ContentProviderOperation.newInsert(CalendarContract.Reminders.CONTENT_URI)
+                ops.add(ContentProviderOperation.newInsert(CalendarContract.Events.CONTENT_URI).withValues(values(e, cal, true)).build());
+                for (int[] a : e.alarms) ops.add(ContentProviderOperation.newInsert(CalendarContract.Reminders.CONTENT_URI)
                     .withValueBackReference(CalendarContract.Reminders.EVENT_ID, idx)
                     .withValue(CalendarContract.Reminders.METHOD, a[0]).withValue(CalendarContract.Reminders.MINUTES, a[1]).build());
                 if (e.watchUid != null) inserted.add(new Object[]{ idx, e.watchUid });
             } else if (e.repeat) {                                           // one instance of a recurring event: an exception
-                android.content.ContentValues v = e.deleted ? new android.content.ContentValues() : values(e, cal, false);
+                ContentValues v = e.deleted ? new ContentValues() : values(e, cal, false);
                 v.put(CalendarContract.Events.ORIGINAL_INSTANCE_TIME, e.originalStart);
                 if (e.deleted) v.put(CalendarContract.Events.STATUS, CalendarContract.Events.STATUS_CANCELED);
                 v.remove(CalendarContract.Events.CALENDAR_ID);
                 int exIdx = ops.size();
-                ops.add(android.content.ContentProviderOperation.newInsert(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_EXCEPTION_URI, e.uid)).withValues(v).build());
-                if (!e.deleted) for (int[] a : e.alarms) ops.add(android.content.ContentProviderOperation.newInsert(CalendarContract.Reminders.CONTENT_URI)   // the instance's own alarms
+                ops.add(ContentProviderOperation.newInsert(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_EXCEPTION_URI, e.uid)).withValues(v).build());
+                if (!e.deleted) for (int[] a : e.alarms) ops.add(ContentProviderOperation.newInsert(CalendarContract.Reminders.CONTENT_URI)   // the instance's own alarms
                     .withValueBackReference(CalendarContract.Reminders.EVENT_ID, exIdx)
                     .withValue(CalendarContract.Reminders.METHOD, a[0]).withValue(CalendarContract.Reminders.MINUTES, a[1]).build());
             } else if (e.deleted) {
-                ops.add(android.content.ContentProviderOperation.newDelete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, e.uid)).build());
+                ops.add(ContentProviderOperation.newDelete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, e.uid)).build());
             } else {
-                android.content.ContentValues v = values(e, cal, false); v.remove(CalendarContract.Events.CALENDAR_ID);
-                ops.add(android.content.ContentProviderOperation.newUpdate(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, e.uid)).withValues(v).build());
+                ContentValues v = values(e, cal, false); v.remove(CalendarContract.Events.CALENDAR_ID);
+                ops.add(ContentProviderOperation.newUpdate(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, e.uid)).withValues(v).build());
                 List<int[]> old = reminders(ctx, e.uid);
                 if (!sameAlarms(old, e.alarms)) {                            // replace reminders only if they differ
-                    ops.add(android.content.ContentProviderOperation.newDelete(CalendarContract.Reminders.CONTENT_URI)
+                    ops.add(ContentProviderOperation.newDelete(CalendarContract.Reminders.CONTENT_URI)
                         .withSelection(CalendarContract.Reminders.EVENT_ID + "=?", new String[]{ Long.toString(e.uid) }).build());
-                    for (int[] a : e.alarms) ops.add(android.content.ContentProviderOperation.newInsert(CalendarContract.Reminders.CONTENT_URI)
+                    for (int[] a : e.alarms) ops.add(ContentProviderOperation.newInsert(CalendarContract.Reminders.CONTENT_URI)
                         .withValue(CalendarContract.Reminders.EVENT_ID, e.uid).withValue(CalendarContract.Reminders.METHOD, a[0]).withValue(CalendarContract.Reminders.MINUTES, a[1]).build());
                 }
             }
         }
         if (ops.isEmpty()) return;
         try {
-            android.content.ContentProviderResult[] r = ctx.getContentResolver().applyBatch(CalendarContract.AUTHORITY, ops);
+            ContentProviderResult[] r = ctx.getContentResolver().applyBatch(CalendarContract.AUTHORITY, ops);
             for (Object[] x : inserted) { Uri u = r[(Integer) x[0]].uri; if (u != null) mapWatchUid(ctx, ContentUris.parseId(u), (String) x[1]); }
             Log.i(TAG, "applied " + edits.size() + " watch calendar edit(s)");
         } catch (Exception ex) { Log.w(TAG, "apply watch edits: " + ex); }
     }
-    private static android.content.ContentValues values(CalendarCodec.Edit e, long cal, boolean insert) {
-        android.content.ContentValues v = new android.content.ContentValues();
+    private static ContentValues values(CalendarCodec.Edit e, long cal, boolean insert) {
+        ContentValues v = new ContentValues();
         v.put(CalendarContract.Events.CALENDAR_ID, cal);
         if (e.summary != null) v.put(CalendarContract.Events.TITLE, e.summary);
         if (e.location != null) v.put(CalendarContract.Events.EVENT_LOCATION, e.location);
@@ -207,7 +215,7 @@ final class CalendarBridge {
     }
     private static boolean sameAlarms(List<int[]> a, List<int[]> b) {
         if (a.size() != b.size()) return false;
-        java.util.Set<String> x = new java.util.HashSet<>(), y = new java.util.HashSet<>();
+        Set<String> x = new HashSet<>(), y = new HashSet<>();
         for (int[] i : a) x.add(i[0] + ":" + i[1]); for (int[] i : b) y.add(i[0] + ":" + i[1]);
         return x.equals(y);
     }
@@ -220,7 +228,7 @@ final class CalendarBridge {
             if (c != null && c.moveToFirst()) id = c.getLong(0);
         } catch (Exception e) { Log.w(TAG, "default calendar: " + e); }
         try {
-            android.content.ContentValues v = new android.content.ContentValues(); v.put(CalendarContract.Calendars.VISIBLE, 1);
+            ContentValues v = new ContentValues(); v.put(CalendarContract.Calendars.VISIBLE, 1);
             ctx.getContentResolver().update(ContentUris.withAppendedId(CalendarContract.Calendars.CONTENT_URI, id), v, null, null);
         } catch (Exception ignored) {}
         return id;
@@ -259,7 +267,7 @@ final class CalendarBridge {
         synchronized (CalendarBridge.class) { sentAlerts.remove((long) notifyId); }
         if (!dismiss) { Log.i(TAG, "watch snoozed event " + eventId + " (no phone-side snooze on non-Samsung)"); return; }
         try {
-            android.content.ContentValues v = new android.content.ContentValues();
+            ContentValues v = new ContentValues();
             v.put(CalendarContract.CalendarAlerts.STATE, CalendarContract.CalendarAlerts.STATE_DISMISSED);
             int n = ctx.getContentResolver().update(CalendarContract.CalendarAlerts.CONTENT_URI, v,
                 CalendarContract.CalendarAlerts._ID + "=?", new String[]{ Integer.toString(notifyId) });
@@ -270,7 +278,7 @@ final class CalendarBridge {
     /** An alert we sent was dismissed on the phone: tell the watch (calendar-actionupdate-ind, no id). */
     private static void checkAlertsHandledOnPhone() {
         Context ctx = WatchService.appContext(); if (ctx == null) return;
-        java.util.List<Long> ids; synchronized (CalendarBridge.class) { if (sentAlerts.isEmpty()) return; ids = new java.util.ArrayList<>(sentAlerts.keySet()); }
+        List<Long> ids; synchronized (CalendarBridge.class) { if (sentAlerts.isEmpty()) return; ids = new ArrayList<>(sentAlerts.keySet()); }
         boolean handled = false;
         for (long id : ids) {
             try (Cursor c = ctx.getContentResolver().query(CalendarContract.CalendarAlerts.CONTENT_URI, new String[]{ CalendarContract.CalendarAlerts.STATE },
@@ -284,7 +292,7 @@ final class CalendarBridge {
     }
 
     /** Manifest receiver for android.intent.action.EVENT_REMINDER (exempt from implicit-broadcast limits). */
-    public static final class ReminderReceiver extends android.content.BroadcastReceiver {
+    public static final class ReminderReceiver extends BroadcastReceiver {
         @Override public void onReceive(Context ctx, Intent i) {
             long t = i.getLongExtra(CalendarContract.CalendarAlerts.ALARM_TIME, -1);
             if (t < 0 && i.getData() != null) try { t = Long.parseLong(i.getData().getLastPathSegment()); } catch (Exception ignored) {}

@@ -1,8 +1,12 @@
 package io.github.nicosp.watchbridge.app;
 
+import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.net.Uri;
+import android.provider.ContactsContract;
 import android.telecom.TelecomManager;
 import android.util.Log;
 
@@ -47,9 +51,9 @@ final class CallControl {
     /** The contact's display name for a phone number (READ_CONTACTS), or null. */
     static String contactName(Context ctx, String number) {
         if (number == null || number.isEmpty()
-            || ctx.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return null;
-        Uri u = Uri.withAppendedPath(android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number));
-        try (android.database.Cursor c = ctx.getContentResolver().query(u, new String[]{ android.provider.ContactsContract.PhoneLookup.DISPLAY_NAME }, null, null, null)) {
+            || ctx.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return null;
+        Uri u = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number));
+        try (Cursor c = ctx.getContentResolver().query(u, new String[]{ ContactsContract.PhoneLookup.DISPLAY_NAME }, null, null, null)) {
             return c != null && c.moveToFirst() ? c.getString(0) : null;
         } catch (Exception e) { Log.w(TAG, "contact lookup: " + e.getMessage()); return null; }
     }

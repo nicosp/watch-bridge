@@ -5,9 +5,12 @@ import android.content.SharedPreferences;
 
 import io.github.nicosp.watchbridge.R;
 
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** Per-feature on/off switches (so a misbehaving feature can be turned off without a rebuild). */
 final class Features {
@@ -65,7 +68,7 @@ final class Features {
 
     private static SharedPreferences p(Context c) { return c.getSharedPreferences(PREF, Context.MODE_PRIVATE); }
     /** Opt-in features (privacy): default off. */
-    private static final java.util.Set<String> OPT_IN = new java.util.HashSet<>(java.util.Arrays.asList("/system/lbs-server"));
+    private static final Set<String> OPT_IN = new HashSet<>(Arrays.asList("/system/lbs-server"));
     static final String HEALTH = "/system/watch_pedometer";
     /** Whether this phone can do the feature at all. Health sync writes to Android's Health Connect
      *  API: without it the sync is off, so the watch's health data isn't even requested. */

@@ -3,6 +3,7 @@ package io.github.nicosp.watchbridge.services;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -47,7 +48,7 @@ public final class OpenMeteo {
         c.setConnectTimeout(10_000); c.setReadTimeout(15_000);
         c.setRequestProperty("User-Agent", "WatchBridge");
         try {
-            if (c.getResponseCode() != 200) throw new java.io.IOException("Open-Meteo HTTP " + c.getResponseCode());
+            if (c.getResponseCode() != 200) throw new IOException("Open-Meteo HTTP " + c.getResponseCode());
             try (InputStream in = c.getInputStream()) { return parse(new String(in.readAllBytes(), StandardCharsets.UTF_8), System.currentTimeMillis()); }
         } finally { c.disconnect(); }
     }

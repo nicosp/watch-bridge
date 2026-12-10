@@ -3,14 +3,27 @@ package io.github.nicosp.watchbridge.simtest;
 import android.util.Log;
 
 import io.github.nicosp.watchbridge.app.secure.WsmBlobCrypto;
+import io.github.nicosp.watchbridge.services.AlarmCodec;
+import io.github.nicosp.watchbridge.services.EcgProtocol;
+import io.github.nicosp.watchbridge.services.FeatureExchange;
+import io.github.nicosp.watchbridge.services.HmJsonCodec;
+import io.github.nicosp.watchbridge.services.ShealthSync;
 import io.github.nicosp.watchbridge.transport.*;
 import io.github.nicosp.watchbridge.transport.SapMessages.*;
 import io.github.nicosp.watchbridge.transport.secure.CipherChannel;
+import io.github.nicosp.watchbridge.transport.secure.JavaWsmCrypto;
+import io.github.nicosp.watchbridge.transport.secure.WsmCrypto;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.zip.GZIPOutputStream;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * A simulated Galaxy Watch speaking the WATCH side of SAP to the real phone-side
@@ -33,8 +46,8 @@ public class SimWatch implements Runnable {
      *  "Session ID collision"). */
     private int NOTIF_SID = 11, FMP_SID = 12, HM_SID = 13, FT_CTRL_SID = 14, FT_DATA_SID = 15, CAM_SID = 16;
     private int notifAgent = -1, ftConsumer = -1;
-    private final java.util.Map<String, Integer> reopened = new java.util.HashMap<>();
-    private final java.util.Set<Integer> refused = new java.util.HashSet<>();
+    private final Map<String, Integer> reopened = new HashMap<>();
+    private final Set<Integer> refused = new HashSet<>();
     /** Camera remote: the watch's Camera Controller is the consumer of the phone's /wearable/cameracontrol (ch 127). */
     static final int WATCH_CAM_CONSUMER = 31341;
     /** ECG: the watch's ECG app provides /app/health/samd/ecg (ch 992); the phone consumes and opens it (services/ecg/ECG.md). */
@@ -53,8 +66,8 @@ public class SimWatch implements Runnable {
         byte[] r = new byte[4 + d.length]; r[0] = (byte) r.length; r[1] = (byte) main; r[2] = (byte) sub; r[3] = (byte) type;
         System.arraycopy(d, 0, r, 4, d.length); return r;
     }
-    private static byte[] feCat(byte[]... rs) { java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream(); for (byte[] r : rs) o.writeBytes(r); return o.toByteArray(); }
-    private int ecgSid = -1; private boolean ecgOk, ecgSyncSent, ecgRejectedOnce; private final java.util.Set<String> ecgSeen = new java.util.LinkedHashSet<>();   // 13-15: host manager, SAFT
+    private static byte[] feCat(byte[]... rs) { ByteArrayOutputStream o = new ByteArrayOutputStream(); for (byte[] r : rs) o.writeBytes(r); return o.toByteArray(); }
+    private int ecgSid = -1; private boolean ecgOk, ecgSyncSent, ecgRejectedOnce; private final Set<String> ecgSeen = new LinkedHashSet<>();   // 13-15: host manager, SAFT
     /** SAFT: the watch sends (its provider opens our consumer, sids 14/15 = ch 100/101) and receives (its consumer). */
     static final int WATCH_FT_PROVIDER = 31341, WATCH_FT_CONSUMER = 31342;
     public static final String SAFT_W2P_NAME = "Voice 001.m4a", SAFT_P2W_NAME = "phone.jpg";
@@ -69,8 +82,8 @@ public class SimWatch implements Runnable {
         Sess(String p, int q, CipherChannel c) { profile = p; qos = q; cipher = c; } }
 
     private final InputStream in; private final OutputStream out;
-    private io.github.nicosp.watchbridge.transport.secure.WsmCrypto wsm; private final boolean javaWsm; private int fmpAgent = -1, hmAgent = -1, camAgent = -1; private boolean fmpOk, camOk, camShot;
-    private final java.util.List<String> camSeen = new java.util.ArrayList<>(); private boolean camPlain = true;
+    private WsmCrypto wsm; private final boolean javaWsm; private int fmpAgent = -1, hmAgent = -1, camAgent = -1; private boolean fmpOk, camOk, camShot;
+    private final List<String> camSeen = new ArrayList<>(); private boolean camPlain = true;
     /** Package install (services/packages/INSTALL.md): the phone's request id, the file it named, and the end result. */
     private String instReqId, instPath; private boolean instOk, instFile, faceSet, faceOrdered, faceRemoved; private String faceOrder; private Sess hmSess;
     static final String INSTALL_PKG = "com.example.face";
@@ -81,8 +94,8 @@ public class SimWatch implements Runnable {
         + "<item><AppName>Extra</AppName><PackageName>" + FACE_C + "</PackageName><ImageFileName>c.png</ImageFileName><PreLoad>false</PreLoad></item></ClockList>";
     private boolean crc; private int lenSize = 2; private int negVersion; private String phoneId; private int phoneServiceCount = -1, ownServiceCount = -1; private boolean capQuerySent; private boolean bigSeen; private int w2pLastSeq; private boolean dropped, nakSent, w2pSent, alarmPushOk, healthCap, healthRsp, healthReq, hmOk, hmHostStatusSecure; private int pedoSid;
     private boolean saftW2P, saftP2W, saftZ, saftPlain, oobeAgree, oobeInit; private int oobeEula;
-    static final java.util.Set<String> FORBIDDEN_SEEN = new java.util.HashSet<>(java.util.Arrays.asList(
-        "mgr_reset_device_req", "mgr_factory_reset_device_req", "mgr_reactivationlock_unlock_req", "mgr_reactivationlock_set_req", "mgr_restore_start", "mgr_eula_screen_launched_req")); private int ftConsumerAgent = -1; private int p2wCtrlSid = -1; private long p2wSize; private String p2wName; private final java.io.ByteArrayOutputStream p2wData = new java.io.ByteArrayOutputStream();
+    static final Set<String> FORBIDDEN_SEEN = new HashSet<>(Arrays.asList(
+        "mgr_reset_device_req", "mgr_factory_reset_device_req", "mgr_reactivationlock_unlock_req", "mgr_reactivationlock_set_req", "mgr_restore_start", "mgr_eula_screen_launched_req")); private int ftConsumerAgent = -1; private int p2wCtrlSid = -1; private long p2wSize; private String p2wName; private final ByteArrayOutputStream p2wData = new ByteArrayOutputStream();
     private final SapReliability.Receiver notifRx = new SapReliability.Receiver();
     private final Map<Integer, Sess> sessions = new HashMap<>();
 
@@ -156,7 +169,7 @@ public class SimWatch implements Runnable {
         // Samsung identity convention: the server's identity first. The watch is the server in the
         // normal flow and its identity is its peer id (version >= 770): Server(watchId, phoneId).
         if (javaWsm && v1) throw new IllegalStateException("SIM FAIL the open-source WSM has no v1: run this profile with Samsung's library");
-        if (javaWsm) wsm = io.github.nicosp.watchbridge.transport.secure.JavaWsmCrypto.forSimulatedWatch(PEER_ID, phoneId);   // already the server
+        if (javaWsm) wsm = JavaWsmCrypto.forSimulatedWatch(PEER_ID, phoneId);   // already the server
         else { wsm = new WsmBlobCrypto(phoneId, PEER_ID, v1 ? 1 : 2); wsm.switchToServer(); }
         if (v1) writeRaw(SapMessages.securityFrame(0x10, 0, wsm.serverClientChallenge(new byte[0])));
         else {
@@ -233,7 +246,7 @@ public class SimWatch implements Runnable {
                 if (d == null) continue;
                 if (d.length < 2 || d[0] != 0 || d[1] != 0) { Log.e(T, "HM_FAIL missing 00 00 header"); continue; }
                 String j = new String(d, 2, d.length - 2, StandardCharsets.UTF_8);
-                String id = io.github.nicosp.watchbridge.services.HmJsonCodec.peekMsgId(d.length > 2 ? Arrays.copyOfRange(d, 2, d.length) : new byte[0]);
+                String id = HmJsonCodec.peekMsgId(d.length > 2 ? Arrays.copyOfRange(d, 2, d.length) : new byte[0]);
                 Log.i(T, "HM <- " + id + (enc ? " [secure]" : " [plain]"));
                 boolean oobe = mode.equals("oobe");                      // a factory-fresh watch, Reactivation Lock off
                 if (FORBIDDEN_SEEN.contains(id)) Log.e(T, "OOBE_FAIL forbidden message received: " + id);
@@ -256,7 +269,7 @@ public class SimWatch implements Runnable {
                     hmOk = ok && hmHostStatusSecure; if (hmOk) Log.i(T, "HM_CONNECTED_OK (first-time setup)");
                 }
                 else if ("mgr_wapps_install_req".equals(id)) {             // install a package: ask for its file
-                    org.json.JSONObject q = new org.json.JSONObject(j);
+                    JSONObject q = new JSONObject(j);
                     boolean fields = !enc && "null".equals(q.optString("packageName")) && "null".equals(q.optString("appData")) && q.optInt("from_where") == 1
                         && q.optString("reqID").startsWith("requestId_") && q.optString("filePath").contains("tizenapp_");
                     instReqId = q.optString("reqID"); instPath = q.optString("filePath"); hmSess = s;
@@ -264,13 +277,13 @@ public class SimWatch implements Runnable {
                     hm("{\"msgId\":\"mgr_wapps_install_data_req\",\"deviceid\":\"" + WATCH + "\",\"result\":\"" + instReqId + "\",\"reason\":0}", s);
                 }
                 else if (!oobe && "mgr_clockslist_req".equals(id))
-                    hm(new org.json.JSONObject().put("msgId", "mgr_clockslist_res").put("deviceid", WATCH).put("clocklistname", "clocklist.xml").put("clocklist", faceRemoved ? FACE_LIST.replaceAll("<item><AppName>Extra</AppName>.*?</item>", "") : FACE_LIST).toString(), s);
+                    hm(new JSONObject().put("msgId", "mgr_clockslist_res").put("deviceid", WATCH).put("clocklistname", "clocklist.xml").put("clocklist", faceRemoved ? FACE_LIST.replaceAll("<item><AppName>Extra</AppName>.*?</item>", "") : FACE_LIST).toString(), s);
                 else if (!oobe && "mgr_clocks_order_req".equals(id))
-                    hm(new org.json.JSONObject().put("msgId", "mgr_clocks_order_res").put("deviceid", WATCH)
+                    hm(new JSONObject().put("msgId", "mgr_clocks_order_res").put("deviceid", WATCH)
                         .put("data", faceOrder != null ? faceOrder : "<Items><PackageName>" + FACE_B + "</PackageName><PackageName>" + FACE_A + "</PackageName></Items>").toString(), s);
                 else if (!oobe && "mgr_apps_icon_req".equals(id))
-                    hm(new org.json.JSONObject().put("msgId", "mgr_apps_icon_res").put("deviceid", WATCH).put("imagenamearray", new org.json.JSONArray().put("a.png").put("other_app.png"))
-                        .put("imagedataarray", new org.json.JSONArray().put(java.util.Base64.getEncoder().encodeToString(saftPayload("icon", 300))).put("AAAA")).toString(), s);
+                    hm(new JSONObject().put("msgId", "mgr_apps_icon_res").put("deviceid", WATCH).put("imagenamearray", new JSONArray().put("a.png").put("other_app.png"))
+                        .put("imagedataarray", new JSONArray().put(Base64.getEncoder().encodeToString(saftPayload("icon", 300))).put("AAAA")).toString(), s);
                 else if ("mgr_clock_set_idle_req".equals(id)) {
                     boolean ok = !enc && j.contains("\"pkgName\":\"" + FACE_B + "\"");
                     Log.i(T, (ok ? "FACE_SET_REQ_OK" : "FACE_SET_REQ_FAIL") + " " + j); faceSet = true;
@@ -280,10 +293,10 @@ public class SimWatch implements Runnable {
                     boolean ok = !enc && j.replace("\\/", "/").contains("<Items><PackageName>" + FACE_A + "</PackageName><PackageName>" + FACE_B + "</PackageName><PackageName>" + FACE_C + "</PackageName></Items>")
                         && j.replace("\\/", "/").contains("<TotalCount>3</TotalCount>");
                     Log.i(T, (ok ? "FACE_ORDER_REQ_OK" : "FACE_ORDER_REQ_FAIL") + " " + j); faceOrdered = true;
-                    faceOrder = new org.json.JSONObject(j).optString("data");          // the watch keeps it
+                    faceOrder = new JSONObject(j).optString("data");          // the watch keeps it
                 }
                 else if ("mgr_wapps_uninstall_req".equals(id)) {           // only for a face the user installed
-                    org.json.JSONObject q = new org.json.JSONObject(j);
+                    JSONObject q = new JSONObject(j);
                     boolean ok = !enc && FACE_C.equals(q.optString("packageName")) && "null".equals(q.optString("companion_packageName"));
                     Log.i(T, (ok ? "FACE_REMOVE_REQ_OK" : "FACE_REMOVE_REQ_FAIL") + " " + j); faceRemoved = true;
                     hm("{\"msgId\":\"mgr_wapps_uninstall_res\",\"deviceid\":\"" + WATCH + "\",\"result\":\"" + q.optString("packageName") + "\",\"reason\":1,\"errorcode\":0}", s);
@@ -318,15 +331,15 @@ public class SimWatch implements Runnable {
                 if ((fl & SapProtocol.MSGFLAG_ENCRYPTED) != 0) d = s.cipher.decrypt(d);
                 if ((fl & SapProtocol.MSGFLAG_COMPRESSED) != 0) d = SapCompression.inflate(d);
                 String txt = new String(d, StandardCharsets.UTF_8);
-                io.github.nicosp.watchbridge.services.ShealthSync.Envelope ev = txt.contains("\"sequence_num\"") ? io.github.nicosp.watchbridge.services.ShealthSync.parseEnvelope(txt) : null;
+                ShealthSync.Envelope ev = txt.contains("\"sequence_num\"") ? ShealthSync.parseEnvelope(txt) : null;
                 if (txt.contains("com.samsung.shealth.RESPONSE_CAPABILITY") && txt.contains("\"sender\":\"shealth\"")) { healthCap = true; Log.i(T, "HEALTH_CAP_OK"); }
                 else if (ev != null && ev.message.endsWith("RESPONSE") && ev.seq == 5) {
-                    String b = io.github.nicosp.watchbridge.services.ShealthSync.decodeBody(ev.body);
+                    String b = ShealthSync.decodeBody(ev.body);
                     // reply form per watch: below 4.51 {"SYNC_RESPONSE":"SUCCESS_REQUEST"}; 4.01 named REMOTE_RESPONSE
                     boolean nameOk = Math.abs(pr.healthMessage() - 4.01) < 1e-4 ? "com.samsung.android.shealth.REMOTE_RESPONSE".equals(ev.message) : "RESPONSE".equals(ev.message);
                     boolean bodyOk = pr.olderHealth() ? b.replace(" ", "").equals("{\"SYNC_RESPONSE\":\"SUCCESS_REQUEST\"}") : b.contains("\"result\":\"SUCCESS\"");
                     healthRsp = nameOk && bodyOk; Log.i(T, (healthRsp ? "HEALTH_SYNC_RSP_OK " : "HEALTH_SYNC_RSP_FAIL ") + ev.message + " " + b);
-                } else if (ev != null && ev.message.endsWith("REQUEST") && io.github.nicosp.watchbridge.services.ShealthSync.decodeBody(ev.body).contains("REQUEST_DATA")) {
+                } else if (ev != null && ev.message.endsWith("REQUEST") && ShealthSync.decodeBody(ev.body).contains("REQUEST_DATA")) {
                     healthReqSeen = true;
                     // below 4.51 Samsung Health sends no REQUEST_DATA (PROTOCOL_NOT_SUPPORT)
                     if (pr.olderHealth()) Log.e(T, "HEALTH_REQUEST_DATA_FAIL the phone asked an older watch for data");
@@ -338,28 +351,28 @@ public class SimWatch implements Runnable {
                 byte[] msg = m[0]; int fl = msg[0] & 0xFF; byte[] d = Arrays.copyOfRange(msg, 1, msg.length);
                 boolean enc = (fl & SapProtocol.MSGFLAG_ENCRYPTED) != 0;
                 if (enc) d = s.cipher.decrypt(d);
-                io.github.nicosp.watchbridge.services.EcgProtocol.Envelope ev = io.github.nicosp.watchbridge.services.EcgProtocol.Envelope.parse(d);
+                EcgProtocol.Envelope ev = EcgProtocol.Envelope.parse(d);
                 if (ev == null) { Log.e(T, "ECG_FAIL not an envelope"); continue; }
                 if (!enc) Log.e(T, "ECG_FAIL the phone sent plain (Samsung Health Monitor uses secureSend)");
                 if (ev.isControl()) {
-                    String a = io.github.nicosp.watchbridge.services.EcgProtocol.action(ev);
+                    String a = EcgProtocol.action(ev);
                     ecgSeen.add(ev.message + ":" + a);
                     Log.i(T, "ECG phone sent " + ev.message + " " + a + " seq " + ev.seq);
-                    if (!ecgSyncSent && ecgSeen.containsAll(java.util.List.of("RESPONSE:information", "REQUEST:terms_and_condition", "REQUEST:update", "REQUEST:onboarding"))) {
+                    if (!ecgSyncSent && ecgSeen.containsAll(List.of("RESPONSE:information", "REQUEST:terms_and_condition", "REQUEST:update", "REQUEST:onboarding"))) {
                         ecgSyncSent = true;                                   // onboarded: record, and push it to the phone
-                        org.json.JSONArray wave = new org.json.JSONArray(); for (int i = 0; i < 15000; i++) wave.put(Math.round(Math.sin(i * 2 * Math.PI / 500) * 800) / 1000.0);
-                        org.json.JSONObject rec = new org.json.JSONObject().put("datauuid", "sim-ecg-1").put("deviceuuid", "sim").put("start_time", 1795000000000L)
+                        JSONArray wave = new JSONArray(); for (int i = 0; i < 15000; i++) wave.put(Math.round(Math.sin(i * 2 * Math.PI / 500) * 800) / 1000.0);
+                        JSONObject rec = new JSONObject().put("datauuid", "sim-ecg-1").put("deviceuuid", "sim").put("start_time", 1795000000000L)
                             .put("time_offset", 0).put("sample_rate", 500.0).put("avg_hr", 60).put("classification", 1).put("ecg_app_version", "1.3.0")
-                            .put("report", new org.json.JSONObject().put("value", wave).toString());
-                        org.json.JSONObject ecgBody = new org.json.JSONObject()
-                            .put("message_info", new org.json.JSONObject().put("action", "SYNC_DATA").put("type", "REQUEST").put("id", 77))
-                            .put("device_info", new org.json.JSONObject().put("device", pr.model).put("is_last_chunk", true))
-                            .put("data", new org.json.JSONArray().put(new org.json.JSONObject().put("com.samsung.health.ecg", new org.json.JSONArray().put(rec))));
+                            .put("report", new JSONObject().put("value", wave).toString());
+                        JSONObject ecgBody = new JSONObject()
+                            .put("message_info", new JSONObject().put("action", "SYNC_DATA").put("type", "REQUEST").put("id", 77))
+                            .put("device_info", new JSONObject().put("device", pr.model).put("is_last_chunk", true))
+                            .put("data", new JSONArray().put(new JSONObject().put("com.samsung.health.ecg", new JSONArray().put(rec))));
                         ecgSend(ecgEnvelope("REQUEST", 30, "DATA", ecgBody));
                         Log.i(T, "ECG sent a 30 s recording");
                     }
-                } else if (io.github.nicosp.watchbridge.services.EcgProtocol.isSync(ev)) {
-                    org.json.JSONObject mi = ev.body.optJSONObject("message_info");
+                } else if (EcgProtocol.isSync(ev)) {
+                    JSONObject mi = ev.body.optJSONObject("message_info");
                     ecgOk = "RESPONSE".equals(ev.message) && ev.seq == 30 && mi.optInt("id") == 77 && "SUCCESS".equals(mi.optString("result")) && enc;
                     Log.i(T, (ecgOk ? "ECG_OK" : "ECG_FAIL") + " sync reply " + mi + " after " + ecgSeen);
                 }
@@ -367,9 +380,9 @@ public class SimWatch implements Runnable {
             }
             if (s.profile.equals("/system/bcmservice")) {                  // feature exchange, as a real SM-R850
                 byte[] msg = m[0]; byte[] d = Arrays.copyOfRange(msg, 1, msg.length);
-                java.util.List<io.github.nicosp.watchbridge.services.FeatureExchange.Record> in = io.github.nicosp.watchbridge.services.FeatureExchange.parse(d);
+                List<FeatureExchange.Record> in = FeatureExchange.parse(d);
                 boolean phoneAsks = false, bt = false, svc = false, man = false;
-                for (io.github.nicosp.watchbridge.services.FeatureExchange.Record r : in) {
+                for (FeatureExchange.Record r : in) {
                     phoneAsks |= r.type == 1;
                     bt |= r.main == 2 && r.sub == 1 && r.type == 2 && r.data.length == 1;
                     svc |= r.main == 2 && r.sub == 5 && r.type == 2 && r.data.length == 1;
@@ -401,13 +414,13 @@ public class SimWatch implements Runnable {
             if (s.profile.equals("/wearable/cameracontrol")) {                // camera remote: the phone's replies, in order
                 byte[] msg = m[0]; int fl = msg[0] & 0xFF; byte[] d = Arrays.copyOfRange(msg, 1, msg.length);
                 if ((fl & SapProtocol.MSGFLAG_ENCRYPTED) != 0) { d = s.cipher.decrypt(d); camPlain = false; }
-                String id = new org.json.JSONObject(new String(d, StandardCharsets.UTF_8)).optString("msgId");
+                String id = new JSONObject(new String(d, StandardCharsets.UTF_8)).optString("msgId");
                 camSeen.add(id);
                 if (id.equals("on-camera-started") && !camShot) {           // camera ready: press the shutter
                     camShot = true; camSend(s, "{\"msgId\":\"request-take-picture\"}");
                 }
                 if (id.equals("on-update-thumbnail")) {
-                    java.util.List<String> want = java.util.List.of("on-wfd-frequency", "screen-unlocked", "on-camera-started", "on-start-capture", "on-picture-taken", "on-update-thumbnail");
+                    List<String> want = List.of("on-wfd-frequency", "screen-unlocked", "on-camera-started", "on-start-capture", "on-picture-taken", "on-update-thumbnail");
                     int at = 0; for (String x : camSeen) if (at < want.size() && x.equals(want.get(at))) at++;
                     camOk = at == want.size() && camPlain && camSeen.contains("on-set-zoom-range") && camSeen.contains("camera-af-supported");
                     Log.i(T, (camOk ? "CAM_OK" : "CAM_FAIL") + " phone sent " + camSeen + (camPlain ? " (plain, as Samsung)" : " (ENCRYPTED: Samsung sends plain)"));
@@ -456,7 +469,7 @@ public class SimWatch implements Runnable {
                 framed(0, NOTIF_SID, small);
                 framed(0, NOTIF_SID, small);                         // duplicate (as after a lost ack): phone must deliver once
                 Log.i(T, "SIM sent duplicate of seq " + (s.outSeq - 1));
-                java.util.List<byte[]> ps = SapFragments.split(big("watch").getBytes(StandardCharsets.UTF_8), SapFragments.pieceSize(SSDU, true));
+                List<byte[]> ps = SapFragments.split(big("watch").getBytes(StandardCharsets.UTF_8), SapFragments.pieceSize(SSDU, true));
                 int zc = 0;
                 for (int i = 0; i < ps.size(); i++) {
                     int h = SapFragments.bits(i, ps.size()) | SapProtocol.MSGFLAG_ENCRYPTED; byte[] d = ps.get(i);
@@ -480,7 +493,7 @@ public class SimWatch implements Runnable {
             return;
         }
         String j = new String(d, StandardCharsets.UTF_8);
-        org.json.JSONObject o = new org.json.JSONObject(j); String id = o.getString("msgId");
+        JSONObject o = new JSONObject(j); String id = o.getString("msgId");
         Log.i(T, "SAFT <- " + id + " on session " + sid);
         if (id.equals("filetransfer-setup-rsp") && sid == FT_CTRL_SID) {          // phone accepted our file: now the data
             if (o.getInt("result") != 0) { Log.e(T, "SAFT_W2P_FAIL refused " + j); return; }
@@ -516,27 +529,27 @@ public class SimWatch implements Runnable {
     /** Plain message on a SAFT session, split into SAP pieces. */
     private void saftSend(int sid, byte[] msg) throws Exception {
         Sess s = sessions.get(sid); boolean seqOn = SapMessages.hasSeq(s.qos, negVersion, 2);
-        java.util.List<byte[]> ps = SapFragments.split(msg, SapFragments.pieceSize(SSDU, false));
+        List<byte[]> ps = SapFragments.split(msg, SapFragments.pieceSize(SSDU, false));
         for (int i = 0; i < ps.size(); i++) framed(0, sid, SapMessages.wrapData(seqOn, s.outSeq++, SapMessages.withFlags(SapFragments.bits(i, ps.size()), ps.get(i))));
     }
 
     static String gzipBase64(String s) {
         try {
-            java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
-            try (java.util.zip.GZIPOutputStream g = new java.util.zip.GZIPOutputStream(o)) { g.write(s.getBytes(StandardCharsets.UTF_8)); }
-            return java.util.Base64.getEncoder().encodeToString(o.toByteArray());
-        } catch (java.io.IOException e) { throw new RuntimeException(e); }
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            try (GZIPOutputStream g = new GZIPOutputStream(o)) { g.write(s.getBytes(StandardCharsets.UTF_8)); }
+            return Base64.getEncoder().encodeToString(o.toByteArray());
+        } catch (IOException e) { throw new RuntimeException(e); }
     }
     /** Host-manager reply from the watch: 00 00 header + JSON, plain send. */
-    private byte[] ecgEnvelope(String message, int seq, String type, org.json.JSONObject body) throws Exception {
-        io.github.nicosp.watchbridge.services.EcgProtocol.Envelope e = new io.github.nicosp.watchbridge.services.EcgProtocol.Envelope();
-        e.message = message; e.sender = io.github.nicosp.watchbridge.services.EcgProtocol.WATCH_ID; e.receiver = io.github.nicosp.watchbridge.services.EcgProtocol.PHONE_ID;
+    private byte[] ecgEnvelope(String message, int seq, String type, JSONObject body) throws Exception {
+        EcgProtocol.Envelope e = new EcgProtocol.Envelope();
+        e.message = message; e.sender = EcgProtocol.WATCH_ID; e.receiver = EcgProtocol.PHONE_ID;
         e.seq = seq; e.type = type; e.body = body;
         return e.toBytes();
     }
     private void ecgSend(byte[] m) throws Exception {
         Sess es = sessions.get(ecgSid);                                   // a recording takes several pieces, each encrypted
-        java.util.List<byte[]> ps = SapFragments.split(m, SapFragments.pieceSize(SSDU, true));
+        List<byte[]> ps = SapFragments.split(m, SapFragments.pieceSize(SSDU, true));
         for (int i = 0; i < ps.size(); i++)
             framed(0, ecgSid, SapMessages.wrapData(false, 0, SapMessages.withFlags(SapFragments.bits(i, ps.size()) | SapProtocol.MSGFLAG_ENCRYPTED, es.cipher.encrypt(ps.get(i)))));
     }
@@ -595,7 +608,7 @@ public class SimWatch implements Runnable {
                 String sentBody = mv < 5.01 ? gzipBase64(body) : body;                 // below 5.01 bodies are compressed
                 String msgName = Math.abs(mv - 4.01) < 1e-4 ? "com.samsung.tizengear.shealth.REMOTE_REQUEST" : "REQUEST";
                 String env = "{\"message\":\"" + msgName + "\",\"sender\":\"com.samsung.wearable.shealth.syncmanager\",\"receiver\":\"com.samsung.android.app.shealth.wearable.syncmanager\","
-                    + "\"version\":" + mv + ",\"device\":\"" + pr.healthDeviceType + "\",\"sequence_num\":5,\"type\":\"DATA\",\"body\":" + io.github.nicosp.watchbridge.services.AlarmCodec.quote(sentBody) + "}";
+                    + "\"version\":" + mv + ",\"device\":\"" + pr.healthDeviceType + "\",\"sequence_num\":5,\"type\":\"DATA\",\"body\":" + AlarmCodec.quote(sentBody) + "}";
                 for (String m2 : new String[]{ cap, env })
                     framed(0, pedoSid, SapMessages.wrapData(false, 0, SapMessages.withFlags(SapProtocol.MSGFLAG_ENCRYPTED, ps.cipher.encrypt(m2.getBytes(StandardCharsets.UTF_8)))));
                 Log.i(T, "sent health capability + SYNC_DATA (seq 5)");
@@ -604,7 +617,7 @@ public class SimWatch implements Runnable {
                 ecgSid = q.channels.get(0).sessionId;
                 boolean ok = q.acceptorId == WATCH_ECG_PROVIDER && q.channels.size() == 1 && q.channels.get(0).channelId == 992;
                 Log.i(T, (ok ? "ECG_CONN_OK" : "ECG_CONN_FAIL") + " acceptor=" + q.acceptorId + " channels=" + q.channels.size());
-                org.json.JSONObject info = io.github.nicosp.watchbridge.services.EcgProtocol.control("request", "information", new org.json.JSONObject()
+                JSONObject info = EcgProtocol.control("request", "information", new JSONObject()
                     .put("device_id", "sim").put("device_name", "Galaxy Watch3 (sim)").put("app_version", "1.3.0").put("tnc", false).put("wrist_position", "").put("system_wrist", "left"));
                 ecgSend(ecgEnvelope("REQUEST", 12, "MESSAGE", info));
             }
@@ -691,8 +704,8 @@ public class SimWatch implements Runnable {
 
     /** A session number free on this connection: the preferred one, else a random one (as Samsung). */
     private int pick(int preferred, int... notThese) {
-        java.util.Set<Integer> no = new java.util.HashSet<>(); for (int x : notThese) no.add(x);
-        int id = preferred; java.util.Random rng = new java.util.Random();
+        Set<Integer> no = new HashSet<>(); for (int x : notThese) no.add(x);
+        int id = preferred; Random rng = new Random();
         while (sessions.containsKey(id) || no.contains(id) || refused.contains(id) || id == CAP_SID) id = rng.nextInt(990) + 17;
         return id;
     }

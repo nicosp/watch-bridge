@@ -1,6 +1,8 @@
 package com.example.wsmtest;
 import android.app.Activity; import android.content.Intent; import android.os.Bundle; import android.util.Log;
 import com.sec.android.WSM.*;
+
+import java.util.Arrays;
 public class MainActivity extends Activity {
     static final String T="WSMTEST";
     static final String SERVER="34:14:5F:00:11:22", CLIENT="AA:BB:CC:DD:EE:FF";
@@ -40,11 +42,11 @@ public class MainActivity extends Activity {
                 byte[] msg = "hello-from-client".getBytes();
                 byte[] buf = new byte[msg.length+128]; System.arraycopy(msg,0,buf,0,msg.length);
                 int clen = cc.encrypt(buf, 0, msg.length);
-                byte[] ct = java.util.Arrays.copyOf(buf, clen);
+                byte[] ct = Arrays.copyOf(buf, clen);
                 Log.i(T,"[client] encrypted "+msg.length+"b -> "+clen+"b ct="+hex(ct));
                 Chan.send("d1", ct);
                 byte[] rep = Chan.recv("d2", 10000);
-                byte[] rbuf = java.util.Arrays.copyOf(rep, rep.length);
+                byte[] rbuf = Arrays.copyOf(rep, rep.length);
                 int rlen = cc.decrypt(rbuf, 0, rep.length);
                 String rtext = new String(rbuf, 0, rlen);
                 Log.i(T,"[client] decrypted reply: \""+rtext+"\"");

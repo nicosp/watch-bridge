@@ -120,7 +120,7 @@ public class AlarmTests {
 
                 // ALARM.md:35-41: Samsung checks action-req before notification-req.
         ok("kind: action-req wins when the text also contains notification-req (Samsung's order)",
-            AlarmCodec.ACTION_REQ.equals(AlarmCodec.kind("{\"msgId\":\"alarm-action-req\",\"id\":1,\"action\":\"alarm-notification-req\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+            AlarmCodec.ACTION_REQ.equals(AlarmCodec.kind("{\"msgId\":\"alarm-action-req\",\"id\":1,\"action\":\"alarm-notification-req\"}".getBytes(StandardCharsets.UTF_8))));
 System.out.println(); System.out.println("RESULT: " + pass + " passed, " + fail + " failed");
         if (fail > 0) System.exit(1);
     }

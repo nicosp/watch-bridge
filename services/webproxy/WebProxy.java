@@ -7,12 +7,18 @@ import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * /system/webproxy: internet for the watch through the phone, as Samsung's sawebproxy (spec:
@@ -31,7 +37,7 @@ public final class WebProxy {
     public static final int CHUNK = 30720;                       // MAX_CLIENT_RX_DATA_SIZE_BT
     public static final String ESTABLISHED = "HTTP/1.1 200 Connection established\r\n\r\n";
     public static final String SPECIAL_HOST = "com.samsung.accessory.sawebproxy";   // PRE_HIPRI_REQUEST: open nothing
-    static final java.util.Set<String> METHODS = new java.util.HashSet<>(java.util.Arrays.asList("GET", "POST", "CONNECT", "OPTIONS", "HEAD", "PUT", "DELETE", "TRACE"));
+    static final Set<String> METHODS = new HashSet<>(Arrays.asList("GET", "POST", "CONNECT", "OPTIONS", "HEAD", "PUT", "DELETE", "TRACE"));
 
     /** Sends one frame to the watch (may block: that is our back-pressure). */
     public interface Out { void send(byte[] frame) throws Exception; }
@@ -76,7 +82,7 @@ public final class WebProxy {
                 if (r.host.startsWith("[") && r.host.endsWith("]")) r.host = r.host.substring(1, r.host.length() - 1);
                 else if (r.host.contains(":")) return null;                         // bare IPv6 without brackets is ambiguous
             } else {
-                java.net.URL u = new java.net.URL(parts[1]);
+                URL u = new URL(parts[1]);
                 if (!"http".equalsIgnoreCase(u.getProtocol())) return null;
                 r.host = u.getHost(); r.port = u.getPort() == -1 ? u.getDefaultPort() : u.getPort();
                 r.path = u.getFile().isEmpty() ? "/" : u.getFile();
@@ -94,7 +100,7 @@ public final class WebProxy {
 
     /** Default policy: public unicast addresses only; ports 80/443 (plus extras). */
     public static Policy publicOnly(int... extraPorts) {
-        java.util.Set<Integer> ports = new java.util.HashSet<>(java.util.Arrays.asList(80, 443));
+        Set<Integer> ports = new HashSet<>(Arrays.asList(80, 443));
         for (int x : extraPorts) ports.add(x);
         return (a, port) -> ports.contains(port) && isPublic(a);
     }
@@ -116,7 +122,7 @@ public final class WebProxy {
             if (x == 0xFE && (b[1] & 0xC0) == 0x80) return false;                    // link-local
             boolean mapped = true; for (int i = 0; i < 10; i++) mapped &= b[i] == 0;
             if (mapped && (b[10] & 0xFF) == 0xFF && (b[11] & 0xFF) == 0xFF) {        // ::ffff:a.b.c.d
-                try { return isPublic(InetAddress.getByAddress(java.util.Arrays.copyOfRange(b, 12, 16))); } catch (Exception e) { return false; }
+                try { return isPublic(InetAddress.getByAddress(Arrays.copyOfRange(b, 12, 16))); } catch (Exception e) { return false; }
             }
             if (x == 0x20 && (b[1] & 0xFF) == 0x01 && (b[2] & 0xFF) == 0x0D && (b[3] & 0xFF) == 0xB8) return false;   // documentation
             if (x == 0x00) return false;                                             // ::, ::1, other reserved
@@ -128,8 +134,8 @@ public final class WebProxy {
     // ------------------------------------------------------------------ engine
     private final class Conn {
         final int tid; final RequestLine rl; volatile Socket sock; volatile boolean closed, connected;
-        final java.util.concurrent.LinkedBlockingQueue<byte[]> q = new java.util.concurrent.LinkedBlockingQueue<>();   // to upstream, in order
-        final java.util.concurrent.atomic.AtomicLong queued = new java.util.concurrent.atomic.AtomicLong();
+        final LinkedBlockingQueue<byte[]> q = new LinkedBlockingQueue<>();   // to upstream, in order
+        final AtomicLong queued = new AtomicLong();
         Conn(int tid, RequestLine rl) { this.tid = tid; this.rl = rl; }
     }
 
@@ -137,7 +143,7 @@ public final class WebProxy {
     public void onMessage(byte[] m) {
         if (m == null || m.length < 8) return;                    // Samsung: "insufficient header", no reply
         int main = m[0] & 0xFF, sub = m[1] & 0xFF, type = m[2] & 0xFF, tid = m[3] & 0xFF;
-        byte[] p = java.util.Arrays.copyOfRange(m, 8, m.length);   // the length field is not trusted (as Samsung)
+        byte[] p = Arrays.copyOfRange(m, 8, m.length);   // the length field is not trusted (as Samsung)
         if (main == MAIN && type == T_NOTIFY && sub == SUB_NORMAL) {
             if (p.length == 0 || (p.length == 1 && p[0] == 1)) { Conn c = conns.remove(tid); if (c != null) close(c, false); }
             else log.log("webproxy: unknown notification for " + tid);

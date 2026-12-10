@@ -1,5 +1,6 @@
 package io.github.nicosp.watchbridge.app;
 
+import android.Manifest;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.location.Location;
@@ -10,6 +11,7 @@ import android.os.HandlerThread;
 import android.util.Log;
 
 import io.github.nicosp.watchbridge.services.LbsCodec;
+import io.github.nicosp.watchbridge.services.WatchRouter;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -37,14 +39,14 @@ final class LocationBridge {
     /** checkPreCondition: 4 no provider, 2 disabled (also: sharing switched off), 3 enabled. */
     static int state(Context ctx, int method) {
         String p = provider(ctx, method); if (p == null) return LbsCodec.R_NO_SERVICE;
-        if (!Features.enabled(ctx, io.github.nicosp.watchbridge.services.WatchRouter.P_LBS)) return LbsCodec.R_DISABLED;
+        if (!Features.enabled(ctx, WatchRouter.P_LBS)) return LbsCodec.R_DISABLED;
         LocationManager lm = ctx.getSystemService(LocationManager.class);
         return lm.isProviderEnabled(p) ? LbsCodec.R_ENABLED : LbsCodec.R_DISABLED;
     }
     static boolean permitted(Context ctx, int method) {
-        String perm = method == LbsCodec.GPS ? android.Manifest.permission.ACCESS_FINE_LOCATION : android.Manifest.permission.ACCESS_COARSE_LOCATION;
+        String perm = method == LbsCodec.GPS ? Manifest.permission.ACCESS_FINE_LOCATION : Manifest.permission.ACCESS_COARSE_LOCATION;
         return ctx.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
-            && Features.enabled(ctx, io.github.nicosp.watchbridge.services.WatchRouter.P_LBS);
+            && Features.enabled(ctx, WatchRouter.P_LBS);
     }
     static synchronized boolean tracking(int method) { return method >= 1 && method <= 2 && listeners[method] != null; }
 

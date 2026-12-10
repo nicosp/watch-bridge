@@ -3,7 +3,11 @@ package io.github.nicosp.watchbridge.app;
 import android.util.Log;
 
 import io.github.nicosp.watchbridge.transport.SapConnection;
+import io.github.nicosp.watchbridge.transport.SapProtocol;
 import io.github.nicosp.watchbridge.transport.SapService;
+
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * A phone-side service the app pushes on. send() is asynchronous and ordered: if the
@@ -11,8 +15,8 @@ import io.github.nicosp.watchbridge.transport.SapService;
  * must never block the caller (often Android's main thread).
  */
 public class ServiceChannel {
-    private static final java.util.concurrent.ExecutorService SENDER =
-        java.util.concurrent.Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "watch-send"); t.setDaemon(true); return t; });
+    private static final ExecutorService SENDER =
+        Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "watch-send"); t.setDaemon(true); return t; });
     private final SapConnection conn;
     private final SapService service;
     private final int channelId;
@@ -33,7 +37,7 @@ public class ServiceChannel {
     public boolean isConnected() { return conn.isServiceConnected(service); }
     /** The watch's profile version for the other end of this service, (major << 8) | minor; null if unknown. */
     public Integer peerVersion() {
-        return service.role == io.github.nicosp.watchbridge.transport.SapProtocol.ROLE_PROVIDER
+        return service.role == SapProtocol.ROLE_PROVIDER
             ? conn.remoteConsumerVersion(service.profile) : conn.remoteProviderVersion(service.profile);
     }
     public SapService service() { return service; }

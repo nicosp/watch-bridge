@@ -1,6 +1,9 @@
 package io.github.nicosp.watchbridge.app;
 
+import android.app.PendingIntent;
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.health.connect.CreateMedicalDataSourceRequest;
 import android.health.connect.HealthConnectException;
 import android.health.connect.HealthConnectManager;
@@ -9,14 +12,19 @@ import android.health.connect.datatypes.FhirVersion;
 import android.health.connect.datatypes.MedicalDataSource;
 import android.health.connect.datatypes.MedicalResource;
 import android.net.Uri;
+import android.os.Build;
 import android.os.OutcomeReceiver;
 import android.util.Log;
 
+import io.github.nicosp.watchbridge.R;
 import io.github.nicosp.watchbridge.services.EcgProtocol;
 import io.github.nicosp.watchbridge.services.EcgProtocol.Recording;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
@@ -33,10 +41,10 @@ final class EcgHealthConnect {
     private EcgHealthConnect() {}
 
     static boolean available(Context c) {
-        return android.os.Build.VERSION.SDK_INT >= 36 && c.getSystemService(HealthConnectManager.class) != null;
+        return Build.VERSION.SDK_INT >= 36 && c.getSystemService(HealthConnectManager.class) != null;
     }
     static boolean permitted(Context c) {
-        return available(c) && c.checkSelfPermission(PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        return available(c) && c.checkSelfPermission(PERMISSION) == PackageManager.PERMISSION_GRANTED;
     }
 
     /** Write (or replace) the recordings; done gets null on success, else the reason. Any thread. */
@@ -44,12 +52,12 @@ final class EcgHealthConnect {
         Context c = ctx.getApplicationContext();
         List<String> ids = new ArrayList<>(); for (Recording r : recs) ids.add(EcgStore.id(r));
         Consumer<String> d = err -> {                                     // keep track of what isn't saved yet
-            if (err == null) EcgConsent.hcPending(c, java.util.Collections.emptyList(), ids);
-            else { Log.w(TAG, "not saved: " + err); if (EcgConsent.healthConnect(c)) EcgConsent.hcPending(c, ids, java.util.Collections.emptyList()); }
+            if (err == null) EcgConsent.hcPending(c, Collections.emptyList(), ids);
+            else { Log.w(TAG, "not saved: " + err); if (EcgConsent.healthConnect(c)) EcgConsent.hcPending(c, ids, Collections.emptyList()); }
             if (done != null) done.accept(err);
         };
         if (!permitted(c)) { d.accept(NO_PERMISSION); return; }
-        if (android.os.Build.VERSION.SDK_INT < 36) return;
+        if (Build.VERSION.SDK_INT < 36) return;
         withSource(c, true, (id, err) -> {
             if (id == null) { d.accept(err); return; }
             upsert(c, id, recs, err2 -> {
@@ -67,7 +75,7 @@ final class EcgHealthConnect {
     static void saveNew(Context ctx, List<Recording> added) {
         Context c = ctx.getApplicationContext();
         List<String> ids = new ArrayList<>(); for (Recording r : added) ids.add(EcgStore.id(r));
-        EcgConsent.hcPending(c, ids, java.util.Collections.emptyList());
+        EcgConsent.hcPending(c, ids, Collections.emptyList());
         retryPending(c, true, null);
     }
     /** Save what failed before. notify: post a notification if it fails (the ECG screen shows it instead);
@@ -76,23 +84,23 @@ final class EcgHealthConnect {
         Context c = ctx.getApplicationContext();
         Runnable done = after != null ? after : () -> {};
         if (!EcgConsent.healthConnect(c) || !available(c)) { done.run(); return; }
-        java.util.Set<String> pending = EcgConsent.hcPending(c);
+        Set<String> pending = EcgConsent.hcPending(c);
         if (pending.isEmpty()) { done.run(); return; }
         List<Recording> recs = new ArrayList<>();
         List<String> missing = new ArrayList<>();
         for (String id : pending) { Recording r = EcgStore.load(c, id); if (r != null) recs.add(r); else missing.add(id); }
-        if (!missing.isEmpty()) EcgConsent.hcPending(c, java.util.Collections.emptyList(), missing);   // deleted meanwhile
+        if (!missing.isEmpty()) EcgConsent.hcPending(c, Collections.emptyList(), missing);   // deleted meanwhile
         if (recs.isEmpty()) { done.run(); return; }
         write(c, recs, err -> { if (err != null && notify) notifyFailure(c, err); done.run(); });
     }
     private static void notifyFailure(Context c, String err) {
         int n = EcgConsent.hcPending(c).size();
-        android.app.PendingIntent tap = android.app.PendingIntent.getActivity(c, 0x4ec6,
-            new android.content.Intent(c, EcgActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-            android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT);
-        Notify.post(c, c.getString(io.github.nicosp.watchbridge.R.string.ecg_hc_fail_title),
-            NO_PERMISSION.equals(err) ? c.getString(io.github.nicosp.watchbridge.R.string.ecg_hc_no_permission)
-                                      : c.getString(io.github.nicosp.watchbridge.R.string.ecg_hc_fail_text, n, err), tap);
+        PendingIntent tap = PendingIntent.getActivity(c, 0x4ec6,
+            new Intent(c, EcgActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notify.post(c, c.getString(R.string.ecg_hc_fail_title),
+            NO_PERMISSION.equals(err) ? c.getString(R.string.ecg_hc_no_permission)
+                                      : c.getString(R.string.ecg_hc_fail_text, n, err), tap);
     }
 
     private interface SourceCb { void got(String id, String err); }
@@ -119,7 +127,7 @@ final class EcgHealthConnect {
             @Override public void onResult(List<MedicalResource> r) { Log.i(TAG, "wrote " + r.size() + " ECG observation(s)"); done.accept(null); }
             @Override public void onError(HealthConnectException e) {
                 String m = String.valueOf(e.getMessage());
-                done.accept((m.toLowerCase(java.util.Locale.ROOT).contains("data source") ? "source: " : "") + e.getErrorCode() + " " + m);
+                done.accept((m.toLowerCase(Locale.ROOT).contains("data source") ? "source: " : "") + e.getErrorCode() + " " + m);
             }
         });
     }

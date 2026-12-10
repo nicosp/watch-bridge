@@ -1,6 +1,7 @@
 package io.github.nicosp.watchbridge.app;
 
 import android.content.Context;
+import android.content.pm.ApplicationInfo;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.BitmapDrawable;
@@ -34,14 +35,14 @@ final class NotificationImages {
         if (uri == null) { uri = NotificationCodec.URI_PREFIX + (++imageCounter); imageUris.put(h, uri); }
         return new NotificationCodec.Image(uri, p);
     }
-    static Context packageContext(Context ctx, String pkg, android.content.pm.ApplicationInfo ai) {
+    static Context packageContext(Context ctx, String pkg, ApplicationInfo ai) {
         try { return ctx.createPackageContext(pkg, 0); } catch (Exception e) { return ctx; }   // Icon.loadDrawable resolves other apps itself
     }
-    static String appName(Context ctx, String pkg, android.content.pm.ApplicationInfo ai) {
+    static String appName(Context ctx, String pkg, ApplicationInfo ai) {
         if (ai != null) try { return ctx.getPackageManager().getApplicationLabel(ai).toString(); } catch (Exception ignored) {}
         return appName(ctx, pkg);
     }
-    static Bitmap appIcon(Context ctx, String pkg, android.content.pm.ApplicationInfo ai) {
+    static Bitmap appIcon(Context ctx, String pkg, ApplicationInfo ai) {
         if (ai != null) try { return drawableBitmap(ctx.getPackageManager().getApplicationIcon(ai), 144); } catch (Exception ignored) {}
         return appIcon(ctx, pkg);
     }

@@ -2,6 +2,8 @@ import io.github.nicosp.watchbridge.services.CalendarCodec;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
+import org.json.JSONObject;
+
 /** CalendarCodec against services/calendar/CALENDAR.md (expected bytes come from the spec, not the code). */
 public class CalendarTests {
     static int pass = 0, fail = 0;
@@ -51,7 +53,7 @@ public class CalendarTests {
         ok("actionupdate-ind exact (spec 2.13)", s(CalendarCodec.actionUpdateInd()).equals("{\"msgId\":\"calendar-actionupdate-ind\",\"result\":\"success\",\"reason\":100}"));
         ok("all messages are valid JSON", noThrow(() -> {
             for (byte[] b : new byte[][]{ CalendarCodec.common("x", true), CalendarCodec.sequence(1), CalendarCodec.firstDayOfWeek(7), CalendarCodec.homeTimezone(), CalendarCodec.actionUpdateInd() })
-                new org.json.JSONObject(s(b));
+                new JSONObject(s(b));
         }));
 
         System.out.println("Date-times (CALENDAR.md 4.2):");
@@ -145,7 +147,7 @@ public class CalendarTests {
             "{\"msgId\":\"calendar-listwithoption-rsp\",\"specVersion\":1,\"reason\":0,\"result\":\"success\",\"count\":2,\"list\":[{\"vcs\":\"A\\r\\n\"},{\"vcs\":\"B\"}]}"));
         String v1 = CalendarCodec.vcs(ad, true, ATH), v2 = CalendarCodec.vcs(rem, true, UTC);
         tx.title = "q\"uote\\ back/slash\ttab\u0001ctl Γ"; String v3 = CalendarCodec.vcs(tx, false, UTC);
-        org.json.JSONObject lj = new org.json.JSONObject(s(CalendarCodec.list(Arrays.asList(v1, v2, v3))));
+        JSONObject lj = new JSONObject(s(CalendarCodec.list(Arrays.asList(v1, v2, v3))));
         ok("list-rsp round trip: count + every vcs string identical after JSON parse", lj.getInt("count") == 3 && lj.getJSONArray("list").length() == 3
             && lj.getJSONArray("list").getJSONObject(0).getString("vcs").equals(v1) && lj.getJSONArray("list").getJSONObject(1).getString("vcs").equals(v2)
             && lj.getJSONArray("list").getJSONObject(2).getString("vcs").equals(v3));
@@ -154,13 +156,13 @@ public class CalendarTests {
         ok("update-ind exact: added first, then deleted (spec 2.4)", s(CalendarCodec.update(Arrays.asList("N1", "N2"), Arrays.asList("O1"), 5)).equals(
             "{\"msgId\":\"calendar-update-ind\",\"specVersion\":1,\"reason\":0,\"result\":\"success\",\"count\":2,\"deleted_count\":1,\"sequence\":5,\"list\":[{\"vcs\":\"N1\"},{\"vcs\":\"N2\"},{\"deleted_vcs\":\"O1\"}]}"));
         ok("update-ind deletions only", s(CalendarCodec.update(new ArrayList<>(), Arrays.asList("O1"), 1)).endsWith("\"count\":0,\"deleted_count\":1,\"sequence\":1,\"list\":[{\"deleted_vcs\":\"O1\"}]}"));
-        org.json.JSONObject uj = new org.json.JSONObject(s(CalendarCodec.update(Arrays.asList(v1), Arrays.asList(v3), 9)));
+        JSONObject uj = new JSONObject(s(CalendarCodec.update(Arrays.asList(v1), Arrays.asList(v3), 9)));
         ok("update-ind round trip", uj.getInt("count") == 1 && uj.getInt("deleted_count") == 1 && uj.getLong("sequence") == 9
             && uj.getJSONArray("list").getJSONObject(0).getString("vcs").equals(v1) && uj.getJSONArray("list").getJSONObject(1).getString("deleted_vcs").equals(v3));
-        org.json.JSONObject aj = new org.json.JSONObject(s(CalendarCodec.actionInd(1795000000000L, 77, v3)));
+        JSONObject aj = new JSONObject(s(CalendarCodec.actionInd(1795000000000L, 77, v3)));
         ok("action-ind keys in spec order, long id, vcs round trip", s(CalendarCodec.actionInd(1795000000000L, 77, "V")).equals("{\"msgId\":\"calendar-action-ind\",\"id\":1795000000000,\"notifyId\":77,\"vcs\":\"V\"}")
             && aj.getString("vcs").equals(v3) && aj.getInt("notifyId") == 77);
-        ok("action-ind negative notifyId stays valid JSON", noThrow(() -> new org.json.JSONObject(s(CalendarCodec.actionInd(-1, -5, "")))));
+        ok("action-ind negative notifyId stays valid JSON", noThrow(() -> new JSONObject(s(CalendarCodec.actionInd(-1, -5, "")))));
 
         System.out.println("Event selection caps (CALENDAR.md 3.3):");
         List<CalendarCodec.Instance> pool = new ArrayList<>();
@@ -187,18 +189,18 @@ public class CalendarTests {
         ok("listwithoption widens the window to the union", sy.start == 50 && sy.end == 300 && sy.hasWindow());
         ok("same contents -> no update-ind", sy.diff(Arrays.asList("A", "B", "C")) == null && sy.sequence == 0);
         byte[] d1 = sy.diff(Arrays.asList("A", "B2", "C", "D"));
-        org.json.JSONObject dj = new org.json.JSONObject(s(d1));
+        JSONObject dj = new JSONObject(s(d1));
         ok("edit = deleted old + added new; sequence incremented before sending", sy.sequence == 1 && dj.getInt("count") == 2 && dj.getInt("deleted_count") == 1 && dj.getLong("sequence") == 1
             && dj.getJSONArray("list").getJSONObject(0).getString("vcs").equals("B2") && dj.getJSONArray("list").getJSONObject(1).getString("vcs").equals("D")
             && dj.getJSONArray("list").getJSONObject(2).getString("deleted_vcs").equals("B"));
         ok("snapshot := current after a diff", sy.diff(Arrays.asList("A", "B2", "C", "D")) == null);
         ok("duplicates in current are collapsed", sy.diff(Arrays.asList("A", "A", "B2", "C", "D")) == null);
         byte[] d2 = sy.diff(new ArrayList<>());
-        ok("everything gone -> only deleted_vcs, sequence 2", d2 != null && new org.json.JSONObject(s(d2)).getInt("deleted_count") == 4 && new org.json.JSONObject(s(d2)).getInt("count") == 0 && sy.sequence == 2);
+        ok("everything gone -> only deleted_vcs, sequence 2", d2 != null && new JSONObject(s(d2)).getInt("deleted_count") == 4 && new JSONObject(s(d2)).getInt("count") == 0 && sy.sequence == 2);
         sy.replaceWindow(1000, 2000);
         ok("datechanged replaces (no union)", sy.start == 1000 && sy.end == 2000);
         sy.reset(false);
-        ok("reset wipes the snapshot: everything is new again", !sy.supportSync && new org.json.JSONObject(s(sy.diff(Arrays.asList("A")))).getInt("count") == 1);
+        ok("reset wipes the snapshot: everything is new again", !sy.supportSync && new JSONObject(s(sy.diff(Arrays.asList("A")))).getInt("count") == 1);
         String ev42 = HEAD + "UID:42\r\nSUMMARY:A\r\n";
         CalendarCodec.Sync cf = new CalendarCodec.Sync(); cf.reset(true); cf.list(0, 10, Arrays.asList(ev42));
         ok("conflict: deleted on the phone since sync -> changed", cf.phoneChanged(42, new ArrayList<>()));
@@ -266,13 +268,13 @@ public class CalendarTests {
 
                 // A UID that isn't a number: Samsung's getLong throws, so the message fails (failure reply)
         // rather than the edit becoming an insert (a duplicate event on the phone).
-        { java.util.TimeZone tz = java.util.TimeZone.getTimeZone("UTC");
+        { TimeZone tz = TimeZone.getTimeZone("UTC");
           ok("non-numeric UID fails the message (no insert)", CalendarCodec.parseGearChange(
               "{\"count\":1,\"list\":[{\"UID\":\"abc\",\"SUMMARY\":\"x\",\"DTSTART\":\"20261122T100000Z\",\"DTEND\":\"20261122T110000Z\"}]}", tz) == null);
-          java.util.List<CalendarCodec.Edit> ed = CalendarCodec.parseGearChange("{\"count\":1,\"list\":[{\"UID\":\"42\",\"SUMMARY\":\"x\"}]}", tz);
+          List<CalendarCodec.Edit> ed = CalendarCodec.parseGearChange("{\"count\":1,\"list\":[{\"UID\":\"42\",\"SUMMARY\":\"x\"}]}", tz);
           ok("numeric-string UID still accepted", ed != null && ed.size() == 1 && ed.get(0).uid == 42); }
         // Strict like android.text.format.Time.parse: no trailing junk, no rolled-over fields.
-        { java.util.TimeZone utc = java.util.TimeZone.getTimeZone("UTC");
+        { TimeZone utc = TimeZone.getTimeZone("UTC");
           ok("parseTime: trailing junk rejected", CalendarCodec.parseTime("20261122T100000junk", utc) == -1 && CalendarCodec.parseTime("20261122T100000Zx", utc) == -1);
           ok("parseTime: month 13 / day 40 / hour 25 rejected", CalendarCodec.parseTime("20261340T100000Z", utc) == -1
               && CalendarCodec.parseTime("20261140T100000Z", utc) == -1 && CalendarCodec.parseTime("20261122T250000Z", utc) == -1 && CalendarCodec.parseTime("20261340", utc) == -1);
