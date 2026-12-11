@@ -45,8 +45,8 @@ On the phone, in Watch Bridge:
 - [ ] "Allow running in background (battery)" (not part of the watch role);
 - [ ] only if you want location sharing: "Allow location" (twice: precise, then all the time);
 - [ ] for the FIRST session you may switch off everything except
-      *Watch setup handshake* and *Notifications* to keep it simple (all switches are
-      on the main screen; they apply without rebuilding).
+      *Watch setup handshake* and *Notifications* to keep it simple (the switches are
+      in ⋮ -> Settings, the handshake one in Developer options; they apply without rebuilding).
 
 ## 3. Connect
 - [ ] After setup Watch Bridge connects by itself (Developer options -> Paired watches ->

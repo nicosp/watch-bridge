@@ -70,7 +70,7 @@ Samsung Health 6.24 too.
 
 ## 5. What Watch Bridge does
 
-* **Off by default.** Main screen: "Cycle tracking on the watch (beta, untested)". It needs the
+* **Off by default.** Settings: "Cycle tracking on the watch (beta, untested)". It needs the
   full health sync on and Health Connect permission for periods (read and write menstruation, write
   spotting and sexual activity; on Android 15+ also history older than 30 days).
 * **Periods live in Health Connect**, shared with any cycle app that writes and reads there.
@@ -85,7 +85,7 @@ Samsung Health 6.24 too.
   so.
 * **No period yet:** turning cycle tracking on asks for the last period start (with Skip); when
   the watch connects with cycle tracking on and still no period, a notification asks (at most once
-  a day). "Log a period start…" on the main screen enters one at any time.
+  a day). "Log a period start…" on the main screen (shown while it is on) enters one at any time.
 * **From the watch to Health Connect:** flow days (amount kept), spotting
   (IntermenstrualBleedingRecord), sexual activity (SexualActivityRecord) and "period started" (a
   flow day of unknown amount). Mood, symptoms and notes have no Health Connect type and are not

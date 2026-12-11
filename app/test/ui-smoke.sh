@@ -81,6 +81,15 @@ home
 check "main screen: title, settings, Watch faces button" "On your watch"
 check "main screen: Watch faces button" 'Watch faces"'
 
+# 1b. Settings (from the menu): the switches moved off the main screen
+home; menu "Settings" || failm "Settings: the menu didn't open it (screen: $(seen))"
+sleep 2
+check "Settings: opens with the feature switches" "Features"
+check "Settings: the voice memo switch is there" "Copy voice memos to the phone automatically" 10
+adb_ shell input keyevent KEYCODE_BACK; sleep 1
+home
+if find_ "Copy voice memos to the phone automatically" 3; then failm "main screen: still shows the settings switches"; else pass "main screen: no settings switches"; fi
+
 # 2. Watch faces (no watch connected)
 home; find_ 'Watch faces"' >/dev/null; tap "Watch faces"; sleep 2
 check "Watch faces screen opens and says the watch isn't connected" "Connect the watch first"

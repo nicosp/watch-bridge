@@ -242,7 +242,7 @@ that, `LocalNetworkGuard` refuses the phone's own networks (on-link routes such 
 LAN) and the phone's own addresses. `TRACE` is refused. Limits: 32 connections, 15 s connect and
 120 s idle timeouts, 2 MiB queued per connection (more closes it). Each connection logs its
 method, host and port; paths, payloads and full URLs aren't logged. The feature has its own
-switch on the main screen. `LocalNetworkGuard` needs `ACCESS_NETWORK_STATE` to list the phone's
+switch in Settings. `LocalNetworkGuard` needs `ACCESS_NETWORK_STATE` to list the phone's
 networks; until that permission was declared it refused every connection.
 
 **On a real Galaxy Watch3** (FINDINGS §71), with the watch's Wi-Fi off the watch's apps go online

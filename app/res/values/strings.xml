@@ -214,6 +214,9 @@
     <string name="dev_cancel_new_watch">Cancel new-watch setup (%1$s)</string>
     <string name="dev_cancelled">Cancelled</string>
     <string name="main_watches">Other watches</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_features">Features</string>
+    <string name="settings_health">Health</string>
     <string name="watches_title">Other watches</string>
     <string name="watches_in_use">The watch in use, %1$s, is not listed.</string>
     <string name="watches_none">No other watches are paired with this phone or set up in Watch Bridge.</string>

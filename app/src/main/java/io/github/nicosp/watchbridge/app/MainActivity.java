@@ -3,7 +3,6 @@ package io.github.nicosp.watchbridge.app;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.DatePickerDialog;
 import android.app.NotificationManager;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
@@ -37,22 +36,21 @@ import android.widget.*;
 import io.github.nicosp.watchbridge.R;
 import io.github.nicosp.watchbridge.services.HostManagerSession;
 
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
  * Main screen, for everyday use: a plain-language status, what's still missing in setup, the
- * features, and sending files. Rare and developer tools live in the overflow menu: setting up a
- * factory-fresh watch, exporting diagnostics, and Developer options (DeveloperActivity).
+ * watch's tools and sending files. The switches live in Settings (SettingsActivity), opened from
+ * the overflow menu with the rare and developer tools: setting up a factory-fresh watch, other
+ * watches, sending a report, and Developer options (DeveloperActivity).
  */
 public class MainActivity extends Activity {
     private static final int REQ_ASSOCIATE = 8, REQ_PHOTOS = 9, REQ_MUSIC = 10;
-    private static final int MENU_NEW_WATCH = 1, MENU_REPORT = 2, MENU_DEVELOPER = 3, MENU_WATCHES = 4;
-    private LinearLayout statusCard, checklist;
+    private static final int MENU_NEW_WATCH = 1, MENU_REPORT = 2, MENU_DEVELOPER = 3, MENU_WATCHES = 4, MENU_SETTINGS = 5;
+    private LinearLayout statusCard, checklist, cycleSlot;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() { @Override public void run() { renderStatus(); ui.postDelayed(this, 2000); } };
 
@@ -76,35 +74,7 @@ public class MainActivity extends Activity {
         Ui.button(this, root, getString(R.string.main_bp), v -> startActivity(new Intent(this, BpActivity.class)));
         Ui.button(this, root, getString(R.string.main_install), v -> startActivity(new Intent(this, InstallActivity.class)));
         Ui.button(this, root, getString(R.string.find_watch_title), v -> FindWatch.start(this));
-        for (Map.Entry<String, String> e : Features.ALL.entrySet()) {
-            if (e.getKey().equals("/system/hostmanager")) continue;          // a developer switch (Developer options)
-            Switch sw = Ui.switchRow(this, root, Features.label(this, e.getKey()), Features.enabled(this, e.getKey()), on -> {
-                if (on && e.getKey().equals(ReminderBridge.PROFILE) && !remindersCanStart()) return;   // switched back off by it
-                Features.set(this, e.getKey(), on); renderChecklist();
-                if (on && e.getKey().equals(ReminderBridge.PROFILE)) remindersStartNow(); });
-            sw.setEnabled(Features.available(this, e.getKey()));            // off and greyed out if the phone can't do it
-            if (e.getKey().equals(ReminderBridge.PROFILE)) reminderSwitch = sw;
-        }
-        Ui.switchRow(this, root, getString(R.string.main_quiet_notifications), Features.forwardQuiet(this), on -> {
-            Features.set(this, Features.QUIET_NOTIFICATIONS, on); NotificationForwarder.optionsChanged(this); });
-        Ui.switchRow(this, root, getString(R.string.main_smart_relay), Features.smartRelay(this), on -> {
-            Features.set(this, Features.SMART_RELAY, on); WatchService.smartRelayChanged(); });
-        Ui.note(this, root, getString(R.string.main_smart_relay_note));
-        Ui.switchRow(this, root, getString(R.string.main_health_full), Features.healthFull(this), on -> Features.set(this, Features.HEALTH_FULL, on))
-            .setEnabled(HealthBridge.available(this));
-        if (!HealthBridge.available(this))
-            Ui.note(this, root, getString(R.string.main_health_unavailable));
-        cycleSwitch = Ui.switchRow(this, root, getString(R.string.main_cycle), CycleBridge.on(this), on -> {
-            if (on && !CycleBridge.permitted(this)) { cycleSwitch.setChecked(false); requestPermissions(CycleBridge.toRequest(), REQ_CYCLE); return; }
-            CycleBridge.set(this, on);
-            if (on) askIfNoHistory(); });
-        cycleSwitch.setEnabled(CycleBridge.available(this));
-        Ui.button(this, root, getString(R.string.main_cycle_log), v -> {
-            if (!CycleBridge.active(this)) { Ui.toast(this, getString(R.string.main_cycle_log_off)); return; }
-            askPeriodStart(false);
-        });
-        Ui.note(this, root, getString(R.string.main_cycle_note));
-        Ui.note(this, root, getString(R.string.main_changes_apply));
+        cycleSlot = Ui.column(this); root.addView(cycleSlot);              // "Log a period start…" while cycle tracking is on
 
         Ui.header(this, root, getString(R.string.main_send_to_watch));
         Ui.button(this, root, getString(R.string.main_photos), v -> {
@@ -115,14 +85,11 @@ public class MainActivity extends Activity {
             .addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), REQ_MUSIC));
 
         Ui.header(this, root, getString(R.string.main_voice_memos));
-        int vs = getSharedPreferences("voicememo", MODE_PRIVATE).getInt("transfer_state", 0);
-        Ui.switchRow(this, root, getString(R.string.main_voice_auto), vs != 2,
-            on -> getSharedPreferences("voicememo", MODE_PRIVATE).edit().putInt("transfer_state", on ? 0 : 2).apply());
         Ui.button(this, root, getString(R.string.main_voice_now), v -> { WatchService.voiceMemosNow(); Ui.toast(this, getString(R.string.main_asked_watch)); });
         Ui.note(this, root, getString(R.string.main_where_files));
 
         setContentView(scroll);
-        if (getIntent().getBooleanExtra(EXTRA_CYCLE_ASK, false)) askPeriodStart(true);
+        if (getIntent().getBooleanExtra(EXTRA_CYCLE_ASK, false)) SettingsActivity.askPeriodStart(this, true);
         String dbg = getIntent().getStringExtra("debug_associate");      // tests and Developer options: open the system dialog
         if (dbg != null) associate(dbg.equals("name") ? null : dbg);
         if (getIntent().getBooleanExtra("request_permissions", false)) {   // Developer options: one by one
@@ -130,18 +97,20 @@ public class MainActivity extends Activity {
         }
     }
 
-    @Override protected void onResume() { super.onResume(); renderChecklist(); ui.post(tick); }
+    @Override protected void onResume() { super.onResume(); renderChecklist(); renderCycle(); ui.post(tick); }
     @Override protected void onPause() { super.onPause(); ui.removeCallbacks(tick); }
 
     @Override public boolean onCreateOptionsMenu(Menu m) {
-        m.add(0, MENU_NEW_WATCH, 0, R.string.menu_new_watch);
-        m.add(0, MENU_WATCHES, 1, R.string.main_watches);
-        m.add(0, MENU_REPORT, 2, R.string.menu_report);
-        m.add(0, MENU_DEVELOPER, 3, R.string.menu_developer);
+        m.add(0, MENU_SETTINGS, 0, R.string.settings_title);
+        m.add(0, MENU_NEW_WATCH, 1, R.string.menu_new_watch);
+        m.add(0, MENU_WATCHES, 2, R.string.main_watches);
+        m.add(0, MENU_REPORT, 3, R.string.menu_report);
+        m.add(0, MENU_DEVELOPER, 4, R.string.menu_developer);
         return true;
     }
     @Override public boolean onOptionsItemSelected(MenuItem item) {
         switch (item.getItemId()) {
+            case MENU_SETTINGS: startActivity(new Intent(this, SettingsActivity.class)); return true;
             case MENU_NEW_WATCH: startNewWatch(); return true;
             case MENU_WATCHES: startActivity(new Intent(this, WatchesActivity.class)); return true;
             case MENU_REPORT: startActivity(new Intent(this, ReportActivity.class)); return true;
@@ -321,70 +290,22 @@ public class MainActivity extends Activity {
         "android.permission.health.WRITE_ACTIVE_CALORIES_BURNED", "android.permission.health.WRITE_EXERCISE",
         "android.permission.health.WRITE_SLEEP", "android.permission.health.WRITE_DISTANCE",
         "android.permission.health.WRITE_FLOORS_CLIMBED", "android.permission.health.WRITE_OXYGEN_SATURATION" };
-    private static final int REQ_HEALTH = 13, REQ_TASKS = 14, REQ_CYCLE = 15;
+    private static final int REQ_HEALTH = 13;
     /** From the "your watch needs your last period start" notice. */
     static final String EXTRA_CYCLE_ASK = "cycle_ask";
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
-        if (i.getBooleanExtra(EXTRA_CYCLE_ASK, false)) askPeriodStart(true);
+        if (i.getBooleanExtra(EXTRA_CYCLE_ASK, false)) SettingsActivity.askPeriodStart(this, true);
     }
-    /** Cycle tracking just turned on: with no period in Health Connect, ask for the last one. */
-    private void askIfNoHistory() {
-        CycleBridge.hasHistory(this, has -> { if (!has) runOnUiThread(() -> { if (!isFinishing()) askPeriodStart(true); }); });
-    }
-    /** The date picker for a period start; first: explain that the watch needs one (with Skip). */
-    private void askPeriodStart(boolean first) {
-        if (!CycleBridge.active(this)) return;
-        LocalDate today = LocalDate.now();
-        DatePickerDialog d = new DatePickerDialog(this, (dp, y, mo, day) -> {
-            LocalDate picked = LocalDate.of(y, mo + 1, day);
-            CycleBridge.periodStarted(this, picked.toEpochDay());
-            Ui.toast(this, getString(R.string.main_cycle_logged, picked.toString()));
-        }, today.getYear(), today.getMonthValue() - 1, today.getDayOfMonth());
-        d.getDatePicker().setMaxDate(System.currentTimeMillis());
-        if (first) { d.setTitle(R.string.cycle_ask_title); d.setMessage(getString(R.string.cycle_ask_dialog)); }
-        d.setButton(DatePickerDialog.BUTTON_NEGATIVE, getString(first ? R.string.cycle_ask_skip : android.R.string.cancel), (x, y) -> {});
-        d.show();
-    }
-    private Switch cycleSwitch;
-
-    // ---------------------------------------------------------------- reminders need Tasks.org
-    private Switch reminderSwitch;
-    /** Turning reminders on: Tasks.org must be installed (else offer it) and its permissions granted (else ask). */
-    private boolean remindersCanStart() {
-        if (!ReminderBridge.installed(this)) {
-            reminderSwitch.setChecked(false);
-            new AlertDialog.Builder(this).setTitle(R.string.reminders_need_tasks_title).setMessage(R.string.reminders_need_tasks)
-                .setPositiveButton(R.string.reminders_get_play, (d, w) -> openStore("market://details?id=" + ReminderBridge.PKG,
-                    "https://play.google.com/store/apps/details?id=" + ReminderBridge.PKG))
-                .setNeutralButton(R.string.reminders_get_fdroid, (d, w) -> openStore("https://f-droid.org/packages/" + ReminderBridge.PKG + "/", null))
-                .setNegativeButton(android.R.string.cancel, null).show();
-            return false;
-        }
-        if (!ReminderBridge.permitted(this)) {
-            reminderSwitch.setChecked(false);
-            requestPermissions(new String[]{ ReminderBridge.READ, ReminderBridge.WRITE }, REQ_TASKS);
-            return false;
-        }
-        return true;
-    }
-    /** Connected already: start now rather than at the next connection. */
-    private void remindersStartNow() {
-        ServiceChannel ch = WatchService.channelFor(ReminderBridge.PROFILE);
-        if (ch != null) ReminderBridge.onConnected(this, ch);
-    }
-    private void openStore(String url, String fallback) {
-        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
-        catch (Exception e) { if (fallback != null) openStore(fallback, null); else toast(e.getMessage()); }
+    /** "Log a period start…", only while cycle tracking is on (it is switched in Settings). */
+    private void renderCycle() {
+        cycleSlot.removeAllViews();
+        if (CycleBridge.active(this))
+            Ui.button(this, cycleSlot, getString(R.string.main_cycle_log), v -> SettingsActivity.askPeriodStart(this, false));
     }
 
     @Override public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
         super.onRequestPermissionsResult(req, perms, res);
-        if (req == REQ_CYCLE) {
-            if (CycleBridge.permitted(this)) { CycleBridge.set(this, true); if (cycleSwitch != null) cycleSwitch.setChecked(true); askIfNoHistory(); }
-            else Ui.toast(this, getString(R.string.main_cycle_denied));
-            return;
-        }
         if (req == REQ_HEALTH) {
             boolean any = false;
             for (int r : res) any |= r == PackageManager.PERMISSION_GRANTED;
@@ -393,11 +314,6 @@ public class MainActivity extends Activity {
                 catch (Exception e) { Ui.toast(this, getString(R.string.check_health_unavailable, e.getMessage())); }
             }
             renderChecklist();
-            return;
-        }
-        if (req == REQ_TASKS) {
-            if (ReminderBridge.permitted(this)) { if (reminderSwitch != null) reminderSwitch.setChecked(true); else Features.set(this, ReminderBridge.PROFILE, true); }
-            else toast(getString(R.string.reminders_need_permission));
             return;
         }
         if (req == REQ_BT_NEW) {
