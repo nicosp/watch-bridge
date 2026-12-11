@@ -22,11 +22,26 @@ final class FrameRecorder implements SapConnection.FrameTap {
     private static final long MAX = 32L * 1024 * 1024;
     private final LinkedBlockingQueue<String> q = new LinkedBlockingQueue<>(20000);
     private volatile long written; private volatile boolean stopped;
+    private static volatile File current;                                 // being written now
+
+    private static File[] recordings(Context ctx) {
+        File[] l = new File(ctx.getFilesDir(), "watch-data").listFiles((d, n) -> n.startsWith("frames-") && n.endsWith(".txt"));
+        return l == null ? new File[0] : l;
+    }
+    /** Saved recordings: {count, bytes}. */
+    static long[] saved(Context ctx) { long n = 0, b = 0; for (File f : recordings(ctx)) { n++; b += f.length(); } return new long[]{ n, b }; }
+    /** Deletes every saved recording but the one being written now; returns how many. */
+    static int deleteAll(Context ctx) {
+        int n = 0;
+        for (File f : recordings(ctx)) if (!f.equals(current) && f.delete()) n++;
+        Log.i("FrameRecorder", "deleted " + n + " recordings");
+        return n;
+    }
 
     static FrameRecorder start(Context ctx) {
         File dir = new File(ctx.getFilesDir(), "watch-data"); dir.mkdirs();
         File f = new File(dir, "frames-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date()) + ".txt");
-        FrameRecorder r = new FrameRecorder();
+        FrameRecorder r = new FrameRecorder(); current = f;
         Thread t = new Thread(() -> {
             try (Writer w = new FileWriter(f)) {
                 w.write("# Watch Bridge raw SAP frames: ms direction length hex\n");

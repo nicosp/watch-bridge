@@ -12,6 +12,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.OpenableColumns;
+import android.text.format.Formatter;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -51,6 +52,13 @@ public class DeveloperActivity extends Activity {
         Ui.header(this, root, getString(R.string.dev_testing));
         Ui.switchRow(this, root, getString(R.string.dev_record_frames), Compat.frameCapture(this), on -> Compat.setFrameCapture(this, on));
         Ui.note(this, root, getString(R.string.dev_record_frames_note));
+        Button del = Ui.button(this, root, recordingsLabel(), null);
+        del.setOnClickListener(v -> new AlertDialog.Builder(this).setMessage(R.string.dev_delete_recordings_confirm)
+            .setPositiveButton(R.string.dev_delete_recordings_ok, (d, w) -> {
+                int n = FrameRecorder.deleteAll(this);
+                Ui.toast(this, getResources().getQuantityString(R.plurals.dev_recordings_deleted, n, n));
+                del.setText(recordingsLabel());
+            }).setNegativeButton(android.R.string.cancel, null).show());
         Ui.switchRow(this, root, getString(R.string.dev_log_handled), Compat.logHandled(this), on -> Compat.setLogHandled(this, on));
         Ui.note(this, root, getString(R.string.dev_log_handled_note));
         Ui.text(this, root, getString(R.string.dev_compat));
@@ -151,4 +159,9 @@ public class DeveloperActivity extends Activity {
         } catch (Exception ignored) {}
         String s = uri.getLastPathSegment(); return s != null ? s : "package";
     }
+    private String recordingsLabel() {
+        long[] s = FrameRecorder.saved(this);
+        return getString(R.string.dev_delete_recordings, s[0], Formatter.formatShortFileSize(this, s[1]));
+    }
+
 }
