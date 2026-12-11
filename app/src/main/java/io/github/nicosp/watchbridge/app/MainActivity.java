@@ -51,7 +51,7 @@ import java.util.regex.Pattern;
  */
 public class MainActivity extends Activity {
     private static final int REQ_ASSOCIATE = 8, REQ_PHOTOS = 9, REQ_MUSIC = 10;
-    private static final int MENU_NEW_WATCH = 1, MENU_REPORT = 2, MENU_DEVELOPER = 3;
+    private static final int MENU_NEW_WATCH = 1, MENU_REPORT = 2, MENU_DEVELOPER = 3, MENU_WATCHES = 4;
     private LinearLayout statusCard, checklist;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() { @Override public void run() { renderStatus(); ui.postDelayed(this, 2000); } };
@@ -135,13 +135,15 @@ public class MainActivity extends Activity {
 
     @Override public boolean onCreateOptionsMenu(Menu m) {
         m.add(0, MENU_NEW_WATCH, 0, R.string.menu_new_watch);
-        m.add(0, MENU_REPORT, 1, R.string.menu_report);
-        m.add(0, MENU_DEVELOPER, 2, R.string.menu_developer);
+        m.add(0, MENU_WATCHES, 1, R.string.main_watches);
+        m.add(0, MENU_REPORT, 2, R.string.menu_report);
+        m.add(0, MENU_DEVELOPER, 3, R.string.menu_developer);
         return true;
     }
     @Override public boolean onOptionsItemSelected(MenuItem item) {
         switch (item.getItemId()) {
             case MENU_NEW_WATCH: startNewWatch(); return true;
+            case MENU_WATCHES: startActivity(new Intent(this, WatchesActivity.class)); return true;
             case MENU_REPORT: startActivity(new Intent(this, ReportActivity.class)); return true;
             case MENU_DEVELOPER: startActivity(new Intent(this, DeveloperActivity.class)); return true;
             default: return super.onOptionsItemSelected(item);

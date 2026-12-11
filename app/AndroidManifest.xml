@@ -95,6 +95,7 @@
             </intent-filter>
         </activity>
         <!-- watch app and face files (.tpk, .wgt) opened or shared from a file manager or browser -->
+        <activity android:name=".app.WatchesActivity" android:exported="false" android:label="@string/watches_title"/>
         <activity android:name=".app.InstallActivity" android:exported="true" android:label="@string/install_title" android:launchMode="singleTop">
             <intent-filter android:label="@string/install_title">
                 <action android:name="android.intent.action.VIEW"/>

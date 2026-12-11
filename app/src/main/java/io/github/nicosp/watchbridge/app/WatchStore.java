@@ -26,6 +26,9 @@ final class WatchStore {
         Set<String> s = new HashSet<>(remembered(c)); s.add(addr);
         p(c, REMEMBERED_PREF).edit().putStringSet("addrs", s).apply();
     }
+    /** The watch Watch Bridge last connected to (the one in use), or null. */
+    static String lastUsed(Context c) { return p(c, REMEMBERED_PREF).getString("last", null); }
+    static void setLastUsed(Context c, String addr) { p(c, REMEMBERED_PREF).edit().putString("last", addr).apply(); }
     /** Whether a watch has been set up, so there is something to reconnect to (BootReceiver). */
     static boolean hasRemembered(Context c) {
         try { return !remembered(c).isEmpty(); }
@@ -33,7 +36,10 @@ final class WatchStore {
     }
     static void forget(Context c, String addr) {
         Set<String> s = new HashSet<>(remembered(c)); s.remove(addr);
-        p(c, REMEMBERED_PREF).edit().putStringSet("addrs", s).apply();
+        SharedPreferences.Editor e = p(c, REMEMBERED_PREF).edit().putStringSet("addrs", s);
+        if (addr.equalsIgnoreCase(lastUsed(c))) e.remove("last");
+        e.apply();
+        if (addr.equalsIgnoreCase(newWatchAddress(c))) setNewWatch(c, null);
         p(c, KEYS_PREF).edit().remove(addr).apply();
         FaceCache.forget(c, addr);
     }

@@ -121,6 +121,7 @@ public class WatchService extends Service {
         new Thread(() -> {
             long backoff = BACKOFF_MIN_MS;
             while (running) {
+                if (!WatchStore.remembered(this).contains(addr)) { Log.i(TAG, "watch " + addr + " was forgotten: not reconnecting"); break; }
                 if (!addr.equals(connectedAddr)) {
                     // Never open RFCOMM to an unbonded watch: Android would try a temporary pairing,
                     // which the watch refuses, and every retry gets in the way of the real pairing.
@@ -129,6 +130,7 @@ public class WatchService extends Service {
                     try {
                         doConnect(addr);
                         connectedAddr = addr;
+                        WatchStore.setLastUsed(this, addr);
                         backoff = BACKOFF_MIN_MS;
                         Log.i(TAG, "silent-connected " + addr);
                     } catch (PeerHandshake.Rejected r) {
@@ -194,6 +196,7 @@ public class WatchService extends Service {
                 try { runSession(c, addr); }
                 catch (Exception e) { try { c.close(); } catch (Exception ignored) {} throw e; }
                 connectedAddr = addr;
+                WatchStore.setLastUsed(this, addr);
                 Log.i(TAG, "watch connected in " + addr);
             } catch (PeerHandshake.Rejected r) {
                 Log.w(TAG, "incoming watch " + addr + " rejected: " + r.getMessage());
