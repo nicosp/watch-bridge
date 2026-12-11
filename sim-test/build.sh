@@ -2,12 +2,14 @@
 # Integration test: the REAL phone-side SapConnection (+ real libwsm2 client)
 # against a SIMULATED watch (separate process, real libwsm2 server role), over a
 # local socket in the emulator. Exits 0 only if every protocol stage passes.
-# SIM_WSM=java: both sides use the open-source WSM (JavaWsmCrypto) instead of Samsung's library, so
-# no library is needed (CI runs it); the WSM v1 profile (gears2) is left out, as v1 needs the library.
+# By default (SIM_WSM=java) both sides use the open-source WSM (JavaWsmCrypto), so no Samsung library
+# is needed (CI runs it); the WSM v1 profile (gears2) is left out, as v1 needs the library.
+# SIM_WSM=library uses Samsung's libwsm2.so instead (WSM_JNI=samsung|open picks the bridge to it).
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(cd "$HERE/.." && pwd)"
 . "$ROOT/env.sh"
-SIM_WSM="${SIM_WSM:-}"
+SIM_WSM="${SIM_WSM:-java}"
+[ "$SIM_WSM" = java ] || [ "$SIM_WSM" = library ] || { echo "SIM_WSM must be java or library"; exit 1; }
 [ "$SIM_WSM" = java ] || need_wsm_engine || exit 1
 PKG=io.github.nicosp.watchbridge.simtest
 B="$HERE/build"; rm -rf "$B"; mkdir -p "$B/classes" "$B/lib/arm64-v8a"
@@ -52,14 +54,14 @@ KS="$HERE/debug.keystore"                                              # a throw
 "$ADB" uninstall "$PKG" >/dev/null 2>&1
 "$ADB" install -r app.apk >/dev/null || { echo "INSTALL FAILED"; exit 1; }
 [ "${SIM_BUILD_ONLY:-0}" = 1 ] && { echo "built and installed $PKG"; exit 0; }   # for sim-test/bench.sh
-run_mode(){ MODE="$1"; PROF="${2:-watch3}"; TAG="$MODE-$PROF${SIM_WSM:+-$SIM_WSM}"
+run_mode(){ MODE="$1"; PROF="${2:-watch3}"; TAG="$MODE-$PROF-$SIM_WSM"
 "$ADB" shell am force-stop "$PKG" >/dev/null 2>&1; sleep 0.5
 "$ADB" logcat -c
 # Stream our tags to a file from the start. Reading the ring buffer afterwards (logcat -d) lost the
 # first lines on CI, whose emulator logs everything at verbose level and fills 2 MB in seconds.
 mkdir -p "$HERE/out"; RUNLOG="$HERE/out/sim-$TAG.log"; : > "$RUNLOG"
 "$ADB" logcat -v threadtime -s 'WBSIM:*' 'SAP:*' 'WsmService:*' > "$RUNLOG" 2>/dev/null & LCPID=$!
-"$ADB" shell am start -n "$PKG/.PhoneActivity" -e mode "$MODE" -e profile "$PROF" -e wsm "${SIM_WSM:-library}" >/dev/null
+"$ADB" shell am start -n "$PKG/.PhoneActivity" -e mode "$MODE" -e profile "$PROF" -e wsm "$SIM_WSM" >/dev/null
 for _ in $(seq 1 60); do grep -q "SIM_DONE\|SIM FAIL\|PHONE FAIL" "$RUNLOG" && break; sleep 0.5; done
 sleep 1
 kill "$LCPID" 2>/dev/null; wait "$LCPID" 2>/dev/null

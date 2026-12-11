@@ -187,7 +187,7 @@ if step "Simulated watch (real SapConnection vs simulated watch, emulator)"; the
   elif [ "$WSM_JNI" = open ] && [ ! -x "$NDKCC" ]; then
     skip "with only libwsm2.so (no Samsung APK) this uses our open-source bridge, which needs the Android NDK" optional
   else
-    SIMOUT="$(bash "$HERE/sim-test/build.sh" 2>&1)"; SIMRC=$?
+    SIMOUT="$(SIM_WSM=library bash "$HERE/sim-test/build.sh" 2>&1)"; SIMRC=$?
     echo "$SIMOUT" | grep -E "^\s+FAIL|COMPILE FAILED|SIM FAIL|PHONE FAIL" | head -20
     echo "$SIMOUT" | tail -12
     [ $SIMRC -eq 0 ] || fail "simulated watch"
@@ -204,7 +204,7 @@ if step "Simulated watch with the open-source WSM bridge (WSM_JNI=open, emulator
   elif [ ! -f "$SAMSUNG_ACCESSORY_APK" ]; then
     skip "no Samsung APK: the previous step already used the open-source bridge" optional
   else
-    SIMOUT="$(WSM_JNI=open bash "$HERE/sim-test/build.sh" 2>&1)"; SIMRC=$?
+    SIMOUT="$(SIM_WSM=library WSM_JNI=open bash "$HERE/sim-test/build.sh" 2>&1)"; SIMRC=$?
     echo "$SIMOUT" | grep -E "^\s+FAIL|COMPILE FAILED|SIM FAIL|PHONE FAIL|WSM LIBS FAILED" | head -20
     echo "$SIMOUT" | tail -3
     [ $SIMRC -eq 0 ] || fail "simulated watch (open WSM bridge)"

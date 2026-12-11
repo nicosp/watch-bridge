@@ -369,10 +369,11 @@ There is no Gradle build. The scripts call `javac`, `d8`, `aapt2` and
   protocol paths such as WSM v1 and the older health sync run too. Each value
   says whether it comes from Samsung's code, public model data, or is an
   assumption (no captures yet). `SIM_PROFILES="gears2"` runs a subset.
-- **Simulated watch without Samsung's library** (`SIM_WSM=java sim-test/build.sh`):
+- **Simulated watch without Samsung's library** (`sim-test/build.sh`, the default):
   the same stages with the open-source WSM on both sides, for the six WSM v2
   watch models. It needs only an emulator, so CI runs it and so can anyone
-  without the library.
+  without the library. `SIM_WSM=library` runs them with Samsung's library
+  instead, including the WSM v1 model.
 - **Isolated WSM process cost** (not part of the suite): `sim-test/bench.sh`
   compares running Samsung's library in the isolated process with loading it
   in the app's own process: start-up, handshake, per-message encrypt/decrypt

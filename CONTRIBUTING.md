@@ -189,7 +189,7 @@ What needs what:
 |---|---|
 | Work on the codecs and transport, and run their tests | A JDK and the Android SDK (`./doctor.sh --fix`) |
 | Build the app | The Android NDK too. The APK has no Samsung code; it uses the open-source WSM, and `libwsm2.so` is added in the app only for WSM v1 watches ([GET-SAMSUNG-LIBRARY.md](GET-SAMSUNG-LIBRARY.md)) |
-| Run the simulated watch and the app's screens | An emulator (README, "Test emulator"); the simulated watch then uses the open-source WSM (`SIM_WSM=java`) |
+| Run the simulated watch and the app's screens | An emulator (README, "Test emulator"); the simulated watch uses the open-source WSM by default |
 | Also run them with Samsung's library (WSM test, WSM v1 watch model) | Samsung's `libwsm2.so` saved as `private/libwsm2.so` (GET-SAMSUNG-LIBRARY.md, option 3), or the whole Samsung Accessory Service APK |
 
 To try a pull request on a phone without building it, download the APK from
@@ -214,8 +214,8 @@ Four layers, from fastest to closest to a real watch:
 - **The simulated watch** (`sim-test/`, emulator): a scripted watch talks to the real transport
   and codecs. To check a new conversation, make `SimWatch.java` play the watch's side and log a
   marker such as `FOO_OK`, then add `need "FOO_OK" "what it proves"` in `sim-test/build.sh`.
-  `SIM_PROFILES="watch3" sim-test/build.sh` runs one watch model, and `SIM_WSM=java` runs it
-  without Samsung's library; a failing run's full log is kept in `sim-test/out/failed/`.
+  `SIM_PROFILES="watch3" sim-test/build.sh` runs one watch model. It uses the open-source WSM;
+  `SIM_WSM=library` runs it with Samsung's library; a failing run's full log is kept in `sim-test/out/failed/`.
 - **The app itself** on the emulator, driven by `adb`: the screens through
   `app/test/ui-smoke.sh` (add `check "<what>" "<text on screen>"` lines), and watch messages through
   `DebugInject`, a test receiver only the system and `adb shell` can call (it needs

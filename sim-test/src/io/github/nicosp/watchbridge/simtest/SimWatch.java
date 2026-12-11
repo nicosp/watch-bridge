@@ -59,7 +59,8 @@ public class SimWatch implements Runnable {
     /** Every profile the simulated watch uses, asked in one query as a real Watch3 does: a phone
      *  answers only the profiles asked for (Samsung sendCapabilityDiscoveryMessage). */
     static final List<String> ASKED = List.of("/system/NotificationService", "/system/hostmanager", "/system/filetransfer",
-            "/system/fmp", "/wearable/cameracontrol", "/system/bcmservice");
+            "/system/fmp", "/wearable/cameracontrol", "/system/bcmservice",
+            "/system/watch_pedometer", "/app/health/samd/ecg");                // a Watch3 asks for these too, then opens them
     private boolean phoneAnsweredUs, hmAfterFe, feAnswered;
     private boolean watchLike() { return negVersion >= SapProtocol.CAP_RESERVED_MIN_VERSION; }
     private static byte[] feRec(int main, int sub, int type, byte[] d) {

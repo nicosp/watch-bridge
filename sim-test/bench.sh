@@ -8,7 +8,7 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(cd "$HERE/.." && pwd)"
 . "$ROOT/env.sh"
 PKG=io.github.nicosp.watchbridge.simtest
-SIM_BUILD_ONLY=1 bash "$HERE/build.sh" | tail -1 || exit 1
+SIM_WSM=library SIM_BUILD_ONLY=1 bash "$HERE/build.sh" | tail -1 || exit 1
 
 pss() {  # <pid>: "PSS / private dirty" in MB from dumpsys meminfo
   "$ADB" shell dumpsys meminfo "$1" | awk '/TOTAL PSS:/ { pss=$3 } /TOTAL PRIVATE DIRTY:/ { pd=$4 }
