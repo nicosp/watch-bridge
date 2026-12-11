@@ -40,16 +40,19 @@ other Tizen watches were compared with it (`FINDINGS.md` §63–§64):
   plugins declare exactly the services and channels the Watch3 plugin declares,
   and every message Watch Bridge sends exists in them.
 
-| Watch | Year | Samsung plugin | Expected support |
-|---|---|---|---|
-| Galaxy Watch3 | 2020 | Galaxy Watch3 Plugin (`gearnplugin`) | Reference model |
-| Galaxy Watch Active2 | 2019 | Watch Active2 Plugin (`gearrplugin`) | Same as Watch3: same code, different package name |
-| Galaxy Watch Active | 2019 | Watch Active Plugin (`gearpplugin`) | Same services and messages |
-| Galaxy Watch | 2018 | Galaxy Watch Plugin (`geargplugin`) | Same services and messages |
-| Gear S2, S3, Sport | 2015–2017 | Gear S Plugin (`gearoplugin`) | Very likely: lacks only Bixby and stickers, which Watch Bridge doesn't implement; older watch firmware is untested |
+| Watch | Year | Samsung plugin | Expected support | Confirmed on a real watch |
+|---|---|---|---|---|
+| Galaxy Watch3 | 2020 | Galaxy Watch3 Plugin (`gearnplugin`) | Reference model | SM-R850, firmware R850XXU1DWK2, December 2026 (Features below) |
+| Galaxy Watch Active2 | 2019 | Watch Active2 Plugin (`gearrplugin`) | Same as Watch3: same code, different package name | Not yet |
+| Galaxy Watch Active | 2019 | Watch Active Plugin (`gearpplugin`) | Same services and messages | Not yet |
+| Galaxy Watch | 2018 | Galaxy Watch Plugin (`geargplugin`) | Same services and messages | Not yet |
+| Gear S2, S3, Sport | 2015–2017 | Gear S Plugin (`gearoplugin`) | Very likely: lacks only Bixby and stickers, which Watch Bridge doesn't implement; older watch firmware is untested | Not yet |
 
-Only the Galaxy Watch3 has been tried on a real watch (one watch, SM-R850,
-FINDINGS.md §71); the others are expected from the code. LTE-only features (call
+Only the Galaxy Watch3 has been tried on a real watch (one watch, FINDINGS.md §71);
+the others are expected from the code. **Have one of the others?** Even "it
+connected" or "it didn't" helps: open a
+[watch report](../../issues/new?template=watch-report.yml), and the last column is
+filled in from those reports (model number, firmware, date). LTE-only features (call
 forwarding, eSIM) are not implemented for any model. Wear OS watches (Galaxy
 Watch4 and later) use a different system and are not supported.
 
@@ -74,6 +77,7 @@ The last column is what has been tried on a real Galaxy Watch3 (FINDINGS.md §71
 | Camera | Camera remote: the watch's Camera Controller takes pictures with the phone's camera (shutter, timer, zoom, flash, lens; thumbnail on the watch; no live preview on the watch) | Not testable on our Watch3: it has no Camera Controller app, and the Galaxy Store no longer offers it |
 | ECG | Off by default; turned on only after accepting the terms (and a date of birth, 22+). Receives each recording from the watch's ECG app, shows the waveform with the watch's own result, exports PDF/CSV, and on Android 16+ can save it to Health Connect medical records. Not a medical device; not yet tried with a real watch ([services/ecg/ECG.md](services/ecg/ECG.md)) | Not testable on our Watch3: it has no ECG app (Samsung offered it only in some countries) |
 | Watch faces and apps | See the watch's faces, switch between them, reorder them and remove ones you installed; the last list stays visible while the watch is away ([services/hostmanager/WATCHFACES.md](services/hostmanager/WATCHFACES.md)). Experimental: install a `.tpk`/`.wgt` file you already have (Developer options); the watch accepts files with their original Galaxy Store signature ([services/packages/INSTALL.md](services/packages/INSTALL.md)) | Listing, switching, "Edit on phone" and installing work (a 2017 Galaxy Store face installed); reordering and removing not tried |
+| Reminders | Off by default. Kept in [OpenTasks](https://github.com/dmfs/opentasks) (offered for install when turned on): title, done, due time, repeat and check list both ways ([services/reminder/REMINDER.md](services/reminder/REMINDER.md)) | Not working yet: the watch refuses the phone's reminder connection (under investigation); tested on the emulator against OpenTasks |
 | Other | Find my phone, alarms | Find my phone works; alarms show and dismiss from the watch, which offers no snooze |
 
 [ARCHITECTURE.md](ARCHITECTURE.md) maps the code and explains the protocol terms.
