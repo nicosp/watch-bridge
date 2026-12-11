@@ -670,6 +670,7 @@ public class SapConnection {
         if (s == null) throw new IllegalStateException("watch has not connected " + svc.profile + " yet");
         int ssdu = peer == null ? SapProtocol.PHONE_SSDU : peer.ssdu;
         List<byte[]> pieces = SapFragments.split(payload, SapFragments.pieceSize(ssdu, secure && s.cipher != null));
+        if (pieces.size() > 1) Log.i(T, svc.profile + ": " + payload.length + " bytes sent in " + pieces.size() + " pieces (watch SSDU " + ssdu + ")");
         synchronized (s) {                                           // pieces of one message stay contiguous
             for (int i = 0; i < pieces.size(); i++) {                // per piece: split -> compress -> encrypt
                 int flags = SapFragments.bits(i, pieces.size()); byte[] data = pieces.get(i);
