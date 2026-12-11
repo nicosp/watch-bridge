@@ -66,11 +66,13 @@ final class ReminderBridge {
         return sync;
     }
 
-    /** The watch is connected: tell it the phone syncs reminders, push what changed, watch OpenTasks. */
+    /** The watch is connected: before the first sync, tell it the phone syncs reminders; watch OpenTasks. */
     static void onConnected(Context c, ServiceChannel ch) {
-        if (sync(c) == null) return;
-        ch.send(ReminderSync.mobileSyncSupportedInd().payload);
-        Log.i(TAG, "told the watch the phone syncs reminders");
+        ReminderSync s = sync(c);
+        if (s == null) return;
+        ReminderSync.Out o = s.onConnected();
+        if (o != null) { ch.send(o.payload); Log.i(TAG, "told the watch the phone syncs reminders"); }
+        else Log.i(TAG, "already syncing with the watch: it starts each sync");
         startObserver(c.getApplicationContext(), ch);
     }
     static synchronized void onDisconnected(Context c) {

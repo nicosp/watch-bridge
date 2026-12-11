@@ -14,6 +14,10 @@ final class Compat {
     static final String[][] OPTIONS = {
         { "noti_title_body", "Notification line 1/2 (TITLE/BODY)", "as Samsung (ticker / empty)", "fill with title / text" },
         { "oobe_unknown_lock", "New-watch setup when the lock state isn't reported", "refuse (safe)", "allow" },
+        // Experiment: the watch keeps the phone's maker (device status "vendor") and many of its apps
+        // behave differently for "samsung" (reminder sync works only then; services/reminder/REMINDER.md).
+        // Takes effect at the next connection.
+        { "host_vendor", "Phone maker told to the watch (next connection)", "this phone's", "samsung (experiment)" },
     };
     private static SharedPreferences p(Context c) { return c.getSharedPreferences("compat", Context.MODE_PRIVATE); }
     /** Index of the chosen value (0 = default). */
@@ -38,4 +42,5 @@ final class Compat {
     // ---- the decisions
     static boolean notiFillTitleBody(Context c) { return get(c, "noti_title_body") == 1; }
     static boolean oobeAllowUnknownLock(Context c) { return get(c, "oobe_unknown_lock") == 1; }
+    static boolean reportSamsungVendor(Context c) { return get(c, "host_vendor") == 1; }
 }

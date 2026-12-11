@@ -56,6 +56,10 @@ public class ReminderSyncTests extends Checks {
         ok("supported ack: nothing to send", r.onMessage("{\"msgId\":\"reminder-mobile-sync-supported-ack\"}", 1000).isEmpty());
 
         // before any sync: a push is only changes, never "everything" (that would echo the watch's own)
+        Mem fresh = new Mem();
+        ok("connect before the first sync: sync supported", new ReminderSync(fresh).onConnected() != null);
+        fresh.setLastSyncTime(5);
+        ok("connect after a sync: nothing (the watch would delete its reminders and resync)", new ReminderSync(fresh).onConnected() == null);
         Mem m0 = new Mem() { public List<JSONObject> changedSince(long t) { return t == 0 ? List.of(new JSONObject()) : new ArrayList<>(); } };
         ok("push before the first sync doesn't ask for everything", new ReminderSync(m0).mobileUpdateInd(1) == null);
 

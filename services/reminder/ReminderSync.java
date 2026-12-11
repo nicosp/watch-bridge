@@ -13,8 +13,10 @@ import org.json.JSONObject;
  * Samsung Reminder (services/reminder/REMINDER-APP.md). Pure Java: the reminders themselves live
  * behind {@link Store}, which keeps each one in the watch's own item format ("wire item", §3).
  *
- * The phone starts it: {@link #mobileSyncSupportedInd()} when the watch connects (Samsung's plugin
- * opens the service itself, REMINDER.md). Then the watch asks for changes (list-req), sends its own
+ * The phone starts it once: {@link #onConnected()} sends mobile-sync-supported-ind until the first
+ * sync is done (Samsung's plugin opens the service itself, REMINDER.md). Only once, as Samsung's
+ * phone does: a watch that already syncs deletes all its reminders when it gets that message again,
+ * and takes the phone's list afresh (w-reminder-consumer, R850XXU1DWK2). Then the watch asks for changes (list-req), sends its own
  * (gear-update-ind), and the phone pushes its changes ({@link #mobileUpdateInd}).
  */
 public final class ReminderSync {
@@ -60,7 +62,11 @@ public final class ReminderSync {
 
     public ReminderSync(Store store) { this.store = store; }
 
-    /** Sent by the phone when the watch connects: tells it the phone can sync. */
+    /** The watch connected: mobile-sync-supported-ind until the first sync is done, then nothing
+     *  (from then on the watch starts each sync itself). */
+    public synchronized Out onConnected() { return store.lastSyncTime() > 0 ? null : mobileSyncSupportedInd(); }
+
+    /** Tells the watch the phone can sync. */
     public static Out mobileSyncSupportedInd() {
         return new Out(ordered("msgId", MOBILE_SUPPORTED_IND, "support", true, "specVersion", SPEC_VERSION), "sync supported");
     }

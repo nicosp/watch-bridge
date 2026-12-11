@@ -33,8 +33,25 @@ Samsung's plugin without Samsung Reminder.
   `RmdSapAgent.cpp: connect > __localAgentId is invalid : 0`. It decides "sync not supported"
   before any reminder message, and has never sent the phone one. Ruled out: our service record
   (same as Samsung's: `reminder_provider`, version 2, channel 103); opening Reminder on the watch
-  first; a phone package the watch requires (its DeviceStatus names none for Reminder). Next step:
-  find the check in the watch's own program (not readable over sdb on a retail watch).
+  first; a phone package the watch requires (its DeviceStatus names none for Reminder).
+* **Why: the watch syncs reminders only with a Samsung phone.** In the R850XXU1DWK2 firmware,
+  `RmdConsumerApp::onCreate` (w-reminder-consumer) calls `RmdSyncHelper::isConnectedWithOurCompany()`
+  (libcommon.so), which reads the watch setting `db/wms/host_status/vendor` and compares it with
+  `"samsung"` (exact, lower case). When it doesn't match, the app logs "stop RmdSyncSupported",
+  turns sync off and deletes synced reminders. The watch takes that setting from the vendor in the
+  phone's device status, and Watch Bridge sends the phone's real manufacturer. About 45 other watch
+  components read the same setting (calls, messages, contacts, notifications, health, the store,
+  firmware updates, location), so reporting "samsung" would change much more than reminders.
+* **Works with the experiment on (2026-12-11, Galaxy Watch3 R850XXU1DWK2).** Developer options →
+  Compatibility options → "Phone maker told to the watch: samsung (experiment)", off by default.
+  The watch reads the vendor when the device status arrives, after its reminder service has
+  already checked it, so sync starts from the second connection on. Then the watch starts each sync
+  itself: `sync-supported-req`, `space-category-req`, `list-req` (since 0: at each connection it
+  removes its synced reminders and takes the phone's list again), `list-ack`. Watch Bridge sends
+  `mobile-sync-supported-ind` only before the first sync, as Samsung's phone does: a watch that
+  already syncs deletes all its reminders when it gets it. Seen on the watch with "samsung": the
+  notification service treats the phone as a Samsung phone, and the music-control service restarts
+  when the vendor changes; no new errors in the watch's log during a connection.
 
 Paths are relative to `plugin-src/sources/com/samsung/accessory/saproviders/sareminder/`.
 `Impl` = `SAReminderProviderImpl.java`. `Impl†` = the same class re-decompiled with
