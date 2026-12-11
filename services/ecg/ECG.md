@@ -123,12 +123,13 @@ to PDF and CSV.
 - **Not advertised while off.** WatchService leaves the ECG service out of the capability
   exchange, so the watch sees no ECG phone app; turning ECG on or off reconnects.
 - **"Install Samsung Health Monitor on your phone."** Before it offers anything, the watch's
-  ECG app asks the host manager `mgr_validate_hostpackage_req
+  ECG (and blood-pressure) app asks the host manager `mgr_validate_hostpackage_req
   {packagename: "com.samsung.android.shealthmonitor"}`; without an answer it shows that download
   screen, even with the ECG service connected. Watch Bridge answers `installed: true` with
-  Samsung Health Monitor's versionCode (1503011) while ECG is on
+  Samsung Health Monitor's versionCode (1503011) while ECG or blood pressure is on
   (`AndroidHost.packageVersion`); the watch stores it as `is_installed_mobileapp` and refreshes.
-  Seen on the Watch3 on 2026-12-11.
+  Seen on the Watch3 on 2026-12-11. The watch's "open the phone app" button then opens Watch
+  Bridge's own screen (`mgr_launch_remote_browser_req` with a `shealthmonitor://` link).
 - **Wear time.** After a reset the watch's ECG app asks to wear the watch for 10 minutes before
   the first recording (its own rule, not the phone's).
 - **Storage:** `files/ecg/<datauuid>.json`, the record as the watch sent it; a repeated sync is

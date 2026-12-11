@@ -48,6 +48,8 @@
     <!-- ECG to Health Connect medical records (Android 16+), only when the user turns it on -->
     <uses-permission android:name="android.permission.health.WRITE_MEDICAL_DATA"/>
     <uses-permission android:name="android.permission.health.WRITE_STEPS"/>
+    <!-- blood pressure (beta), only when the user turns it on -->
+    <uses-permission android:name="android.permission.health.WRITE_BLOOD_PRESSURE"/>
     <uses-permission android:name="android.permission.health.WRITE_HEART_RATE"/>
     <uses-permission android:name="android.permission.health.WRITE_SLEEP"/>
     <uses-permission android:name="android.permission.health.WRITE_DISTANCE"/>
@@ -72,6 +74,9 @@
         <activity android:name=".app.EcgActivity" android:exported="false" android:label="@string/ecg_title"/>
         <activity android:name=".app.EcgConsentActivity" android:exported="false" android:label="@string/ecg_title"/>
         <activity android:name=".app.EcgRecordingActivity" android:exported="false" android:label="@string/ecg_title"/>
+        <activity android:name=".app.BpActivity" android:exported="false" android:label="@string/bp_title"/>
+        <activity android:name=".app.BpConsentActivity" android:exported="false" android:label="@string/bp_title"/>
+        <activity android:name=".app.BpCalibrationActivity" android:exported="false" android:label="@string/bp_cal_title"/>
         <!-- "Share with": photos and music from any app (Samsung: SAGAlleryShareActivity) -->
         <activity android:name=".app.ShareActivity" android:exported="true" android:label="@string/share_label"
                   android:theme="@android:style/Theme.NoDisplay" android:excludeFromRecents="true">

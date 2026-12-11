@@ -91,7 +91,7 @@ final class Features {
             b.append(enabled(c, e.getKey()) ? "on  " : "OFF ").append(e.getValue()).append(available(c, e.getKey()) ? "" : " (no Health Connect on this phone)").append('\n');
         b.append(healthFull(c) ? "on  " : "OFF ").append("Health: full history (we act as Samsung Health)\n");
         b.append(forwardQuiet(c) ? "on  " : "OFF ").append("Notifications: include silent ones\n");
-        if (c != null) b.append(EcgConsent.summary(c));
+        if (c != null) b.append(EcgConsent.summary(c)).append(BpConsent.summary(c));
         return b.toString();
     }
 }

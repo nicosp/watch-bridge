@@ -41,7 +41,7 @@ Declared by other Samsung apps (not the plugin):
 | Profile ID | Name | Phone role | Channel(s) | Reliability | Rate/Prio | Ver | Source |
 |---|---|---|---|---|---|---|---|
 | /app/health/samd/ecg | ECG (Samsung Health Monitor) | **consumer** | 992 | disable | low/low | 2 | `com.samsung.android.shealthmonitor` `res/xml/accessoryservices.xml`; services/ecg/ECG.md |
-| /app/health/samd/bp | blood pressure (same app) | consumer | 991 | disable | low/low | 2 | same; not implemented |
+| /app/health/samd/bp | blood pressure (same app) | consumer | 991 | disable | low/low | 2 | same; services/bp/BP.md (beta, untested) |
 
 Corrections to earlier notes: camera control is channel **127** (4444 is gallery);
 host manager is reliability **disable**; health from the watch arrives on

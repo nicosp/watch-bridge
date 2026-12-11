@@ -44,9 +44,9 @@ final class AndroidHost implements HostManagerSession.Host {
         return o.length > 0 && o[0] == 'M' ? "MM-dd-yyyy" : o.length > 0 && o[0] == 'y' ? "yyyy-MM-dd" : "dd-MM-yyyy";
     }
     /** Answers the watch's "is my phone app installed?". Samsung Health Monitor counts as installed
-     *  while ECG is on: Watch Bridge then takes its part on the ECG connection (services/ecg/ECG.md). */
+     *  while ECG or blood pressure is on: Watch Bridge then takes its part (services/ecg/ECG.md, services/bp/BP.md). */
     @Override public int packageVersion(String pkg) {
-        if (EcgProtocol.Phone.PACKAGE.equals(pkg) && EcgConsent.active(ctx)) return EcgProtocol.Phone.APP_VERSION_CODE;
+        if (EcgProtocol.Phone.PACKAGE.equals(pkg) && (EcgConsent.active(ctx) || BpConsent.active(ctx))) return EcgProtocol.Phone.APP_VERSION_CODE;
         try { return (int) ctx.getPackageManager().getPackageInfo(pkg, 0).getLongVersionCode(); } catch (Exception e) { return -1; }
     }
     @Override public int autoTime() { return Settings.Global.getInt(ctx.getContentResolver(), Settings.Global.AUTO_TIME, 1); }

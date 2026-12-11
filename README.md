@@ -75,7 +75,8 @@ The last column is what has been tried on a real Galaxy Watch3 (FINDINGS.md §71
 | Internet | Web proxy through the phone (local-network destinations blocked) | Works: with the watch's Wi-Fi off, its apps go online through the phone (weather, voice input) |
 | Health | Samsung Health data mapped to Health Connect (partial) | Steps, heart rate and blood oxygen reach Health Connect with the watch's values; sleep and exercise not checked yet |
 | Camera | Camera remote: the watch's Camera Controller takes pictures with the phone's camera (shutter, timer, zoom, flash, lens; thumbnail on the watch; no live preview on the watch) | Not testable on our Watch3: it has no Camera Controller app, and the Galaxy Store no longer offers it |
-| ECG | Off by default; turned on only after accepting the terms (and a date of birth, 22+). Receives each recording from the watch's ECG app, shows the waveform with the watch's own result, exports PDF/CSV, and on Android 16+ can save it to Health Connect medical records. Not a medical device; not yet tried with a real watch ([services/ecg/ECG.md](services/ecg/ECG.md)) | Not testable on our Watch3: it has no ECG app (Samsung offered it only in some countries) |
+| ECG | Off by default; turned on only after accepting the terms (and a date of birth, 22+). Receives each recording from the watch's ECG app, shows the waveform with the watch's own result, exports PDF/CSV, and on Android 16+ can save it to Health Connect medical records. Not a medical device; not yet tried with a real watch ([services/ecg/ECG.md](services/ecg/ECG.md)) | The Watch3's ECG app works with it after a factory reset set up through Watch Bridge (it switched itself off when an earlier setup reported a non-Samsung vendor); the watch connects and asks for the phone app, a first recording is still to come |
+| Blood pressure (beta) | Off by default, behind its own terms (22+). Calibration with your own upper-arm cuff (3 rounds, you type the cuff's numbers), readings from the watch's blood-pressure app, and Health Connect blood-pressure records if you turn that on. Not a medical device ([services/bp/BP.md](services/bp/BP.md)) | Beta, untested: written from Samsung's phone app; no calibration has been done through it yet |
 | Watch faces and apps | See the watch's faces, switch between them, reorder them and remove ones you installed; the last list stays visible while the watch is away ([services/hostmanager/WATCHFACES.md](services/hostmanager/WATCHFACES.md)). Experimental: install a `.tpk`/`.wgt` file you already have (Developer options); the watch accepts files with their original Galaxy Store signature ([services/packages/INSTALL.md](services/packages/INSTALL.md)) | Listing, switching, "Edit on phone" and installing work (a 2017 Galaxy Store face installed); reordering and removing not tried |
 | Reminders | Off by default. Kept in [OpenTasks](https://github.com/dmfs/opentasks) (offered for install when turned on): title, done, due time, repeat and check list both ways ([services/reminder/REMINDER.md](services/reminder/REMINDER.md)) | Not working yet: the watch refuses the phone's reminder connection (under investigation); tested on the emulator against OpenTasks |
 | Other | Find my phone, alarms | Find my phone works; alarms show and dismiss from the watch, which offers no snooze |
@@ -491,11 +492,11 @@ is enforced in `services/hostmanager/HostManagerSession.java` and covered by
 tests. First-time setup (OOBE) mode is only for a watch that is already reset;
 don't enable it for a watch that is set up and working.
 
-**Your data stays on the phone.** Health data (ECG recordings, the ECG consent
-and date of birth), diagnostics captures, crash logs, the WSM session keys and
+**Your data stays on the phone.** Health data (ECG recordings, blood-pressure
+readings, their consent and date of birth), diagnostics captures, crash logs, the WSM session keys and
 your copy of Samsung's library are left out of Android's backups and
-phone-to-phone transfers (`app/res/xml/data_extraction_rules.xml`). ECG is off
-until you accept its terms, and Watch Bridge is not a medical device.
+phone-to-phone transfers (`app/res/xml/data_extraction_rules.xml`). ECG and blood
+pressure are off until you accept their terms, and Watch Bridge is not a medical device.
 
 To report a security vulnerability, see [SECURITY.md](SECURITY.md). Please
 don't open a public issue for it.

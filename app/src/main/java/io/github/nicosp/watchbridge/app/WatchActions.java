@@ -71,6 +71,7 @@ final class WatchActions implements WatchRouter.Actions {
         if ("mgr_app_message_delivery_req".equals(msgId)) hideListSummary(json);
         if ("mgr-stopalert-rsq".equals(msgId)                                // find my watch stopped on the watch,
             || ("mgr-startalert-res".equals(msgId) && !json.contains("\"success\""))) FindWatch.stoppedOnWatch();   // or refused
+        if ("mgr_launch_remote_browser_req".equals(msgId)) openHealthMonitorLink(json);
         String launch = null;
         try { launch = HostManagerSession.launchWatchfaceRequest(new JSONObject(json)); } catch (Exception ignored) {}
         if (launch != null) {                                          // "Edit on phone" on the watch
@@ -107,6 +108,7 @@ final class WatchActions implements WatchRouter.Actions {
     @Override public void calendarUpdateAcked() { CalendarBridge.acked(); }
     @Override public void camera(byte[] message) { CameraBridge.onMessage(ctx, this, message); }
     @Override public void ecg(byte[] message) { EcgBridge.onMessage(ctx, message); }
+    @Override public void bp(byte[] message) { BpBridge.onMessage(ctx, message); }
     @Override public void calendarOpenEvent(long id, long start, long end) { CalendarBridge.open(ctx, id, start, end); }
     @Override public void messagesAttached(List<String> f) { SmsBridge.features.clear(); SmsBridge.features.addAll(f); handled("messages: watch features " + f); }
     @Override public boolean messagesFeature(String f) { return SmsBridge.features.contains(f); }
@@ -183,6 +185,18 @@ final class WatchActions implements WatchRouter.Actions {
     @Override public void healthSyncComplete() { handled("watch health sync complete"); }
     @Override public HostManagerSession hostManagerSession() { return WatchService.hostManagerSession(); }
     @Override public HmFraming.Reader hostManagerReader() { return WatchService.hostManagerReader(); }
+    /** "Open the phone app" in the watch's ECG or blood-pressure app: a shealthmonitor:// link for
+     *  Samsung Health Monitor. Watch Bridge takes that app's part (ECG.md, BP.md), so it opens its own
+     *  screen: ECG for an ECG link, blood pressure otherwise. Other links are left alone. */
+    private void openHealthMonitorLink(String json) {
+        String url;
+        try { url = new JSONObject(json).optString("url", ""); } catch (Exception e) { return; }
+        if (!url.startsWith("shealthmonitor://")) return;
+        boolean ecg = url.contains("target=ECG") || url.contains("type=ECG");
+        Log.i(TAG, "watch: open the " + (ecg ? "ECG" : "blood pressure") + " screen");
+        try { ctx.startActivity(new Intent(ctx, ecg ? EcgActivity.class : BpActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+        catch (Exception e) { Log.w(TAG, "open health screen: " + e.getMessage()); }
+    }
     @Override public void hostManagerStopped(String reason) {
         Log.e(TAG, "host manager stopped: " + reason);
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);

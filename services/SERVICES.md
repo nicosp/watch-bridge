@@ -68,6 +68,7 @@ Higher-bandwidth or streaming features have their own provider + wire format:
 | sagallery / savoicerecorder | photos / voice memos | JSON + SAFT | **implemented** (gallery/, voicememo/) |
 | sacameracontrolprovider | remote shutter | JSON msgId (+ Wi-Fi Display preview) | implemented without the preview (camera/CameraRemote.java, CAMERA.md) |
 | ECG (Samsung Health Monitor's service, not the plugin's) | ECG recordings from the watch's ECG app | JSON envelope, gzip+Base64 body | **implemented**, off by default, behind consent (ecg/ECG.md) |
+| Blood pressure (the same app's other service) | calibration with a cuff, readings from the watch | ECG's envelope, its own ids | **beta, untested**: off by default, behind consent (bp/BP.md) |
 | savrcontroller / sabuddy / sasticker | misc | JSON msgId | not planned |
 
 ## Adding a service

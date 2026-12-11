@@ -21,7 +21,7 @@ public final class WatchRouter {
         P_FMP = "/system/fmp", P_HOSTMANAGER = "/system/hostmanager", P_MUSIC = "/system/musictransfer",
         P_PEDOMETER = "/system/watch_pedometer", P_ALARM = "/system/alarm", P_WEATHER = "/system/weather2",
         P_CALENDAR = "/system/calendar", P_MUSIC_CONTROL = "/system/music", P_LBS = "/system/lbs-server", P_WEBPROXY = "/system/webproxy", P_MESSAGES = "/app/minimessage", P_VOICEMEMO = "/system/voicememo", P_GALLERY_TX = "/app/gallery/transfer", P_GALLERY_RX = "/app/gallery/receiver", P_REMINDER = "/system/reminder", P_CONTACTS = "/system/b2contacts", P_CAMERA = "/wearable/cameracontrol",
-        P_ECG = "/app/health/samd/ecg";
+        P_ECG = "/app/health/samd/ecg", P_BP = "/app/health/samd/bp";
 
     /** Phone-side effects. Every method must return quickly (post to a handler). */
     public interface Actions {
@@ -192,6 +192,8 @@ public final class WatchRouter {
         default void camera(byte[] message) { unhandled(P_CAMERA, "camera remote not available", message); }
         /** The watch's ECG app (services/ecg/ECG.md): a JSON envelope; replies go out on the same service. */
         default void ecg(byte[] message) { unhandled(P_ECG, "ECG not available", message); }
+        /** The watch's blood-pressure app (services/bp/BP.md, beta): ECG's envelope, its own ids. */
+        default void bp(byte[] message) { unhandled(P_BP, "blood pressure not available", message); }
     }
 
     /** Sends a reply on the same service the message arrived on. */
@@ -227,6 +229,7 @@ public final class WatchRouter {
             case P_GALLERY_TX:   galleryTransfer(new String(p, StandardCharsets.UTF_8)); break;
             case P_CAMERA:       actions.camera(p); break;
             case P_ECG:          actions.ecg(p); break;
+            case P_BP:           actions.bp(p); break;
             default:             actions.unhandled(profile, "no handler for this service", p);
         }
     }

@@ -103,7 +103,9 @@ public final class SapService {
         // ECG (services/ecg/ECG.md): the watch's ECG app provides, we consume and open the connection
         // (Samsung Health Monitor's res/xml/accessoryservices.xml). WatchService leaves it out unless ECG is on.
         s.add(new SapService(componentId("/app/health/samd/ecg", C, t), "/app/health/samd/ecg", "health.samd.ecg", C, 992, NOREL, L, PL, BIN, SapProtocol.aspVersion(2, 0), 0));
-        for (SapService x : s) if (x.profile.equals("/system/watch_pedometer") || x.profile.equals("/app/health/samd/ecg")) x.secure = true;   // health, ECG: secureSend
+        // Blood pressure (services/bp/BP.md, beta): the same app's other service. WatchService leaves it out unless BP is on.
+        s.add(new SapService(componentId("/app/health/samd/bp", C, t), "/app/health/samd/bp", "health.samd.bp", C, 991, NOREL, L, PL, BIN, SapProtocol.aspVersion(2, 0), 0));
+        for (SapService x : s) if (x.profile.equals("/system/watch_pedometer") || x.profile.startsWith("/app/health/samd/")) x.secure = true;   // health, ECG, BP: secureSend
         return s;
     }
 }

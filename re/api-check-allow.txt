@@ -11,3 +11,7 @@ HealthSample *
 # ECG to Health Connect medical records (Android 16, API 36): every entry point (write) returns
 # early unless EcgHealthConnect.permitted(), which checks SDK_INT >= 36 first.
 EcgHealthConnect *
+
+# Blood pressure to Health Connect (Android 14, API 34): BpHealthConnect.write returns early unless
+# BpHealthConnect.available(), which checks SDK_INT >= 34 first; nothing else in it is called elsewhere.
+BpHealthConnect *

@@ -14,6 +14,7 @@ import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
+import io.github.nicosp.watchbridge.services.BpProtocol;
 import io.github.nicosp.watchbridge.services.EcgProtocol;
 import io.github.nicosp.watchbridge.services.FeatureExchange;
 import android.os.Handler;
@@ -208,6 +209,7 @@ public class WatchService extends Service {
         // ECG app sees no phone app, as without Samsung Health Monitor (services/ecg/ECG.md).
         List<SapService> services = new ArrayList<>(SapService.defaults());
         if (!EcgConsent.active(this)) services.removeIf(sv -> sv.profile.equals(EcgProtocol.PROFILE));
+        if (!BpConsent.active(this)) services.removeIf(sv -> sv.profile.equals(BpProtocol.PROFILE));   // likewise (services/bp/BP.md)
         SapConnection c = new SapConnection(watchAddr, phoneAddr, services);
         c.setManufacturer(Compat.hostVendor(this));                     // the same vendor as the host manager's (null: this phone's)
         if (Compat.frameCapture(this)) c.setFrameTap(FrameRecorder.start(this));   // before the first byte (handshake + auth)
