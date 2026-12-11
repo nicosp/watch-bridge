@@ -18,6 +18,7 @@ public class HostManagerTests extends Checks {
         public String manufacturer() { return "Google"; } public String locale() { return "en_GB"; } public TimeZone zone() { return TimeZone.getTimeZone("Europe/Athens"); }
         public boolean is24h() { return true; } public String dateFormat() { return "dd-MM-yyyy"; } public int autoTime() { return 1; }
         public int batteryPercent() { return 77; } public int dataNetwork() { return 2; } public long[] ntp() { return new long[]{ 11, 12 }; } public String hmVersion() { return "2.2.09.24012551"; }
+        public int packageVersion(String p) { return "com.example.installed".equals(p) ? 42 : -1; }
     }
     /** Router harness: records what goes to the watch (un-framed) and the secure flag. */
     static final class Rec implements WatchRouter.Actions, WatchRouter.Replier {
@@ -81,6 +82,10 @@ public class HostManagerTests extends Checks {
             && x.sent.get(si).contains("\"locale\":\"en_GB\"") && x.sent.get(si).contains("\"date1224\":\"24\""));
 
         System.out.println("Watch requests during normal use:");
+        w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_validate_hostpackage_req\",\"packagename\":\"com.example.installed\"}"));
+        ok("validate host package: installed", x.last().contains("mgr_validate_hostpackage_res") && x.last().contains("\"installed\":true") && x.last().contains("\"versioncode\":42") && x.last().contains("\"packagename\":\"com.example.installed\""));
+        w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_validate_hostpackage_req\",\"packagename\":\"com.example.missing\"}"));
+        ok("validate host package: missing", x.last().contains("\"installed\":false") && x.last().contains("\"versioncode\":-1"));
         w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_systemtime_req\",\"t1\":123}")); ok("systemtime -> t1 echo + t2/t3", x.last().contains("mgr_systemtime_res") && x.last().contains("\"t1\":123") && x.last().contains("\"t3\":"));
         w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_time_req\",\"t1\":5}")); ok("time_req -> with NTP times", x.last().contains("mgr_time_res") && x.last().contains("\"ntp_t2\":11"));
         w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_host_battery_level_req\"}")); ok("phone battery", x.last().contains("\"battery_level\":77"));

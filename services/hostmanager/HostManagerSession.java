@@ -39,6 +39,8 @@ public final class HostManagerSession {
         String phoneBtMac(); String phoneBtName(); String model(); String release(); String display(); int sdk(); String resolution();
         String manufacturer(); String locale(); TimeZone zone(); boolean is24h(); String dateFormat(); int autoTime();
         int batteryPercent(); int dataNetwork(); long[] ntp(); String hmVersion();
+        /** A phone app's versionCode, or -1 if it isn't installed (mgr_validate_hostpackage_req). */
+        int packageVersion(String pkg);
     }
     /** One outgoing message. */
     public static final class Out { public final String json; public final boolean secure;
@@ -237,6 +239,10 @@ public final class HostManagerSession {
                 if (oobe) { state = State.OOBE_DONE; oobe = false; } break;      // the watch left setup mode
             case "mgr_app_user_agreement_res": break;                    // ack
             // ---- watch requests during normal use
+            case "mgr_validate_hostpackage_req": {                       // a watch app asks if its phone app is installed
+                String pkg = o.optString("packagename"); int v = pkg.isEmpty() ? -1 : host.packageVersion(pkg);
+                out.add(msg(false, "mgr_validate_hostpackage_res", "installed", v >= 0, "versioncode", v, "packagename", pkg)); break;
+            }
             case "mgr_systemtime_req": { long now = System.currentTimeMillis(); out.add(msg(false, "mgr_systemtime_res", "t1", o.optLong("t1"), "t2", now, "t3", System.currentTimeMillis())); break; }
             case "mgr_time_req": {
                 long t2 = System.currentTimeMillis(); long[] ntp = host.ntp();

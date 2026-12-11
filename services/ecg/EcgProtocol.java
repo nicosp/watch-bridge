@@ -257,6 +257,9 @@ public final class EcgProtocol {
             default void log(String m) {}
         }
         public static final String APP_VERSION = "1.5.3.011";      // Samsung Health Monitor's; the watch may check it
+        public static final int APP_VERSION_CODE = 1503011;         // its versionCode
+        /** The phone app the watch's ECG and blood-pressure apps look for (mgr_validate_hostpackage_req). */
+        public static final String PACKAGE = "com.samsung.android.shealthmonitor";
         private final Host host;
         private final AtomicInteger seq = new AtomicInteger(1);
         public Phone(Host host) { this.host = host; }

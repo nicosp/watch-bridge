@@ -73,6 +73,7 @@ public class PhoneActivity extends Activity {
             public String manufacturer() { return "Google"; } public String locale() { return "en_US"; } public TimeZone zone() { return TimeZone.getDefault(); }
             public boolean is24h() { return true; } public String dateFormat() { return "dd-MM-yyyy"; } public int autoTime() { return 1; }
             public int batteryPercent() { return 50; } public int dataNetwork() { return 2; } public long[] ntp() { return null; } public String hmVersion() { return "2.2.09.24012551"; }
+            public int packageVersion(String p) { return -1; }
         };
     private static WatchRouter router(SapConnection c) {
         return new WatchRouter(new WatchRouter.Actions() {

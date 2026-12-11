@@ -32,6 +32,7 @@ public class WatchAppsTests extends Checks {
         public String manufacturer() { return "Google"; } public String locale() { return "en_GB"; } public TimeZone zone() { return TimeZone.getTimeZone("UTC"); }
         public boolean is24h() { return true; } public String dateFormat() { return "dd-MM-yyyy"; } public int autoTime() { return 1; }
         public int batteryPercent() { return 50; } public int dataNetwork() { return 2; } public long[] ntp() { return null; } public String hmVersion() { return "2"; }
+        public int packageVersion(String p) { return "com.example.installed".equals(p) ? 42 : -1; }
     }
     static HostManagerSession connected(boolean widgets) {
         HostManagerSession s = new HostManagerSession("34:14:5F:00:11:22", new Host());

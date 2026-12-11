@@ -122,6 +122,15 @@ to PDF and CSV.
   the terms change. "Withdraw consent" turns ECG off and forgets the acceptance and date of birth.
 - **Not advertised while off.** WatchService leaves the ECG service out of the capability
   exchange, so the watch sees no ECG phone app; turning ECG on or off reconnects.
+- **"Install Samsung Health Monitor on your phone."** Before it offers anything, the watch's
+  ECG app asks the host manager `mgr_validate_hostpackage_req
+  {packagename: "com.samsung.android.shealthmonitor"}`; without an answer it shows that download
+  screen, even with the ECG service connected. Watch Bridge answers `installed: true` with
+  Samsung Health Monitor's versionCode (1503011) while ECG is on
+  (`AndroidHost.packageVersion`); the watch stores it as `is_installed_mobileapp` and refreshes.
+  Seen on the Watch3 on 2026-12-11.
+- **Wear time.** After a reset the watch's ECG app asks to wear the watch for 10 minutes before
+  the first recording (its own rule, not the phone's).
 - **Storage:** `files/ecg/<datauuid>.json`, the record as the watch sent it; a repeated sync is
   acknowledged but stored once. Never in diagnostics or reports; the notification shows no result.
 - **Waveform:** 25 mm/s, 10 mm/mV, 5 s per row on the phone, 10 s per row in the PDF (A4
