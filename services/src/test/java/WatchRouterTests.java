@@ -352,6 +352,9 @@ public class WatchRouterTests extends Checks {
         int c0 = r.replies.size();
         w.onServiceConnected(WatchRouter.P_CONTACTS);
         ok("contacts connect: key sent SECURE right away", r.secureReplies.size() > 0 && r.secureReplies.get(r.secureReplies.size() - 1).startsWith("/system/b2contacts key :") && r.con.contains("conn;"));
+        int k0 = r.secureReplies.size(), conns = r.con.split("conn;", -1).length;
+        w.contactsKey();
+        ok("key sent again: secure, without a second connect", r.secureReplies.size() == k0 + 1 && r.secureReplies.get(k0).startsWith("/system/b2contacts key :") && r.con.split("conn;", -1).length == conns);
         w.route(WatchRouter.P_CONTACTS, u("{\"msgId\":\"contacts-getfeature-req\",\"requestId\":3,\"version\":\"1.30\",\"feature\":\"[{\\\"callMaxCount\\\":500}]\"}"));
         ok("getfeature -> rsp 1.35, requestId echoed as string; crypt on (msgId)", r.replies.get(r.replies.size() - 1).equals("/system/b2contacts {\"msgId\":\"contacts-getfeature-rsp\",\"requestId\":\"3\",\"version\":\"1.35\",\"feature\":[{\"supportLog\":false}],\"result\":\"success\"}") && r.crypt);
         w.route(WatchRouter.P_CONTACTS, u("Request_Initial_Sync_Contact"));

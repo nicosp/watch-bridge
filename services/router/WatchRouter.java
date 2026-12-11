@@ -372,6 +372,11 @@ public final class WatchRouter {
         replier.reply(P_CONTEXT, ContextCodec.response(reply, code), false);
     }
 
+    /** Send the contacts key again (the watch never asked for it in our tests: CONTACTS.md §1.3). */
+    public void contactsKey() throws Exception {
+        replier.reply(P_CONTACTS, ContactsCodec.keyMessage(actions.contactsKey()), true);
+    }
+
     /** The watch opened a service on us. For the host manager the phone speaks first. */
     public void onServiceConnected(String profile) throws Exception {
         if (P_CONTACTS.equals(profile)) {                           // sendKey() right after the connection (secureSend)

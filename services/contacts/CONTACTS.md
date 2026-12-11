@@ -102,6 +102,35 @@ regenerated when a **different watch BT address** connects (`generateEncryptedKe
 Impl:657/675). The same watch reuses it (`readEncryptedKey()`, Impl:659/677). The
 payload is binary, not UTF-8 text.
 
+**On a Galaxy Watch3 (R850XXU1DWK2), tested 2026-12-11:**
+
+* The watch's contacts app (`w-contacts2-consumer`) takes the key when the message contains
+  `key :` anywhere (`std::string::find`), keeps the 32 bytes after it, and logs
+  `crypt key received`. It sends no reply to the key, and this firmware never asks for it
+  (the string `Request_Encryption_Key` is not in the binary).
+* **A key sent within about a second of the watch starting its contacts app is lost.** The
+  watch's security library fails to decrypt it (its WSM log dumps its command history). The
+  app gets an empty message (`message: `, "invalid message's come!"), so it has no key, and
+  every file after that fails with `decryptData() failed`. It happened both when the watch
+  opened the connection and when the phone did, with and without a file transfer running.
+  A 200 ms delay before the key didn't help. The same key sent again a few seconds later
+  was read.
+* **The acknowledgement is the watch's next requests.** Once it has the key, the watch
+  sends `contacts-getfeature-req` and `Request_Resume_Sync_Contact` (or
+  `Request_Initial_Sync_Contact`), within about 0.5 s. After the failed key it sends
+  nothing.
+* Samsung's phone sends files only on an open connection ("Connection does not exist"
+  otherwise, Impl:749/1111). With none open it connects first (`findPeerAgents` →
+  `requestServiceConnection`, Impl:581-596, 2316-2321), and pending files go out on resume
+  (Impl:737-756).
+
+Watch Bridge does the same (app/ContactsBridge.java):
+* It sends contact files only after the watch's resume or initial-sync request.
+* Until then it keeps them pending, and opens the connection itself if none is open.
+* It sends the key again if no request follows within 2 s (up to 3 times).
+* Before this, a contact change pushed its file over SAFT straight away. The file woke the
+  watch's contacts app, the key on the new connection was lost, and the change never arrived.
+
 ### 1.4 File body encoding (VERIFIED)
 
 File content = `encryptData(json.toString().getBytes("UTF8"), isEncryptionSupported)`

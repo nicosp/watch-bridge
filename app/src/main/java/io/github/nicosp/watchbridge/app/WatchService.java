@@ -244,6 +244,7 @@ public class WatchService extends Service {
             @Override public void onServiceDisconnected(SapService svc, SapConnection.Session s) {
                 Log.i(TAG, "watch closed " + svc.profile);
                 if (svc.profile.equals("/system/filetransfer")) SaftHub.onServiceClosed(svc);
+                if (svc.profile.equals(WatchRouter.P_CONTACTS)) ContactsBridge.closed();
             }
         });
         return c;
@@ -465,6 +466,20 @@ public class WatchService extends Service {
     static void webProxy(byte[] frame) {
         WatchService w = sInstance; WebProxy p = w == null ? null : w.webProxy;
         if (p != null) WEBPROXY_RX.execute(() -> p.onMessage(frame));
+    }
+    /** Open the contacts connection from the phone, as Samsung's does before sending files (no-op if open). */
+    static void openContacts() {
+        WatchService w = sInstance; SapConnection c = w == null ? null : w.conn;
+        SapService svc = c == null ? null : c.service(WatchRouter.P_CONTACTS);
+        if (svc == null || c.isServiceConnected(svc)) return;
+        Log.i(TAG, "opening contacts to the watch");
+        try { c.openService(svc, 15_000); } catch (Exception e) { Log.w(TAG, "open contacts: " + e); }
+    }
+    /** Send the contacts key again on the open connection. */
+    static void contactsKeyAgain() {
+        WatchService w = sInstance; SapConnection c = w == null ? null : w.conn;
+        if (c == null) return;
+        w.router.execute(() -> { try { w.routerFor(c).contactsKey(); } catch (Exception e) { Log.w(TAG, "contacts key: " + e); } });
     }
     /** A channel on any registered service (main channel), e.g. gallery transfer / music transfer. */
     static ServiceChannel channelFor(String profile) {

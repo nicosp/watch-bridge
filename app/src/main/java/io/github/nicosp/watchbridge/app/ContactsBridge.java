@@ -16,6 +16,7 @@ import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.Looper;
 import android.provider.ContactsContract;
 import android.provider.ContactsContract.CommonDataKinds;
 import android.util.Base64;
@@ -67,11 +68,37 @@ final class ContactsBridge {
         }
         return Base64.decode(k, Base64.NO_WRAP);
     }
-    static void connected(Context ctx) { watchAddr = WatchService.connectedAddress(); startObserver(ctx); }
+    /**
+     * True once the watch has shown it read the key: it asks for a resume or an initial sync only
+     * after the key (its log: "crypt key received", then its requests). Files go only then, as in
+     * Samsung's app, which sends files only on an open connection and opens one first. A key sent
+     * within about a second of the watch starting its contacts app can't be decrypted there; the
+     * app gets an empty message and every file after it fails ("decryptData failed"). With no
+     * request after the key, it is sent again (services/contacts/CONTACTS.md §1.3).
+     */
+    private static volatile boolean keyRead;
+    private static final int KEY_CHECK_MS = 2000, KEY_TRIES = 3;
+    private static final Handler TIMER = new Handler(Looper.getMainLooper());
+
+    static void connected(Context ctx) {
+        watchAddr = WatchService.connectedAddress(); startObserver(ctx);
+        keyRead = false; checkKey(1);
+    }
+    private static void checkKey(int attempt) {
+        TIMER.postDelayed(() -> {
+            if (keyRead || WatchService.connectedAddress() == null) return;
+            if (attempt > KEY_TRIES) { Log.w(TAG, "the watch has not asked for contacts after the key"); return; }
+            Log.i(TAG, "no request from the watch after the key: sending it again");
+            WatchService.contactsKeyAgain(); checkKey(attempt + 1);
+        }, KEY_CHECK_MS);
+    }
+    static void closed() { keyRead = false; }
+    private static void keyRead() { if (!keyRead) Log.i(TAG, "the watch read the key"); keyRead = true; }
     static void disconnected() { synced = false; }
 
     // ------------------------------------------------------------------ sync entry points
     static void initialSync(Context ctx) {
+        keyRead();
         WORK.execute(() -> {
             if (!allowed(ctx)) return;
             resetState(ctx); dropPending(ctx);                                  // Samsung: cancel queue + delete pending files
@@ -82,6 +109,7 @@ final class ContactsBridge {
     /** @return true if the same watch as last time (then a delta follows). */
     static boolean resume(Context ctx) {
         String addr = WatchService.connectedAddress(), last = prefs(ctx).getString("watch", null);
+        keyRead();
         if (addr == null || !addr.equals(last)) return false;
         WORK.execute(() -> { if (!allowed(ctx)) return; try { resendPending(ctx); queue(ctx, delta(ctx, false)); synced = true; } catch (Exception e) { Log.w(TAG, "resume: " + e); } });
         return true;
@@ -269,6 +297,10 @@ final class ContactsBridge {
         final int gen = generation; final String name = f.getName();
         SEND.execute(() -> {
             if (gen != generation || !f.exists()) return;                       // superseded by an initial sync
+            if (!keyRead) {                                                 // kept: the next resume sends it
+                Log.i(TAG, name + " waits for the watch to read the key");
+                WatchService.openContacts(); return;
+            }
             for (int attempt = 0; attempt < 2; attempt++) {                  // COUNT_FOR_RETRY = 1
                 CompletableFuture<Boolean> done = new CompletableFuture<>();
                 SaftHub.send(WatchRouter.P_CONTACTS, f, f.getPath(), new Saft.SendListener() { public void done(boolean ok, int reason) { done.complete(ok); } });
