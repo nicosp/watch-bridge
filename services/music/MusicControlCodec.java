@@ -29,6 +29,8 @@ public final class MusicControlCodec {
         public String appId = "", appName = "", title = "", artist = "", album = "", artJpegBase64;
         public long durationMs, positionMs; public int playbackState;      // android.media.session.PlaybackState
         public int volume, volumeMax = 15; public boolean earjack;
+        /** "repeatoff" / "repeatone" / "repeatall", and "on" / "off". */
+        public String repeat = "repeatoff", shuffle = "off";
         public final List<QueueItem> queue = new ArrayList<>();
         public boolean hasSession() { return appId != null && !appId.isEmpty(); }
     }
@@ -67,7 +69,7 @@ public final class MusicControlCodec {
                 + ",\"volumemax-state\":" + n.volumeMax + "}");
     }
     public static byte[] getAttribute(NowPlaying n) {
-        return u(head(GETATTR_RSP, "success", "") + ",\"repeat\":\"repeatoff\",\"shuffle\":\"off\",\"volume\":" + n.volume + ",\"earjack\":" + n.earjack + "}");
+        return u(head(GETATTR_RSP, "success", "") + ",\"repeat\":" + q(n.repeat) + ",\"shuffle\":" + q(n.shuffle) + ",\"volume\":" + n.volume + ",\"earjack\":" + n.earjack + "}");
     }
     public static byte[] setAttribute() { return u(head(SETATTR_RSP, "success", "") + "}"); }
     public static byte[] appList(NowPlaying n) {

@@ -95,6 +95,10 @@ public final class WatchRouter {
         /** mute "on"/"off"/null, volume "up"/"down"/null. */
         default void musicVolume(String mute, String volume) {}
         default void musicSelectQueueItem(String queueId) {}
+        /** repeat "repeatoff"/"repeatone"/"repeatall", shuffle "on"/"off"; either may be "nochange" or null. */
+        default void musicRepeatShuffle(String repeat, String shuffle) {}
+        /** Every music-control message from the watch, for the log. */
+        default void musicMessage(String json) {}
         default String deviceName() { return "Phone"; }
         /** Weather DATA message (WeatherCodec.data), refreshed first if asked; null = no data (sends ERROR_STATE). */
         default byte[] weatherData(boolean refresh) { return null; }
@@ -696,6 +700,7 @@ public final class WatchRouter {
     private void music(byte[] p) throws Exception {
         String s = utf8(p), id = strField(s, "msgId");
         if (id == null) { actions.unhandled(P_MUSIC_CONTROL, "music message without msgId", p); return; }
+        actions.musicMessage(s);
         MusicControlCodec.NowPlaying n;
         switch (id) {
             case MusicControlCodec.SUBSCRIBE_REQ: {
@@ -719,6 +724,7 @@ public final class WatchRouter {
             }
             case MusicControlCodec.SETATTR_REQ:
                 actions.musicVolume(strField(s, "mute"), strField(s, "volume"));
+                actions.musicRepeatShuffle(strField(s, "repeat"), strField(s, "shuffle"));
                 replier.reply(P_MUSIC_CONTROL, MusicControlCodec.setAttribute()); break;
             case MusicControlCodec.STATE_REQ:   replier.reply(P_MUSIC_CONTROL, MusicControlCodec.state(actions.nowPlaying())); break;
             case MusicControlCodec.QUEUE_REQ:   replier.reply(P_MUSIC_CONTROL, MusicControlCodec.queue(actions.nowPlaying())); break;

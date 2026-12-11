@@ -46,6 +46,9 @@ public class WatchRouterTests {
         public void musicSubscribed(boolean on) { subscribed = on; }
         public void musicKey(int k, boolean down) { key = k + (down ? ":down" : ":up"); }
         public void musicVolume(String mute, String v) { vol = mute + "/" + v; }
+        String rs; int musicLogged;
+        public void musicRepeatShuffle(String r, String s) { rs = r + "/" + s; }
+        public void musicMessage(String json) { musicLogged++; }
         public void musicSelectQueueItem(String q) { queueSel = q; }
         Boolean weatherRefresh; byte[] weather = "{\"SETTING_INFO\":{}}".getBytes();
         public byte[] weatherData(boolean refresh) { weatherRefresh = refresh; return weather; }
@@ -230,6 +233,9 @@ public class WatchRouterTests {
         ok("playpause released -> 85 up", "85:up".equals(r.key));
         w.route(WatchRouter.P_MUSIC_CONTROL, u("{\"msgId\":\"music-setattribute-req\",\"volume\":\"up\"}"));
         ok("volume up -> handler + setattribute-rsp", "null/up".equals(r.vol) && r.replies.get(r.replies.size() - 1).contains("music-setattribute-rsp"));
+        ok("music requests reach the log hook", r.musicLogged > 0);
+        w.route(WatchRouter.P_MUSIC_CONTROL, u("{\"msgId\":\"music-setattribute-req\",\"repeat\":\"repeatall\",\"shuffle\":\"nochange\",\"mute\":\"nochange\",\"volume\":\"nochange\"}"));
+        ok("repeat all -> repeat/shuffle handler", "repeatall/nochange".equals(r.rs));
         w.route(WatchRouter.P_MUSIC_CONTROL, u("{\"msgId\":\"capability-feature-ind\"}"));
         ok("capability -> volume max 15", r.replies.get(r.replies.size() - 1).contains("\"volumemax-state\":15"));
         w.route(WatchRouter.P_MUSIC_CONTROL, u("{\"msgId\":\"music-queueitemselected-req\",\"queueID\":\"5\"}"));

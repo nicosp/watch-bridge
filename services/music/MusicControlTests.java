@@ -47,6 +47,8 @@ public class MusicControlTests {
         ok("music-getattribute-rsp", s(MusicControlCodec.getAttribute(n)).equals("{\"msgId\":\"music-getattribute-rsp\",\"result\":\"success\",\"reason\":0,\"appId\":\"\",\"repeat\":\"repeatoff\",\"shuffle\":\"off\",\"volume\":7,\"earjack\":false}"));
         ok("music-queuechanged-ind (empty queue)", s(MusicControlCodec.queue(n)).equals("{\"msgId\":\"music-queuechanged-ind\",\"result\":\"success\",\"reason\":0,\"appId\":\"com.spotify.music\",\"appName\":\"Spotify\",\"count\":0,\"list\":[]}"));
         ok("music-appcountchanged-ind true", s(MusicControlCodec.appCount(n)).equals("{\"msgId\":\"music-appcountchanged-ind\",\"result\":\"true\",\"reason\":0,\"appId\":\"com.spotify.music\"}"));
+        { MusicControlCodec.NowPlaying ra = new MusicControlCodec.NowPlaying(); ra.repeat = "repeatone"; ra.shuffle = "on"; ra.volume = 4;
+          ok("getattribute-rsp carries repeat and shuffle", s(MusicControlCodec.getAttribute(ra)).contains("\"repeat\":\"repeatone\",\"shuffle\":\"on\",\"volume\":4")); }
         ok("music-setattribute-rsp", s(MusicControlCodec.setAttribute()).equals("{\"msgId\":\"music-setattribute-rsp\",\"result\":\"success\",\"reason\":0,\"appId\":\"\"}"));
 
         System.out.println("Field types and variants (§3):");

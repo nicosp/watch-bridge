@@ -88,6 +88,8 @@ final class WatchActions implements WatchRouter.Actions {
     @Override public void musicKey(int keyCode, boolean pressed) { MediaBridge.key(ctx, keyCode, pressed); }
     @Override public void musicVolume(String mute, String volume) { MediaBridge.volume(ctx, mute, volume); }
     @Override public void musicSelectQueueItem(String id) { MediaBridge.selectQueueItem(id); }
+    @Override public void musicRepeatShuffle(String repeat, String shuffle) { MediaBridge.repeatShuffle(repeat, shuffle); }
+    @Override public void musicMessage(String json) { handled("music " + trim(json)); }
     @Override public String deviceName() {
         String n = Settings.Global.getString(ctx.getContentResolver(), "device_name");
         return n != null ? n : Build.MODEL;

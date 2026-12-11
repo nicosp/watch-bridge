@@ -10,6 +10,7 @@ import android.media.session.MediaController;
 import android.media.session.MediaSession;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Base64;
@@ -35,6 +36,13 @@ final class MediaBridge {
     private static MediaController active;
     private static volatile boolean subscribed;
     private static int savedVolume = -1;
+    /** Repeat and shuffle as last set from the watch: Android's MediaController can't read them back. */
+    private static String repeat = "repeatoff", shuffle = "off";
+    // AndroidX MediaSessionCompat / Media3 sessions take these custom actions (what MediaControllerCompat sends)
+    private static final String SET_REPEAT = "android.support.v4.media.session.action.SET_REPEAT_MODE",
+        REPEAT_ARG = "android.support.v4.media.session.action.ARGUMENT_REPEAT_MODE",
+        SET_SHUFFLE = "android.support.v4.media.session.action.SET_SHUFFLE_MODE",
+        SHUFFLE_ARG = "android.support.v4.media.session.action.ARGUMENT_SHUFFLE_MODE";
     private static String lastArtKey; private static String lastArt;
 
     private MediaBridge() {}
@@ -76,7 +84,7 @@ final class MediaBridge {
         } catch (SecurityException e) { Log.w(TAG, "no notification access: " + e.getMessage()); }
         if (pick == active || (pick != null && active != null && pick.getSessionToken().equals(active.getSessionToken()))) return;
         if (active != null) active.unregisterCallback(cb);
-        active = pick;
+        active = pick; repeat = "repeatoff"; shuffle = "off";           // a new player: unknown, report off
         if (active != null) active.registerCallback(cb, main);
     }
 
@@ -97,6 +105,7 @@ final class MediaBridge {
             }
         }
         if (c == null) return n;
+        n.repeat = repeat; n.shuffle = shuffle;
         n.appId = c.getPackageName();
         try { n.appName = ctx.getPackageManager().getApplicationLabel(ctx.getPackageManager().getApplicationInfo(n.appId, 0)).toString(); }
         catch (Exception e) { n.appName = n.appId; }
@@ -133,16 +142,51 @@ final class MediaBridge {
     static void volume(Context ctx, String mute, String dir) {
         AudioManager am = ctx.getSystemService(AudioManager.class);
         MediaController c = active;
-        if ("on".equals(mute)) { savedVolume = am.getStreamVolume(AudioManager.STREAM_MUSIC); setVol(c, am, 0); }
-        else if ("off".equals(mute)) { setVol(c, am, savedVolume > 0 ? savedVolume : 1); savedVolume = -1; }
+        int target = -1;
+        if ("on".equals(mute)) {                                     // a second "on" mustn't save 0 as the level to restore
+            int now = currentVolume(c, am); if (now > 0) savedVolume = now;
+            setVol(c, am, 0); target = 0;
+        } else if ("off".equals(mute)) { target = savedVolume > 0 ? savedVolume : 1; setVol(c, am, target); savedVolume = -1; }
+        // the watch picks mute on/off from the last volume it heard: tell it the new level at once
+        // (Watch3, 2026-12-11: two taps 0.6 s apart both sent "on" while the report was still waiting)
+        if (target >= 0) pushVolume(target);
         int d = "up".equals(dir) ? AudioManager.ADJUST_RAISE : "down".equals(dir) ? AudioManager.ADJUST_LOWER : 0;
         if (d != 0) { if (c != null) c.adjustVolume(d, AudioManager.FLAG_SHOW_UI); else am.adjustStreamVolume(AudioManager.STREAM_MUSIC, d, AudioManager.FLAG_SHOW_UI); }
         // a session's adjustVolume takes effect a moment later: reading it at once gave the old value
         // (Watch3, 2026-12-10: the first "up" answered 5, the next 6, …), so report it after a short wait
         main.postDelayed(() -> push(false, false, false, true), 300);
     }
+    private static int currentVolume(MediaController c, AudioManager am) {
+        MediaController.PlaybackInfo pi = c == null ? null : c.getPlaybackInfo();
+        if (pi != null && pi.getPlaybackType() == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE) return pi.getCurrentVolume();
+        return am.getStreamVolume(AudioManager.STREAM_MUSIC);
+    }
+    /** The volume report with a level we already know (the change itself may land a moment later). */
+    private static void pushVolume(int level) {
+        if (!subscribed) return;
+        Context ctx = WatchService.appContext(); if (ctx == null) return;
+        NowPlaying n = snapshot(ctx); n.volume = level;
+        send(MusicControlCodec.volume(n));
+    }
     private static void setVol(MediaController c, AudioManager am, int v) {
         if (c != null) c.setVolumeTo(v, AudioManager.FLAG_SHOW_UI); else am.setStreamVolume(AudioManager.STREAM_MUSIC, v, AudioManager.FLAG_SHOW_UI);
+    }
+
+    /** Samsung does this only for Samsung Music; any AndroidX or Media3 player takes the standard actions. */
+    static void repeatShuffle(String r, String sh) {
+        MediaController c = active; if (c == null) return;
+        int rm = "repeatoff".equals(r) ? 0 : "repeatone".equals(r) ? 1 : "repeatall".equals(r) ? 2 : -1;
+        if (rm >= 0) {
+            Bundle b = new Bundle(); b.putInt(REPEAT_ARG, rm);
+            c.getTransportControls().sendCustomAction(SET_REPEAT, b); repeat = r;
+            Log.i(TAG, "watch: repeat " + r);
+        }
+        int sm = "off".equals(sh) ? 0 : "on".equals(sh) ? 1 : -1;
+        if (sm >= 0) {
+            Bundle b = new Bundle(); b.putInt(SHUFFLE_ARG, sm);
+            c.getTransportControls().sendCustomAction(SET_SHUFFLE, b); shuffle = sh;
+            Log.i(TAG, "watch: shuffle " + sh);
+        }
     }
 
     static void selectQueueItem(String id) {

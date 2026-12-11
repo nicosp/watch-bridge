@@ -426,6 +426,23 @@ which already has a NotificationListenerService, can do the same thing.
 
 ---
 
+### Tested on a Galaxy Watch3 (2026-12-10 and 11, YouTube Music)
+
+* Play, pause, next, previous (previous after the first seconds restarts the track, as the player
+  does), picking a track from the queue (`music-queueitemselected-req`), volume up and down,
+  mute and unmute all work.
+* **Report the volume after it changed.** A session's `adjustVolume` lands a moment later, so
+  reading it at once gave the old level and the watch lagged one step; Watch Bridge reports it
+  0.3 s later.
+* **But report mute and unmute at once.** The watch picks `mute:"on"` or `"off"` from the last
+  volume it heard: with the report still waiting, two taps 0.6 s apart both sent `"on"`, and the
+  second saved 0 as the level to restore. Watch Bridge now reports the new level straight away
+  and never saves 0.
+* **No repeat or shuffle buttons** on the watch for YouTube Music, so no repeat or shuffle
+  requests either. Watch Bridge passes them on anyway, as the standard AndroidX/Media3 custom
+  actions (`android.support.v4.media.session.action.SET_REPEAT_MODE` / `SET_SHUFFLE_MODE`), and
+  reports what it last set: untested on a real watch.
+
 ## 6. Minimum viable phone implementation
 
 1. Accept the `/system/music` connection on channel 100. Send and receive plain UTF-8 JSON
