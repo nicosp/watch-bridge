@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Watch Bridge's icon (original artwork): a round watch with its straps, a bridge on its face.
+     Adaptive-icon foreground: 108x108, everything inside the 66 dp safe circle. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+  <group android:pivotX="54" android:pivotY="54" android:scaleX="1.15" android:scaleY="1.15">
+    <!-- straps -->
+    <path android:fillColor="#FFFFFF" android:pathData="M44,28 L64,28 L62,36 L46,36 Z M46,72 L62,72 L64,80 L44,80 Z"/>
+    <!-- case: a ring -->
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+        android:pathData="M54,32 A22,22 0 1,1 53.99,32 Z M54,37 A17,17 0 1,0 54.01,37 Z"/>
+    <!-- crown -->
+    <path android:fillColor="#FFFFFF" android:pathData="M75,51 L79,51 L79,57 L75,57 Z"/>
+    <!-- the bridge: deck and arch -->
+    <path android:fillColor="#FFFFFF" android:pathData="M42,58 L66,58 L66,61 L42,61 Z"/>
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="3" android:fillColor="#00000000" android:strokeLineCap="round"
+        android:pathData="M44,58 Q54,40 64,58"/>
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="2" android:fillColor="#00000000"
+        android:pathData="M49,50.5 L49,58 M54,48 L54,58 M59,50.5 L59,58"/>
+  </group>
+</vector>

@@ -261,7 +261,13 @@ public final class HostManagerSession {
                 faces.addIcons(strings(o.optJSONArray("imagenamearray")), strings(o.optJSONArray("imagedataarray")));
                 out.add(msg(false, "mgr_clocks_list_res", "result", "success", "reason", 0));
                 facesChanged(); break;
-            case "mgr_clockslist_res": if (faces.setList(o.optString("clocklist", null)) > 0) facesChanged(); break;
+            case "mgr_clockslist_res":
+                if (faces.setList(o.optString("clocklist", null)) > 0) facesChanged();
+                if (savedImages != null) {                                // refreshFaces(saved): icons only for a new face
+                    if (!savedImages.containsAll(faces.imageFiles())) out.add(msg(false, "mgr_apps_icon_req", "sync", "all"));
+                    savedImages = null;
+                }
+                break;
             case "mgr_clocks_order_res": {
                 if (faces.setOrder(o.optString("data", null)) > 0) facesChanged();
                 List<String> want = expectedOrder; expectedOrder = null;
@@ -493,8 +499,21 @@ public final class HostManagerSession {
     /** Asks for the faces, their order and the icons (WatchFaceModelHost: mgr_clockslist_req; icons: sync "all", as Samsung). */
     public synchronized List<Out> refreshFaces() {
         if (!isUp()) return new ArrayList<>();
+        savedImages = null;
         return List.of(msg(false, "mgr_clockslist_req"), msg(false, "mgr_clocks_order_req"), msg(false, "mgr_apps_icon_req", "sync", "all"));
     }
+    /** Like {@link #refreshFaces()}, but starting from what the phone saved for this watch: the saved
+     *  faces and icons show at once, and the icons (only "all" exists, and they are the bulk) are asked
+     *  for only if the watch's list has an image the saved list didn't (a new face). A face the watch
+     *  sends no icon for (some third-party faces) doesn't count. Nothing saved, or no icons: all. */
+    public synchronized List<Out> refreshFaces(WatchFaces saved) {
+        if (!isUp()) return new ArrayList<>();
+        if (saved == null || !saved.known() || saved.icons().isEmpty()) return refreshFaces();
+        if (!faces.known()) faces.restore(saved.listXml(), saved.orderXml(), saved.current(), saved.icons());
+        savedImages = saved.imageFiles();
+        return List.of(msg(false, "mgr_clockslist_req"), msg(false, "mgr_clocks_order_req"));
+    }
+    private Set<String> savedImages;                                       // refreshFaces(saved) waiting for the list
     /** Shows this installed face on the watch (ClockDataJsonMessenger.reqSetIdleClock); the watch answers mgr_clock_set_idle_res. */
     /** Find my watch: the watch rings for alertTime seconds (Samsung: 180, FmmConstants) until stopped
      *  there or by {@link #findWatchStop()}. Samsung's fields are all strings (HMMessage

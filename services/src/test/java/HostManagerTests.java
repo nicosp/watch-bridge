@@ -387,5 +387,44 @@ public class HostManagerTests extends Checks {
             wfW.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_wapps_uninstall_res\",\"result\":\"com.b\",\"reason\":2,\"errorcode\":5}"));
             ok("uninstall_res failure -> kept, listener told", "com.b".equals(removed[0]) && !removedOk[0] && wfR.hm.faces.removable("com.b"));
         }
+        {   // watch faces from the phone's saved copy: icons asked only for a new face
+            String list = "<ClockList><item><AppName>A</AppName><PackageName>com.a</PackageName><ImageFileName>a.png</ImageFileName></item>"
+                + "<item><AppName>B</AppName><PackageName>com.b</PackageName><ImageFileName>b.png</ImageFileName></item></ClockList>";
+            WatchFaces saved = new WatchFaces(); saved.setList(list); saved.setCurrent("com.a");
+            saved.addIcons(List.of("a.png", "b.png"), List.of(Base64.getEncoder().encodeToString(new byte[]{ 1 }), Base64.getEncoder().encodeToString(new byte[]{ 2 })));
+            for (int newFace = 0; newFace < 2; newFace++) {
+                Rec sr = new Rec(); WatchRouter sw = new WatchRouter(sr, sr); sw.onServiceConnected(WatchRouter.P_HOSTMANAGER);
+                sw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_watch_info_res\",\"sync_required\":0}"));
+                sw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_status_exchange_done\",\"result\":\"connect\"}"));
+                sw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_wearable_ready_for_restore_res\"}"));
+                List<HostManagerSession.Out> rf = sr.hm.refreshFaces(saved);
+                if (newFace == 0) ok("saved faces: shown at once with their icons; only list + order asked", rf.size() == 2 && rf.get(0).json.contains("mgr_clockslist_req")
+                    && rf.get(1).json.contains("mgr_clocks_order_req") && sr.hm.faces.list().size() == 2 && sr.hm.faces.icon(sr.hm.faces.list().get(1)) != null);
+                int before = sr.sent.size();
+                String now = newFace == 0 ? list : list.replace("</ClockList>", "<item><AppName>C</AppName><PackageName>com.c</PackageName><ImageFileName>c.png</ImageFileName></item></ClockList>");
+                sw.route(WatchRouter.P_HOSTMANAGER, hm(new JSONObject().put("msgId", "mgr_clockslist_res").put("clocklist", now).toString()));
+                boolean asked = sr.sent.size() > before && sr.last().contains("\"msgId\":\"mgr_apps_icon_req\"");
+                if (newFace == 0) ok("same faces as saved: no icon request", !asked);
+                else ok("a new face: icons asked (sync all)", asked && sr.last().contains("\"sync\":\"all\""));
+                if (newFace == 1) {
+                    int sb2 = sr.sent.size();
+                    sw.route(WatchRouter.P_HOSTMANAGER, hm(new JSONObject().put("msgId", "mgr_clockslist_res").put("clocklist", now).toString()));
+                    ok("asked once per refresh, not on every later list", sr.sent.size() == sb2);
+                }
+            }
+            {   // a face the watch never sends an icon for (some third-party faces) doesn't make it ask every time
+                WatchFaces partial = new WatchFaces(); partial.setList(list);
+                partial.addIcons(List.of("a.png"), List.of(Base64.getEncoder().encodeToString(new byte[]{ 1 })));
+                Rec pr = new Rec(); WatchRouter pw = new WatchRouter(pr, pr); pw.onServiceConnected(WatchRouter.P_HOSTMANAGER);
+                pw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_watch_info_res\",\"sync_required\":0}"));
+                pw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_status_exchange_done\",\"result\":\"connect\"}"));
+                pw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_wearable_ready_for_restore_res\"}"));
+                pr.hm.refreshFaces(partial); int pb = pr.sent.size();
+                pw.route(WatchRouter.P_HOSTMANAGER, hm(new JSONObject().put("msgId", "mgr_clockslist_res").put("clocklist", list).toString()));
+                ok("a known face without an icon: no icon request", pr.sent.size() == pb);
+                List<HostManagerSession.Out> none = pr.hm.refreshFaces(new WatchFaces());
+                ok("nothing saved: refreshFaces(saved) asks for everything", none.size() == 3 && none.get(2).json.contains("mgr_apps_icon_req"));
+            }
+        }
     }
 }

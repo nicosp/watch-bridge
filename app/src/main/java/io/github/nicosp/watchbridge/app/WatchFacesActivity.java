@@ -7,6 +7,7 @@ import android.graphics.BitmapFactory;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.Menu;
@@ -60,7 +61,10 @@ public final class WatchFacesActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        WatchService.facesUi = () -> runOnUiThread(this::render);
+        WatchService.facesUi = () -> runOnUiThread(() -> {
+            if (status.getText().toString().equals(getString(R.string.faces_asking))) status.setText("");   // the watch answered
+            render();
+        });
         WatchService.faceOrderUi = took -> runOnUiThread(() -> { if (!took) status.setText(R.string.faces_order_not_taken); });
         WatchService.faceRemovedUi = (pkg, ok) -> runOnUiThread(() -> {
             pending = null; main.removeCallbacks(noAnswer);
@@ -69,7 +73,11 @@ public final class WatchFacesActivity extends Activity {
             render();
         });
         HostManagerSession hm = WatchService.hostManagerSession();
-        if (hm != null && !hm.faces.known() && hm.connected()) refresh();
+        if (hm != null && !hm.faces.known() && hm.connected()) {           // first look this connection: start from the saved faces
+            WatchFaces saved = hm.watchMac.equalsIgnoreCase(String.valueOf(FaceCache.watch(this))) ? FaceCache.load(this) : null;
+            Log.i("WatchFaces", saved == null || !saved.known() ? "no saved faces for this watch: asking for all" : "starting from " + saved.list().size() + " saved faces");
+            if (WatchService.sendHostManager(hm.refreshFaces(saved))) status.setText(R.string.faces_asking);
+        }
         render();
     }
     @Override protected void onPause() {
