@@ -304,13 +304,13 @@ public class MainActivity extends Activity {
         "android.permission.health.WRITE_FLOORS_CLIMBED", "android.permission.health.WRITE_OXYGEN_SATURATION" };
     private static final int REQ_HEALTH = 13, REQ_TASKS = 14;
 
-    // ---------------------------------------------------------------- reminders need OpenTasks
+    // ---------------------------------------------------------------- reminders need Tasks.org
     private Switch reminderSwitch;
-    /** Turning reminders on: OpenTasks must be installed (else offer it) and its permissions granted (else ask). */
+    /** Turning reminders on: Tasks.org must be installed (else offer it) and its permissions granted (else ask). */
     private boolean remindersCanStart() {
         if (!ReminderBridge.installed(this)) {
             reminderSwitch.setChecked(false);
-            new AlertDialog.Builder(this).setTitle(R.string.reminders_need_opentasks_title).setMessage(R.string.reminders_need_opentasks)
+            new AlertDialog.Builder(this).setTitle(R.string.reminders_need_tasks_title).setMessage(R.string.reminders_need_tasks)
                 .setPositiveButton(R.string.reminders_get_play, (d, w) -> openStore("market://details?id=" + ReminderBridge.PKG,
                     "https://play.google.com/store/apps/details?id=" + ReminderBridge.PKG))
                 .setNeutralButton(R.string.reminders_get_fdroid, (d, w) -> openStore("https://f-droid.org/packages/" + ReminderBridge.PKG + "/", null))

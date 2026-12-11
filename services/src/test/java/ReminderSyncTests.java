@@ -116,8 +116,8 @@ public class ReminderSyncTests extends Checks {
         ReminderTask t = ReminderTask.fromWire(new JSONObject(watchItem("u", 0, "Gym", 1000)).put("check_list",
             new JSONArray().put(new JSONObject().put("text_item", "shoes").put("check_item", true)).put(new JSONObject().put("text_item", "towel").put("check_item", false))));
         ok("task: title, due, weekly on Monday and Friday", t.title.equals("Gym") && t.due == 1800000000000L && "FREQ=WEEKLY;BYDAY=MO,FR".equals(t.rrule) && !t.done);
-        ok("task notes: check list", t.notes().equals("[x] shoes\n[ ] towel"));
-        t.setNotes("Note\n[ ] shoes\n[X] towel\n[x] water");
+        ok("task notes: Markdown check list", t.notes().equals("- [x] shoes\n- [ ] towel"));
+        t.setNotes("Note\n- [ ] shoes\n* [X] towel\n[x] water");
         ok("notes back to a check list, other lines ignored", t.checks.size() == 3 && t.checks.get(1)[1].equals("1") && t.checks.get(0)[0].equals("shoes"));
         t.done = true; t.modified = 2000;
         JSONObject w = t.toWire(new JSONObject(watchItem("u", 0, "Gym", 1000)), "u", 3000);

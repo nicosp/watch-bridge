@@ -27,7 +27,7 @@ final class Features {
         ALL.put("/system/music", "Music control");
         ALL.put("/system/weather2", "Weather");
         ALL.put("/system/calendar", "Calendar");
-        ALL.put("/system/reminder", "Reminders (kept in OpenTasks)");
+        ALL.put("/system/reminder", "Reminders (kept in Tasks.org)");
         ALL.put("/system/watch_pedometer", "Health sync");
         ALL.put("/system/b2contacts", "Contacts on the watch");
         ALL.put("/system/voicememo", "Voice memos from the watch");
@@ -70,7 +70,7 @@ final class Features {
 
     private static SharedPreferences p(Context c) { return c.getSharedPreferences(PREF, Context.MODE_PRIVATE); }
     /** Opt-in features (privacy): default off. */
-    private static final Set<String> OPT_IN = new HashSet<>(Arrays.asList("/system/lbs-server", "/system/reminder"));   // reminders: needs OpenTasks
+    private static final Set<String> OPT_IN = new HashSet<>(Arrays.asList("/system/lbs-server", "/system/reminder"));   // reminders: needs Tasks.org
     static final String HEALTH = "/system/watch_pedometer";
     /** Whether this phone can do the feature at all. Health sync writes to Android's Health Connect
      *  API: without it the sync is off, so the watch's health data isn't even requested. */

@@ -8,11 +8,11 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * A watch reminder (wire item, REMINDER-APP.md §3) as the fields of an OpenTasks task, and back.
- * Pure Java; the Android store (app ReminderStore) reads and writes the task.
+ * A watch reminder (wire item, REMINDER-APP.md §3) as the fields of a Tasks.org task, and back.
+ * Pure Java; the Android store (app ReminderBridge) reads and writes the task.
  *
  * Title, done, due time, all-day and repeat map directly. A check list becomes lines of the
- * task's notes, "[ ] text" or "[x] text", as OpenTasks shows a check list. Everything else
+ * task's notes, "- [ ] text" or "- [x] text", a Markdown check list as Tasks.org shows it. Everything else
  * (colour, alarm ids, alert strength, place alerts...) stays in the stored wire item, so a
  * reminder edited on the phone goes back to the watch with it.
  */
@@ -73,15 +73,16 @@ public final class ReminderTask {
     /** The check list as task notes. */
     public String notes() {
         StringBuilder b = new StringBuilder();
-        for (String[] c : checks) b.append(b.length() == 0 ? "" : "\n").append("1".equals(c[1]) ? "[x] " : "[ ] ").append(c[0]);
+        for (String[] c : checks) b.append(b.length() == 0 ? "" : "\n").append("1".equals(c[1]) ? "- [x] " : "- [ ] ").append(c[0]);
         return b.toString();
     }
-    /** Task notes back to a check list: lines starting "[ ]" or "[x]"; other lines are ignored. */
+    /** Task notes back to a check list: lines "- [ ]" or "- [x]" (the "- " or "* " optional); other lines are ignored. */
     public void setNotes(String notes) {
         checks.clear();
         if (notes == null) return;
         for (String l : notes.split("\n")) {
             String s = l.trim();
+            if (s.startsWith("- ") || s.startsWith("* ")) s = s.substring(2).trim();
             if (s.startsWith("[ ]")) checks.add(new String[]{ s.substring(3).trim(), "0" });
             else if (s.startsWith("[x]") || s.startsWith("[X]")) checks.add(new String[]{ s.substring(3).trim(), "1" });
         }

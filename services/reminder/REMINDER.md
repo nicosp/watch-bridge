@@ -14,14 +14,28 @@ fragmentation and compression below the socket are handled by lower layers (see
 companion plugin opens the reminder connection itself when the phone has something to send
 (`findPeer`, Impl:189-202), so a phone that never does is never asked.
 
-**Watch Bridge:** reminders are kept in [OpenTasks](https://github.com/dmfs/opentasks), in a task
-list of their own, "Watch reminders" (`ReminderSync` and `ReminderTask` here, `ReminderBridge` in
-the app). The switch is off by default. Turning it on asks to install OpenTasks if it is missing,
-then for its task permissions. With it on, the phone opens the reminder connection when the watch
-connects, and pushes OpenTasks changes. With it off, the watch hears "not supported", as from
-Samsung's plugin without Samsung Reminder.
+**Watch Bridge:** reminders are kept in [Tasks.org](https://tasks.org) (15.12 or later, through its
+API `content://org.tasks.api/v0`, documented in the app's `CONTENT_PROVIDER.md`), in a task list of
+their own, "Watch reminders" (`ReminderSync` and `ReminderTask` here, `ReminderBridge` in the app).
+The list is found by name, so it can be moved to a synced account; otherwise it is made in the
+local account (Tasks.org must have been opened once). The switch is off by default. Turning it on
+asks to install Tasks.org if it is missing, then for its task permissions. With it on, the phone
+opens the reminder connection when the watch connects, and pushes Tasks.org changes. With it off,
+the watch hears "not supported", as from Samsung's plugin without Samsung Reminder.
 
-* **Tested on the emulator against OpenTasks 1.4.2** (watch messages injected with `DebugInject`):
+Mapping: title (Tasks.org needs one: an empty watch title is written as "Reminder" and goes back
+empty), due date and all-day, repeat as `recurrence` (RRULE), done as `completed_at`, and the check
+list as Markdown task-list lines in the notes (`- [ ] text`, `- [x] text`). Completing a repeating
+task in Tasks.org moves it to its next date; the watch does that itself and sends the new date, so
+Watch Bridge writes the completion of one-off reminders only.
+
+Earlier versions kept reminders in OpenTasks, which is no longer developed (DAVx⁵ recommends
+Tasks.org or jtx Board instead). On the first sync after the update, the reminders Watch Bridge
+remembers are written once into Tasks.org; the OpenTasks list is left as it was.
+
+* **Tested on the emulator against Tasks.org 15.14.2** (2026-12-11): the copy from OpenTasks of a
+  reminder made on the watch (title and due time kept, nothing sent back to the watch).
+* **Tested earlier against OpenTasks 1.4.2** (watch messages injected with `DebugInject`):
   new reminders from the watch with a time, a weekly repeat and a check list (OpenTasks shows the
   `[ ]`/`[x]` notes as a check list); edits; deletions; a full list request; a task completed,
   created and deleted in OpenTasks becoming the right `reminder-mobile-update-ind`. None of these
@@ -56,6 +70,9 @@ Samsung's plugin without Samsung Reminder.
   starts works the same with "samsung" (2026-12-11, watch log compared): notifications, an SMS, a
   calendar event, a contact change, an incoming and missed call (the watch sends the same
   Samsung-only call requests as with any vendor), the call log and a picture sent to the gallery.
+  A reminder created on the watch arrives on its own: the watch opens the service and sends
+  `reminder-gear-update-ind`, and the reminder appeared in OpenTasks' "Watch reminders" list (now Tasks.org) with
+  its due time (2026-12-11, after a factory reset set up with "samsung").
 
 Paths are relative to `plugin-src/sources/com/samsung/accessory/saproviders/sareminder/`.
 `Impl` = `SAReminderProviderImpl.java`. `Impl†` = the same class re-decompiled with

@@ -162,12 +162,12 @@
     <string name="feature_system_music">Music control</string>
     <string name="feature_system_weather2">Weather</string>
     <string name="feature_system_calendar">Calendar</string>
-    <string name="feature_system_reminder">Reminders (kept in OpenTasks)</string>
-    <string name="reminders_need_opentasks_title">Install OpenTasks</string>
-    <string name="reminders_need_opentasks">Reminders from the watch are kept in OpenTasks, a free task app. Install it, then turn this switch on again.</string>
+    <string name="feature_system_reminder">Reminders (kept in Tasks.org)</string>
+    <string name="reminders_need_tasks_title">Install Tasks.org</string>
+    <string name="reminders_need_tasks">Reminders from the watch are kept in Tasks.org, a free, open-source task app (version 15.12 or later). Install or update it, open it once, then turn this switch on again.</string>
     <string name="reminders_get_play">Google Play</string>
     <string name="reminders_get_fdroid">F-Droid</string>
-    <string name="reminders_need_permission">Reminders stay off: Watch Bridge needs permission to read and write your tasks in OpenTasks.</string>
+    <string name="reminders_need_permission">Reminders stay off: Watch Bridge needs permission to read and write your tasks in Tasks.org.</string>
     <string name="feature_system_watch_pedometer">Health sync</string>
     <string name="feature_system_b2contacts">Contacts on the watch</string>
     <string name="feature_system_voicememo">Voice memos from the watch</string>

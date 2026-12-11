@@ -6,6 +6,7 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.pm.ProviderInfo;
 import android.database.ContentObserver;
 import android.database.Cursor;
 import android.net.Uri;
@@ -23,7 +24,6 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TimeZone;
 import java.util.UUID;
 
 import org.json.JSONObject;
@@ -33,30 +33,34 @@ import io.github.nicosp.watchbridge.services.ReminderTask;
 import io.github.nicosp.watchbridge.services.WatchRouter;
 
 /**
- * Watch reminders kept as tasks in OpenTasks (org.dmfs.tasks), in a task list of their own,
- * "Watch reminders" (services/reminder/REMINDER.md). The watch's own format of each reminder is
- * kept in the app's files (reminders.json), so what OpenTasks has no field for (colour, alarm
- * ids, place alerts) goes back to the watch unchanged.
+ * Watch reminders kept as tasks in Tasks.org (org.tasks), through its API (content://org.tasks.api/v0,
+ * Tasks.org 15.12 or later), in a task list of their own, "Watch reminders"
+ * (services/reminder/REMINDER.md). The watch's own format of each reminder is kept in the app's
+ * files (reminders.json), so what Tasks.org has no field for (colour, alarm ids, place alerts) goes
+ * back to the watch unchanged. Reminders kept in OpenTasks by earlier versions are copied over once.
  */
 final class ReminderBridge {
     private static final String TAG = "ReminderBridge";
     static final String PROFILE = WatchRouter.P_REMINDER;
-    static final String PKG = "org.dmfs.tasks";
-    static final String READ = "org.dmfs.permission.READ_TASKS", WRITE = "org.dmfs.permission.WRITE_TASKS";
-    private static final Uri TASKS = Uri.parse("content://org.dmfs.tasks/tasks"), LISTS = Uri.parse("content://org.dmfs.tasks/tasklists");
-    private static final String LOCAL_TYPE = "org.dmfs.account.LOCAL", LOCAL_NAME = "Local", LIST_NAME = "Watch reminders";
+    static final String PKG = "org.tasks", AUTHORITY = "org.tasks.api";
+    static final String READ = "org.tasks.permission.READ_TASKS", WRITE = "org.tasks.permission.WRITE_TASKS";
+    private static final Uri API = Uri.parse("content://" + AUTHORITY + "/v0"),
+        TASKS = Uri.withAppendedPath(API, "tasks"), LISTS = Uri.withAppendedPath(API, "lists"), ACCOUNTS = Uri.withAppendedPath(API, "accounts");
+    private static final String LIST_NAME = "Watch reminders", NO_TITLE = "Reminder", BACKEND = "tasks.org";
 
     private static ReminderSync sync; private static Store store;
     private static ContentObserver observer; private static Handler h;
     private ReminderBridge() {}
 
+    /** Tasks.org with its API (15.12 or later) is installed. */
     static boolean installed(Context c) {
-        try { c.getPackageManager().getPackageInfo(PKG, 0); return true; } catch (PackageManager.NameNotFoundException e) { return false; }
+        ProviderInfo p = c.getPackageManager().resolveContentProvider(AUTHORITY, 0);
+        return p != null;
     }
     static boolean permitted(Context c) {
         return c.checkSelfPermission(READ) == PackageManager.PERMISSION_GRANTED && c.checkSelfPermission(WRITE) == PackageManager.PERMISSION_GRANTED;
     }
-    /** On, with OpenTasks installed and allowed: otherwise the watch hears "not supported". */
+    /** On, with Tasks.org installed and allowed: otherwise the watch hears "not supported". */
     static boolean ready(Context c) { return Features.enabled(c, PROFILE) && installed(c) && permitted(c); }
 
     /** The one sync shared by the router's replies and our pushes; null when reminders are off. */
@@ -66,7 +70,7 @@ final class ReminderBridge {
         return sync;
     }
 
-    /** The watch is connected: before the first sync, tell it the phone syncs reminders; watch OpenTasks. */
+    /** The watch is connected: before the first sync, tell it the phone syncs reminders; watch Tasks.org. */
     static void onConnected(Context c, ServiceChannel ch) {
         ReminderSync s = sync(c);
         if (s == null) return;
@@ -87,27 +91,35 @@ final class ReminderBridge {
             if (o != null) { ch.send(o.payload); Log.i(TAG, "phone: " + o.note); }
         };
         observer = new ContentObserver(h) { @Override public void onChange(boolean self) { h.removeCallbacks(push); h.postDelayed(push, 3000); } };
-        try { c.getContentResolver().registerContentObserver(TASKS, true, observer); }
+        try { c.getContentResolver().registerContentObserver(TASKS, true, observer); }   // Tasks.org notifies the collection only
         catch (SecurityException e) { Log.w(TAG, "observer: " + e.getMessage()); observer = null; }
     }
 
-    /** Test hook (DebugInject): our OpenTasks list as log lines, and what we remember of each task. */
+    /** Test hook (DebugInject): our Tasks.org list as log lines, and what we remember of each task. */
     static void dump(Context c) {
-        try (Cursor cu = c.getContentResolver().query(TASKS, new String[]{ "_id", "list_id", "title", "description", "due", "is_allday", "tz", "rrule", "status", "last_modified", "_deleted", "dtstart" }, null, null, "_id")) {
-            while (cu != null && cu.moveToNext()) {
-                StringBuilder b = new StringBuilder("task");
-                for (int i = 0; i < cu.getColumnCount(); i++) b.append(' ').append(cu.getColumnName(i)).append('=').append(cu.isNull(i) ? "null" : cu.getString(i).replace("\n", "|"));
-                Log.i(TAG, b.toString());
+        try {
+            long list = store != null ? store.list() : new Store(c.getApplicationContext()).list();
+            try (Cursor cu = c.getContentResolver().query(tasksIn(list), new String[]{ "_id", "list_id", "title", "notes", "due_date", "due_all_day", "recurrence", "completed_at", "modified_at" }, null, null, null)) {
+                while (cu != null && cu.moveToNext()) {
+                    StringBuilder b = new StringBuilder("task");
+                    for (int i = 0; i < cu.getColumnCount(); i++) b.append(' ').append(cu.getColumnName(i)).append('=').append(cu.getString(i).replace("\n", "|"));
+                    Log.i(TAG, b.toString());
+                }
             }
-        }
+        } catch (Exception e) { Log.w(TAG, "dump: " + e); }
         File f = new File(c.getFilesDir(), "reminders.json");
         try { Log.i(TAG, "kept: " + (f.exists() ? new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8) : "nothing")); } catch (Exception e) { Log.w(TAG, "kept: " + e); }
     }
+    /** Every task of a list (the API pages at 100 by default). */
+    private static Uri tasksIn(long list) {
+        return TASKS.buildUpon().appendQueryParameter("list_id", Long.toString(list)).appendQueryParameter("limit", "100000").build();
+    }
+    private static Uri task(long id) { return Uri.withAppendedPath(TASKS, Long.toString(id)); }
 
     /**
-     * The reminders: uuid -> {task id, the watch item, the task's last_modified as last seen,
-     * when it last changed on our side}. A task changed in OpenTasks since it was last seen is a
-     * phone change; a task gone from OpenTasks is a phone deletion.
+     * The reminders: uuid -> {task id, the watch item, the task's modified_at as last seen,
+     * when it last changed on our side}. A task changed in Tasks.org since it was last seen is a
+     * phone change; a task gone from Tasks.org is a phone deletion.
      */
     static final class Store implements ReminderSync.Store {
         private final Context c; private final File file; private final SharedPreferences p;
@@ -132,49 +144,73 @@ final class ReminderBridge {
             } catch (Exception e) { Log.w(TAG, "saving: " + e); }
         }
         private ContentResolver cr() { return c.getContentResolver(); }
-        private static Uri asSyncAdapter(Uri u) {
-            return u.buildUpon().appendQueryParameter("caller_is_syncadapter", "true")
-                .appendQueryParameter("account_name", LOCAL_NAME).appendQueryParameter("account_type", LOCAL_TYPE).build();
-        }
 
-        /** Our task list in OpenTasks, made the first time. */
-        private long list() {
+        /** Our task list in Tasks.org, found by name (the user may have moved it to a synced account) or made in the local account. */
+        synchronized long list() {
             if (listId >= 0) return listId;
-            try (Cursor cu = cr().query(LISTS, new String[]{ "_id" }, "account_type=? AND list_name=?", new String[]{ LOCAL_TYPE, LIST_NAME }, null)) {
-                if (cu != null && cu.moveToFirst()) return listId = cu.getLong(0);
+            try (Cursor cu = cr().query(LISTS.buildUpon().appendQueryParameter("limit", "100000").build(), new String[]{ "_id", "title", "access" }, null, null, null)) {
+                while (cu != null && cu.moveToNext())
+                    if (LIST_NAME.equals(cu.getString(1)) && !"read_only".equals(cu.getString(2))) return listId = cu.getLong(0);
             }
+            long account = -1;
+            try (Cursor cu = cr().query(ACCOUNTS, new String[]{ "_id", "type" }, null, null, null)) {
+                while (cu != null && cu.moveToNext()) {
+                    if ("local".equals(cu.getString(1))) { account = cu.getLong(0); break; }
+                    if (account < 0) account = cu.getLong(0);
+                }
+            }
+            if (account < 0) throw new IllegalStateException("Tasks.org has no account to make the task list in");
             ContentValues v = new ContentValues();
-            v.put("list_name", LIST_NAME); v.put("list_color", 0xFF3CA1FF); v.put("visible", 1); v.put("sync_enabled", 1);
-            Uri made = cr().insert(asSyncAdapter(LISTS), v);
-            if (made == null) throw new IllegalStateException("OpenTasks did not make the task list");
-            Log.i(TAG, "made the OpenTasks list \"" + LIST_NAME + "\"");
+            v.put("account_id", account); v.put("title", LIST_NAME); v.put("color", 0xFF3CA1FF); v.put("icon", "watch");
+            Uri made = cr().insert(LISTS, v);
+            if (made == null) throw new IllegalStateException("Tasks.org did not make the task list");
+            Log.i(TAG, "made the Tasks.org list \"" + LIST_NAME + "\"");
             return listId = Long.parseLong(made.getLastPathSegment());
         }
 
-        /** Reads OpenTasks: new and edited tasks get a watch item, missing ones a deletion. */
+        /** Once: reminders kept in OpenTasks by an earlier version become Tasks.org tasks. */
+        private void migrate() {
+            if (BACKEND.equals(p.getString("backend", ""))) return;
+            int n = 0;
+            for (Map.Entry<String, JSONObject> e : new ArrayList<>(recs.entrySet())) {
+                JSONObject r = e.getValue();
+                if (r.optBoolean("deleted") || r.optJSONObject("item") == null) { recs.remove(e.getKey()); continue; }
+                r.remove("task");
+                if (write(e.getKey(), r.optJSONObject("item"), r.optLong("changed")) != null) n++;
+            }
+            save();
+            p.edit().putString("backend", BACKEND).apply();
+            if (n > 0) Log.i(TAG, "copied " + n + " reminder(s) to Tasks.org");
+        }
+
+        /** Reads Tasks.org: new and edited tasks get a watch item, missing ones a deletion. */
         private synchronized void refresh(long now) {
+            migrate();
             Map<Long, String> byTask = new HashMap<>();
             for (Map.Entry<String, JSONObject> e : recs.entrySet()) if (!e.getValue().optBoolean("deleted")) byTask.put(e.getValue().optLong("task"), e.getKey());
             Set<Long> seen = new HashSet<>(); boolean changed = false;
-            String[] cols = { "_id", "title", "description", "due", "is_allday", "status", "rrule", "last_modified", "_deleted" };
-            try (Cursor cu = cr().query(TASKS, cols, "list_id=?", new String[]{ Long.toString(list()) }, null)) {
-                while (cu != null && cu.moveToNext()) {
+            String[] cols = { "_id", "title", "notes", "due_date", "due_all_day", "completed_at", "recurrence", "modified_at" };
+            try (Cursor cu = cr().query(tasksIn(list()), cols, null, null, null)) {
+                if (cu == null) throw new IllegalStateException("Tasks.org did not answer");
+                while (cu.moveToNext()) {
                     long id = cu.getLong(0);
-                    if (!cu.isNull(8) && cu.getInt(8) != 0) continue;                       // deleted, waiting to be purged
                     seen.add(id);
-                    long lm = cu.isNull(7) ? 0 : cu.getLong(7);
+                    long lm = cu.getLong(7);
                     String uuid = byTask.get(id);
                     JSONObject rec = uuid == null ? null : recs.get(uuid);
                     if (rec != null && rec.optLong("seen") >= lm) continue;                  // unchanged since we wrote or read it
                     ReminderTask t = new ReminderTask();
-                    t.title = cu.isNull(1) ? "" : cu.getString(1); t.setNotes(cu.isNull(2) ? null : cu.getString(2));
-                    t.due = cu.isNull(3) ? -1 : cu.getLong(3); t.allDay = !cu.isNull(4) && cu.getInt(4) != 0;
-                    t.done = !cu.isNull(5) && cu.getInt(5) == 2; t.rrule = cu.isNull(6) ? null : cu.getString(6); t.modified = lm > 0 ? lm : now;
+                    JSONObject old = rec == null ? null : rec.optJSONObject("item");
+                    t.title = cu.getString(1);
+                    if (NO_TITLE.equals(t.title) && old != null && old.optString("title", old.optString("text", "")).isEmpty()) t.title = "";
+                    t.setNotes(cu.getString(2));
+                    long due = cu.getLong(3); t.due = due == 0 ? -1 : due; t.allDay = cu.getInt(4) != 0;
+                    t.done = cu.getLong(5) != 0; String r = cu.getString(6); t.rrule = r.isEmpty() ? null : r; t.modified = lm > 0 ? lm : now;
                     if (rec == null) { uuid = UUID.randomUUID().toString(); rec = new JSONObject().put("task", id); }
-                    rec.put("item", t.toWire(rec.optJSONObject("item"), uuid, now)).put("seen", lm).put("changed", now);
+                    rec.put("item", t.toWire(old, uuid, now)).put("seen", lm).put("changed", now);
                     recs.put(uuid, rec); changed = true;
                 }
-            } catch (Exception e) { Log.w(TAG, "reading OpenTasks: " + e); return; }
+            } catch (Exception e) { Log.w(TAG, "reading Tasks.org: " + e); return; }
             for (Map.Entry<Long, String> e : byTask.entrySet()) if (!seen.contains(e.getKey())) {   // deleted on the phone
                 try { recs.get(e.getValue()).put("deleted", true).put("changed", now); changed = true; } catch (Exception ignored) {}
             }
@@ -198,47 +234,62 @@ final class ReminderBridge {
         }
 
         @Override public synchronized String apply(JSONObject item) {
+            migrate();
+            String uuid = item.optString("uuid", "");
+            if (uuid.isEmpty()) uuid = UUID.randomUUID().toString();
+            JSONObject rec = recs.get(uuid);
+            if (rec != null && !rec.optBoolean("deleted") && rec.optLong("seen") > item.optLong("modified_time", 0)) {   // changed later on the phone: the phone wins
+                Log.i(TAG, "kept the phone's newer version of a reminder"); return uuid;
+            }
+            return write(uuid, item, 0);   // changed 0: the watch has it already
+        }
+
+        /** The watch item as our task: updated in place, or made when it has none (or it was deleted). */
+        private String write(String uuid, JSONObject item, long changed) {
             try {
-                String uuid = item.optString("uuid", "");
-                if (uuid.isEmpty()) uuid = UUID.randomUUID().toString();
                 JSONObject rec = recs.get(uuid);
-                long mod = item.optLong("modified_time", 0);
-                if (rec != null && !rec.optBoolean("deleted") && rec.optLong("seen") > mod) {     // changed later on the phone: the phone wins
-                    Log.i(TAG, "kept the phone's newer version of a reminder"); return uuid;
-                }
                 ReminderTask t = ReminderTask.fromWire(item);
-                ContentValues v = new ContentValues();
-                v.put("title", t.title);
-                if (!t.checks.isEmpty()) v.put("description", t.notes());
-                v.put("status", t.done ? 2 : 0);
-                if (t.due >= 0) {
-                    v.put("due", t.due); v.put("is_allday", t.allDay ? 1 : 0); v.put("tz", t.allDay ? null : TimeZone.getDefault().getID());
-                    if (t.rrule != null) v.put("dtstart", t.due); else v.putNull("dtstart");   // a repeat needs a start
-                } else { v.putNull("due"); v.putNull("dtstart"); }
-                v.put("rrule", t.rrule);
                 long id = rec == null || rec.optBoolean("deleted") ? -1 : rec.optLong("task", -1);
-                if (id < 0 || cr().update(Uri.withAppendedPath(TASKS, Long.toString(id)), v, null, null) == 0) {
+                long[] now = id < 0 ? null : current(id);                                       // {completed_at, has recurrence}
+                if (now == null) id = -1;
+                ContentValues v = new ContentValues();
+                v.put("title", t.title.trim().isEmpty() ? NO_TITLE : t.title);
+                if (!t.checks.isEmpty()) v.put("notes", t.notes());
+                if (t.due >= 0) { v.put("due_date", t.due); v.put("due_all_day", t.allDay ? 1 : 0); }
+                else v.put("due_date", 0);
+                v.put("recurrence", t.rrule == null ? "" : t.rrule);
+                // Completing a repeating task moves it to its next date in Tasks.org: the watch does that itself and
+                // sends the new date, so only a change of state is written, and never for a repeating reminder.
+                boolean wasDone = now != null && now[0] != 0;
+                if (t.rrule == null && t.done != wasDone) v.put("completed_at", t.done ? (t.modified > 0 ? t.modified : System.currentTimeMillis()) : 0);
+                if (id < 0 || cr().update(task(id), v, null, null) == 0) {
                     v.put("list_id", list());
                     Uri made = cr().insert(TASKS, v);
                     if (made == null) return null;
                     id = Long.parseLong(made.getLastPathSegment());
                 }
                 JSONObject stored = new JSONObject(item.toString()).put("uuid", uuid); stored.remove("temp_repeat_id");
-                recs.put(uuid, new JSONObject().put("task", id).put("item", stored).put("seen", lastModified(id)).put("changed", 0));   // the watch has it already
+                recs.put(uuid, new JSONObject().put("task", id).put("item", stored).put("seen", current(id) == null ? System.currentTimeMillis() : modifiedAt(id)).put("changed", changed));
                 save();
                 return uuid;
             } catch (Exception e) { Log.w(TAG, "storing a reminder from the watch: " + e); return null; }
         }
-        private long lastModified(long id) {
-            try (Cursor cu = cr().query(Uri.withAppendedPath(TASKS, Long.toString(id)), new String[]{ "last_modified" }, null, null, null)) {
-                return cu != null && cu.moveToFirst() && !cu.isNull(0) ? cu.getLong(0) : System.currentTimeMillis();
+        /** {completed_at, 1 if it repeats}, or null when the task is gone. */
+        private long[] current(long id) {
+            try (Cursor cu = cr().query(task(id), new String[]{ "completed_at", "recurrence" }, null, null, null)) {
+                return cu != null && cu.moveToFirst() ? new long[]{ cu.getLong(0), cu.getString(1).isEmpty() ? 0 : 1 } : null;
+            }
+        }
+        private long modifiedAt(long id) {
+            try (Cursor cu = cr().query(task(id), new String[]{ "modified_at" }, null, null, null)) {
+                return cu != null && cu.moveToFirst() ? cu.getLong(0) : System.currentTimeMillis();
             }
         }
 
         @Override public synchronized void delete(String uuid, long modifiedTime) {
             JSONObject rec = recs.remove(uuid); save();
-            if (rec == null || rec.optBoolean("deleted")) return;
-            try { cr().delete(asSyncAdapter(Uri.withAppendedPath(TASKS, Long.toString(rec.optLong("task")))), null, null); }
+            if (rec == null || rec.optBoolean("deleted") || !rec.has("task")) return;
+            try { cr().delete(task(rec.optLong("task")), null, null); }
             catch (Exception e) { Log.w(TAG, "deleting a task: " + e); }
         }
 

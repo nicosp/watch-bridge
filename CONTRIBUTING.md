@@ -235,7 +235,7 @@ Four layers, from fastest to closest to a real watch:
 | `--es contactsdump 1` | Logs the initial contacts file Watch Bridge would send |
 | `--es savetest voice\|picture` | Saves a test voice memo or picture through the real MediaStore code |
 | `--es findwatch start\|stop` | Rings the watch (find my watch, 180 s) or stops it |
-| `--ez reminder_dump true` | Logs the OpenTasks tasks and what the app keeps of each reminder (tag `ReminderBridge`) |
+| `--ez reminder_dump true` | Logs the Tasks.org tasks and what the app keeps of each reminder (tag `ReminderBridge`) |
 | `--ez reminder_push true` | Logs the reminder changes the phone would push to the watch now, without sending them |
 | `--es crash main\|event\|show` | Crashes the app, records a test event, or logs the crash log |
 

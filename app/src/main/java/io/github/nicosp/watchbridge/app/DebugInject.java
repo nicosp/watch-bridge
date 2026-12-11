@@ -137,7 +137,7 @@ public final class DebugInject extends BroadcastReceiver {
             return;
         }
         if (i.hasExtra("reminder_dump")) { ReminderBridge.dump(ctx); return; }
-        if (i.hasExtra("reminder_push")) {                         // what the phone would push after OpenTasks changes (logged, not sent)
+        if (i.hasExtra("reminder_push")) {                         // what the phone would push after Tasks.org changes (logged, not sent)
             PendingResult pr1 = goAsync();
             new Thread(() -> {
                 try {
