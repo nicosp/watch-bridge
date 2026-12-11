@@ -163,7 +163,8 @@ public final class WeatherCodec {
     }
     private static long longField(String s, String key) {
         int k = s.indexOf("\"" + key + "\""); if (k < 0) return 0;
-        int c = s.indexOf(':', k); int i = c + 1; while (i < s.length() && s.charAt(i) == ' ') i++;
+        int c = s.indexOf(':', k); int i = c + 1;                 // a Watch3 quotes it: "WEATHER_ACK_SEQ": "1797010893"
+        while (i < s.length() && (s.charAt(i) == ' ' || s.charAt(i) == '"')) i++;
         int j = i; while (j < s.length() && (Character.isDigit(s.charAt(j)) || s.charAt(j) == '-')) j++;
         try { return Long.parseLong(s.substring(i, j)); } catch (Exception e) { return 0; }
     }

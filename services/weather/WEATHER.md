@@ -43,7 +43,7 @@ The decompiled code for the plugin's `com.samsung.accessory.saweather.*` and `WX
   - Phone→watch data messages have top-level `SETTING_INFO` / `WEATHER_INFO`.
   - Error messages have `ERROR_STATE`.
   - Acks have only `WEATHER_ACK_SEQ`.
-- **Sequence/ack key:** `WEATHER_ACK_SEQ` (a long). Every phone data/error message gets `WEATHER_ACK_SEQ = System.currentTimeMillis()` (Trans:24, 78-81). Every watch request is acked by echoing the watch's `WEATHER_ACK_SEQ` (Sock:43, Trans:50-53).
+- **Sequence/ack key:** `WEATHER_ACK_SEQ` (a long). A Watch3 (R850XXU1DWK2) sends it as a JSON string, `"WEATHER_ACK_SEQ": "1797010893"`; Gson reads that into the long, so the echo is a number. Every phone data/error message gets `WEATHER_ACK_SEQ = System.currentTimeMillis()` (Trans:24, 78-81). Every watch request is acked by echoing the watch's `WEATHER_ACK_SEQ` (Sock:43, Trans:50-53).
 - Ultra power saving mode on the phone suppresses all sends: `if (SAWeatherPreferences.isUltraPowerSavingMode()) { ... return; }` (SockMgr:46-48). This is not relevant to us.
 
 ## 2. Messages

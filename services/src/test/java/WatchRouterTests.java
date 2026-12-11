@@ -275,6 +275,9 @@ public class WatchRouterTests extends Checks {
         w.route(WatchRouter.P_WEATHER, u("{\"REVISION\":2,\"WEATHER_ACK_SEQ\":1795000000123,\"WEATHER_REQUEST\":{\"FETCH_REQ\":1}}"));
         ok("FETCH_REQ -> ack echo, then cached data", r.replies.size() == nr + 2 && r.replies.get(nr).equals("/system/weather2 {\"WEATHER_ACK_SEQ\":1795000000123}")
             && r.replies.get(nr + 1).contains("SETTING_INFO") && Boolean.FALSE.equals(r.weatherRefresh));
+        nr = r.replies.size();                                      // a Watch3 sends the number as a string
+        w.route(WatchRouter.P_WEATHER, u("{ \"REVISION\": 2, \"WEATHER_ACK_SEQ\": \"1797010893\", \"WEATHER_REQUEST\": { \"FETCH_REQ\": 1 } }"));
+        ok("quoted ack seq echoed", r.replies.size() > nr && r.replies.get(nr).equals("/system/weather2 {\"WEATHER_ACK_SEQ\":1797010893}"));
         w.route(WatchRouter.P_WEATHER, u("{\"WEATHER_ACK_SEQ\":5,\"WEATHER_REQUEST\":{\"FETCH_REQ\":0,\"UPDATED_BY_GEAR\":1}}"));
         ok("UPDATED_BY_GEAR -> refresh first", Boolean.TRUE.equals(r.weatherRefresh));
         r.weather = null; w.route(WatchRouter.P_WEATHER, u("{\"WEATHER_ACK_SEQ\":6,\"WEATHER_REQUEST\":{\"FETCH_REQ\":1}}"));
