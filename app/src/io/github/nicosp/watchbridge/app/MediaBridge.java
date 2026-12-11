@@ -137,7 +137,9 @@ final class MediaBridge {
         else if ("off".equals(mute)) { setVol(c, am, savedVolume > 0 ? savedVolume : 1); savedVolume = -1; }
         int d = "up".equals(dir) ? AudioManager.ADJUST_RAISE : "down".equals(dir) ? AudioManager.ADJUST_LOWER : 0;
         if (d != 0) { if (c != null) c.adjustVolume(d, AudioManager.FLAG_SHOW_UI); else am.adjustStreamVolume(AudioManager.STREAM_MUSIC, d, AudioManager.FLAG_SHOW_UI); }
-        push(false, false, false, true);
+        // a session's adjustVolume takes effect a moment later: reading it at once gave the old value
+        // (Watch3, 2026-12-10: the first "up" answered 5, the next 6, …), so report it after a short wait
+        main.postDelayed(() -> push(false, false, false, true), 300);
     }
     private static void setVol(MediaController c, AudioManager am, int v) {
         if (c != null) c.setVolumeTo(v, AudioManager.FLAG_SHOW_UI); else am.setStreamVolume(AudioManager.STREAM_MUSIC, v, AudioManager.FLAG_SHOW_UI);
