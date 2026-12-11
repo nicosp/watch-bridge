@@ -114,7 +114,9 @@ public final class SapService {
         // Blood pressure (services/bp/BP.md, beta): the same app's other service. WatchService leaves it out unless BP is on.
         s.add(new SapService(componentId("/app/health/samd/bp", C, t), "/app/health/samd/bp", "health.samd.bp", C, 991, NOREL, L, PL, BIN, SapProtocol.aspVersion(2, 0), 0));
         for (SapService x : s) if (x.profile.equals("/system/watch_pedometer") || x.profile.startsWith("/app/health/samd/")) x.secure = true;   // health, ECG, BP: secureSend
-        for (SapService x : s) if (x.profile.equals("/system/watch_pedometer")) x.openAfterMs = 20_000;   // the watch opens it (see openAfterMs)
+        // The watch opens these itself (see openAfterMs). ECG/BP's service also tried on every reconnect
+        // and failed with CONNECTION_IN_PROGRESS; unlike health it then accepted ours without a reset.
+        for (SapService x : s) if (x.profile.equals("/system/watch_pedometer") || x.profile.startsWith("/app/health/samd/")) x.openAfterMs = 20_000;
         return s;
     }
 }

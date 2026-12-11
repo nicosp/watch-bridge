@@ -67,7 +67,7 @@ public class SimWatch implements Runnable {
         System.arraycopy(d, 0, r, 4, d.length); return r;
     }
     private static byte[] feCat(byte[]... rs) { ByteArrayOutputStream o = new ByteArrayOutputStream(); for (byte[] r : rs) o.writeBytes(r); return o.toByteArray(); }
-    private int ecgSid = -1; private boolean ecgOk, ecgSyncSent, ecgRejectedOnce; private final Set<String> ecgSeen = new LinkedHashSet<>();   // 13-15: host manager, SAFT
+    private int ecgSid = -1; private boolean ecgOk, ecgSyncSent, bcmRejectedOnce; private final Set<String> ecgSeen = new LinkedHashSet<>();   // 13-15: host manager, SAFT
     /** SAFT: the watch sends (its provider opens our consumer, sids 14/15 = ch 100/101) and receives (its consumer). */
     static final int WATCH_FT_PROVIDER = 31341, WATCH_FT_CONSUMER = 31342;
     public static final String SAFT_W2P_NAME = "Voice 001.m4a", SAFT_P2W_NAME = "phone.jpg";
@@ -547,6 +547,36 @@ public class SimWatch implements Runnable {
         e.seq = seq; e.type = type; e.body = body;
         return e.toBytes();
     }
+    /** ECG hello on an open ECG session: the watch app's information request. */
+    private void ecgHello(int sid) throws Exception {
+        ecgSid = sid;
+        JSONObject info = EcgProtocol.control("request", "information", new JSONObject()
+            .put("device_id", "sim").put("device_name", "Galaxy Watch3 (sim)").put("app_version", "1.3.0").put("tnc", false).put("wrist_position", "").put("system_wrist", "left"));
+        ecgSend(ecgEnvelope("REQUEST", 12, "MESSAGE", info));
+    }
+    /** Health hello on an open health session: capability, then a SYNC_DATA request (seq 5). */
+    private void pedoHello(int sid) throws Exception {
+        Sess ps = sessions.get(sid); pedoSid = sid;
+            // Capability as this watch generation reports it: no wearable_message on older watches, whose
+            // health protocol and compression then come from protocol_version / protocol_feature.
+            String cap = "{\"capability_type\":\"com.samsung.wearable.app.shealth.REQUEST_CAPABILITY\",\"sender\":\"wearable\",\"receiver\":\"shealth\","
+                + "\"protocol_version\":" + pr.healthProtocol + ",\"device_type\":" + pr.healthDeviceType + ",\"device_id\":\"sim\","
+                + (pr.healthMessageVersion != null ? "\"wearable_message\":{\"message_version\":" + pr.healthMessageVersion + ",\"message_support\":true,\"message_compression\":false},"
+                                                   : "\"protocol_feature\":{\"wearable_messaging\":\"true\",\"compression\":\"true\",\"long_term_sync\":\"true\"},")
+                + "\"sync_address\":{\"common_sync\":\"com.samsung.wearable.shealth.syncmanager\"}}";
+            // Below protocol 4.51 a request carries no message_info action (Samsung Health reads it as SYNC_DATA).
+            String body = "{\"SYNC_REQUEST\":[{\"device_info\":[{\"device\":\"" + pr.model + "\",\"is_last_chunk\":true,\"last_sync_time\":1}]},"
+                + (pr.olderHealth() ? "" : "{\"message_info\":[{\"action\":\"SYNC_DATA\"}]},")
+                + "{\"com.samsung.shealth.tracker.pedometer_step_count\":[{\"datauuid\":\"sim-s1\",\"start_time\":1795000000000,\"end_time\":1795000059999,\"time_offset\":0,\"count\":123}]}]}";
+            double mv = pr.healthMessage();
+            String sentBody = mv < 5.01 ? gzipBase64(body) : body;                 // below 5.01 bodies are compressed
+            String msgName = Math.abs(mv - 4.01) < 1e-4 ? "com.samsung.tizengear.shealth.REMOTE_REQUEST" : "REQUEST";
+            String env = "{\"message\":\"" + msgName + "\",\"sender\":\"com.samsung.wearable.shealth.syncmanager\",\"receiver\":\"com.samsung.android.app.shealth.wearable.syncmanager\","
+                + "\"version\":" + mv + ",\"device\":\"" + pr.healthDeviceType + "\",\"sequence_num\":5,\"type\":\"DATA\",\"body\":" + AlarmCodec.quote(sentBody) + "}";
+            for (String m2 : new String[]{ cap, env })
+                framed(0, pedoSid, SapMessages.wrapData(false, 0, SapMessages.withFlags(SapProtocol.MSGFLAG_ENCRYPTED, ps.cipher.encrypt(m2.getBytes(StandardCharsets.UTF_8)))));
+            Log.i(T, "sent health capability + SYNC_DATA (seq 5)");
+    }
     private void ecgSend(byte[] m) throws Exception {
         Sess es = sessions.get(ecgSid);                                   // a recording takes several pieces, each encrypted
         List<byte[]> ps = SapFragments.split(m, SapFragments.pieceSize(SSDU, true));
@@ -575,9 +605,9 @@ public class SimWatch implements Runnable {
                 return;
             }
             boolean clash = false; for (ChannelReq c : q.channels) clash |= sessions.containsKey(c.sessionId);
-            boolean firstEcg = "/app/health/samd/ecg".equals(q.profile) && !ecgRejectedOnce;
-            if (clash || firstEcg) {                                      // as Samsung: "Session ID collision ... Rejecting"
-                if (firstEcg) ecgRejectedOnce = true;                     // once per run, so the phone's retry is always tested
+            boolean firstBcm = "/system/bcmservice".equals(q.profile) && !bcmRejectedOnce;
+            if (clash || firstBcm) {                                      // as Samsung: "Session ID collision ... Rejecting"
+                if (firstBcm) bcmRejectedOnce = true;                     // once per run, so the phone's retry is always tested
                 r.status = 1; framed(0, SapProtocol.DEFAULT_SESSION, r.toBytes());
                 Log.i(T, "SIM rejected the phone's " + q.profile + (clash ? " (session number clash)" : " (simulated session clash, once)"));
                 return;
@@ -591,42 +621,17 @@ public class SimWatch implements Runnable {
                 if ("/system/filetransfer".equals(q.profile) && c.channelId == 100) p2wCtrlSid = c.sessionId;
             }
             framed(0, SapProtocol.DEFAULT_SESSION, r.toBytes());
-            if ("/system/watch_pedometer".equals(q.profile)) {
-                Sess ps = sessions.get(q.channels.get(0).sessionId); pedoSid = q.channels.get(0).sessionId;
-                // Capability as this watch generation reports it: no wearable_message on older watches, whose
-                // health protocol and compression then come from protocol_version / protocol_feature.
-                String cap = "{\"capability_type\":\"com.samsung.wearable.app.shealth.REQUEST_CAPABILITY\",\"sender\":\"wearable\",\"receiver\":\"shealth\","
-                    + "\"protocol_version\":" + pr.healthProtocol + ",\"device_type\":" + pr.healthDeviceType + ",\"device_id\":\"sim\","
-                    + (pr.healthMessageVersion != null ? "\"wearable_message\":{\"message_version\":" + pr.healthMessageVersion + ",\"message_support\":true,\"message_compression\":false},"
-                                                       : "\"protocol_feature\":{\"wearable_messaging\":\"true\",\"compression\":\"true\",\"long_term_sync\":\"true\"},")
-                    + "\"sync_address\":{\"common_sync\":\"com.samsung.wearable.shealth.syncmanager\"}}";
-                // Below protocol 4.51 a request carries no message_info action (Samsung Health reads it as SYNC_DATA).
-                String body = "{\"SYNC_REQUEST\":[{\"device_info\":[{\"device\":\"" + pr.model + "\",\"is_last_chunk\":true,\"last_sync_time\":1}]},"
-                    + (pr.olderHealth() ? "" : "{\"message_info\":[{\"action\":\"SYNC_DATA\"}]},")
-                    + "{\"com.samsung.shealth.tracker.pedometer_step_count\":[{\"datauuid\":\"sim-s1\",\"start_time\":1795000000000,\"end_time\":1795000059999,\"time_offset\":0,\"count\":123}]}]}";
-                double mv = pr.healthMessage();
-                String sentBody = mv < 5.01 ? gzipBase64(body) : body;                 // below 5.01 bodies are compressed
-                String msgName = Math.abs(mv - 4.01) < 1e-4 ? "com.samsung.tizengear.shealth.REMOTE_REQUEST" : "REQUEST";
-                String env = "{\"message\":\"" + msgName + "\",\"sender\":\"com.samsung.wearable.shealth.syncmanager\",\"receiver\":\"com.samsung.android.app.shealth.wearable.syncmanager\","
-                    + "\"version\":" + mv + ",\"device\":\"" + pr.healthDeviceType + "\",\"sequence_num\":5,\"type\":\"DATA\",\"body\":" + AlarmCodec.quote(sentBody) + "}";
-                for (String m2 : new String[]{ cap, env })
-                    framed(0, pedoSid, SapMessages.wrapData(false, 0, SapMessages.withFlags(SapProtocol.MSGFLAG_ENCRYPTED, ps.cipher.encrypt(m2.getBytes(StandardCharsets.UTF_8)))));
-                Log.i(T, "sent health capability + SYNC_DATA (seq 5)");
-            }
-            if ("/app/health/samd/ecg".equals(q.profile)) {               // the phone opened the ECG app's service: say hello
-                ecgSid = q.channels.get(0).sessionId;
-                boolean ok = q.acceptorId == WATCH_ECG_PROVIDER && q.channels.size() == 1 && q.channels.get(0).channelId == 992;
-                Log.i(T, (ok ? "ECG_CONN_OK" : "ECG_CONN_FAIL") + " acceptor=" + q.acceptorId + " channels=" + q.channels.size());
-                JSONObject info = EcgProtocol.control("request", "information", new JSONObject()
-                    .put("device_id", "sim").put("device_name", "Galaxy Watch3 (sim)").put("app_version", "1.3.0").put("tnc", false).put("wrist_position", "").put("system_wrist", "left"));
-                ecgSend(ecgEnvelope("REQUEST", 12, "MESSAGE", info));
+            if ("/system/watch_pedometer".equals(q.profile)) pedoHello(q.channels.get(0).sessionId);   // the phone opened it (its 20 s fallback)
+            if ("/app/health/samd/ecg".equals(q.profile)) {               // the phone opened it (its 20 s fallback)
+                Log.i(T, "ECG_PHONE_OPENED acceptor=" + q.acceptorId);
+                ecgHello(q.channels.get(0).sessionId);
             }
             if ("/system/filetransfer".equals(q.profile))
                 Log.i(T, (q.channels.size() == 2 && q.acceptorId == WATCH_FT_CONSUMER ? "SAFT_CONN_OK" : "SAFT_CONN_FAIL") + " phone opened filetransfer with " + q.channels.size() + " channel(s)");
             if ("/system/alarm".equals(q.profile))
                 Log.i(T, (q.acceptorId == WATCH_ALARM_CONSUMER ? "PHONE_OPENED_ALARM" : "PHONE_OPENED_ALARM_FAIL") + " acceptor=" + q.acceptorId + " initiator=" + q.initiatorId);
             else if ("/system/watch_pedometer".equals(q.profile))
-                Log.i(T, (q.acceptorId == WATCH_PEDO_PROVIDER ? "PEDO_CONN_OK" : "PEDO_CONN_FAIL") + " acceptor=" + q.acceptorId + " initiator=" + q.initiatorId);
+                Log.i(T, "PEDO_PHONE_OPENED acceptor=" + q.acceptorId + " initiator=" + q.initiatorId);
             else if ("/system/bcmservice".equals(q.profile))
                 Log.i(T, (q.acceptorId == WATCH_BCM_PROVIDER && q.channels.get(0).channelId == 222 ? "BCM_CONN_OK" : "BCM_CONN_FAIL") + " acceptor=" + q.acceptorId);
             else Log.i(T, "accepted phone connection to " + q.profile);
@@ -640,6 +645,14 @@ public class SimWatch implements Runnable {
                 framed(0, CAP_SID, SapMessages.capQuery(2, 1, ASKED));
             if (r.status == 0 && "/system/NotificationService".equals(r.profile))
                 Log.i(T, "NOTIF_SESSION_OPEN");
+            if ("/system/watch_pedometer".equals(r.profile)) {                 // the phone accepted our health connection
+                Log.i(T, (r.status == 0 && r.sessions.contains(PEDO_SID) ? "PEDO_CONN_OK" : "PEDO_CONN_FAIL") + " phone accepted the watch's health connection, status " + r.status);
+                if (r.status == 0) pedoHello(PEDO_SID);
+            }
+            if ("/app/health/samd/ecg".equals(r.profile)) {
+                Log.i(T, (r.status == 0 && r.sessions.contains(ECG_SID) ? "ECG_CONN_OK" : "ECG_CONN_FAIL") + " phone accepted the watch's ECG connection, status " + r.status);
+                if (r.status == 0) ecgHello(ECG_SID);
+            }
             if ("/system/filetransfer".equals(r.profile)) {
                 Log.i(T, (r.status == 0 && r.sessions.size() == 2 ? "SAFT_ACCEPTED_OK" : "SAFT_ACCEPTED_FAIL") + " phone accepted our 2-channel filetransfer, status " + r.status);
                 if (r.status == 0) saftSend(FT_CTRL_SID, ("{\"msgId\":\"filetransfer-setup-req\",\"transId\":42,\"fileName\":\"" + SAFT_W2P_NAME + "\",\"filePath\":\"/opt/usr/media/Recordings/" + SAFT_W2P_NAME
@@ -684,13 +697,15 @@ public class SimWatch implements Runnable {
             if (sid == SapProtocol.CAP_RESERVED_SESSION && !capQuerySent) simCapQuery(sid);   // as Samsung: then asks in turn
         } else if (type == SapProtocol.CAP_RESPONSE) {                     // phone's services
             phoneAnsweredUs = true;
-            notifAgent = -1; ftConsumer = -1; fmpAgent = -1; hmAgent = -1; camAgent = -1;
+            notifAgent = -1; ftConsumer = -1; fmpAgent = -1; hmAgent = -1; camAgent = -1; pedoAgent = -1; ecgAgent = -1;
             for (CapProvider p : SapMessages.parseCapResponse(m))
                 for (CapService s : p.services)
                     if (s.profile.equals("/system/NotificationService") && s.role == SapProtocol.ROLE_PROVIDER) notifAgent = s.componentId;
                     else if (s.profile.equals("/system/fmp") && s.role == SapProtocol.ROLE_PROVIDER) fmpAgent = s.componentId;
                     else if (s.profile.equals("/wearable/cameracontrol") && s.role == SapProtocol.ROLE_PROVIDER) camAgent = s.componentId;
                     else if (s.profile.equals("/system/hostmanager") && s.role == SapProtocol.ROLE_PROVIDER) hmAgent = s.componentId;
+                    else if (s.profile.equals("/system/watch_pedometer") && s.role == SapProtocol.ROLE_CONSUMER) pedoAgent = s.componentId;
+                    else if (s.profile.equals("/app/health/samd/ecg") && s.role == SapProtocol.ROLE_CONSUMER) ecgAgent = s.componentId;
                     else if (s.profile.equals("/system/filetransfer") && s.role == SapProtocol.ROLE_CONSUMER) { ftConsumer = s.componentId; ftConsumerAgent = ftConsumer; }
             // like Samsung: ordinary components must be 256..65279
             if (notifAgent >= 0 && (notifAgent < 256 || notifAgent > 65279)) { Log.e(T, "CAP_FAIL component id out of Samsung range: " + notifAgent); return; }
@@ -698,6 +713,7 @@ public class SimWatch implements Runnable {
             if (notifAgent <= 0) return;
             // the watch opens its connections on the phone
             openNotif(); openSaft(); openCam(); openFmp();
+            openPedo(); openEcg();                                      // a real Watch3 opens health and ECG itself
             if (watchLike()) hmAfterFe = true; else openHm();          // a real Watch3 waits for the feature exchange
         }
     }
@@ -720,9 +736,28 @@ public class SimWatch implements Runnable {
             case "/system/hostmanager": sessions.remove(HM_SID); refused.add(HM_SID); openHm(); return true;
             case "/system/filetransfer": sessions.remove(FT_CTRL_SID); sessions.remove(FT_DATA_SID); refused.add(FT_CTRL_SID); refused.add(FT_DATA_SID); openSaft(); return true;
             case "/wearable/cameracontrol": sessions.remove(CAM_SID); refused.add(CAM_SID); openCam(); return true;
+            case "/system/watch_pedometer": sessions.remove(PEDO_SID); refused.add(PEDO_SID); openPedo(); return true;
+            case "/app/health/samd/ecg": sessions.remove(ECG_SID); refused.add(ECG_SID); openEcg(); return true;
             case "/system/fmp": sessions.remove(FMP_SID); refused.add(FMP_SID); openFmp(); return true;
             default: return false;
         }
+    }
+    private int pedoAgent = -1, ecgAgent = -1, PEDO_SID = 61, ECG_SID = 62;
+    private void openPedo() throws Exception {
+        if (pedoAgent <= 0) { Log.e(T, "PEDO_CONN_FAIL phone advertised no /system/watch_pedometer consumer"); return; }
+        PEDO_SID = pick(PEDO_SID);
+        sessions.put(PEDO_SID, new Sess("/system/watch_pedometer", SapProtocol.QOS_RELIABILITY_DISABLE, wsm.openChannel(WATCH_PEDO_PROVIDER, pedoAgent)));
+        ConnRequest q = new ConnRequest(); q.acceptorId = pedoAgent; q.initiatorId = WATCH_PEDO_PROVIDER; q.profile = "/system/watch_pedometer";
+        q.channels.add(new ChannelReq(PEDO_SID, 999, SapProtocol.QOS_RELIABILITY_DISABLE, SapProtocol.RATE_LOW, SapProtocol.PRIO_LOW, 1));
+        framed(0, SapProtocol.DEFAULT_SESSION, q.toBytes());
+    }
+    private void openEcg() throws Exception {
+        if (ecgAgent <= 0) return;                                       // ECG off on the phone: not advertised
+        ECG_SID = pick(ECG_SID, PEDO_SID);
+        sessions.put(ECG_SID, new Sess("/app/health/samd/ecg", SapProtocol.QOS_RELIABILITY_DISABLE, wsm.openChannel(WATCH_ECG_PROVIDER, ecgAgent)));
+        ConnRequest q = new ConnRequest(); q.acceptorId = ecgAgent; q.initiatorId = WATCH_ECG_PROVIDER; q.profile = "/app/health/samd/ecg";
+        q.channels.add(new ChannelReq(ECG_SID, 992, SapProtocol.QOS_RELIABILITY_DISABLE, SapProtocol.RATE_LOW, SapProtocol.PRIO_LOW, 1));
+        framed(0, SapProtocol.DEFAULT_SESSION, q.toBytes());
     }
     private void openNotif() throws Exception {
         NOTIF_SID = pick(NOTIF_SID);

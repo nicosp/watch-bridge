@@ -117,8 +117,8 @@ if [ "$MODE" != oobe ]; then
   need "FACES_REMOVE_OK"   "watch faces: preinstalled/showing faces refused; removed after the watch's answer"
 fi
 need "CAM_OK"          "camera remote: the watch opened ch127, launched the camera and pressed the shutter; the phone replied in Samsung's order, plain"
-need "ECG_CONN_OK"     "ECG: after the watch rejected its first request (a session clash), the phone opened the ECG service again"
-need "ECG_OK"          "ECG: the phone opened the ECG app's service (ch 992), answered information, sent terms/profile/wrist, and acknowledged a 30 s recording, all encrypted"
+need "ECG_CONN_OK"     "ECG: the watch opened the ECG service and the phone accepted it (as a real Watch3, which opens it itself)"
+need "ECG_OK"          "ECG: on the ECG app's service (ch 992) the phone answered information, sent terms/profile/wrist, and acknowledged a 30 s recording, all encrypted"
 need "FMP_OK"          "WatchRouter reply fmp-startalert-rsp sent back plain (as Samsung) + sequenced on ch103"
 need "SIM dropping frame seq=2" "simulated lost frame"
 need "SIM NAK sent" "watch NAKed the missing frame"
@@ -132,7 +132,7 @@ need "HEALTH_SYNC_RSP_OK" "health: RESPONSE echoes sequence_num 5 with SUCCESS"
 need "HEALTH_REQUEST_DATA_OK" "health: phone REQUEST_DATA to the watch sync address"
 need "PHONE WSM remote identity=0f1e2d3c" "WSM remote identity = the watch peer id (Samsung, version >= 770)"
 need "HM_CONNECTED_OK" "host manager: full connect sequence, 00 00 framing, Samsung plain/secure choice per message"
-need "PEDO_CONN_OK"    "phone initiated its consumer service (watch_pedometer) to the watch's provider"
+need "PEDO_CONN_OK"    "the watch opened watch_pedometer and the phone accepted it (the phone waits 20 s before opening it)"
 # The frame recording of this run, decoded offline by capture/decode-frames.sh.
 "$ADB" exec-out cat "/sdcard/Android/data/$PKG/files/frames.txt" > "$HERE/out/frames-$TAG.txt" 2>/dev/null
 DEC="$("$ROOT/capture/decode-frames.sh" "$HERE/out/frames-$TAG.txt" 2>&1)"; echo "$DEC" > "$HERE/out/frames-$TAG.decoded.txt"
@@ -153,6 +153,8 @@ for p in $PROFILES; do
   run_mode classic "$p"
   if [ "$p" = watch3 ]; then
     <<<"$LOG" grep -q "watch confirmed peer description (9)" && echo "  PASS [$TAG] success confirmation (9) consumed before auth" || { echo "  FAIL [$TAG] 9 not consumed"; fails=1; keep_fail; }
+    need "SIM rejected the phone's /system/bcmservice (simulated session clash, once)" "a consumer service the phone opens at connect was refused once (a session clash)"
+    need "BCM_CONN_OK"   "the phone opened it again with new session numbers, and the watch accepted it"
   fi
 done
 run_mode tlv33 watch3

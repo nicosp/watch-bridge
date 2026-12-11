@@ -27,14 +27,18 @@ default and can only be turned on after the user reads and accepts the terms (be
 |---|---|
 | SAP profile | `/app/health/samd/ecg` (blood pressure is `/app/health/samd/bp`, channel 991) |
 | channel | 992, reliability off, low rate, low priority (`res/xml/accessoryservices.xml`) |
-| roles | the watch provides, the phone consumes (and opens the connection) |
+| roles | the watch provides, the phone consumes; the watch opens the connection |
 | encryption | `secureSend` (AppCipher), like the health service |
 | ids | phone `com.samsung.mobile.app.health.samd.ecg.common`, watch `com.samsung.wearable.app.health.samd.ecg.common` |
 
 Watch Bridge advertises the service only while ECG is turned on, so with it off the watch behaves
-as if no ECG phone app were installed. The phone opens the connection right after the capability
-exchange; if the watch refuses it (a session number clash, FINDINGS §70) the phone opens it
-again (`ECG_CONN_OK` in the simulated watch checks this every run).
+as if no ECG phone app were installed. The watch's ECG service opens the connection itself
+on every reconnect. When the phone also opened it at once, the watch's own attempt failed with
+`CONNECTION_IN_PROGRESS` (seen on a Watch3, 2026-12-11; unlike health it then accepted ours).
+So the phone now waits: it opens the connection only if the watch hasn't after 20 s
+(`SapService.openAfterMs`). If the watch refuses that open (a session number clash, FINDINGS
+§70), the phone opens it again. `ECG_CONN_OK` in the simulated watch checks the watch's open
+every run.
 
 ## Envelope (every message)
 

@@ -57,6 +57,21 @@ s.add(new SapService(componentId("/system/fmp", P, t), "/system/fmp", "fmp_provi
 The watch opens only services both sides list, so nothing reaches the router until this line
 exists.
 
+**A phone message can be lost while the watch sets up its side of a new connection.** The
+watch's security library can't decrypt it yet, and the watch app gets an empty message. Two
+cases are known on a real Watch3 (in a decoded watch log, a failed decrypt is
+`WSM_I dicmd.10.0x380` followed at once by a `WSM_I @3177:begin` dump):
+
+- **Both sides open the same connection.** If the watch app opens the connection itself, don't
+  also open it at connect: set `openAfterMs` so the phone opens it only if the watch hasn't.
+  Health and ECG/BP do this ([health/HEALTH-WIRE.md](health/HEALTH-WIRE.md) §2).
+- **A watch app that has only just started** loses the first message. If that message
+  matters (a key, a setting), wait for the watch app to answer it and send it again if it
+  doesn't. Contacts does this ([contacts/CONTACTS.md](contacts/CONTACTS.md) §1.3).
+
+Other messages, such as notifications, calendar and weather, are pushed as soon as there's
+something to send; none of them were lost on a Watch3 in the logs checked.
+
 ## 5. Route it: `services/router/WatchRouter.java`
 
 - A profile constant (`P_FMP = "/system/fmp"`) and a `case` in `route()` that calls your handler
