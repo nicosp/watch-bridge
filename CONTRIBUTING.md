@@ -232,6 +232,8 @@ Four layers, from fastest to closest to a real watch:
 | `--es calllog initial\|delta\|upload [--es json …]` | Runs the call-log sync (an upload takes the watch's JSON file) |
 | `--es contactsdump 1` | Logs the initial contacts file Watch Bridge would send |
 | `--es savetest voice\|picture` | Saves a test voice memo or picture through the real MediaStore code |
+| `--ez reminder_dump true` | Logs the OpenTasks tasks and what the app keeps of each reminder (tag `ReminderBridge`) |
+| `--ez reminder_push true` | Logs the reminder changes the phone would push to the watch now, without sending them |
 | `--es crash main\|event\|show` | Crashes the app, records a test event, or logs the crash log |
 
 ### Good first tasks

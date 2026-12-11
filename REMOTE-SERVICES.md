@@ -22,8 +22,10 @@ belong to their providers), so the formats stay known if a service disappears.
   internet through the phone (services/webproxy). Watch Bridge forwards those connections to the
   hosts the watch chooses (Samsung's speech, push, weather and update servers; the list seen from a
   Galaxy Watch3 is in services/webproxy/WEBPROXY.md) and does not read or change what they carry.
-- **Links you open.** The Play Store page for Samsung's app (`play.google.com`) and this project's
-  GitHub pages (`github.com`) open in your browser only when you tap them.
+- **Links you open.** The Play Store page for Samsung's app (`play.google.com`), the OpenTasks
+  pages on Google Play and F-Droid (`f-droid.org`, offered when reminders are turned on without
+  OpenTasks) and this project's GitHub pages (`github.com`) open in your browser or store only when
+  you tap them.
 - **Identifiers, not servers.** `loinc.org`, `unitsofmeasure.org` and `terminology.hl7.org` appear in
   the ECG export as standard code-system names (`http://loinc.org` and so on) inside the exported
   data; nothing connects to them.

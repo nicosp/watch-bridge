@@ -73,8 +73,12 @@ public class MainActivity extends Activity {
         Ui.button(this, root, getString(R.string.main_ecg), v -> startActivity(new Intent(this, EcgActivity.class)));
         for (Map.Entry<String, String> e : Features.ALL.entrySet()) {
             if (e.getKey().equals("/system/hostmanager")) continue;          // a developer switch (Developer options)
-            Ui.switchRow(this, root, Features.label(this, e.getKey()), Features.enabled(this, e.getKey()), on -> { Features.set(this, e.getKey(), on); renderChecklist(); })
-                .setEnabled(Features.available(this, e.getKey()));          // off and greyed out if the phone can't do it
+            Switch sw = Ui.switchRow(this, root, Features.label(this, e.getKey()), Features.enabled(this, e.getKey()), on -> {
+                if (on && e.getKey().equals(ReminderBridge.PROFILE) && !remindersCanStart()) return;   // switched back off by it
+                Features.set(this, e.getKey(), on); renderChecklist();
+                if (on && e.getKey().equals(ReminderBridge.PROFILE)) remindersStartNow(); });
+            sw.setEnabled(Features.available(this, e.getKey()));            // off and greyed out if the phone can't do it
+            if (e.getKey().equals(ReminderBridge.PROFILE)) reminderSwitch = sw;
         }
         Ui.switchRow(this, root, getString(R.string.main_quiet_notifications), Features.forwardQuiet(this), on -> {
             Features.set(this, Features.QUIET_NOTIFICATIONS, on); NotificationForwarder.optionsChanged(this); });
@@ -296,7 +300,37 @@ public class MainActivity extends Activity {
         "android.permission.health.WRITE_ACTIVE_CALORIES_BURNED", "android.permission.health.WRITE_EXERCISE",
         "android.permission.health.WRITE_SLEEP", "android.permission.health.WRITE_DISTANCE",
         "android.permission.health.WRITE_FLOORS_CLIMBED", "android.permission.health.WRITE_OXYGEN_SATURATION" };
-    private static final int REQ_HEALTH = 13;
+    private static final int REQ_HEALTH = 13, REQ_TASKS = 14;
+
+    // ---------------------------------------------------------------- reminders need OpenTasks
+    private Switch reminderSwitch;
+    /** Turning reminders on: OpenTasks must be installed (else offer it) and its permissions granted (else ask). */
+    private boolean remindersCanStart() {
+        if (!ReminderBridge.installed(this)) {
+            reminderSwitch.setChecked(false);
+            new AlertDialog.Builder(this).setTitle(R.string.reminders_need_opentasks_title).setMessage(R.string.reminders_need_opentasks)
+                .setPositiveButton(R.string.reminders_get_play, (d, w) -> openStore("market://details?id=" + ReminderBridge.PKG,
+                    "https://play.google.com/store/apps/details?id=" + ReminderBridge.PKG))
+                .setNeutralButton(R.string.reminders_get_fdroid, (d, w) -> openStore("https://f-droid.org/packages/" + ReminderBridge.PKG + "/", null))
+                .setNegativeButton(android.R.string.cancel, null).show();
+            return false;
+        }
+        if (!ReminderBridge.permitted(this)) {
+            reminderSwitch.setChecked(false);
+            requestPermissions(new String[]{ ReminderBridge.READ, ReminderBridge.WRITE }, REQ_TASKS);
+            return false;
+        }
+        return true;
+    }
+    /** Connected already: start now rather than at the next connection. */
+    private void remindersStartNow() {
+        ServiceChannel ch = WatchService.channelFor(ReminderBridge.PROFILE);
+        if (ch != null) ReminderBridge.onConnected(this, ch);
+    }
+    private void openStore(String url, String fallback) {
+        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
+        catch (Exception e) { if (fallback != null) openStore(fallback, null); else toast(e.getMessage()); }
+    }
 
     @Override public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
         super.onRequestPermissionsResult(req, perms, res);
@@ -308,6 +342,11 @@ public class MainActivity extends Activity {
                 catch (Exception e) { Ui.toast(this, getString(R.string.check_health_unavailable, e.getMessage())); }
             }
             renderChecklist();
+            return;
+        }
+        if (req == REQ_TASKS) {
+            if (ReminderBridge.permitted(this)) { if (reminderSwitch != null) reminderSwitch.setChecked(true); else Features.set(this, ReminderBridge.PROFILE, true); }
+            else toast(getString(R.string.reminders_need_permission));
             return;
         }
         if (req == REQ_BT_NEW) {

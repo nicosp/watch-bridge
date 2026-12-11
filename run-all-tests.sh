@@ -56,7 +56,7 @@ CODECS=("$S/notification/NotificationCodec.java" "$S/hostmanager/HmJsonCodec.jav
   "$S/music/MusicControlCodec.java" "$S/weather/OpenMeteo.java" "$S/weather/WeatherCodec.java" "$S/calendar/CalendarCodec.java"
   "$S/location/LbsCodec.java" "$S/webproxy/WebProxy.java" "$S/messages/MessagesCodec.java" "$S/voicememo/VoiceMemoCodec.java"
   "$S/filetransfer/Saft.java" "$S/gallery/GalleryCodec.java" "$S/musictransfer/MusicTransferCodec.java"
-  "$S/contacts/ContactsCodec.java" "$S/health/HealthWireCodec.java" "$S/health/ShealthSync.java" "$S/router/WatchRouter.java")
+  "$S/contacts/ContactsCodec.java" "$S/health/HealthWireCodec.java" "$S/health/ShealthSync.java" "$S/reminder/ReminderSync.java" "$S/router/WatchRouter.java")
 
 if step "Every test file is run by this script"; then
   # A *Tests.java that no step runs would never fail. Each test class must appear
@@ -238,6 +238,7 @@ if step "Dedicated codec tests (one per service folder)"; then
   codec_test music MusicControlTests
   codec_test musictransfer MusicTransferTests
   codec_test voicememo VoiceMemoTests
+  codec_test reminder ReminderSyncTests
     else rc=1; fi
   fi
 fi

@@ -97,6 +97,11 @@ public final class WatchRouter {
         default void musicSelectQueueItem(String queueId) {}
         /** repeat "repeatoff"/"repeatone"/"repeatall", shuffle "on"/"off"; either may be "nochange" or null. */
         default void musicRepeatShuffle(String repeat, String shuffle) {}
+        /** Reminder sync, or null when it is off (then the watch hears "not supported", as from Samsung's
+         *  plugin without Samsung Reminder). The app keeps one, so its own pushes and these replies meet. */
+        default ReminderSync reminderSync() { return null; }
+        /** What a reminder message did, for the log. */
+        default void reminderNote(String note) {}
         /** Every music-control message from the watch, for the log. */
         default void musicMessage(String json) {}
         default String deviceName() { return "Phone"; }
@@ -522,6 +527,15 @@ public final class WatchRouter {
     /** SAReminderProviderImpl without Samsung Reminder: the plugin answers "not supported" (reason 2) itself. */
     private void reminder(String s) throws Exception {
         String id = strField(s, "msgId"); if (id == null) return;               // no msgId: dropped (as Samsung)
+        ReminderSync sync = actions.reminderSync();
+        if (sync != null) {
+            List<ReminderSync.Out> outs;
+            try { outs = sync.onMessage(s, System.currentTimeMillis()); }
+            catch (Exception e) { actions.unhandled(P_REMINDER, "reminder " + id + ": " + e.getMessage(), s.getBytes(StandardCharsets.UTF_8)); return; }
+            actions.reminderNote("watch: " + id);
+            for (ReminderSync.Out o : outs) { replier.reply(P_REMINDER, o.payload, false); actions.reminderNote("phone: " + o.note); }
+            return;
+        }
         String rsp = null;
         if (id.equalsIgnoreCase("reminder-sync-supported-req")) rsp = "reminder-sync-supported-rsp";
         else if (id.equalsIgnoreCase("reminder-synctime-req")) rsp = "reminder-synctime-rsp";

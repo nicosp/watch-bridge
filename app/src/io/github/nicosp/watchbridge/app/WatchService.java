@@ -308,6 +308,7 @@ public class WatchService extends Service {
             frame -> c.send(wpSvc, 502, frame),                        // direct + blocking = back-pressure
             LocalNetworkGuard.wrap(this, WebProxy.publicOnly()), m -> Log.i("WebProxy", m));
         healthCh       = new ServiceChannel(c, service("/system/watch_pedometer"), 999);
+        ReminderBridge.onConnected(this, new ServiceChannel(c, service(ReminderBridge.PROFILE), 103));   // the phone opens reminders (REMINDER.md)
         pushes.start(weatherCh, healthCh, Features.available(this, Features.HEALTH));
     }
 
@@ -360,6 +361,7 @@ public class WatchService extends Service {
         CameraBridge.linkLost();                                       // as Samsung: SAP lost -> close the camera
         ContactsBridge.disconnected();
         CallLogBridge.disconnected();
+        ReminderBridge.onDisconnected(this);
         if (webProxy != null) { webProxy.closeAll(); webProxy = null; }   // as Samsung: close every socket
         if (addr.equals(connectedAddr)) {
             Log.i(TAG, "watch disconnected " + addr + " — will reconnect");

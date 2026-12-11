@@ -9,9 +9,32 @@ SAReminderConstants.java:47; `send(103, ...)`, Impl:269). Transport, SAP encrypt
 fragmentation and compression below the socket are handled by lower layers (see
 ../../sap, ../SAP-REGISTRY.md).
 
-**Watch Bridge:** §5 option 1 is implemented (`WatchRouter`, channel 103, plain `send`): it answers
-as Samsung does without its Reminder app, "not supported"; other messages are logged and saved
-as unhandled.
+**The schema is now known:** [REMINDER-APP.md](REMINDER-APP.md) specifies the Reminder app's side
+(every message, the item format and the sync algorithm), from Samsung Reminder 12.8.05.24. The
+companion plugin opens the reminder connection itself when the phone has something to send
+(`findPeer`, Impl:189-202), so a phone that never does is never asked.
+
+**Watch Bridge:** reminders are kept in [OpenTasks](https://github.com/dmfs/opentasks), in a task
+list of their own, "Watch reminders" (`ReminderSync` and `ReminderTask` here, `ReminderBridge` in
+the app). The switch is off by default. Turning it on asks to install OpenTasks if it is missing,
+then for its task permissions. With it on, the phone opens the reminder connection when the watch
+connects, and pushes OpenTasks changes. With it off, the watch hears "not supported", as from
+Samsung's plugin without Samsung Reminder.
+
+* **Tested on the emulator against OpenTasks 1.4.2** (watch messages injected with `DebugInject`):
+  new reminders from the watch with a time, a weekly repeat and a check list (OpenTasks shows the
+  `[ ]`/`[x]` notes as a check list); edits; deletions; a full list request; a task completed,
+  created and deleted in OpenTasks becoming the right `reminder-mobile-update-ind`. None of these
+  echo back to the watch.
+* **Not working with a Galaxy Watch3 yet (R850XXU1DWK2).** The watch refuses the connection: after
+  16 s, status 1. The request starts the watch's reminder service (`com.samsung.w-reminder-consumer`,
+  version 2.0.43, launched at each connection too), which logs only
+  `RmdConsumerApp.cpp: onAppControl > stop RmdSyncSupported` and then
+  `RmdSapAgent.cpp: connect > __localAgentId is invalid : 0`. It decides "sync not supported"
+  before any reminder message, and has never sent the phone one. Ruled out: our service record
+  (same as Samsung's: `reminder_provider`, version 2, channel 103); opening Reminder on the watch
+  first; a phone package the watch requires (its DeviceStatus names none for Reminder). Next step:
+  find the check in the watch's own program (not readable over sdb on a retail watch).
 
 Paths are relative to `plugin-src/sources/com/samsung/accessory/saproviders/sareminder/`.
 `Impl` = `SAReminderProviderImpl.java`. `Impl†` = the same class re-decompiled with

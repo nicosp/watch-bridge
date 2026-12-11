@@ -9,6 +9,9 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <!-- reminders from the watch, kept in OpenTasks (asked for when the switch is turned on) -->
+    <uses-permission android:name="org.dmfs.permission.READ_TASKS"/>
+    <uses-permission android:name="org.dmfs.permission.WRITE_TASKS"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.READ_PHONE_STATE"/>
@@ -54,7 +57,7 @@
     <uses-permission android:name="android.permission.health.WRITE_OXYGEN_SATURATION"/>
 
     <!-- To read Samsung's WSM library from Samsung Accessory Service when it is installed (WsmLibrary). -->
-    <queries><package android:name="com.samsung.accessory"/></queries>
+    <queries><package android:name="com.samsung.accessory"/><package android:name="org.dmfs.tasks"/></queries>
     <application android:name=".app.WatchBridgeApp" android:label="@string/app_name"
                  android:dataExtractionRules="@xml/data_extraction_rules"
                  android:extractNativeLibs="true"

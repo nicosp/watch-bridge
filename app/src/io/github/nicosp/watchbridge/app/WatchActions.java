@@ -14,6 +14,7 @@ import android.util.Log;
 import io.github.nicosp.watchbridge.services.AlarmCodec;
 import io.github.nicosp.watchbridge.services.CalendarCodec;
 import io.github.nicosp.watchbridge.services.ContactsCodec;
+import io.github.nicosp.watchbridge.services.ReminderSync;
 import io.github.nicosp.watchbridge.services.HealthWireCodec;
 import io.github.nicosp.watchbridge.services.HmFraming;
 import io.github.nicosp.watchbridge.services.HostManagerSession;
@@ -90,6 +91,8 @@ final class WatchActions implements WatchRouter.Actions {
     @Override public void musicSelectQueueItem(String id) { MediaBridge.selectQueueItem(id); }
     @Override public void musicRepeatShuffle(String repeat, String shuffle) { MediaBridge.repeatShuffle(repeat, shuffle); }
     @Override public void musicMessage(String json) { handled("music " + trim(json)); }
+    @Override public ReminderSync reminderSync() { return ReminderBridge.sync(ctx); }
+    @Override public void reminderNote(String note) { handled("reminders " + note); }
     @Override public String deviceName() {
         String n = Settings.Global.getString(ctx.getContentResolver(), "device_name");
         return n != null ? n : Build.MODEL;

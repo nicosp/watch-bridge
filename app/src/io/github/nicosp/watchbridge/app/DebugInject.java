@@ -10,6 +10,7 @@ import android.util.Log;
 
 import io.github.nicosp.watchbridge.services.EcgProtocol;
 import io.github.nicosp.watchbridge.services.WatchFaces;
+import io.github.nicosp.watchbridge.services.ReminderSync;
 import io.github.nicosp.watchbridge.services.WatchRouter;
 
 import java.io.File;
@@ -123,6 +124,18 @@ public final class DebugInject extends BroadcastReceiver {
                         MediaSaver.savePicture(ctx, f); }
                     Log.i(TAG, "savetest " + kind + " done");
                 } catch (Exception e) { Log.w(TAG, "savetest: " + e); } finally { pr0.finish(); }
+            }).start();
+            return;
+        }
+        if (i.hasExtra("reminder_dump")) { ReminderBridge.dump(ctx); return; }
+        if (i.hasExtra("reminder_push")) {                         // what the phone would push after OpenTasks changes (logged, not sent)
+            PendingResult pr1 = goAsync();
+            new Thread(() -> {
+                try {
+                    ReminderSync s = ReminderBridge.sync(ctx);
+                    ReminderSync.Out o = s == null ? null : s.mobileUpdateInd(System.currentTimeMillis());
+                    Log.i(TAG, "reminder push: " + (s == null ? "reminders off" : o == null ? "nothing changed" : new String(o.payload, StandardCharsets.UTF_8)));
+                } catch (Exception e) { Log.w(TAG, "reminder push: " + e); } finally { pr1.finish(); }
             }).start();
             return;
         }
