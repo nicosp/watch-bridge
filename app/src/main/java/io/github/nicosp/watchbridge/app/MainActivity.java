@@ -154,7 +154,7 @@ public class MainActivity extends Activity {
         } else if (addr != null && hm != null && (hm.oobe || hm.setupMode) && hm.state != HostManagerSession.State.OOBE_DONE) {
             title = getString(hm.state == HostManagerSession.State.OOBE_WAIT_USER ? R.string.status_new_watch_ready : R.string.status_new_watch_setting_up);
             color = Ui.WARN;
-        } else if (addr != null && hm != null && hm.state == HostManagerSession.State.CONNECTED) {
+        } else if (addr != null && hm != null && hm.connected()) {
             title = getString(R.string.status_connected, name); color = Ui.OK;
             if (hm.watchModel != null) detail = hm.watchSw != null ? getString(R.string.status_model_software, hm.watchModel, hm.watchSw) : hm.watchModel;
             String more = watchState(hm);

@@ -180,6 +180,7 @@ public class HostManagerTests extends Checks {
         ok("the release is consumed: eula_finished forbidden again", !reuse);
         wo.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_setupwizard_eula_finished_res\",\"isOld\":1}"));
         ok("watch confirmed: OOBE_DONE", ob.hm.state == HostManagerSession.State.OOBE_DONE && !ob.hm.oobe && ob.setupState == HostManagerSession.State.OOBE_DONE);
+        ok("after setup the same link counts as connected", ob.hm.connected());
         boolean resetOk; try { ob.hm.checkOutgoing("mgr_reset_device_req"); resetOk = true; } catch (SecurityException e) { resetOk = false; }
         ok("factory reset still forbidden in setup mode", !resetOk);
         boolean otherWatch; try { new HostManagerSession(MAC, new Host(), true, false).checkOutgoing("mgr_setupwizard_eula_finished_req"); otherWatch = true; } catch (SecurityException e) { otherWatch = false; }

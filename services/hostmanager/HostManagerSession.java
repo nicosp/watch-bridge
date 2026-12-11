@@ -486,7 +486,8 @@ public final class HostManagerSession {
         if (isUp()) out.add(msg(false, "mgr_only_sync_locale_req", "data", host.locale()));
         return out;
     }
-    private boolean isUp() { return state == State.CONNECTED; }
+    /** Connected: a normal connect, or first-time setup that has finished on this link (OOBE.md: then normal-mode handling). */
+    private boolean isUp() { return state == State.CONNECTED || state == State.OOBE_DONE; }
     public boolean connected() { return isUp(); }
 
     /** Asks the watch to install a package file (PMJSONSender.requestInstallApkToWearable): plain, with the
