@@ -66,6 +66,7 @@ Higher-bandwidth or streaming features have their own provider + wire format:
 | sareminder | reminders | JSON msgId | **implemented** as Samsung without its Reminder app: "not supported" |
 | SAFT | file transfer for all the above | JSON ch 100 + data ch 101 | **implemented** (filetransfer/SAFT-WIRE.md) |
 | sagallery / savoicerecorder | photos / voice memos | JSON + SAFT | **implemented** (gallery/, voicememo/) |
+| sacontext | "open on phone": calendar event, call log, contacts, an app | JSON msgId | **implemented** with standard Android intents; smart relay declined (context/CONTEXT.md) |
 | sacameracontrolprovider | remote shutter | JSON msgId (+ Wi-Fi Display preview) | implemented without the preview (camera/CameraRemote.java, CAMERA.md) |
 | ECG (Samsung Health Monitor's service, not the plugin's) | ECG recordings from the watch's ECG app | JSON envelope, gzip+Base64 body | **implemented**, off by default, behind consent (ecg/ECG.md) |
 | Blood pressure (the same app's other service) | calibration with a cuff, readings from the watch | ECG's envelope, its own ids | **beta, untested**: off by default, behind consent (bp/BP.md) |

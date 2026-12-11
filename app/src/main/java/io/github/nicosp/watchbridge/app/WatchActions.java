@@ -14,6 +14,7 @@ import android.util.Log;
 import io.github.nicosp.watchbridge.services.Hex;
 import io.github.nicosp.watchbridge.services.AlarmCodec;
 import io.github.nicosp.watchbridge.services.CalendarCodec;
+import io.github.nicosp.watchbridge.services.ContextCodec;
 import io.github.nicosp.watchbridge.services.ContactsCodec;
 import io.github.nicosp.watchbridge.services.ReminderSync;
 import io.github.nicosp.watchbridge.services.HealthWireCodec;
@@ -108,6 +109,7 @@ final class WatchActions implements WatchRouter.Actions {
     @Override public List<CalendarCodec.Instance> calendarInstances(long start, long end) { return CalendarBridge.instances(ctx, start, end); }
     @Override public void calendarUpdateAcked() { CalendarBridge.acked(); }
     @Override public void camera(byte[] message) { CameraBridge.onMessage(ctx, this, message); }
+    @Override public String openOnPhone(ContextCodec.Target target) { return ContextLauncher.open(ctx, target); }
     @Override public void ecg(byte[] message) { EcgBridge.onMessage(ctx, message); }
     @Override public void bp(byte[] message) { BpBridge.onMessage(ctx, message); }
     @Override public void calendarOpenEvent(long id, long start, long end) { CalendarBridge.open(ctx, id, start, end); }
@@ -227,6 +229,7 @@ final class WatchActions implements WatchRouter.Actions {
     private void handled(String m) { if (Compat.logHandled(ctx)) Log.i(TAG, m); }
     @Override public void callDetails(String command, int replies) { handled("watch asked for " + command + ": " + replies + " repl" + (replies == 1 ? "y" : "ies")); }
     @Override public void ignored(String profile, String what) { handled("left unanswered on purpose, " + profile + ": " + what); }
+    @Override public void declined(String profile, String what) { handled("declined, " + profile + ": " + what); }
     @Override public void unhandled(String profile, String reason, byte[] payload) {
         Log.w(TAG, "unhandled from watch on " + profile + ": " + reason + " (" + (payload == null ? 0 : payload.length) + " B) " + hex(payload, 48));
         if (payload != null) dump("unhandled-" + profile.replace('/', '_'), payload);

@@ -37,6 +37,7 @@ final class Features {
         ALL.put("/app/minimessage", "Reply to SMS from the watch");
         ALL.put("/system/webproxy", "Internet for watch apps (through the phone)");
         ALL.put("/system/lbs-server", "Share the phone's location with the watch");
+        ALL.put("/system/context", "Open on phone (calendar events, call log, contacts, apps)");
         ALL.put("/wearable/cameracontrol", "Camera remote (the watch takes pictures with the phone's camera)");
     }
     static {
@@ -58,6 +59,7 @@ final class Features {
         LABELS.put("/app/minimessage", R.string.feature_app_minimessage);
         LABELS.put("/system/webproxy", R.string.feature_system_webproxy);
         LABELS.put("/system/lbs-server", R.string.feature_system_lbs_server);
+        LABELS.put("/system/context", R.string.feature_system_context);
         LABELS.put("/wearable/cameracontrol", R.string.feature_wearable_cameracontrol);
     }
     /** The switch's label, in the phone's language. */

@@ -21,8 +21,10 @@ public class WatchRouterTests extends Checks {
         public SaCallCodec.CallerImage callerImage(String n) { return "+30999".equals(n) ? new SaCallCodec.CallerImage(216, 216, "/9j/AA==", true) : null; }
         public boolean microphoneMuted() { return true; }
         public void ignored(String p, String what) { ev.add("ignored:" + p + ":" + what.split(" ")[0]); }
+        public void declined(String p, String what) { ev.add("declined:" + p); }
         public void sendRejectMessage(String n, String t) { ev.add("rejectmsg:" + n + ":" + t); }
         public String contactName(String n) { return "+30999".equals(n) ? "Ann" : null; }
+        public String openOnPhone(ContextCodec.Target t) { ev.add("open:" + t); return t.kind == ContextCodec.Kind.APP && t.text.equals("org.example.gone") ? ContextCodec.ERROR_NO_MATCHING : ContextCodec.SUCCESS; }
         public boolean startRinging(String time) { ev.add("ring:" + time); return canRing; }
         public void stopRinging() { ev.add("stop"); }
         public void hostManager(String id, String j) { ev.add("hm:" + id); }
@@ -181,6 +183,24 @@ public class WatchRouterTests extends Checks {
         ok("unknown control command -> unhandled (Samsung ignores)", r.last().contains("call control command hold"));
         w.route(WatchRouter.P_CALL, u("{\"identifier\":\"identifier_rtt_state\"}"));
         ok("other identifier -> unhandled", r.last().contains("identifier_rtt_state"));
+
+        System.out.println("Open on phone (/system/context):");
+        w.route(WatchRouter.P_CONTEXT, u("{\"msgId\":\"context-launchapplication-req\",\"name\":\"calendar\",\"type\":\"detail-view-event\",\"extraData\":[{\"item-id\":42}]}"));
+        ok("calendar event -> opened + success, plain send", r.last().equals("open:CALENDAR_EVENT 42")
+            && r.replies.get(r.replies.size() - 1).equals("/system/context {\"msgId\":\"context-launchapplication-rsp\",\"result\":\"success\",\"reason\":\"none\"}")
+            && r.secureReplies.stream().noneMatch(x -> x.startsWith("/system/context")));
+        w.route(WatchRouter.P_CONTEXT, u("{\"msgId\":\"context-launchapplication-req\",\"name\":\"org.example.gone\"}"));
+        ok("app not installed -> failure error-no-matching", r.replies.get(r.replies.size() - 1).endsWith("\"result\":\"failure\",\"reason\":\"error-no-matching\"}"));
+        w.route(WatchRouter.P_CONTEXT, u("{\"msgId\":\"context-launchapplication-req\",\"name\":\"wallet\",\"type\":\"detail-view\"}"));
+        ok("Samsung-only app -> ignored, error-no-matching", r.last().equals("declined:/system/context") && r.replies.get(r.replies.size() - 1).endsWith("\"reason\":\"error-no-matching\"}"));
+        w.route(WatchRouter.P_CONTEXT, u("{\"msgId\":\"context-registermotion-req\",\"timeout\":30,\"eventFilter\":[\"motion-smart-relay\"]}"));
+        ok("smart relay declined with Samsung's underscore msgId", r.last().equals("declined:/system/context") && r.replies.get(r.replies.size() - 1).equals("/system/context {\"msgId\":\"context_registermotion-rsp\",\"result\":\"failure\",\"reason\":\"error-no-matching\"}"));
+        w.route(WatchRouter.P_CONTEXT, u("{\"msgId\":\"context-unregistermotion-req\"}"));
+        ok("unregister -> success", r.replies.get(r.replies.size() - 1).equals("/system/context {\"msgId\":\"context_unregistermotion-rsp\",\"result\":\"success\",\"reason\":\"none\"}"));
+        w.route(WatchRouter.P_CONTEXT, u("{\"msgId\":\"context-registerevent-req\",\"event-filter\":[]}"));
+        ok("registerevent -> unknown / error-illegal-message (as Samsung)", r.replies.get(r.replies.size() - 1).equals("/system/context {\"msgId\":\"unknown\",\"result\":\"failure\",\"reason\":\"error-illegal-message\"}"));
+        w.route(WatchRouter.P_CONTEXT, u("not json"));
+        ok("broken JSON -> error-in-json", r.replies.get(r.replies.size() - 1).endsWith("\"reason\":\"error-in-json\"}"));
 
         System.out.println("Find my phone (plugin protocol):");
         w.route(WatchRouter.P_FMP, u("{\"msgId\":\"fmp-startalert-req\",\"time\":\"30\"}"));

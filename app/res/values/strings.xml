@@ -177,6 +177,7 @@
     <string name="feature_app_minimessage">Reply to SMS from the watch</string>
     <string name="feature_system_webproxy">Internet for watch apps (through the phone)</string>
     <string name="feature_system_lbs_server">Share the phone\'s location with the watch</string>
+    <string name="feature_system_context">Open on phone (calendar events, call log, contacts, apps)</string>
     <string name="feature_wearable_cameracontrol">Camera remote (the watch takes pictures with the phone\'s camera)</string>
 
     <!-- Developer options and installing a file -->
@@ -350,6 +351,8 @@
     <string name="voice_saved">Voice memo saved</string>
     <string name="voice_saved_transcript">%1$s (with transcript)</string>
     <string name="picture_saved">Picture from the watch saved</string>
+    <string name="context_open_title">Your watch asked to open something</string>
+    <string name="context_open_text">Tap to open it on the phone.</string>
     <string name="camera_wanted">Your watch wants to use the camera</string>
     <string name="camera_wanted_text">Tap to open the camera remote</string>
 

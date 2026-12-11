@@ -20,7 +20,7 @@ public final class WatchRouter {
     public static final String P_NOTIFICATION = "/system/NotificationService", P_CALL = "/system/callhandler",
         P_FMP = "/system/fmp", P_HOSTMANAGER = "/system/hostmanager", P_MUSIC = "/system/musictransfer",
         P_PEDOMETER = "/system/watch_pedometer", P_ALARM = "/system/alarm", P_WEATHER = "/system/weather2",
-        P_CALENDAR = "/system/calendar", P_MUSIC_CONTROL = "/system/music", P_LBS = "/system/lbs-server", P_WEBPROXY = "/system/webproxy", P_MESSAGES = "/app/minimessage", P_VOICEMEMO = "/system/voicememo", P_GALLERY_TX = "/app/gallery/transfer", P_GALLERY_RX = "/app/gallery/receiver", P_REMINDER = "/system/reminder", P_CONTACTS = "/system/b2contacts", P_CAMERA = "/wearable/cameracontrol",
+        P_CALENDAR = "/system/calendar", P_MUSIC_CONTROL = "/system/music", P_LBS = "/system/lbs-server", P_WEBPROXY = "/system/webproxy", P_MESSAGES = "/app/minimessage", P_VOICEMEMO = "/system/voicememo", P_GALLERY_TX = "/app/gallery/transfer", P_GALLERY_RX = "/app/gallery/receiver", P_REMINDER = "/system/reminder", P_CONTACTS = "/system/b2contacts", P_CAMERA = "/wearable/cameracontrol", P_CONTEXT = "/system/context",
         P_ECG = "/app/health/samd/ecg", P_BP = "/app/health/samd/bp";
 
     /** Phone-side effects. Every method must return quickly (post to a handler). */
@@ -52,6 +52,8 @@ public final class WatchRouter {
         /** Find my phone. startRinging returns false if the phone can't ring now. */
         boolean startRinging(String time);
         void stopRinging();
+        /** "Open on phone" (/system/context): open the target; returns ContextCodec.SUCCESS or a reason code. */
+        default String openOnPhone(ContextCodec.Target target) { return ContextCodec.ERROR_NO_MATCHING; }
         void hostManager(String msgId, String json);
         void pedometer(byte[] raw);
         /** Health: report Samsung Health as installed in our capability answer (+ the versionCode to claim). */
@@ -83,6 +85,8 @@ public final class WatchRouter {
         void unhandled(String profile, String reason, byte[] payload);
         /** A message Watch Bridge leaves unanswered on purpose (as Samsung, or Samsung-phone-only): logged quietly. */
         default void ignored(String profile, String what) {}
+        /** A request Watch Bridge answers with a refusal on purpose (nothing on this phone does it). */
+        default void declined(String profile, String what) {}
         /** The watch asked for call details (GET_INFO_DURING_CALL, GET_CALL_IMAGE, MUTE_BUTTON_STATUS); replies = messages sent. */
         default void callDetails(String command, int replies) {}
         /** Alarm: the phone alarm ringing right now, or null (handshake state replay). */
@@ -232,6 +236,7 @@ public final class WatchRouter {
             case P_GALLERY_RX:   galleryReceiver(new String(p, StandardCharsets.UTF_8)); break;
             case P_GALLERY_TX:   galleryTransfer(new String(p, StandardCharsets.UTF_8)); break;
             case P_CAMERA:       actions.camera(p); break;
+            case P_CONTEXT:      context(p); break;
             case P_ECG:          actions.ecg(p); break;
             case P_BP:           actions.bp(p); break;
             default:             actions.unhandled(profile, "no handler for this service", p);
@@ -328,6 +333,33 @@ public final class WatchRouter {
         } else if (FmpCodec.FOUND_RSP.equals(kind) || FmpCodec.LEGAL_REQ.equals(kind)) {
             // ack of our found-device / one-time legal notice: nothing to do
         } else actions.unhandled(P_FMP, "unknown find-my-phone message", p);
+    }
+
+    /** "Open on phone": every request gets Samsung's reply (SAContextProviderImpl.composeResponse, plain send). */
+    private void context(byte[] p) throws Exception {
+        ContextCodec.Request r = ContextCodec.parse(p);
+        String reply = ContextCodec.replyId(r.msgId), code;
+        if (r.badJson) {
+            code = ContextCodec.ERROR_IN_JSON;
+            actions.unhandled(P_CONTEXT, "open on phone: bad JSON", p);
+        } else if (ContextCodec.LAUNCH_REQ.equals(r.msgId) || ContextCodec.WEB_REQ.equals(r.msgId)) {
+            ContextCodec.Target t = ContextCodec.target(r);
+            if (t.kind == ContextCodec.Kind.NONE) {
+                code = ContextCodec.ERROR_NO_MATCHING;
+                actions.declined(P_CONTEXT, "open on phone: nothing on this phone for " + (r.name != null ? r.name : "the request"));
+            } else code = actions.openOnPhone(t);
+        } else if (ContextCodec.MOTION_REQ.equals(r.msgId)) {
+            // "smart relay" needs Samsung's own pick-up motion sensor: declined
+            code = ContextCodec.ERROR_NO_MATCHING;
+            actions.declined(P_CONTEXT, "smart relay (pick up the phone to continue) is not supported");
+        } else if (ContextCodec.UNMOTION_REQ.equals(r.msgId)) {
+            code = ContextCodec.SUCCESS;
+        } else {
+            // Samsung answers anything else (context-registerevent-req too) this way
+            code = ContextCodec.ERROR_ILLEGAL;
+            actions.declined(P_CONTEXT, "open on phone: " + r.msgId + " is not a request Samsung's phone serves");
+        }
+        replier.reply(P_CONTEXT, ContextCodec.response(reply, code), false);
     }
 
     /** The watch opened a service on us. For the host manager the phone speaks first. */
