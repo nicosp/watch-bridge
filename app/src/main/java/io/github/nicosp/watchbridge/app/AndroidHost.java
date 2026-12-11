@@ -32,8 +32,8 @@ final class AndroidHost implements HostManagerSession.Host {
     @Override public String display() { return Build.DISPLAY; }
     @Override public int sdk() { return Build.VERSION.SDK_INT; }
     @Override public String resolution() { DisplayMetrics d = ctx.getResources().getDisplayMetrics(); return d.widthPixels + "x" + d.heightPixels; }
-    /** The device status's vendor: this phone's maker unless Developer options picks "samsung" (as
-     *  Samsung phones report it) or "Google" (Compat.hostVendor). */
+    /** The device status's vendor: "samsung" (as Samsung phones report it) by default; Developer
+     *  options can pick this phone's maker or "Google" (Compat.hostVendor). */
     @Override public String manufacturer() { String v = Compat.hostVendor(ctx); return v != null ? v : Build.MANUFACTURER; }
     @Override public String locale() { String l = Locale.getDefault().toString(); return "fil_PH".equals(l) ? "tl_PH" : l; }
     @Override public TimeZone zone() { return TimeZone.getDefault(); }

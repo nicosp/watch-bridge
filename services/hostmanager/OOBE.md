@@ -27,7 +27,9 @@ a new watch") runs §7's sequence as the states `OOBE_EXCHANGE` → `OOBE_WAIT_U
 `OOBE_FINISHING` → `OOBE_DONE`; `oobeFinish()` is the one-shot release of
 `mgr_setupwizard_eula_finished_req`, and `oobeIconTimeout()` moves on when icons never come
 (called by `WatchService`). Tested in `HostManagerTests` and by the simulated watch's `oobe`
-mode. Not yet tried on a real reset watch.
+mode, and it set up a factory-reset Galaxy Watch3 on 2026-12-10 (FINDINGS §71). The vendor the
+phone reports during setup matters: some watch apps disable themselves for good unless it is
+`samsung` (the ECG/BP app, services/ecg/ECG.md).
 
 ---
 

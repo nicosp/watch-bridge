@@ -140,6 +140,18 @@ to PDF and CSV.
 
 ## Unknowns
 
-- Whether the watch's ECG app records with Watch Bridge at all (region checks on the watch).
+- Whether the watch's ECG app records with Watch Bridge at all. The watch app has no country
+  list: it only notices country changes (the watch's CSC and country, the phone's network country). The
+  country check (`isSupportCountry`: phone CSC and SIM country against a list) is in Samsung Health
+  Monitor's own screens and is never sent to the watch, so Watch Bridge has nothing to answer there.
+  What did stop it on the Galaxy Watch3 we test with: the app (package `com.samsung.health.samd.bp`,
+  which holds both ECG and blood pressure, installed by the watch's CSC) disables its own package
+  (`package_manager_request_disable_packages`) when its service starts and either the watch is in
+  standalone mode (`db/setup_wizard/standalone`) or the phone's vendor (`db/wms/host_status/vendor`, the
+  host manager's device status) is set and is not exactly `samsung`. That watch was set up while Watch
+  Bridge reported the phone's real maker, so the app disabled itself, silently. Nothing enables it again:
+  a disabled app can't start, and sdb's user can't enable it (`pkgcmd -A` is refused). Watch Bridge
+  therefore reports "samsung" by default (Developer options → "Phone maker told to the watch"); a
+  watch set up with another vendor needs a factory reset to get the app back.
 - The `type` value of sync envelopes (Watch Bridge accepts any non-`MESSAGE` type).
 - Whether `report` holds more than `value`.

@@ -39,11 +39,12 @@ Samsung's plugin without Samsung Reminder.
   (libcommon.so), which reads the watch setting `db/wms/host_status/vendor` and compares it with
   `"samsung"` (exact, lower case). When it doesn't match, the app logs "stop RmdSyncSupported",
   turns sync off and deletes synced reminders. The watch takes that setting from the vendor in the
-  phone's device status, and Watch Bridge sends the phone's real manufacturer. About 45 other watch
-  components read the same setting (calls, messages, contacts, notifications, health, the store,
-  firmware updates, location), so reporting "samsung" would change much more than reminders.
-* **Works with the experiment on (2026-12-11, Galaxy Watch3 R850XXU1DWK2).** Developer options →
-  Compatibility options → "Phone maker told to the watch: samsung (experiment)", off by default.
+  phone's device status. About 45 other watch components read the same setting (calls, messages,
+  contacts, notifications, health, the store, firmware updates, location), so reporting "samsung"
+  changes much more than reminders.
+* **Works with vendor "samsung" (2026-12-11, Galaxy Watch3 R850XXU1DWK2).** Watch Bridge now reports
+  "samsung" by default (the ECG/BP app also needs it: services/ecg/ECG.md). Developer options →
+  Compatibility options → "Phone maker told to the watch" can still pick this phone's maker or "Google".
   The watch reads the vendor when the device status arrives, after its reminder service has
   already checked it, so sync starts from the second connection on. Then the watch starts each sync
   itself: `sync-supported-req`, `space-category-req`, `list-req` (since 0: at each connection it

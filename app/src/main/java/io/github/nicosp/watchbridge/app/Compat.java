@@ -15,13 +15,21 @@ final class Compat {
         { "noti_title_body", "Notification line 1/2 (TITLE/BODY)", "as Samsung (ticker / empty)", "fill with title / text" },
         { "oobe_unknown_lock", "New-watch setup when the lock state isn't reported", "refuse (safe)", "allow" },
         // The phone's maker as the watch sees it (device status "vendor"). Many watch apps behave
-        // differently for "samsung" (reminder sync works only then; services/reminder/REMINDER.md);
-        // "Google" is what a Pixel reports. The default stays this phone's own until "samsung" proves
-        // to have no drawbacks. Takes effect at the next connection. (Values only appended: the
-        // index is stored.)
-        { "host_vendor", "Phone maker told to the watch (next connection)", "this phone's", "samsung (experiment)", "Google" },
+        // differently unless it is "samsung": reminder sync works only then (services/reminder/
+        // REMINDER.md), and the ECG/BP app disables itself for good if it starts with any other vendor
+        // (services/ecg/ECG.md). So "samsung" is the default; "Google" is what a Pixel reports. Takes
+        // effect at the next connection. Stored as the value's index, so values are only appended
+        // (the key "vendor" replaced "host_vendor", whose order differed: see p()).
+        { "vendor", "Phone maker told to the watch (next connection)", "samsung", "this phone's", "Google" },
     };
-    private static SharedPreferences p(Context c) { return c.getSharedPreferences("compat", Context.MODE_PRIVATE); }
+    private static SharedPreferences p(Context c) {
+        SharedPreferences sp = c.getSharedPreferences("compat", Context.MODE_PRIVATE);
+        if (sp.contains("host_vendor")) {                               // the old key: 0 this phone's, 1 samsung, 2 Google
+            int old = sp.getInt("host_vendor", 0);
+            sp.edit().putInt("vendor", old == 0 ? 1 : old == 1 ? 0 : 2).remove("host_vendor").apply();
+        }
+        return sp;
+    }
     /** Index of the chosen value (0 = default). */
     static int get(Context c, String key) { return c == null ? 0 : p(c).getInt(key, 0); }
     static int cycle(Context c, String key, int count) { int v = (get(c, key) + 1) % count; p(c).edit().putInt(key, v).apply(); return v; }
@@ -45,5 +53,5 @@ final class Compat {
     static boolean notiFillTitleBody(Context c) { return get(c, "noti_title_body") == 1; }
     static boolean oobeAllowUnknownLock(Context c) { return get(c, "oobe_unknown_lock") == 1; }
     /** The vendor to report instead of this phone's maker, or null for this phone's. */
-    static String hostVendor(Context c) { int v = get(c, "host_vendor"); return v == 1 ? "samsung" : v == 2 ? "Google" : null; }
+    static String hostVendor(Context c) { int v = get(c, "vendor"); return v == 0 ? "samsung" : v == 2 ? "Google" : null; }
 }
