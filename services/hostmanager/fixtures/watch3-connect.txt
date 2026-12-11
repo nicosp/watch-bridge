@@ -1,0 +1,13 @@
+# Messages a Galaxy Watch3 (SM-R850) sent on /system/hostmanager, from a Watch Bridge recording,
+# replayed by capture/frames/FixtureReplayTests. Made with capture/make-fixture.sh; reviewed for personal data.
+# Only message types without personal data are kept (not watch info or status, app lists, icons).
+/system/hostmanager	0000	{"msgId":"mgr_host_status_req","type":"connect"}
+/system/hostmanager	0000	{"msgId":"mgr_status_exchange_done","result":"connect","reason":0}
+/system/hostmanager	0000	{"msgId":"mgr_wearable_ready_for_restore_res"}
+/system/hostmanager	0000	{"msgId":"mgr_clock_set_widget_req","pkgName":"com.samsung.watchface-noblesse-a6"}
+/system/hostmanager	0000	{"msgId":"mgr_sync_time_zone_res","result":"success","reason":0}
+/system/hostmanager	0000	{"msgId":"mgr_time_req","t1":1796932686511}
+/system/hostmanager	0000	{"msgId":"mgr_time_req","t1":1796932687530}
+/system/hostmanager	0000	{"msgId":"mgr_text_template_update_req","quick_response":["WDS_IME_MBODY_YES_M_TEMPLATE_ABB","WDS_IME_NPBODY_YES_PLEASE","WDS_IME_MBODY_OK_M_TEMPLATE_ABB","WDS_IME_MBODY_NO_M_TEMPLATE_ABB","WDS_IME_NPBODY_NO_THANKS","WDS_IME_MBODY_NOPE_M_TEMPLATE_ABB","WDS_IME_MBODY_THANKS_M_TEMPLATE_ABB","WDS_IME_TMBODY_MUCH_APPRECIATED","WDS_WMGR_MBODY_ON_MY_WAY_M_TEXT_TEMPLATE_ABB","WDS_WMGR_MBODY_WHATS_UP_Q_M_TEXT_TEMPLATE_ABB","WDS_IME_NPBODY_LATER","WDS_WMGR_MBODY_NICE_M_TEXT_TEMPLATE_ABB","WDS_WMGR_MBODY_I_AGREE_M_TEXT_TEMPLATE_ABB","WDS_WMGR_MBODY_GREAT_E_M_TEXT_TEMPLATE_ABB","WDS_WMGR_MBODY_WHAT_Q_M_TEXT_TEMPLATE_ABB","WDS_WMGR_MBODY_OMG_E_M_TEXT_TEMPLATE_ABB"],"call_decline":["WDS_WNOTI_BODY_I_CANT_TALK_NOW_ABB","WDS_WNOTI_BODY_ILL_CALL_YOU_BACK_ABB","WDS_WNOTI_BODY_CAN_YOU_TEXT_ME_Q_ABB","WDS_WNOTI_BODY_IM_ON_MY_WAY_ABB"]}
+/system/hostmanager	0000	{"msgId":"mgr_about_gear_battery_storage_ram_info_res","battery_level":"85","battery_charge":0,"remaining_time":1460,"remainingtime_ups":4081,"storage_total":"8589934592","storage_used":"3967537152","storage_remain":"4622397440","ram_total":1048576,"ram_used":507684,"ram_remain":466476}
+/system/hostmanager	0000	{"msgId":"mgr_systemtime_req","t1":1796932688433}

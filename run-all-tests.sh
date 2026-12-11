@@ -256,14 +256,15 @@ if step "Web proxy unit tests (local server)"; then
     && { timeout 120 java -cp "$O" WebProxyTests || fail "web proxy tests"; } || rc=1
 fi
 
-if step "Frame recording decoder tests (capture/decode-frames.sh)"; then
+if step "Frame recording decoder tests, and real watch messages replayed (capture/decode-frames.sh, services/*/fixtures)"; then
   if need_json; then
     TR="$HERE/sap/src/io/github/nicosp/watchbridge/transport"; FD="$HERE/capture/frames"
     mapfile -t ALLCODECS < <(find "$S" -name '*.java' ! -name '*Tests.java' | sort)
     jc "$FD/out" "$JSON_JAR" "$TR/Crc16.java" "$TR/SapProtocol.java" "$TR/SapFrame.java" "$TR/SapMessages.java" "$TR/SapService.java" \
          "$TR/PeerHandshake.java" "$TR/SapCompression.java" "$TR/SapFragments.java" "$TR/SapReliability.java" \
-         "${ALLCODECS[@]}" "$FD/FrameDecoderTests.java" \
-      && { java -cp "$FD/out:$JSON_JAR" FrameDecoderTests | grep -E "FAIL|RESULT"; [ "${PIPESTATUS[0]}" -eq 0 ] || fail "frame decoder tests"; } || rc=1
+         "${ALLCODECS[@]}" "$FD/FrameDecoderTests.java" "$FD/FixtureReplayTests.java" \
+      && { java -cp "$FD/out:$JSON_JAR" FrameDecoderTests | grep -E "FAIL|RESULT"; [ "${PIPESTATUS[0]}" -eq 0 ] || fail "frame decoder tests"; } \
+      && { java -cp "$FD/out:$JSON_JAR" FixtureReplayTests "$HERE" | grep -E "FAIL|Fixture"; [ "${PIPESTATUS[0]}" -eq 0 ] || fail "real watch messages replayed (services/*/fixtures)"; } || rc=1
   fi
 fi
 

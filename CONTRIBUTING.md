@@ -197,11 +197,18 @@ the **Artifacts** of its Tests run.
 
 ### Testing without a watch
 
-Three layers, from fastest to closest to a real watch:
+Adding a service? [services/ADD-A-SERVICE.md](services/ADD-A-SERVICE.md) walks through every
+file, with find my phone as the example, and `re/new-service.sh` starts one.
+
+Four layers, from fastest to closest to a real watch:
 
 - **Unit tests** next to each codec (`services/<name>/*Tests.java`) and in `sap/test/`. A new
   codec is compiled by every build automatically; add one `codec_test <folder> <Class>` line to
   `run-all-tests.sh` (its first step fails when a test file isn't run).
+- **Real watch messages, replayed** (`services/*/fixtures/*.txt`): what a real watch sent, one
+  message per line, replayed through the router by `capture/frames/FixtureReplayTests.java`. A
+  message that throws or ends up unhandled fails the run. Make one from a frame recording with
+  `capture/make-fixture.sh`, and read it for personal data before committing it.
 - **The simulated watch** (`sim-test/`, emulator): a scripted watch talks to the real transport
   and codecs. To check a new conversation, make `SimWatch.java` play the watch's side and log a
   marker such as `FOO_OK`, then add `need "FOO_OK" "what it proves"` in `sim-test/build.sh`.

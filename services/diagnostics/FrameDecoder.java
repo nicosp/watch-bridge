@@ -77,6 +77,9 @@ public final class FrameDecoder {
     /** Privacy mode for reports shared from the app: message contents reduced to their structure
      *  (Redactor.maskJson), binary payloads to their length, no names, ids or call arguments. */
     public boolean redact;
+    /** -e: every message from the watch (of the shown services) is also written here, one per line, as
+     *  a replay fixture (fixtureLine); review it for personal data before committing it. */
+    public PrintStream export;
     final PrintStream o;
     long t0;
     public FrameDecoder(PrintStream o) { this.o = o; }
@@ -318,7 +321,50 @@ public final class FrameDecoder {
                         + (f.out ? ": the PHONE sent it" : ""));
             }
         }
+        if (!f.out && export != null) export.println(fixtureLine(s.profile, whole));
         if (!f.out && routerOn && !s.profile.equals("/system/filetransfer")) routed(s.profile, whole);
+    }
+
+    // ---- replay fixtures (services/*/fixtures/*.txt, FixtureReplayTests) --------------------
+    /** "profile TAB hex-prefix TAB text": a binary prefix (such as host manager's framing) as hex, then
+     *  the rest as UTF-8 text when it is printable and has no tab or line break; otherwise all of it
+     *  as hex with an empty text column. Exact both ways (fixturePayload). */
+    public static String fixtureLine(String profile, byte[] p) {
+        int i = 0; while (i < p.length && i < 16 && p[i] != '{' && p[i] != '[') i++;
+        if (i < p.length && (p[i] == '{' || p[i] == '[')) {
+            String t = new String(p, i, p.length - i, StandardCharsets.UTF_8);
+            boolean clean = Arrays.equals(t.getBytes(StandardCharsets.UTF_8), Arrays.copyOfRange(p, i, p.length));
+            for (int k = 0; clean && k < t.length(); k++) { char c = t.charAt(k); if (c < 0x20 || c == 0x7f) clean = false; }
+            if (clean) return profile + "\t" + hexOf(Arrays.copyOf(p, i), Integer.MAX_VALUE).replace(" ", "") + "\t" + t;
+        }
+        return profile + "\t" + hexOf(p, Integer.MAX_VALUE).replace(" ", "") + "\t";
+    }
+    /** The payload a fixture line holds, or null if the line isn't one. */
+    public static byte[] fixturePayload(String line) {
+        String[] c = line.split("\t", 3); if (c.length < 3) return null;
+        byte[] head = unhex(c[1]), text = c[2].getBytes(StandardCharsets.UTF_8);
+        if (head == null) return null;
+        byte[] out = Arrays.copyOf(head, head.length + text.length);
+        System.arraycopy(text, 0, out, head.length, text.length); return out;
+    }
+    static byte[] unhex(String h) {
+        if (h.length() % 2 != 0) return null;
+        byte[] b = new byte[h.length() / 2];
+        for (int i = 0; i < b.length; i++) {
+            int hi = Character.digit(h.charAt(2 * i), 16), lo = Character.digit(h.charAt(2 * i + 1), 16);
+            if (hi < 0 || lo < 0) return null; b[i] = (byte) (hi << 4 | lo);
+        }
+        return b;
+    }
+    /** What Watch Bridge does with one message from the watch: the recorded calls and replies, and
+     *  "error: ..." if the router threw. Used by FixtureReplayTests; prints nothing. */
+    public List<String> replay(String profile, byte[] payload) {
+        if (router == null) router = newRouter();
+        calls.clear();
+        List<String> out = new ArrayList<>();
+        try { router.route(profile, payload); }
+        catch (Throwable t) { out.addAll(calls); out.add("error: " + t); return out; }
+        out.addAll(calls); return out;
     }
 
     // ---- what Watch Bridge does with a message from the watch ---------------------------
@@ -356,7 +402,8 @@ public final class FrameDecoder {
                 if (r == int.class) return 0;
                 if (r == long.class) return 0L;
                 if (List.class.isAssignableFrom(r)) return new ArrayList<>();
-                return null;
+                if (r == String.class) return "";
+                try { return r.getConstructor().newInstance(); } catch (ReflectiveOperationException | RuntimeException e) { return null; }
             });
         WatchRouter.Replier replier = new WatchRouter.Replier() {
             @Override public void reply(String profile, byte[] payload) { reply(profile, payload, true); }
@@ -470,12 +517,13 @@ public final class FrameDecoder {
                 case "-n": d.routerOn = false; break;
                 case "-r": d.redact = true; break;
                 case "-p": if (i + 1 < a.length) d.profileFilter = a[++i]; break;
+                case "-e": if (i + 1 < a.length) d.export = new PrintStream(new FileOutputStream(a[++i]), true, "UTF-8"); break;
                 case "-h": case "--help": file = null; i = a.length; break;
                 default: file = a[i];
             }
         }
         if (file == null) {
-            System.err.println("usage: decode-frames.sh FRAMES.txt [-x full payloads] [-p PROFILE substring] [-v acks, duplicates] [-n don't show what Watch Bridge does] [-r privacy mode, as shared from the app]");
+            System.err.println("usage: decode-frames.sh FRAMES.txt [-x full payloads] [-p PROFILE substring] [-v acks, duplicates] [-n don't show what Watch Bridge does] [-r privacy mode, as shared from the app] [-e FILE write the watch's messages as a replay fixture]");
             System.exit(2);
         }
         List<String> warnings = new ArrayList<>();

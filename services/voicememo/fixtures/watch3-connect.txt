@@ -1,0 +1,3 @@
+# Messages a Galaxy Watch3 (SM-R850) sent on /system/voicememo, from a Watch Bridge recording,
+# replayed by capture/frames/FixtureReplayTests. Made with capture/make-fixture.sh; reviewed for personal data.
+/system/voicememo		{"msgId":"voicememo-autotransfer-req"}

@@ -1,0 +1,3 @@
+# Messages a Galaxy Watch3 (SM-R850) sent on /system/musictransfer, from a Watch Bridge recording,
+# replayed by capture/frames/FixtureReplayTests. Made with capture/make-fixture.sh; reviewed for personal data.
+/system/musictransfer		{"msgId":"capability-feature-ind","features":[{"id":"musictransfer/playlistSend","version":2},{"id":"musictransfer/autoSend","version":3,"storageLimit":1024},{"id":"musictransfer/manualDuplicateCheck","version":1},{"id":"musictransfer/freeSpace","freeSpace":"4611846144"}]}

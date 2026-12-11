@@ -1,0 +1,4 @@
+# Messages a Galaxy Watch3 (SM-R850) sent on /system/weather2, from a Watch Bridge recording,
+# replayed by capture/frames/FixtureReplayTests. Made with capture/make-fixture.sh; reviewed for personal data.
+/system/weather2		{"WEATHER_REQUEST":{"FETCH_REQ":1,"SHOW_SETTING_ON_DEVICE":0,"SHOW_ON_PHONE":0,"UPDATED_BY_GEAR":0,"CP_LIST":["Accuweather","TWC","WeatherNews","cmaweather","Kweather","WCN","HUA"],"ADD_CURRENT_CITY":0},"REVISION":1,"PP_VERSION":2,"WEATHER_ACK_SEQ": "1796932695"}
+/system/weather2		{ "WEATHER_ACK_SEQ": "1796932697942" }
