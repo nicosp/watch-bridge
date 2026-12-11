@@ -132,7 +132,7 @@ need "HEALTH_SYNC_RSP_OK" "health: RESPONSE echoes sequence_num 5 with SUCCESS"
 need "HEALTH_REQUEST_DATA_OK" "health: phone REQUEST_DATA to the watch sync address"
 need "PHONE WSM remote identity=0f1e2d3c" "WSM remote identity = the watch peer id (Samsung, version >= 770)"
 need "HM_CONNECTED_OK" "host manager: full connect sequence, 00 00 framing, Samsung plain/secure choice per message"
-need "PEDO_CONN_OK"    "the watch opened watch_pedometer and the phone accepted it (the phone waits 20 s before opening it)"
+need "PEDO_CONN_OK"    "the watch opened watch_pedometer and the phone accepted it (the phone never opens it at connect)"
 # The frame recording of this run, decoded offline by capture/decode-frames.sh.
 "$ADB" exec-out cat "/sdcard/Android/data/$PKG/files/frames.txt" > "$HERE/out/frames-$TAG.txt" 2>/dev/null
 DEC="$("$ROOT/capture/decode-frames.sh" "$HERE/out/frames-$TAG.txt" 2>&1)"; echo "$DEC" > "$HERE/out/frames-$TAG.decoded.txt"

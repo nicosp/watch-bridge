@@ -62,9 +62,10 @@ watch's security library can't decrypt it yet, and the watch app gets an empty m
 cases are known on a real Watch3 (in a decoded watch log, a failed decrypt is
 `WSM_I dicmd.10.0x380` followed at once by a `WSM_I @3177:begin` dump):
 
-- **Both sides open the same connection.** If the watch app opens the connection itself, don't
-  also open it at connect: set `openAfterMs` so the phone opens it only if the watch hasn't.
-  Health and ECG/BP do this ([health/HEALTH-WIRE.md](health/HEALTH-WIRE.md) §2).
+- **Both sides open the same connection.** If the watch app opens the connection itself after a
+  reconnect, set `watchOpensMs`. The phone then never opens it at connect, only when it has
+  something to send, and within that time of a reconnect it waits for the watch's open first.
+  Health, ECG/BP and contacts do this, with 20 s ([health/HEALTH-WIRE.md](health/HEALTH-WIRE.md) §2).
 - **A watch app that has only just started** loses the first message. If that message
   matters (a key, a setting), wait for the watch app to answer it and send it again if it
   doesn't. Contacts does this ([contacts/CONTACTS.md](contacts/CONTACTS.md) §1.3).

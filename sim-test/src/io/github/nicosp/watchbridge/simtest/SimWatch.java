@@ -621,8 +621,8 @@ public class SimWatch implements Runnable {
                 if ("/system/filetransfer".equals(q.profile) && c.channelId == 100) p2wCtrlSid = c.sessionId;
             }
             framed(0, SapProtocol.DEFAULT_SESSION, r.toBytes());
-            if ("/system/watch_pedometer".equals(q.profile)) pedoHello(q.channels.get(0).sessionId);   // the phone opened it (its 20 s fallback)
-            if ("/app/health/samd/ecg".equals(q.profile)) {               // the phone opened it (its 20 s fallback)
+            if ("/system/watch_pedometer".equals(q.profile)) pedoHello(q.channels.get(0).sessionId);   // the phone opened it (on demand)
+            if ("/app/health/samd/ecg".equals(q.profile)) {               // the phone opened it (on demand)
                 Log.i(T, "ECG_PHONE_OPENED acceptor=" + q.acceptorId);
                 ecgHello(q.channels.get(0).sessionId);
             }

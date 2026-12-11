@@ -35,9 +35,10 @@ Watch Bridge advertises the service only while ECG is turned on, so with it off 
 as if no ECG phone app were installed. The watch's ECG service opens the connection itself
 on every reconnect. When the phone also opened it at once, the watch's own attempt failed with
 `CONNECTION_IN_PROGRESS` (seen on a Watch3, 2026-12-11; unlike health it then accepted ours).
-So the phone now waits: it opens the connection only if the watch hasn't after 20 s
-(`SapService.openAfterMs`). If the watch refuses that open (a session number clash, FINDINGS
-§70), the phone opens it again. `ECG_CONN_OK` in the simulated watch checks the watch's open
+So the phone leaves it to the watch: it opens the connection only when it has something to
+send, and within 20 s of a reconnect it first waits for the watch's open
+(`SapService.watchOpensMs`). If the watch refuses the phone's open (a session number clash,
+FINDINGS §70), the phone opens it again. `ECG_CONN_OK` in the simulated watch checks the watch's open
 every run.
 
 ## Envelope (every message)

@@ -21,12 +21,13 @@ public final class SapService {
     /** Consumer services: we open the connection after discovery (health). false = wait for the watch (SAFT receiver). */
     public boolean initiate = true;
     /**
-     * Consumer services the watch opens itself: wait this long after discovery before opening
-     * one (0 = at once). The Watch3's health service opens /system/watch_pedometer about 7 s
-     * after the link comes up; opened from both ends at once, its own attempt fails, it resets
-     * the connection, and what we sent just before can't be decrypted (services/health/HEALTH-WIRE.md §2).
+     * Services the watch opens itself after a reconnect (0 = not). The phone never opens one at
+     * connect; an open the phone needs within this long of discovery waits for the watch's
+     * instead, and only then opens it itself. Opened from both ends at once, the watch's own
+     * attempt fails and what we send around it can be lost (services/health/HEALTH-WIRE.md §2,
+     * services/ADD-A-SERVICE.md). Samsung's phone opens these only when it has something to send.
      */
-    public long openAfterMs;
+    public long watchOpensMs;
     public final String profile, name;
     public final int role, channelId, qosType, qosRate, qosPriority, payloadType, aspVersion, connTimeout;
 
@@ -114,9 +115,11 @@ public final class SapService {
         // Blood pressure (services/bp/BP.md, beta): the same app's other service. WatchService leaves it out unless BP is on.
         s.add(new SapService(componentId("/app/health/samd/bp", C, t), "/app/health/samd/bp", "health.samd.bp", C, 991, NOREL, L, PL, BIN, SapProtocol.aspVersion(2, 0), 0));
         for (SapService x : s) if (x.profile.equals("/system/watch_pedometer") || x.profile.startsWith("/app/health/samd/")) x.secure = true;   // health, ECG, BP: secureSend
-        // The watch opens these itself (see openAfterMs). ECG/BP's service also tried on every reconnect
-        // and failed with CONNECTION_IN_PROGRESS; unlike health it then accepted ours without a reset.
-        for (SapService x : s) if (x.profile.equals("/system/watch_pedometer") || x.profile.startsWith("/app/health/samd/")) x.openAfterMs = 20_000;
+        // The Watch3 opens these itself within seconds of every reconnect (see watchOpensMs). Health
+        // collided with ours and reset; ECG/BP's failed with CONNECTION_IN_PROGRESS; contacts is opened
+        // by the phone only when a change waits for the watch.
+        for (SapService x : s) if (x.profile.equals("/system/watch_pedometer") || x.profile.startsWith("/app/health/samd/")
+                || x.profile.equals("/system/b2contacts")) x.watchOpensMs = 20_000;
         return s;
     }
 }

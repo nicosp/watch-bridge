@@ -515,6 +515,7 @@ public class SapConnection {
                     }
             Log.i(T, "watch providers: " + remoteProviders.keySet() + " consumers: " + remoteConsumers.keySet());
             Log.i(T, "watch service versions: providers " + versions(remoteProviderVersions) + " consumers " + versions(remoteConsumerVersions));
+            discoveredAtMs = System.currentTimeMillis();
             discovered.countDown();
             if (s.sessionId != SapProtocol.CAP_RESERVED_SESSION) { connectConsumerServices(); return; }
             capLearned = true;
@@ -539,12 +540,8 @@ public class SapConnection {
     private void connectConsumerServices() throws Exception {
         for (SapService svc : services) {
             if (svc.role != SapProtocol.ROLE_CONSUMER || !svc.initiate) continue;
-            if (svc.openAfterMs <= 0) { openConsumer(svc); continue; }
-            timers.schedule(() -> {                                      // the watch usually opens it first
-                if (!running || isServiceConnected(svc) || opening.containsKey(openKey(svc))) return;
-                Log.i(T, "the watch has not opened " + svc.profile + " in " + svc.openAfterMs / 1000 + " s: opening it");
-                try { openConsumer(svc); } catch (Exception e) { Log.w(T, "open " + svc.profile + ": " + e); }
-            }, svc.openAfterMs, TimeUnit.MILLISECONDS);
+            if (svc.watchOpensMs > 0) continue;                          // the watch opens it; we only on demand
+            openConsumer(svc);
         }
     }
     private void openConsumer(SapService svc) throws Exception {
@@ -629,12 +626,15 @@ public class SapConnection {
             return openServiceOnce(svc, timeoutMs);
         }
     }
+    private volatile long discoveredAtMs;
     private Session openServiceOnce(SapService svc, long timeoutMs) throws Exception {
         Session have = activeSession(svc, -1);
         if (have != null) return have;
         if (!running) throw new IOException("link not running");
         if (!discovered.await(timeoutMs, TimeUnit.MILLISECONDS))
             throw new IOException("service discovery with the watch has not completed");
+        have = awaitWatchOpen(svc);
+        if (have != null) return have;
         Integer remote = (svc.role == SapProtocol.ROLE_PROVIDER ? remoteConsumers : remoteProviders).get(svc.profile);
         if (remote == null) throw new IllegalStateException("the watch has no " + (svc.role == SapProtocol.ROLE_PROVIDER ? "consumer" : "provider") + " for " + svc.profile);
         CompletableFuture<Session> f = new CompletableFuture<>();
@@ -660,6 +660,20 @@ public class SapConnection {
             throw new IOException("watch did not answer the connection to " + svc.profile);
         }
         catch (ExecutionException e) { throw (e.getCause() instanceof Exception) ? (Exception) e.getCause() : e; }
+    }
+
+    /** Shortly after a reconnect, a service the watch opens itself: wait for the watch's open (see SapService.watchOpensMs). */
+    private Session awaitWatchOpen(SapService svc) throws InterruptedException {
+        long until = discoveredAtMs + svc.watchOpensMs;
+        if (svc.watchOpensMs <= 0 || System.currentTimeMillis() >= until) return null;
+        Log.i(T, "waiting up to " + (until - System.currentTimeMillis()) / 1000 + " s for the watch to open " + svc.profile);
+        while (running && System.currentTimeMillis() < until) {
+            Session s = activeSession(svc, -1);
+            if (s != null) { Log.i(T, "the watch opened " + svc.profile); return s; }
+            Thread.sleep(100);
+        }
+        Log.i(T, "the watch has not opened " + svc.profile + ": opening it");
+        return null;
     }
 
     /** Send a service payload to the watch; opens the service first if needed (as Samsung's phone does). */
