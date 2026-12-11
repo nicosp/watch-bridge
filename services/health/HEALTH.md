@@ -50,7 +50,7 @@ Most records share: TimeStamp/StartTime/EndTime (long, epoch ms), Distance
   the older protocols (message version 4.01, protocol below 4.51).
 - Routed by `WatchRouter`, stored by `app/.../HealthBridge` and `health/HealthWriter`.
 - Tests: `HealthWireTests`, `ShealthSyncTests` (run-all-tests.sh), the simulated watch's health
-  stage, and `app/test/HealthMappingTests`.
+  stage, and `app/src/test/java/HealthMappingTests`.
 
 Health sync is on only where the phone has the platform Health Connect service (Android 14+);
 otherwise it is off and the watch isn't asked for health data. "Full history" (the

@@ -1,7 +1,7 @@
 # /system/bcmservice: the Bluetooth feature exchange
 
 **Implementation:** `services/bcm/FeatureExchange.java` (codec), wired in `WatchService`
-(`startFeatureExchange`, `onFeatureExchange`); tests `services/bcm/FeatureExchangeTests.java`.
+(`startFeatureExchange`, `onFeatureExchange`); tests `services/src/test/java/FeatureExchangeTests.java`.
 Declared in `SapService.defaults()`.
 
 **Why it matters:** a real Galaxy Watch3 (SM-R850, firmware R850XXU1DWK2, SAP version 1025)

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Starts a new watch service (services/ADD-A-SERVICE.md): a codec, its test and a spec in
-# services/<folder>/, and the test's codec_test line in run-all-tests.sh. Prints the rest of the
+# services/<folder>/ (its test in services/src/test/java, run by ./gradlew test). Prints the rest of the
 # checklist (registration, routing, the app side).
 #   re/new-service.sh <folder> <Name> <profile>
 #   re/new-service.sh findphone Fmp /system/fmp
@@ -12,7 +12,8 @@ DIR="$1" NAME="$2" PROFILE="$3"
 [[ "$NAME" =~ ^[A-Z][A-Za-z0-9]*$ ]] || { echo "Name: a Java class-name start, like Fmp" >&2; exit 2; }
 [[ "$PROFILE" =~ ^/[A-Za-z0-9_/.-]+$ ]] || { echo "profile: the SAP profile, like /system/fmp" >&2; exit 2; }
 D="$ROOT/services/$DIR"
-for f in "$D/${NAME}Codec.java" "$D/${NAME}Tests.java"; do [ ! -e "$f" ] || { echo "already there: ${f#"$ROOT"/}" >&2; exit 1; }; done
+TD="$ROOT/services/src/test/java"
+for f in "$D/${NAME}Codec.java" "$TD/${NAME}Tests.java"; do [ ! -e "$f" ] || { echo "already there: ${f#"$ROOT"/}" >&2; exit 1; }; done
 mkdir -p "$D"
 UPPER="$(echo "$DIR" | tr '[:lower:]' '[:upper:]')"
 REG="$(grep -F "| $PROFILE |" "$ROOT/services/SAP-REGISTRY.md" | head -1 || true)"
@@ -40,23 +41,21 @@ public final class ${NAME}Codec {
 }
 EOF
 
-cat > "$D/${NAME}Tests.java" <<EOF
+cat > "$TD/${NAME}Tests.java" <<EOF
 // SPDX-License-Identifier: GPL-3.0-or-later
 import io.github.nicosp.watchbridge.services.${NAME}Codec;
+import io.github.nicosp.watchbridge.testing.Checks;
+import org.junit.Test;
 import java.nio.charset.StandardCharsets;
 
-public class ${NAME}Tests {
-    static int pass = 0, fail = 0;
-    static void ok(String n, boolean c) { if (c) { pass++; System.out.println("  PASS " + n); } else { fail++; System.out.println("  FAIL " + n); } }
+/** $PROFILE (services/$DIR/$UPPER.md). ok() records a named check; all failures are listed at the end. */
+public class ${NAME}Tests extends Checks {
     static byte[] u(String s) { return s.getBytes(StandardCharsets.UTF_8); }
 
-    public static void main(String[] a) {
-        System.out.println("$PROFILE:");
+    @Test public void run() {
         ok("kind reads the msgId", "x-req".equals(${NAME}Codec.kind(u("{\"msgId\":\"x-req\"}"))));
         ok("kind without a msgId", ${NAME}Codec.kind(u("{}")) == null);
         // TODO: every reply, byte for byte against $UPPER.md; field types; broken input
-        System.out.println("RESULT: " + pass + " passed, " + fail + " failed");
-        System.exit(fail == 0 ? 0 : 1);
     }
 }
 EOF
@@ -83,19 +82,12 @@ Source: Samsung's phone side (class and line for each fact), and recordings from
 - TODO(capture):
 EOF
 
-# register the test: after the last codec_test line
-T="$ROOT/run-all-tests.sh"
-if ! grep -qE "^[[:space:]]*codec_test $DIR ${NAME}Tests\$" "$T"; then
-  last="$(grep -nE '^[[:space:]]*codec_test [a-z0-9]+ [A-Za-z0-9]+$' "$T" | tail -1 | cut -d: -f1)"
-  sed -i "${last}a\\  codec_test $DIR ${NAME}Tests" "$T"
-fi
-
-echo "Made services/$DIR/${NAME}Codec.java, ${NAME}Tests.java and $UPPER.md; added codec_test $DIR ${NAME}Tests."
+echo "Made services/$DIR/${NAME}Codec.java, $UPPER.md and services/src/test/java/${NAME}Tests.java (./gradlew test --tests ${NAME}Tests)."
 cat <<EOF
 Next (services/ADD-A-SERVICE.md):
-  4. sap/src/io/github/nicosp/watchbridge/transport/SapService.java: register $PROFILE in defaults()
+  4. sap/src/main/java/io/github/nicosp/watchbridge/transport/SapService.java: register $PROFILE in defaults()
   5. services/router/WatchRouter.java: a P_ constant, a case in route(), the handler, Actions methods;
-     tests in services/router/WatchRouterTests.java
+     tests in services/src/test/java/WatchRouterTests.java
   6. app/.../WatchActions.java (the Actions methods), Features.java and strings.xml (feature switch)
   7. DebugInject on the emulator; sim-test/SimWatch.java and a need line in sim-test/build.sh
   8. capture/make-fixture.sh once a real watch has sent it

@@ -13,7 +13,7 @@ PATTERN='TODO\(capture\)|UNKNOWN|[Uu]nconfirmed|\*\*U-?[A-Z]?[0-9]+\*\*|^#+ .*([
 COUNT=0; FILTER=""
 for a in "$@"; do case "$a" in --count) COUNT=1 ;; *) FILTER="$a" ;; esac; done
 
-files() { git ls-files 'services/*.md' 'services/*.java' 'sap/src/*.java' 'app/src/*.java' 're/*.md' '*.md' \
+files() { git ls-files 'services/*.md' 'services/*.java' 'sap/src/main/java/*.java' 'app/src/main/java/*.java' 're/*.md' '*.md' \
   | grep -v '^FINDINGS.md$' | grep -i -- "${FILTER}" || true; }
 
 if [ "$COUNT" = 1 ]; then

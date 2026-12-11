@@ -1,0 +1,20 @@
+// The watch services. Each service keeps its code next to its protocol notes and fixtures in
+// services/<name>/; the tests are in src/test/java. org.json is Android's own on the phone.
+sourceSets {
+    main { java { srcDirs = ['.']; include '*/*.java'; exclude '**/*Tests.java', 'src/**', 'out*/**' } }
+}
+
+dependencies {
+    api project(':sap')
+    compileOnly 'org.json:json:20240303'
+    testImplementation 'org.json:json:20240303'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation testFixtures(project(':sap'))
+}
+
+// JUnit for the run of these same tests on Android's runtime (run-all-tests.sh, emulator):
+// Android has its own org.json, so only JUnit and Hamcrest are copied.
+tasks.register('androidTestLibs', Copy) {
+    from(configurations.testRuntimeClasspath.filter { it.name.startsWith('junit-') || it.name.startsWith('hamcrest-') })
+    into(layout.buildDirectory.dir('android-test-libs'))
+}

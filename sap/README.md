@@ -20,9 +20,10 @@ Samsung's own WSM library is reached through `WsmCrypto` from the app
 (`app/src/.../app/secure/`); `JavaWsmCrypto` implements WSM v2 without it
 (re/WSM-PROTOCOL.md).
 
-Tests: `sap/run-tests.sh` (also step 3 of `run-all-tests.sh`): `SapTests`,
+Code in `src/main/java`; tests (JUnit, `./gradlew :sap:test`) in `src/test/java`: `SapTests`,
 `SapMessagesTests`, `PeerHandshakeTests`, `SapReliabilityTests`,
-`SapFragmentsTests`, `JavaWsmCryptoTests`. The simulated watch (`sim-test/`)
+`SapFragmentsTests`, `JavaWsmCryptoTests`. `src/testFixtures` holds
+`testing.Checks`, the base every test in the project uses. The simulated watch (`sim-test/`)
 runs this transport against a scripted watch for every watch model.
 
 Status: complete against Samsung's code and the simulated watch; not yet confirmed

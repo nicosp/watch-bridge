@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Make a replay fixture from a Watch Bridge frame recording: every message the watch sent on one
-# service, one per line, for capture/frames/FixtureReplayTests (run by run-all-tests.sh).
+# service, one per line, for services/src/test/java/FixtureReplayTests (./gradlew test).
 #
 #   capture/make-fixture.sh frames-20261211-062927.txt /system/music services/music/fixtures/watch3-controls.txt
 #
@@ -16,7 +16,7 @@ TMP="$(mktemp)"; trap 'rm -f "$TMP"' EXIT
 mkdir -p "$(dirname "$OUT")"
 {
   echo "# Messages a watch sent on $PROFILE, from a Watch Bridge recording,"
-  echo "# replayed by capture/frames/FixtureReplayTests. Made with capture/make-fixture.sh; reviewed for personal data."
+  echo "# replayed by FixtureReplayTests (services/src/test/java). Made with capture/make-fixture.sh; reviewed for personal data."
   awk -F'\t' -v p="$PROFILE" '$1 == p' "$TMP"
 } > "$OUT"
 echo "$(grep -vc '^#' "$OUT") messages -> $OUT"

@@ -202,11 +202,13 @@ file, with find my phone as the example, and `re/new-service.sh` starts one.
 
 Four layers, from fastest to closest to a real watch:
 
-- **Unit tests** next to each codec (`services/<name>/*Tests.java`) and in `sap/test/`. A new
-  codec is compiled by every build automatically; add one `codec_test <folder> <Class>` line to
-  `run-all-tests.sh` (its first step fails when a test file isn't run).
+- **Unit tests** (JUnit) in `services/src/test/java/`, `sap/src/test/java/` and
+  `app/src/test/java/`, run by `./gradlew test` (and by `run-all-tests.sh`). A test extends
+  `testing.Checks` and records named checks with `ok("what", condition)`; every failed check is
+  listed by name at the end. A new codec or test needs no registration: Gradle finds it.
+  `./gradlew :services:test --tests FmpTests` runs one class.
 - **Real watch messages, replayed** (`services/*/fixtures/*.txt`): what a real watch sent, one
-  message per line, replayed through the router by `capture/frames/FixtureReplayTests.java`. A
+  message per line, replayed through the router by `services/src/test/java/FixtureReplayTests.java`. A
   message that throws or ends up unhandled fails the run. Make one from a frame recording with
   `capture/make-fixture.sh`, and read it for personal data before committing it.
 - **The simulated watch** (`sim-test/`, emulator): a scripted watch talks to the real transport

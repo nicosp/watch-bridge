@@ -75,10 +75,9 @@ Higher-bandwidth or streaming features have their own provider + wire format:
 1. Find its profile, channel(s), role and QoS in `SAP-REGISTRY.md` and add it to
    `SapService.defaults()` (sap/); Samsung's choice of `send` or `secureSend`
    sets `secure`.
-2. Write the codec in `services/<name>/` with its `*Tests.java` and a spec
-   (`<NAME>.md`), and list the codec in `app/build-app.sh`, `sim-test/build.sh`
-   and `run-all-tests.sh` (a codec_test line; the first step fails if a test
-   file isn't run).
+2. Write the codec in `services/<name>/` with a spec (`<NAME>.md`), and its
+   test in `services/src/test/java/` (JUnit; `./gradlew test` finds it). Every
+   build picks up the codec by itself.
 3. Route it in `WatchRouter` and do the Android work in `WatchActions` or a
    bridge class in `app/`; add a simulated-watch stage in `sim-test/` when the
    service has a conversation worth checking end to end.

@@ -38,11 +38,12 @@ Find my phone: [findphone/FmpCodec.java](findphone/FmpCodec.java) has the messag
 
 Every build compiles every codec automatically.
 
-## 3. Its tests: `services/<folder>/<Name>Tests.java`
+## 3. Its tests: `services/src/test/java/<Name>Tests.java`
 
 Check each reply byte for byte against the spec, check field types, and give the parser
-broken input (no msgId, wrong types, empty). Add one line to `run-all-tests.sh`, next to the
-others: `codec_test findphone FmpTests`. The suite's first step fails when a test file isn't run.
+broken input (no msgId, wrong types, empty). The test is JUnit: it extends `testing.Checks` and
+records named checks with `ok("what", condition)`. `./gradlew test` finds it by itself;
+`./gradlew :services:test --tests FmpTests` runs only it.
 
 ## 4. Register the service: `sap/.../transport/SapService.java`
 
@@ -66,11 +67,11 @@ exists.
   understand goes to `actions.unhandled(profile, reason, payload)`, so it shows in reports.
 - The phone-side calls go into the `Actions` interface, with a default where a no-op is safe.
   Find my phone adds `boolean startRinging(String time)` and `void stopRinging()`.
-- Test the routing in [router/WatchRouterTests.java](router/WatchRouterTests.java): the test's
+- Test the routing in [WatchRouterTests.java](src/test/java/WatchRouterTests.java): the test's
   `Actions` stand-in records the calls, so you can check that `fmp-startalert-req` rings and
   replies `result 0`, and that a phone that can't ring replies `result 1`.
 
-## 6. The Android side: `app/src/io/github/nicosp/watchbridge/app/`
+## 6. The Android side: `app/src/main/java/io/github/nicosp/watchbridge/app/`
 
 - Implement the new `Actions` methods in `WatchActions.java`. Keep them thin: find my phone
   calls `FindPhoneRinger.start(ctx, time)`, which owns the sound, the notification and the
@@ -98,7 +99,7 @@ capture/make-fixture.sh frames-....txt /system/fmp services/findphone/fixtures/w
 ```
 
 writes the watch's messages on that service, one per line. `run-all-tests.sh` replays every
-`services/*/fixtures/*.txt` through the router (`capture/frames/FixtureReplayTests.java`) and fails
+`services/*/fixtures/*.txt` through the router (`services/src/test/java/FixtureReplayTests.java`) and fails
 if one throws or ends up unhandled. Add `# allow-unhandled: <text>` to a fixture for a message
 that is ignored on purpose.
 

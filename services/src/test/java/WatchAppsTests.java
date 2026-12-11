@@ -1,0 +1,212 @@
+import io.github.nicosp.watchbridge.testing.Checks;
+import org.junit.Test;
+import io.github.nicosp.watchbridge.services.HostManagerSession;
+import io.github.nicosp.watchbridge.services.WatchApps;
+
+import java.util.*;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** The watch's apps, tiles, battery/storage, worn state and quick replies (WatchApps, HostManagerSession; HOSTMANAGER.md). */
+public class WatchAppsTests extends Checks {
+
+    static final String APPS = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<data><itemperPage>10</itemperPage>"
+        + "<item><packageName>com.samsung.w-taskmanager</packageName><className>com.samsung.w-taskmanager</className></item>"
+        + "<item><packageName>com.samsung.alarm</packageName><className>com.samsung.alarm</className></item>"
+        + "<item><packageName>org.example.a&amp;b</packageName><className>org.example.Main</className></item>"
+        + "<item><packageName>com.samsung.w-music</packageName><className>com.samsung.w-music</className></item></data>";
+    static final String TILES = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<data><loadedWidgets>"
+        + "<item><packageName>com.samsung.shealth_gear</packageName><widgetID>dashboard.shealth_gear</widgetID><uid>11</uid><order>1</order></item>"
+        + "<item><packageName>com.samsung.weather</packageName><widgetID>weather.widget</widgetID><uid>12</uid><order>2</order></item>"
+        + "</loadedWidgets><unloadedWidgets><item><packageName>x.y</packageName><widgetID>z</widgetID><uid>9</uid></item></unloadedWidgets>"
+        + "<widgetEditEnabled>1</widgetEditEnabled></data>";
+    static final String WAPPS = "<Wapp><item><AppName>Alarm</AppName><PackageName>com.samsung.alarm</PackageName><ClassName>com.samsung.alarm</ClassName></item>"
+        + "<item><AppName>Music</AppName><PackageName>com.samsung.w-music</PackageName><ClassName>com.samsung.w-music</ClassName></item></Wapp>";
+    static final String WIDGETS = "<Widget><item><WidgetName>Weather</WidgetName><AppName>Weather</AppName><PackageName>com.samsung.weather</PackageName><ClassName>weather.widget</ClassName></item>"
+        + "<item><WidgetName>Steps</WidgetName><AppName>Samsung Health</AppName><PackageName>com.samsung.shealth_gear</PackageName><ClassName>dashboard.shealth_gear</ClassName></item></Widget>";
+
+    static final class Host implements HostManagerSession.Host {
+        public String phoneBtMac() { return "AA:BB:CC:DD:EE:FF"; } public String phoneBtName() { return "Phone"; } public String model() { return "Pixel"; }
+        public String release() { return "17"; } public String display() { return "B"; } public int sdk() { return 37; } public String resolution() { return "1080x2400"; }
+        public String manufacturer() { return "Google"; } public String locale() { return "en_GB"; } public TimeZone zone() { return TimeZone.getTimeZone("UTC"); }
+        public boolean is24h() { return true; } public String dateFormat() { return "dd-MM-yyyy"; } public int autoTime() { return 1; }
+        public int batteryPercent() { return 50; } public int dataNetwork() { return 2; } public long[] ntp() { return null; } public String hmVersion() { return "2"; }
+    }
+    static HostManagerSession connected(boolean widgets) {
+        HostManagerSession s = new HostManagerSession("34:14:5F:00:11:22", new Host());
+        s.onConnected();
+        if (widgets) s.onMessage("{\"msgId\":\"mgr_wearable_status_res\",\"data\":\"<DeviceStatus><deviceFeature><support.widgets>true</support.widgets></deviceFeature></DeviceStatus>\"}");
+        s.onMessage("{\"msgId\":\"mgr_wearable_ready_for_restore_res\"}");
+        return s;
+    }
+    static JSONObject j(HostManagerSession.Out o) { try { return new JSONObject(o.json); } catch (Exception e) { throw new RuntimeException(e); } }
+    static String id(HostManagerSession.Out o) { return j(o).optString("msgId"); }
+
+    @Test public void run() throws Exception {
+        // ---- WatchApps on its own
+        WatchApps w = new WatchApps();
+        ok("empty: nothing known", !w.appsKnown() && !w.tilesKnown() && w.apps().isEmpty() && w.appOrderXml(List.of()) == null);
+        ok("apps read (task manager included)", w.setAppOrder(APPS) == 4 && w.appsKnown());
+        List<WatchApps.App> apps = w.apps();
+        ok("task manager left out of the list", apps.size() == 3 && apps.get(0).packageName.equals("com.samsung.alarm"));
+        ok("no names yet: readable fallback; entities decoded", apps.get(0).name.equals("Alarm") && apps.get(1).packageName.equals("org.example.a&b")
+            && apps.get(2).name.equals("Music"));
+        w.setNames(WAPPS, WIDGETS);
+        ok("names from the watch's app list", w.apps().get(0).name.equals("Alarm") && w.apps().get(2).name.equals("Music"));
+        ok("an empty app list keeps the old one", w.setAppOrder("<data></data>") == 0 && w.apps().size() == 3);
+
+        List<String> keys = new ArrayList<>(); for (WatchApps.App x : w.apps()) keys.add(x.key());
+        Collections.reverse(keys);
+        String ax = w.appOrderXml(keys);
+        ok("app order: task manager first, then the new order; only packageName/className",
+            ax != null && ax.indexOf("w-taskmanager") < ax.indexOf("w-music") && ax.indexOf("w-music") < ax.indexOf("org.example.a&amp;b")
+            && ax.indexOf("org.example.a&amp;b") < ax.indexOf("com.samsung.alarm") && !ax.contains("itemperPage") && ax.startsWith("<?xml"));
+        ok("app order refused: missing, extra, duplicate or unknown", w.appOrderXml(keys.subList(0, 2)) == null
+            && w.appOrderXml(List.of(keys.get(0), keys.get(0), keys.get(1))) == null
+            && w.appOrderXml(List.of(keys.get(0), keys.get(1), "x/y")) == null && w.appOrderXml(null) == null);
+
+        ok("tiles read (loaded only)", w.setTileOrder(TILES) == 2 && w.tilesKnown() && w.tilesEditable());
+        List<WatchApps.Tile> tl = w.tiles();
+        ok("tile fields; the tile's own name with its app's, matched by widget id", tl.get(0).uid.equals("11") && tl.get(0).widgetId.equals("dashboard.shealth_gear")
+            && tl.get(0).name.equals("Steps") && "Samsung Health".equals(tl.get(0).app));
+        ok("tile named as its app: no second name", tl.get(1).name.equals("Weather") && tl.get(1).app == null);
+        ok("names known after the app list", w.namesKnown() && !new WatchApps().namesKnown());
+        List<String> tk = List.of(tl.get(1).key(), tl.get(0).key());
+        String tx = w.tileOrderXml(tk);
+        ok("tile order: every tile with its ids, renumbered from 1", tx != null && tx.indexOf("weather.widget") < tx.indexOf("dashboard.shealth")
+            && tx.contains("<uid>12</uid><order>1</order>") && tx.contains("<uid>11</uid><order>2</order>") && tx.contains("<unloadedWidgets/>"));
+        ok("tile order refused when a tile is missing (it would be removed)", w.tileOrderXml(tk.subList(0, 1)) == null);
+        WatchApps locked = new WatchApps();
+        locked.setTileOrder(TILES.replace("<widgetEditEnabled>1", "<widgetEditEnabled>0"));
+        ok("widgetEditEnabled 0: tiles never sent", !locked.tilesEditable() && locked.tileOrderXml(tk) == null);
+        WatchApps none = new WatchApps();
+        ok("no tiles is a known, empty list", none.setTileOrder("<data><loadedWidgets></loadedWidgets></data>") == 0 && none.tilesKnown() && none.tiles().isEmpty());
+
+        // ---- through the session
+        HostManagerSession s = new HostManagerSession("34:14:5F:00:11:22", new Host());
+        ok("not connected: nothing sent", s.refreshApps().isEmpty() && s.requestDeviceInfo().isEmpty() && s.setTextTemplates(List.of("a"), List.of("b")).isEmpty());
+        s = connected(true);
+        int[] changed = { 0, 0, 0 };
+        s.appsChanged = () -> changed[0]++; s.statusChanged = () -> changed[1]++; s.facesChanged = () -> changed[2]++;
+        List<HostManagerSession.Out> r = s.refreshApps();
+        ok("refresh: app list, app order, tile order", r.size() == 3 && id(r.get(0)).equals("mgr_apps_info_req") && id(r.get(1)).equals("mgr_apps_order_req") && id(r.get(2)).equals("mgr_widgets_order_req"));
+        ok("no tile request without support.widgets", connected(false).refreshApps().size() == 2);
+
+        s.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", APPS).toString());
+        s.onMessage(new JSONObject().put("msgId", "mgr_widgets_order_res").put("data", TILES).toString());
+        ok("orders from the watch reach the lists", s.apps.apps().size() == 3 && s.apps.tiles().size() == 2 && changed[0] == 2);
+
+        List<Boolean[]> answers = new ArrayList<>();
+        s.appsOrderAnswered = (tiles, took) -> answers.add(new Boolean[] { tiles, took });
+        List<String> ak = new ArrayList<>(); for (WatchApps.App x : s.apps.apps()) ak.add(x.key()); Collections.reverse(ak);
+        r = s.setAppOrder(ak);
+        ok("set app order: our order file (plain, deviceid), then a check", r.size() == 2 && id(r.get(0)).equals("mgr_apps_order_res") && !r.get(0).secure
+            && j(r.get(0)).has("deviceid") && j(r.get(0)).optString("data").contains("w-taskmanager") && id(r.get(1)).equals("mgr_apps_order_req"));
+        s.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", APPS).toString());       // the watch kept its old order
+        ok("the watch's answer is checked: not taken", answers.size() == 1 && !answers.get(0)[0] && !answers.get(0)[1]);
+        ok("a bad app order sends nothing", s.setAppOrder(ak.subList(0, 1)).isEmpty());
+
+        List<String> tkk = List.of(s.apps.tiles().get(1).key(), s.apps.tiles().get(0).key());
+        r = s.setTileOrder(tkk);
+        ok("set tile order: no deviceid (as Samsung), then a check", r.size() == 2 && id(r.get(0)).equals("mgr_widgets_order_res") && !j(r.get(0)).has("deviceid")
+            && id(r.get(1)).equals("mgr_widgets_order_req"));
+        String swapped = TILES.replace("<uid>11</uid><order>1</order>", "<uid>11</uid><order>2</order>");
+        int p1 = swapped.indexOf("<item>"), p2 = swapped.indexOf("<item>", p1 + 1), end = swapped.indexOf("</loadedWidgets>");
+        swapped = swapped.substring(0, p1) + swapped.substring(p2, end) + swapped.substring(p1, p2) + swapped.substring(end);
+        s.onMessage(new JSONObject().put("msgId", "mgr_widgets_order_res").put("data", swapped).toString());
+        ok("tile answer: taken", answers.size() == 2 && answers.get(1)[0] && answers.get(1)[1]);
+        ok("tiles not sent without support.widgets", connected(false).setTileOrder(tkk).isEmpty());
+
+        // current face reported by the watch
+        s.onMessage("{\"msgId\":\"mgr_clock_set_widget_req\",\"pkgName\":\"com.samsung.watchface-noblesse-a6\"}");
+        ok("face picked on the watch: current updated, no reply", "com.samsung.watchface-noblesse-a6".equals(s.faces.current()) && changed[2] == 1
+            && s.onMessage("{\"msgId\":\"mgr_clock_set_widget_req\",\"pkgName\":\"x\"}").isEmpty());
+
+        // battery and storage
+        r = s.requestDeviceInfo();
+        ok("battery/storage request", r.size() == 1 && id(r.get(0)).equals("mgr_about_gear_battery_storage_ram_info_req"));
+        ok("no device info yet", s.deviceInfo == null);
+        List<HostManagerSession.Out> none2 = s.onMessage("{\"msgId\":\"mgr_about_gear_battery_storage_ram_info_res\",\"battery_level\":\"39\",\"battery_charge\":1,\"remaining_time\":70,"
+            + "\"storage_total\":\"8589934592\",\"storage_used\":\"3964215296\",\"storage_remain\":\"4625719296\",\"ram_total\":1536,\"ram_used\":900,\"ram_remain\":636}");
+        HostManagerSession.DeviceInfo di = s.deviceInfo;
+        ok("battery/storage read (strings and numbers), no reply", none2.isEmpty() && di != null && di.battery == 39 && di.charging && di.remainingMinutes == 70
+            && di.storageTotal == 8589934592L && di.storageUsed == 3964215296L && di.storageFree == 4625719296L);
+        s.onMessage("{\"msgId\":\"mgr_about_gear_battery_storage_ram_info_res\",\"battery_level\":\"x\",\"battery_charge\":0}");
+        ok("bad numbers: unknown, not an exception", s.deviceInfo.battery == -1 && !s.deviceInfo.charging && s.deviceInfo.storageTotal == -1);
+
+        // worn
+        ok("worn: unknown until reported", s.worn() == null);
+        ok("value 1: worn; no reply", s.onMessage("{\"msgId\":\"mgr_gear_wear_onoff_req\",\"value\":1}").isEmpty() && Boolean.TRUE.equals(s.worn()));
+        s.onMessage("{\"msgId\":\"mgr_gear_wear_onoff_req\",\"value\":2}");
+        ok("value 2: not worn", Boolean.FALSE.equals(s.worn()));
+        s.onMessage("{\"msgId\":\"mgr_gear_wear_onoff_req\",\"value\":-1}");
+        ok("value -1: unknown (Samsung: 0)", s.worn() == null && s.wearValue == 0);
+        s.onMessage("{\"msgId\":\"mgr_gear_wear_onoff_req\"}");
+        ok("no value: kept", s.wearValue == 0);
+
+        // quick replies
+        s.onMessage("{\"msgId\":\"mgr_text_template_update_req\",\"quick_response\":[\"WDS_IME_MBODY_YES_M_TEMPLATE_ABB\",\"Running late\"],"
+            + "\"call_decline\":[\"WDS_WNOTI_BODY_I_CANT_TALK_NOW_ABB\"]}");
+        ok("quick replies from the watch, in order", s.quickReplies.equals(List.of("WDS_IME_MBODY_YES_M_TEMPLATE_ABB", "Running late"))
+            && s.callDeclines.equals(List.of("WDS_WNOTI_BODY_I_CANT_TALK_NOW_ABB")));
+        s.onMessage("{\"msgId\":\"mgr_text_template_update_req\",\"quick_response\":[\"only one list\"]}");
+        ok("one list missing: both kept (as Samsung)", s.quickReplies.size() == 2);
+        String longText = "a".repeat(40) + "😀";
+        r = s.setTextTemplates(Arrays.asList("WDS_IME_MBODY_YES_M_TEMPLATE_ABB", " On\nmy way ", "", null, longText), List.of("Busy"));
+        JSONArray q = j(r.get(0)).getJSONArray("quick_response");
+        ok("set: built-in ids kept, text cleaned, blanks dropped, cut to 30", r.size() == 1 && id(r.get(0)).equals("mgr_text_template_update_req") && !r.get(0).secure
+            && q.length() == 3 && q.getString(0).equals("WDS_IME_MBODY_YES_M_TEMPLATE_ABB") && q.getString(1).equals("On my way") && q.getString(2).length() == 30
+            && j(r.get(0)).getJSONArray("call_decline").getString(0).equals("Busy"));
+        ok("set: our lists become the known ones", s.quickReplies.size() == 3 && s.callDeclines.equals(List.of("Busy")));
+        ok("set refused: empty list, or over Samsung's limits", s.setTextTemplates(List.of(), List.of("x")).isEmpty()
+            && s.setTextTemplates(List.of("x"), Collections.nCopies(7, "y")).isEmpty() && s.setTextTemplates(Collections.nCopies(31, "y"), List.of("x")).isEmpty());
+        ok("cut never splits an emoji", s.setTextTemplates(List.of("b".repeat(29) + "😀😀"), List.of("x")).size() == 1 && s.quickReplies.get(0).endsWith("😀")
+            && s.quickReplies.get(0).codePointCount(0, s.quickReplies.get(0).length()) == 30);
+        ok("status listener ran", changed[1] >= 6);
+
+        // hidden apps (mgr_hide_apps_res tunnelled from the watch's home screen)
+        HostManagerSession h = connected(true);
+        h.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", APPS).toString());
+        h.apps.setNames(WAPPS, WIDGETS);
+        ok("no hide list yet: nothing sent", !h.apps.hiddenKnown() && h.setAppHidden("com.samsung.alarm", true).isEmpty());
+        String hideList = new JSONObject().put("msgId", "mgr_hide_apps_res").put("data", new JSONArray()
+            .put(new JSONObject().put("packageName", "com.samsung.w-taskmanager").put("className", "com.samsung.w-taskmanager").put("isHidden", "0"))
+            .put(new JSONObject().put("packageName", "com.samsung.alarm").put("className", "com.samsung.alarm").put("isHidden", "0"))
+            .put(new JSONObject().put("packageName", "com.samsung.w-music").put("className", "com.samsung.w-music").put("isHidden", "1"))).toString();
+        String tunnel = new JSONObject().put("msgId", "mgr_app_message_delivery_req").put("from", "com.samsung.w-home").put("data", hideList).toString();
+        h.onMessage(tunnel);
+        ok("hide list read; an app in the order is never hidden", h.apps.hiddenKnown() && !h.apps.hidden("com.samsung.w-music")
+            && !h.apps.hidden("com.samsung.alarm") && !h.apps.hidden("nope") && h.apps.hiddenApps().isEmpty());
+        h.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", APPS.replace(
+            "<item><packageName>com.samsung.w-music</packageName><className>com.samsung.w-music</className></item>", "")).toString());
+        ok("hidden and out of the order: listed as hidden, named", h.apps.hidden("com.samsung.w-music")
+            && h.apps.hiddenApps().size() == 1 && h.apps.hiddenApps().get(0).name.equals("Music"));
+        String[] ans = new String[2];
+        h.hideAnswered = (c, took) -> { ans[0] = c; ans[1] = String.valueOf(took); };
+        r = h.setAppHidden("com.samsung.alarm", true);
+        JSONObject outer = j(r.get(0)), inner = new JSONObject(outer.getString("data"));
+        JSONArray items = inner.getJSONArray("data");
+        ok("hide: tunnelled request, plain, no deviceid outside, deviceId inside", id(r.get(0)).equals("mgr_host_message_delivery_req") && !r.get(0).secure
+            && !outer.has("deviceid") && inner.getString("msgId").equals("mgr_hide_apps_req") && inner.has("deviceId"));
+        ok("hide: every app, only this one changed", items.length() == 3 && items.getJSONObject(1).getString("appid").equals("com.samsung.alarm")
+            && items.getJSONObject(1).getBoolean("hide") && items.getJSONObject(2).getBoolean("hide") && !items.getJSONObject(0).getBoolean("hide"));
+        ok("recheck while unconfirmed: the order again", h.recheckHidden().size() == 1 && id(h.recheckHidden().get(0)).equals("mgr_apps_order_req"));
+        ok("never the task manager, nor an unknown app", h.setAppHidden("com.samsung.w-taskmanager", true).isEmpty() && h.setAppHidden("x.y", true).isEmpty());
+        ok("hide: then the app order, to check", r.size() == 2 && id(r.get(1)).equals("mgr_apps_order_req"));
+        h.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", APPS.replace(
+            "<item><packageName>com.samsung.alarm</packageName><className>com.samsung.alarm</className></item>", "")).toString());
+        ok("confirmed: no more rechecks", h.recheckHidden().isEmpty());
+        ok("gone from the order: hidden, taken", "com.samsung.alarm".equals(ans[0]) && "true".equals(ans[1]) && h.apps.hidden("com.samsung.alarm"));
+        h.setAppHidden("com.samsung.alarm", false);
+        h.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", APPS.replace(
+            "<item><packageName>com.samsung.alarm</packageName><className>com.samsung.alarm</className></item>", "")).toString());
+        ans[0] = null;
+        ok("still missing after a show: no answer yet, still hidden", ans[0] == null && h.apps.hidden("com.samsung.alarm"));
+        h.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", APPS).toString());   // a later order has it
+        ok("back in the order: shown, taken", "true".equals(ans[1]) && !h.apps.hidden("com.samsung.alarm"));
+        ok("other tunnelled messages leave the list alone", h.onMessage(new JSONObject().put("msgId", "mgr_app_message_delivery_req")
+            .put("data", "{\"msgId\":\"something_else\"}").toString()).isEmpty() && !h.apps.hidden("com.samsung.alarm") && h.apps.hiddenKnown());
+
+    }
+}

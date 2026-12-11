@@ -7,7 +7,7 @@
 #   STRICT=1 ./run-all-tests.sh    # also fail when a pure-Java step is skipped (used by CI)
 #
 # A compile error always fails the run and is shown. A step is skipped only when a
-# prerequisite is missing (android.jar, org.json, emulator, NDK, Samsung's library);
+# prerequisite is missing (android.jar, emulator, NDK, Samsung's library);
 # ./doctor.sh says how to get each one.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -34,40 +34,17 @@ skip() {  # <reason> [optional]: optional prerequisites (emulator, NDK, Samsung'
   [ "${STRICT:-0}" = 1 ] && [ "${2:-}" != optional ] && rc=1
   return 0
 }
-# jc <outdir> <classpath> <sources...>: compile, printing errors; non-zero on failure.
-jc() {
-  local out="$1" cp="$2"; shift 2
-  rm -rf "$out"; mkdir -p "$out"
-  # a capped heap: these runs share the machine with the emulator
-  local log; log="$(javac -J-Xmx512m -nowarn -encoding UTF-8 ${cp:+-cp "$cp"} -d "$out" "$@" 2>&1)"; local r=$?
-  [ $r -eq 0 ] || { echo "$log" | grep -v '^Note:' | head -40; [ -n "$log" ] || echo "javac exited with $r and no message (killed?)"; echo "COMPILE FAILED"; }
-  return $r
-}
 need_jar()  { [ -f "$JAR" ] || { skip "android.jar not found (install an SDK platform; see ./doctor.sh)"; return 1; }; }
-need_json() { [ -n "$JSON_JAR" ] && [ -f "$JSON_JAR" ] || { skip "org.json jar not found (run ./doctor.sh --fix)"; return 1; }; }
 NDKCC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
 # Samsung's library is arm64: x86_64 emulators need ARM translation (Android 13 images don't have it).
 have_arm64() { "$ADB" shell getprop ro.product.cpu.abilist </dev/null 2>/dev/null | >/dev/null grep -c arm64-v8a; }
 have_emulator() { [ -x "$ADB" ] && "$ADB" devices 2>/dev/null | >/dev/null grep -c "emulator-.*device"; }
 
-# Every codec the host manager and router tests link against.
-CODECS=("$S/notification/NotificationCodec.java" "$S/hostmanager/HmJsonCodec.java" "$S/hostmanager/HmFraming.java"
-  "$S/hostmanager/HostManagerSession.java" "$S/hostmanager/WatchFaces.java" "$S/hostmanager/WatchApps.java" "$S/call/SaCallCodec.java" "$S/findphone/FmpCodec.java" "$S/alarm/AlarmCodec.java"
-  "$S/music/MusicControlCodec.java" "$S/weather/OpenMeteo.java" "$S/weather/WeatherCodec.java" "$S/calendar/CalendarCodec.java"
-  "$S/location/LbsCodec.java" "$S/webproxy/WebProxy.java" "$S/messages/MessagesCodec.java" "$S/voicememo/VoiceMemoCodec.java"
-  "$S/filetransfer/Saft.java" "$S/gallery/GalleryCodec.java" "$S/musictransfer/MusicTransferCodec.java"
-  "$S/contacts/ContactsCodec.java" "$S/health/HealthWireCodec.java" "$S/health/ShealthSync.java" "$S/reminder/ReminderSync.java" "$S/router/WatchRouter.java")
-
-if step "Every test file is run by this script"; then
-  # A *Tests.java that no step runs would never fail. Each test class must appear
-  # as a `java ... <Class>` run here or in sap/run-tests.sh.
-  unrun=()
-  while IFS= read -r t; do
-    c="$(basename "$t" .java)"
-    grep -qE "(java .*[[:space:].]|^[[:space:]]*codec_test [a-z]+ )$c([[:space:]]|\$)" "$0" "$HERE/sap/run-tests.sh" || unrun+=("${t#"$HERE"/}")
-  done < <(find "$HERE/app" "$HERE/sap" "$HERE/services" "$HERE/capture" -name '*Tests.java' -not -path '*/out*' | sort)
-  if [ ${#unrun[@]} -eq 0 ]; then echo "RESULT: every *Tests.java is run"
-  else printf 'not run by any step: %s\n' "${unrun[@]}"; fail "add a step for each file above"; fi
+if step "Every test file is a unit test Gradle runs"; then
+  # ./gradlew test runs every test in <module>/src/test/java; a *Tests.java anywhere else would never run.
+  mapfile -t stray < <(find "$HERE/app" "$HERE/sap" "$HERE/services" "$HERE/capture" -name '*Tests.java' -not -path '*/src/test/java/*' -not -path '*/build/*' | sort)
+  if [ ${#stray[@]} -eq 0 ]; then echo "RESULT: every *Tests.java is in a src/test/java folder"
+  else printf 'not run by Gradle: %s\n' "${stray[@]#"$HERE"/}"; fail "move each file above to <module>/src/test/java"; fi
 fi
 
 if step "App manifest declares the permissions its code needs"; then
@@ -132,140 +109,14 @@ if step "Shell scripts pass shellcheck (warnings and errors)"; then
   fi
 fi
 
-if step "SAP transport unit tests"; then
-  bash "$HERE/sap/run-tests.sh" || fail "SAP transport tests"
-fi
-
-if step "Notification codec unit tests"; then
-  if need_jar && need_json; then
-    O="$S/notification/out"
-    jc "$O" "$JAR" "$S/notification/NotificationCodec.java" "$S/notification/NotiCodecTests.java" \
-      && { java -cp "$O:$JSON_JAR" NotiCodecTests || fail "notification tests"; } || rc=1
-  fi
-fi
-
-if step "Host-manager JSON codec unit tests"; then
-  if need_jar && need_json; then
-    O="$S/hostmanager/out"
-    jc "$O" "$JAR" "$S/hostmanager/HmJsonCodec.java" "$S/hostmanager/HmJsonTests.java" \
-      && { java -cp "$O:$JSON_JAR" HmJsonTests || fail "host-manager JSON tests"; } || rc=1
-  fi
-fi
-
-if step "Call codec unit tests"; then
+if step "Unit tests (./gradlew test: transport, services, decoder and real watch messages, app)"; then
+  # JUnit, in sap/, services/ and app/ src/test/java. Gradle fetches JUnit and org.json on the first run.
   if need_jar; then
-    O="$S/call/out"
-    jc "$O" "$JAR" "$S/call/SaCallCodec.java" "$S/alarm/AlarmCodec.java" "$S/call/SaCallTests.java" \
-      && { java -cp "$O" SaCallTests || fail "call tests"; } || rc=1
-  fi
-fi
-
-if step "SAP file transfer (SAFT) engine tests"; then
-  if need_json; then
-    O="$S/filetransfer/out2"
-    jc "$O" "$JSON_JAR" "$S/filetransfer/Saft.java" "$S/filetransfer/SaftEngineTests.java" \
-      && { timeout 180 java -cp "$O:$JSON_JAR" SaftEngineTests || fail "SAFT tests"; } || rc=1
-  fi
-fi
-
-if step "Health Connect mapping unit tests"; then
-  HC="$HERE/app/src/io/github/nicosp/watchbridge/app/health"
-  jc "$HERE/app/test/out" "" "$HC/HealthSample.java" "$HC/HealthMapping.java" "$HERE/app/test/HealthMappingTests.java" \
-    && { java -cp "$HERE/app/test/out" HealthMappingTests || fail "Health Connect tests"; } || rc=1
-fi
-
-if step "Samsung library import (WsmLibrary) tests"; then
-  if [ -f "$JAR" ]; then
-    jc "$HERE/app/test/out" "$JAR" "$HERE/app/src/io/github/nicosp/watchbridge/app/WsmLibrary.java" "$HERE/app/test/WsmLibraryTests.java" \
-      && { java -cp "$HERE/app/test/out:$JAR" io.github.nicosp.watchbridge.app.WsmLibraryTests "$HERE/env.sh" "$SAMSUNG_ACCESSORY_APK" || fail "Samsung library import tests"; } || rc=1
-  else
-    skip "android.jar not found (Android SDK platform; see README)" optional
-  fi
-fi
-
-if step "Weather (Open-Meteo -> Samsung saweather) tests"; then
-  if need_json; then
-    O="$S/weather/out"
-    jc "$O" "$JSON_JAR" "$S/weather/OpenMeteo.java" "$S/weather/WeatherCodec.java" "$S/alarm/AlarmCodec.java" "$S/weather/WeatherTests.java" \
-      && { java -cp "$O:$JSON_JAR" WeatherTests "$S/weather/sample-openmeteo.json" || fail "weather tests"; } || rc=1
-  fi
-fi
-
-if step "Host manager (connect sequence, framing, never-send list) tests"; then
-  if need_jar && need_json; then
-    O="$S/hostmanager/out2"
-    jc "$O" "$JAR" "${CODECS[@]}" "$S/hostmanager/HostManagerTests.java" \
-      && { java -cp "$O:$JSON_JAR" HostManagerTests || fail "host manager tests"; } || rc=1
-  fi
-fi
-
-if step "Watch message router unit tests"; then
-  if need_jar && need_json; then
-    O="$S/router/out"
-    jc "$O" "$JAR" "${CODECS[@]}" "$S/router/WatchRouterTests.java" \
-      && { java -cp "$O:$JSON_JAR" WatchRouterTests || fail "router tests"; } || rc=1
-  fi
-fi
-
-if step "Dedicated codec tests (one per service folder)"; then
-  # Each test is compiled on its own against all codecs, so test helpers can't clash.
-  codec_test() {  # <service folder> <test class>
-    local o="$S/$1/out-tests"
-    jc "$o" "$CODEC_OUT:$JSON_JAR" "$S/$1/$2.java" || { rc=1; return; }
-    local r; r="$(java -Xmx256m -cp "$CODEC_OUT:$o:$JSON_JAR" "$2" 2>&1)" || { echo "$r" | grep -E "FAIL|Exception" | head -20; fail "$2"; }
-    echo "  $2: $(echo "$r" | grep -E "^RESULT" | tail -1)"
-  }
-  if need_json; then
-    CODEC_OUT="$S/out-codecs"
-    # every codec, plus the transport the diagnostics decoder (services/diagnostics) needs
-    mapfile -t ALL_CODECS < <(find "$S" -name '*.java' ! -name '*Tests.java' | sort; find "$HERE/sap/src" -name '*.java' ! -name 'SapConnection.java' ! -name 'SapListener.java' | grep -v '/secure/')
-    if jc "$CODEC_OUT" "$JSON_JAR" "${ALL_CODECS[@]}"; then
-  codec_test alarm AlarmTests
-  codec_test camera CameraTests
-  codec_test ecg EcgTests
-  codec_test calendar CalendarTests
-  codec_test diagnostics RedactorTests
-  codec_test bcm FeatureExchangeTests
-  codec_test findphone FmpTests
-  codec_test gallery GalleryTests
-  codec_test health HealthWireTests
-  codec_test health ShealthSyncTests
-  codec_test location LbsTests
-  codec_test hostmanager WatchFacesTests
-  codec_test hostmanager WatchAppsTests
-  codec_test messages MessagesTests
-  codec_test packages TizenPackageTests
-  codec_test music MusicControlTests
-  codec_test musictransfer MusicTransferTests
-  codec_test voicememo VoiceMemoTests
-  codec_test reminder ReminderSyncTests
-    else rc=1; fi
-  fi
-fi
-
-if step "Contacts codec tests"; then
-  if need_json; then
-    O="$S/contacts/out"
-    jc "$O" "$JSON_JAR" "$S/alarm/AlarmCodec.java" "$S/contacts/ContactsCodec.java" "$S/contacts/ContactsTests.java" \
-      && { java -cp "$O:$JSON_JAR" ContactsTests || fail "contacts tests"; } || rc=1
-  fi
-fi
-
-if step "Web proxy unit tests (local server)"; then
-  O="$S/webproxy/out"
-  jc "$O" "" "$S/webproxy/WebProxy.java" "$S/webproxy/WebProxyTests.java" \
-    && { timeout 120 java -cp "$O" WebProxyTests || fail "web proxy tests"; } || rc=1
-fi
-
-if step "Frame recording decoder tests, and real watch messages replayed (capture/decode-frames.sh, services/*/fixtures)"; then
-  if need_json; then
-    TR="$HERE/sap/src/io/github/nicosp/watchbridge/transport"; FD="$HERE/capture/frames"
-    mapfile -t ALLCODECS < <(find "$S" -name '*.java' ! -name '*Tests.java' | sort)
-    jc "$FD/out" "$JSON_JAR" "$TR/Crc16.java" "$TR/SapProtocol.java" "$TR/SapFrame.java" "$TR/SapMessages.java" "$TR/SapService.java" \
-         "$TR/PeerHandshake.java" "$TR/SapCompression.java" "$TR/SapFragments.java" "$TR/SapReliability.java" \
-         "${ALLCODECS[@]}" "$FD/FrameDecoderTests.java" "$FD/FixtureReplayTests.java" \
-      && { java -cp "$FD/out:$JSON_JAR" FrameDecoderTests | grep -E "FAIL|RESULT"; [ "${PIPESTATUS[0]}" -eq 0 ] || fail "frame decoder tests"; } \
-      && { java -cp "$FD/out:$JSON_JAR" FixtureReplayTests "$HERE" | grep -E "FAIL|Fixture"; [ "${PIPESTATUS[0]}" -eq 0 ] || fail "real watch messages replayed (services/*/fixtures)"; } || rc=1
+    if "$HERE/gradlew" --no-daemon --console=plain -q -p "$HERE" test; then
+      read -r classes tests < <(cat "$HERE"/{sap,services,app}/build/test-results/test/*.xml 2>/dev/null \
+        | grep -o '<testsuite [^>]*' | grep -oE ' tests="[0-9]+"' | awk -F'"' '{c++; t+=$2} END {print c+0, t+0}')
+      echo "RESULT: $classes test classes, $tests tests pass"
+    else fail "unit tests (details above; reports in <module>/build/reports/tests/test/index.html)"; fi
   fi
 fi
 
@@ -280,34 +131,32 @@ if step "wsmcli compiles (re/wsm-cli, syntax check without Samsung's library)"; 
 fi
 
 if step "Codec tests on Android's runtime (emulator)"; then
-  # The same test classes, run with app_process so org.json, regex and networking are
-  # Android's own (they differ from the desktop JVM in small ways).
+  # The same JUnit tests, run with app_process so org.json, regex and networking are Android's own
+  # (they differ from the desktop JVM in small ways). The decoder and fixture replays (desktop
+  # tools reading the repository) run only on the desktop.
   if have_emulator; then
-    AO="$S/out-android"; rm -rf "${AO:?}"; mkdir -p "$AO/codecs"
-    # every codec, plus the transport the diagnostics decoder (services/diagnostics) needs
-    mapfile -t ALL_CODECS < <(find "$S" -name '*.java' ! -name '*Tests.java' | sort; find "$HERE/sap/src" -name '*.java' ! -name 'SapConnection.java' ! -name 'SapListener.java' | grep -v '/secure/')
-    if jc "$AO/codecs" "$JAR" "${ALL_CODECS[@]}"; then
-      "$ADB" push -q "$S/weather/sample-openmeteo.json" /data/local/tmp/wb-sample-openmeteo.json </dev/null
-      total=0
-      while IFS= read -r t; do
-        tc="$(basename "$t" .java)"   # not n: that is the step counter
-        jc "$AO/$tc" "$JAR:$AO/codecs" "$t" || { rc=1; continue; }
-        mapfile -t CLS < <(find "$AO/codecs" "$AO/$tc" -name '*.class')
-        "$BT/d8" --min-api 26 --output "$AO/$tc.zip" "${CLS[@]}" --lib "$JAR" 2>/dev/null || { fail "$tc: d8"; continue; }
-        "$ADB" push -q "$AO/$tc.zip" "/data/local/tmp/wbtest-$tc.zip" </dev/null
-        arg=""; [ "$tc" = WeatherTests ] && arg=/data/local/tmp/wb-sample-openmeteo.json
-        if [ "$tc" = TizenPackageTests ]; then                          # no keytool on Android: certificates made here
-          java -cp "$AO/codecs:$AO/$tc" TizenPackageTests --make-certs "$AO/certs.txt" && "$ADB" push -q "$AO/certs.txt" /data/local/tmp/wb-certs.txt </dev/null
-          arg=/data/local/tmp/wb-certs.txt
-        fi
-        # java.io.tmpdir: app_process defaults to /tmp, which older Android versions (13) don't have
-        out="$("$ADB" shell "CLASSPATH=/data/local/tmp/wbtest-$tc.zip timeout 300 app_process -Djava.io.tmpdir=/data/local/tmp /system/bin $tc $arg" </dev/null 2>&1)"
-        res="$(echo "$out" | grep -E '^RESULT' | tail -1)"
-        if <<<"$res" grep -qE 'passed, 0 failed'; then total=$((total + 1))
-        else echo "$out" | grep -E '^\s+FAIL|Exception' | head -10; fail "$tc on Android: ${res:-no result (crashed?)}"; fi
-      done < <(find "$S" -name '*Tests.java' | sort)
-      "$ADB" shell 'rm -f /data/local/tmp/wbtest-*.zip /data/local/tmp/wb-sample-openmeteo.json /data/local/tmp/wb-certs.txt' >/dev/null 2>&1
-      echo "RESULT: $total test classes pass on Android's runtime"
+    AO="$HERE/services/build/android-tests"; rm -rf "${AO:?}"; mkdir -p "$AO"
+    if "$HERE/gradlew" --no-daemon --console=plain -q -p "$HERE" :services:testClasses :services:androidTestLibs; then
+      SB="$HERE/services/build"
+      mapfile -t CLS < <(find "$HERE/sap/build/classes/java/main" "$HERE/sap/build/classes/java/testFixtures" "$SB/classes/java/main" "$SB/classes/java/test" -name '*.class' | sort)
+      if "$BT/d8" --min-api 26 --output "$AO/tests.zip" "${CLS[@]}" "$SB"/android-test-libs/*.jar --lib "$JAR" 2>"$AO/d8.log"; then
+        "$ADB" push -q "$AO/tests.zip" /data/local/tmp/wbtest.zip </dev/null
+        "$ADB" push -q "$S/weather/sample-openmeteo.json" /data/local/tmp/wb-sample-openmeteo.json </dev/null
+        # no keytool on Android: the package tests' certificates are made here
+        java -cp "$HERE/sap/build/classes/java/testFixtures:$SB/classes/java/main:$SB/classes/java/test:$SB/android-test-libs/*" TizenPackageTests --make-certs "$AO/certs.txt" \
+          && "$ADB" push -q "$AO/certs.txt" /data/local/tmp/wb-certs.txt </dev/null
+        total=0
+        while IFS= read -r t; do
+          tc="$(basename "$t" .java)"   # not n: that is the step counter
+          case "$tc" in FrameDecoderTests|FixtureReplayTests) continue ;; esac
+          # java.io.tmpdir: app_process defaults to /tmp, which older Android versions (13) don't have
+          out="$("$ADB" shell "CLASSPATH=/data/local/tmp/wbtest.zip timeout 300 app_process -Djava.io.tmpdir=/data/local/tmp -Dwb.weather.sample=/data/local/tmp/wb-sample-openmeteo.json -Dwb.certs=/data/local/tmp/wb-certs.txt /system/bin org.junit.runner.JUnitCore $tc" </dev/null 2>&1)"
+          if <<<"$out" grep -qE '^OK \('; then total=$((total + 1))
+          else echo "$out" | grep -E '^\s+FAIL|checks failed|Exception|^Tests run' | head -10; fail "$tc on Android"; fi
+        done < <(find "$S/src/test/java" -name '*Tests.java' | sort)
+        "$ADB" shell 'rm -f /data/local/tmp/wbtest.zip /data/local/tmp/wb-sample-openmeteo.json /data/local/tmp/wb-certs.txt' >/dev/null 2>&1
+        echo "RESULT: $total test classes pass on Android's runtime"
+      else head -20 "$AO/d8.log"; fail "d8"; fi
     else rc=1; fi
   else
     skip "no emulator attached (start one with ./test-emulator.sh start)" optional

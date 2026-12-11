@@ -115,11 +115,12 @@ how to get Samsung's APKs for research.
 | `env.sh` | Shared paths for all scripts (SDK, Samsung APK location) |
 | `private/` | **Gitignored.** Your Samsung APKs, extracted libraries, logs, tools |
 
-Java packages: `app/src` holds `io.github.nicosp.watchbridge.app` and `sap/src`
-holds `io.github.nicosp.watchbridge.transport`, in the usual package folders.
-The codecs (`io.github.nicosp.watchbridge.services`) are the exception: each
-lives in `services/<name>/` next to its protocol spec and tests. Tests use the
-default package and sit in `sap/test/`, `app/test/` and the service folders.
+Java packages: `app/src/main/java` holds `io.github.nicosp.watchbridge.app` and
+`sap/src/main/java` holds `io.github.nicosp.watchbridge.transport`, in the usual
+package folders. The codecs (`io.github.nicosp.watchbridge.services`) are the
+exception: each lives in `services/<name>/` next to its protocol spec and real
+watch messages. The unit tests (JUnit) are in each module's `src/test/java`
+(`sap/`, `services/`, `app/`); `./gradlew test` runs them all.
 
 ## Samsung libraries (optional, not included)
 
@@ -341,13 +342,18 @@ There is no Gradle build. The scripts call `javac`, `d8`, `aapt2` and
 
 ```sh
 ./doctor.sh --fix          # once: checks prerequisites, fetches org.json
-./run-all-tests.sh         # about 30 seconds without an emulator
+./gradlew test             # the unit tests only (JUnit; Gradle is downloaded on the first run)
+./run-all-tests.sh         # everything: the unit tests, checks, APK builds, emulator tests
 ./run-all-tests.sh --list  # the steps, numbered
 ./run-all-tests.sh weather 20   # only steps whose name contains "weather", and step 20
 ```
 
-- **Pure-Java unit tests** for the transport and every codec. These need no
-  device, only a JDK, `android.jar` and `org.json`.
+- **Unit tests** (JUnit, `./gradlew test`) for the transport, every codec, the
+  frame decoder, the real watch messages in `services/*/fixtures` and the app's
+  plain-Java parts. These need no device, only a JDK and `android.jar`; Gradle
+  fetches JUnit and `org.json`. Reports: `<module>/build/reports/tests/test/index.html`.
+  The project opens in Android Studio or IntelliJ as a Gradle project, where the
+  tests run one by one; the APK is still built by `app/build-app.sh` (below).
 - **WSM crypto test and simulated watch**: these run only when the test
   emulator is attached (below) and Samsung's `libwsm2.so` is available: the
   same single file app users add, saved as `private/libwsm2.so`
@@ -372,7 +378,7 @@ There is no Gradle build. The scripts call `javac`, `d8`, `aapt2` and
   message, and used about 25 MB PSS while a watch is connected (none when
   idle); loading the library in-process cost about 7 MB for the app's lifetime.
 - **Codec tests on Android's runtime**: with the emulator attached, the same
-  test classes also run under Android's own runtime (`app_process`), whose
+  JUnit classes also run under Android's own runtime (`app_process`), whose
   `org.json`, regex and networking differ slightly from the desktop JVM's.
 - **App screens** (`app/test/ui-smoke.sh`, with the emulator): opens the main
   screen, Watch faces, Developer options with the install dialog (a test face),

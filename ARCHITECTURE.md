@@ -126,10 +126,10 @@ reliable sessions.
 
 | Layer | Code | Specs and tests |
 |---|---|---|
-| SAP transport | `sap/src/.../transport/` | `services/SAP-REGISTRY.md`, `sap/test/` |
-| WSM | `app/wsm-min/`, `app/wsm-jni/`, `app/src/.../app/secure/` (Samsung's library); `sap/src/.../transport/secure/JavaWsmCrypto.java` (open source) | `SAMSUNG-BLOB.md`, `re/WSM-PROTOCOL.md`, `re/wsm_model.py`, `sap/test/JavaWsmCryptoTests.java`, `wsm-test/`, `re/wsm-cli/` |
-| Service codecs | `services/<name>/*.java` | `services/<name>/*.md`, `*Tests.java` there |
-| Routing | `services/router/WatchRouter.java` | `services/router/WatchRouterTests.java` |
+| SAP transport | `sap/src/main/java/.../transport/` | `services/SAP-REGISTRY.md`, `sap/src/test/java/` |
+| WSM | `app/wsm-min/`, `app/wsm-jni/`, `app/src/.../app/secure/` (Samsung's library); `sap/src/main/java/.../transport/secure/JavaWsmCrypto.java` (open source) | `SAMSUNG-BLOB.md`, `re/WSM-PROTOCOL.md`, `re/wsm_model.py`, `sap/test/JavaWsmCryptoTests.java`, `wsm-test/`, `re/wsm-cli/` |
+| Service codecs | `services/<name>/*.java` | `services/<name>/*.md`, `services/src/test/java/*Tests.java` |
+| Routing | `services/router/WatchRouter.java` | `services/src/test/java/WatchRouterTests.java` |
 | Android side | `app/src/.../app/` | `sim-test/` (simulated watch on the emulator), `app/test/ui-smoke.sh` (screens) |
 | Diagnostics | `FrameRecorder`, `DiagnosticsExport` | `capture/decode-frames.sh`, CONTRIBUTING.md |
 

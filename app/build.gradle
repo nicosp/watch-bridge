@@ -1,0 +1,22 @@
+// The app's unit tests (./gradlew :app:test): the app classes they cover are plain Java.
+// The APK itself is built by app/build-app.sh (reproducible releases, Samsung's libraries optional,
+// the WSM bridge built with the NDK), from these same sources (src/main/java, res, AndroidManifest.xml).
+sourceSets {
+    main { java { include 'io/github/nicosp/watchbridge/app/health/HealthSample.java',
+                          'io/github/nicosp/watchbridge/app/health/HealthMapping.java',
+                          'io/github/nicosp/watchbridge/app/WsmLibrary.java' } }
+}
+
+dependencies {
+    implementation project(':services')
+    compileOnly files(rootProject.ext.androidJar)
+    testRuntimeOnly files(rootProject.ext.androidJar)
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation testFixtures(project(':sap'))
+}
+
+tasks.named('test') {
+    // the optional check against the real Samsung Accessory APK (as env.sh: SAMSUNG_ACCESSORY_APK)
+    def apk = System.getenv('SAMSUNG_ACCESSORY_APK')
+    if (apk) systemProperty 'wb.samsung.apk', apk
+}

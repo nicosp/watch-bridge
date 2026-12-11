@@ -29,10 +29,10 @@ B="$HERE/build"; rm -rf "$B"; mkdir -p "$B/classes" "$B/lib/arm64-v8a"
 # 1. source file list (compiled by package decl, so no tree reshuffling needed)
 LIST="$B/sources.txt"; : > "$LIST"
 find "$HERE/wsm-min" -name '*.java' | sort >> "$LIST"                 # minimal com.sec.android.WSM (client only)
-find "$ROOT/sap/src" -name '*.java' ! -name '*Tests.java' | sort >> "$LIST"   # transport + transport.secure
+find "$ROOT/sap/src/main/java" -name '*.java' | sort >> "$LIST"   # transport + transport.secure
 # every codec (services/<name>/*.java, tests and build output excluded): new ones need no registration
-find "$ROOT/services" -name '*.java' ! -name '*Tests.java' ! -path '*/out*' | sort >> "$LIST"
-find "$HERE/src" -name '*.java' ! -name '*Tests.java' | sort >> "$LIST"       # app plumbing + secure + health(.java)
+find "$ROOT/services" -mindepth 2 -maxdepth 2 -name '*.java' ! -name '*Tests.java' | sort >> "$LIST"
+find "$HERE/src/main/java" -name '*.java' | sort >> "$LIST"       # app plumbing + secure + health(.java)
 # resources (app/res: the user-visible text, translatable): compiled, linked with the manifest; R.java for javac
 "$BT/aapt2" compile --dir "$HERE/res" -o "$B/res.zip"
 mkdir -p "$B/gen"

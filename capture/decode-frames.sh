@@ -15,10 +15,10 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 . "$HERE/../env.sh"
 [ -n "$JSON_JAR" ] && [ -f "$JSON_JAR" ] || { echo "decode-frames needs org.json: run ./doctor.sh --fix" >&2; exit 1; }
 OUT="$HERE/frames/out"; mkdir -p "$OUT"
-T="$ROOT/sap/src/io/github/nicosp/watchbridge/transport"
+T="$ROOT/sap/src/main/java/io/github/nicosp/watchbridge/transport"
 # The transport and every service codec, the router and the decoder (services/diagnostics).
 mapfile -t SRC < <(printf '%s\n' "$T"/{Crc16,SapProtocol,SapFrame,SapMessages,SapService,PeerHandshake,SapCompression,SapFragments,SapReliability}.java
-                   find "$ROOT/services" -name '*.java' ! -name '*Tests.java' | sort)
+                   find "$ROOT/services" -mindepth 2 -maxdepth 2 -name '*.java' ! -name '*Tests.java' | sort)
 # Rebuild when any source is newer than the compiled decoder.
 CLS="$OUT/io/github/nicosp/watchbridge/services/FrameDecoder.class"
 if [ ! -f "$CLS" ] || [ -n "$(find "${SRC[@]}" -newer "$CLS" 2>/dev/null)" ]; then

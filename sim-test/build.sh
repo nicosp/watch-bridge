@@ -30,10 +30,10 @@ X
 
 LIST="$B/sources.txt"; : > "$LIST"
 find "$ROOT/app/wsm-min" -name '*.java' >> "$LIST"
-find "$ROOT/sap/src" -name '*.java' >> "$LIST"
-for f in WsmBlobCrypto WsmService WsmHost RemoteWsmCrypto; do echo "$ROOT/app/src/io/github/nicosp/watchbridge/app/secure/$f.java" >> "$LIST"; done
-echo "$ROOT/app/src/io/github/nicosp/watchbridge/app/CrashLog.java" >> "$LIST"   # WsmHost records WSM process deaths
-find "$ROOT/services" -name '*.java' ! -name '*Tests.java' ! -path '*/out*' | sort >> "$LIST"   # every codec, as app/build-app.sh
+find "$ROOT/sap/src/main/java" -name '*.java' >> "$LIST"
+for f in WsmBlobCrypto WsmService WsmHost RemoteWsmCrypto; do echo "$ROOT/app/src/main/java/io/github/nicosp/watchbridge/app/secure/$f.java" >> "$LIST"; done
+echo "$ROOT/app/src/main/java/io/github/nicosp/watchbridge/app/CrashLog.java" >> "$LIST"   # WsmHost records WSM process deaths
+find "$ROOT/services" -mindepth 2 -maxdepth 2 -name '*.java' ! -name '*Tests.java' | sort >> "$LIST"   # every codec, as app/build-app.sh
 find "$HERE/src" -name '*.java' >> "$LIST"
 javac -d "$B/classes" -classpath "$JAR" -source 17 -target 17 @"$LIST" 2>&1 | grep -vE "warning|^Note|^1 warning|system modules|--release" || true
 [ -n "$(find "$B/classes" -name 'SimWatch.class')" ] || { echo "COMPILE FAILED"; exit 1; }

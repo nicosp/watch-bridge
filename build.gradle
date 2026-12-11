@@ -1,0 +1,32 @@
+// Shared settings for the Java modules (settings.gradle lists them).
+
+/** android.jar, for the two transport classes that use Android's Bluetooth (compile only): as env.sh finds it. */
+ext.androidJar = {
+    def env = System.getenv()
+    if (env.ANDROID_JAR) return file(env.ANDROID_JAR)
+    def local = new Properties()
+    def lp = file("$rootDir/local.properties")
+    if (lp.exists()) lp.withInputStream { local.load(it) }
+    def sdk = env.ANDROID_SDK_ROOT ?: env.ANDROID_HOME ?: local.getProperty('sdk.dir') ?: "${System.getProperty('user.home')}/Android/Sdk"
+    def platform = (file("$rootDir/env.sh").text =~ /PLATFORM_VERSION=(\S+)/)[0][1]
+    def pinned = file("$sdk/platforms/$platform/android.jar")
+    if (pinned.exists()) return pinned
+    // as env.sh: the newest installed platform when the pinned one isn't there
+    def newest = file("$sdk/platforms").listFiles()?.findAll { new File(it, 'android.jar').exists() }?.max { it.name }
+    if (newest) return new File(newest, 'android.jar')
+    throw new GradleException("android.jar not found: set ANDROID_HOME, or sdk.dir in local.properties (Android SDK, platform $platform)")
+}()
+
+subprojects {
+    apply plugin: 'java-library'
+    tasks.withType(JavaCompile).configureEach {
+        options.release = 17                    // as app/build-app.sh (-source 17 -target 17)
+        options.encoding = 'UTF-8'
+    }
+    tasks.withType(Test).configureEach {
+        workingDir = rootDir                    // tests read fixtures and samples from the repository
+        systemProperty 'repo.root', rootDir.absolutePath
+        maxHeapSize = '512m'
+        testLogging { events 'failed'; exceptionFormat 'full'; showStandardStreams = false }
+    }
+}

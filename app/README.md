@@ -1,6 +1,6 @@
 # The Android app
 
-`app/src/io/github/nicosp/watchbridge/app/` ties the transport (`../sap`) and the
+`src/main/java/io/github/nicosp/watchbridge/app/` ties the transport (`../sap`) and the
 service codecs (`../services`) to Android. ARCHITECTURE.md has the overall map.
 
 | Area | Classes |

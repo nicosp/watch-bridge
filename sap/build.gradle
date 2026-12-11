@@ -1,0 +1,9 @@
+// The SAP transport. Pure Java apart from SapConnection and SapListener (Android Bluetooth:
+// android.jar for compiling only). testFixtures: the tests' shared base (testing.Checks).
+apply plugin: 'java-test-fixtures'
+
+dependencies {
+    compileOnly files(rootProject.ext.androidJar)
+    testFixturesApi 'junit:junit:4.13.2'
+    testImplementation 'junit:junit:4.13.2'
+}

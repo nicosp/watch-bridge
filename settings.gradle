@@ -1,0 +1,12 @@
+// Watch Bridge: Gradle builds and unit-tests the pure-Java parts (./gradlew test).
+//   sap       the SAP transport (Bluetooth framing, handshake, WSM)
+//   services  the watch services: codecs, router, diagnostics
+//   app       the app's unit tests (the APK is built by app/build-app.sh)
+// The APK is still built by app/build-app.sh (reproducible releases, Samsung's libraries optional);
+// run-all-tests.sh runs ./gradlew test and the checks that need an emulator.
+rootProject.name = 'watch-bridge'
+include 'sap', 'services', 'app'
+
+dependencyResolutionManagement {
+    repositories { mavenCentral() }
+}
