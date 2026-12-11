@@ -30,6 +30,9 @@
 
     <!-- Main screen -->
     <string name="main_on_your_watch">On your watch</string>
+    <string name="find_watch_title">Find my watch</string>
+    <string name="find_watch_ringing">Your watch is ringing for up to 3 minutes. Stop it here or on the watch.</string>
+    <string name="find_watch_stop">Stop</string>
     <string name="main_watch_faces">Watch faces</string>
     <string name="main_quiet_notifications">Notifications: also send silent ones (low importance)</string>
     <string name="main_health_full">Health: sync the full history (off: today\'s summary only)</string>

@@ -51,7 +51,10 @@ Samsung's plugin without Samsung Reminder.
   `mobile-sync-supported-ind` only before the first sync, as Samsung's phone does: a watch that
   already syncs deletes all its reminders when it gets it. Seen on the watch with "samsung": the
   notification service treats the phone as a Samsung phone, and the music-control service restarts
-  when the vendor changes; no new errors in the watch's log during a connection.
+  when the vendor changes; no new errors in the watch's log during a connection. What the phone
+  starts works the same with "samsung" (2026-12-11, watch log compared): notifications, an SMS, a
+  calendar event, a contact change, an incoming and missed call (the watch sends the same
+  Samsung-only call requests as with any vendor), the call log and a picture sent to the gallery.
 
 Paths are relative to `plugin-src/sources/com/samsung/accessory/saproviders/sareminder/`.
 `Impl` = `SAReminderProviderImpl.java`. `Impl†` = the same class re-decompiled with

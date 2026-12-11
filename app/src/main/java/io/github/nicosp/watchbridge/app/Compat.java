@@ -14,10 +14,12 @@ final class Compat {
     static final String[][] OPTIONS = {
         { "noti_title_body", "Notification line 1/2 (TITLE/BODY)", "as Samsung (ticker / empty)", "fill with title / text" },
         { "oobe_unknown_lock", "New-watch setup when the lock state isn't reported", "refuse (safe)", "allow" },
-        // Experiment: the watch keeps the phone's maker (device status "vendor") and many of its apps
-        // behave differently for "samsung" (reminder sync works only then; services/reminder/REMINDER.md).
-        // Takes effect at the next connection.
-        { "host_vendor", "Phone maker told to the watch (next connection)", "this phone's", "samsung (experiment)" },
+        // The phone's maker as the watch sees it (device status "vendor"). Many watch apps behave
+        // differently for "samsung" (reminder sync works only then; services/reminder/REMINDER.md);
+        // "Google" is what a Pixel reports. The default stays this phone's own until "samsung" proves
+        // to have no drawbacks. Takes effect at the next connection. (Values only appended: the
+        // index is stored.)
+        { "host_vendor", "Phone maker told to the watch (next connection)", "this phone's", "samsung (experiment)", "Google" },
     };
     private static SharedPreferences p(Context c) { return c.getSharedPreferences("compat", Context.MODE_PRIVATE); }
     /** Index of the chosen value (0 = default). */
@@ -42,5 +44,6 @@ final class Compat {
     // ---- the decisions
     static boolean notiFillTitleBody(Context c) { return get(c, "noti_title_body") == 1; }
     static boolean oobeAllowUnknownLock(Context c) { return get(c, "oobe_unknown_lock") == 1; }
-    static boolean reportSamsungVendor(Context c) { return get(c, "host_vendor") == 1; }
+    /** The vendor to report instead of this phone's maker, or null for this phone's. */
+    static String hostVendor(Context c) { int v = get(c, "host_vendor"); return v == 1 ? "samsung" : v == 2 ? "Google" : null; }
 }

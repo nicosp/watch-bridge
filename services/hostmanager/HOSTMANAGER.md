@@ -495,7 +495,7 @@ Whether the watch needs all of these, or only steps 1–9, is **U1/U2**. Confirm
 | Text templates (quick replies) | `mgr_text_template_update_req {quick_response[], call_decline[]}`, `mgr_text_template_in_edit_*` (`:250-254`) | OK: implemented (§5.1) |
 | Palm / gestures / voice control | `mgr_setting_palm_motion_req`, `mgr_setting_voice_control_req`, `mgr_setting_smartreply_req` (`:115,189,199`) | OK |
 | Power saving | `mgr_ups_mode_req {status}`, `_res`, `_ind` (`:224-226`) | OK |
-| Find my watch (ring) | `mgr-startalert-rsq {alertTime, callstate, deviceid}` / `mgr-stopalert-rsq {reason, deviceid}` / `-res` (`:105-114`) | OK (ring only). Not the lock variant. |
+| Find my watch (ring) | `mgr-startalert-rsq {alertTime, callstate, deviceid}` / `mgr-stopalert-rsq {reason, deviceid}` / `-res` (`:105-114`) | OK (ring only). Not the lock variant. Tried 2026-12-11 (Watch3, `--es findwatch`): the watch answers `mgr-startalert-res` and `mgr-startactivityalert-res` (success), opens its Find My Gear screen, and stops on `mgr-stopalert-rsq {reason:0}` (`mgr-stopalert-res` success). |
 | Watch location | `mgr_wearable_location_req {deviceid, reason}` / `_res {result, latitude, longitude, time}` (`:103-104`) | OK |
 | Network monitor | `mgr_datanetwork_*`, `mgr_wifi_network_monitor_*`, `mgr_wifi_networks_info_ind {WifiData}` (`:264-271,359-360`) | OK (Wi-Fi profile push: use care) |
 | SOS / safety | `mgr_setting_safety_req`, `sosrequests-*` (tunnel), `mgr_ns_primary_contactlist_req` (`:149-170,45`) | OK in principle, but fall detection / SOS is safety-critical, so leave it untouched |

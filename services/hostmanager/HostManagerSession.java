@@ -496,6 +496,16 @@ public final class HostManagerSession {
         return List.of(msg(false, "mgr_clockslist_req"), msg(false, "mgr_clocks_order_req"), msg(false, "mgr_apps_icon_req", "sync", "all"));
     }
     /** Shows this installed face on the watch (ClockDataJsonMessenger.reqSetIdleClock); the watch answers mgr_clock_set_idle_res. */
+    /** Find my watch: the watch rings for alertTime seconds (Samsung: 180, FmmConstants) until stopped
+     *  there or by {@link #findWatchStop()}. Samsung's fields are all strings (HMMessage
+     *  MGR_FIND_MY_WATCH_START_ALERT_REQ); callstate "false": the phone isn't in a call. The watch
+     *  answers mgr-startalert-res, and mgr-stopalert-rsq when stopped on the watch. */
+    public synchronized List<Out> findWatchStart(int seconds) {
+        return List.of(msg(false, "mgr-startalert-rsq", "alertTime", String.valueOf(seconds), "callstate", "false"));
+    }
+    /** Stops the find-my-watch ring (MGR_FIND_MY_WATCH_STOP_ALERT_REQ: reason int, deviceid). */
+    public synchronized List<Out> findWatchStop() { return List.of(msg(false, "mgr-stopalert-rsq", "reason", 0)); }
+
     public synchronized List<Out> setFace(String packageName) {
         if (!isUp() || packageName == null || packageName.isEmpty()) return new ArrayList<>();
         return List.of(msg(false, "mgr_clock_set_idle_req", "pkgName", packageName));

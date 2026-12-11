@@ -71,6 +71,7 @@ public class MainActivity extends Activity {
         Ui.button(this, root, getString(R.string.main_apps_tiles), v -> startActivity(new Intent(this, AppOrderActivity.class)));
         Ui.button(this, root, getString(R.string.main_quick_replies), v -> startActivity(new Intent(this, QuickRepliesActivity.class)));
         Ui.button(this, root, getString(R.string.main_ecg), v -> startActivity(new Intent(this, EcgActivity.class)));
+        Ui.button(this, root, getString(R.string.find_watch_title), v -> FindWatch.start(this));
         for (Map.Entry<String, String> e : Features.ALL.entrySet()) {
             if (e.getKey().equals("/system/hostmanager")) continue;          // a developer switch (Developer options)
             Switch sw = Ui.switchRow(this, root, Features.label(this, e.getKey()), Features.enabled(this, e.getKey()), on -> {

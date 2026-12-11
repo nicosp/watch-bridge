@@ -8,6 +8,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
+import io.github.nicosp.watchbridge.services.HostManagerSession;
 import io.github.nicosp.watchbridge.services.Hex;
 import io.github.nicosp.watchbridge.services.EcgProtocol;
 import io.github.nicosp.watchbridge.services.WatchFaces;
@@ -41,6 +42,13 @@ public final class DebugInject extends BroadcastReceiver {
             if ("show".equals(i.getStringExtra("crash"))) { for (String l : CrashLog.text(ctx).split("\n")) Log.i(TAG, "crashes: " + l); return; }
             if ("event".equals(i.getStringExtra("crash"))) CrashLog.event(ctx, "test event from DebugInject");
             else new Handler(Looper.getMainLooper()).post(() -> { throw new IllegalStateException("test crash from DebugInject"); });
+            return;
+        }
+        if (i.hasExtra("findwatch")) {                                   // --es findwatch start|stop: ring the watch (find my watch)
+            HostManagerSession hm = WatchService.hostManagerSession();
+            if (hm == null) { Log.w(TAG, "findwatch: no watch connected"); return; }
+            boolean start = "start".equals(i.getStringExtra("findwatch"));
+            Log.i(TAG, "findwatch " + (start ? "start" : "stop") + ": sent " + WatchService.sendHostManager(start ? hm.findWatchStart(180) : hm.findWatchStop()));
             return;
         }
         if (i.hasExtra("faces")) {                                       // --es faces '<ClockList>...' [--es current pkg]: the saved list; "" clears it

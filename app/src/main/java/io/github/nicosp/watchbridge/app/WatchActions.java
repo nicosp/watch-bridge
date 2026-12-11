@@ -69,6 +69,8 @@ final class WatchActions implements WatchRouter.Actions {
         hostStatus.put(msgId, json);
         handled("host manager " + msgId + " " + trim(json));
         if ("mgr_app_message_delivery_req".equals(msgId)) hideListSummary(json);
+        if ("mgr-stopalert-rsq".equals(msgId)                                // find my watch stopped on the watch,
+            || ("mgr-startalert-res".equals(msgId) && !json.contains("\"success\""))) FindWatch.stoppedOnWatch();   // or refused
         String launch = null;
         try { launch = HostManagerSession.launchWatchfaceRequest(new JSONObject(json)); } catch (Exception ignored) {}
         if (launch != null) {                                          // "Edit on phone" on the watch

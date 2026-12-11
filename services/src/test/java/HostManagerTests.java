@@ -127,6 +127,15 @@ public class HostManagerTests extends Checks {
         boolean safe = true; try { HostManagerSession.guard("mgr_sync_init_setting_req"); HostManagerSession.guard("mgr_watch_info_req"); } catch (SecurityException e) { safe = false; }
         ok("normal messages pass the guard", safe);
 
+        System.out.println("Find my watch (HMMessage MGR_FIND_MY_WATCH_*):");
+        HostManagerSession fw = new HostManagerSession(MAC, new Host());
+        JSONObject fs = new JSONObject(fw.findWatchStart(180).get(0).json), fp = new JSONObject(fw.findWatchStop().get(0).json);
+        ok("start: mgr-startalert-rsq, all strings (alertTime 180, callstate false, deviceid)", "mgr-startalert-rsq".equals(fs.getString("msgId"))
+            && "180".equals(fs.get("alertTime")) && "false".equals(fs.get("callstate")) && MAC.equals(fs.get("deviceid")) && fs.length() == 4);
+        ok("stop: mgr-stopalert-rsq, reason int 0, deviceid", "mgr-stopalert-rsq".equals(fp.getString("msgId"))
+            && Integer.valueOf(0).equals(fp.get("reason")) && MAC.equals(fp.get("deviceid")) && fp.length() == 3);
+        ok("not secure (as the other host-manager settings)", !fw.findWatchStart(180).get(0).secure && !fw.findWatchStop().get(0).secure);
+
         System.out.println("First-time setup of a new watch (OOBE.md §7):");
         String fresh = "{\"msgId\":\"mgr_watch_info_res\",\"model_name\":\"SM-R840\",\"android_version\":\"5.5.0.2\",\"is_initialed_watch\":true,\"sync_required\":1,\"isReactivationlocked\":false}";
         Rec n0 = new Rec(); WatchRouter wn0 = new WatchRouter(n0, n0); wn0.onServiceConnected(WatchRouter.P_HOSTMANAGER); int b0 = n0.sent.size();
