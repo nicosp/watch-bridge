@@ -5,13 +5,10 @@ import android.app.AlertDialog;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.content.Intent;
-import android.database.Cursor;
 import android.graphics.Typeface;
-import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.OpenableColumns;
 import android.text.format.Formatter;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -19,8 +16,6 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import io.github.nicosp.watchbridge.R;
-import io.github.nicosp.watchbridge.services.HostManagerSession;
-import io.github.nicosp.watchbridge.services.TizenPackage;
 
 import java.util.Locale;
 
@@ -30,7 +25,7 @@ import java.util.Locale;
  * manual connect / set-up per paired watch, and diagnostics export.
  */
 public class DeveloperActivity extends Activity {
-    private static final int REQ_EXPORT = 1, REQ_PACKAGE = 2;
+    private static final int REQ_EXPORT = 1;
     private TextView status;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() { @Override public void run() { status.setText(WatchService.statusText()); ui.postDelayed(this, 2000); } };
@@ -104,14 +99,6 @@ public class DeveloperActivity extends Activity {
                 WatchStore.setNewWatch(this, null); Ui.toast(this, getString(R.string.dev_cancelled)); recreate();
             });
 
-        Ui.header(this, root, getString(R.string.dev_install_header));
-        Ui.note(this, root, getString(R.string.dev_install_note));
-        Ui.button(this, root, getString(R.string.dev_install_choose), v -> {
-            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
-            startActivityForResult(i, REQ_PACKAGE);
-        });
-        installStatus = Ui.note(this, root, "");
-
         Ui.header(this, root, getString(R.string.dev_diagnostics));
         Ui.button(this, root, getString(R.string.dev_export), v -> Ui.startExport(this, REQ_EXPORT));
         Ui.note(this, root, getString(R.string.dev_export_note));
@@ -125,40 +112,8 @@ public class DeveloperActivity extends Activity {
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (req == REQ_EXPORT && res == RESULT_OK) Ui.onExportResult(this, data);
-        if (req == REQ_PACKAGE && res == RESULT_OK && data != null && data.getData() != null) confirmInstall(data.getData());
     }
 
-    private TextView installStatus;
-    /** Shows what the file is and how likely the watch is to accept it, then installs on confirmation. */
-    private void confirmInstall(Uri uri) {
-        installStatus.setText(R.string.install_reading);
-        new Thread(() -> {
-            TizenPackage p = PackageInstall.inspect(this, uri);
-            String name = displayName(uri);
-            HostManagerSession hm = WatchService.hostManagerSession();
-            StringBuilder msg = new StringBuilder(PackageInstall.describe(this, p));
-            if (hm != null && Boolean.FALSE.equals(TizenPackage.versionAtLeast(hm.tizenVersion, p.requiredVersion)))
-                msg.append("\n\n").append(getString(R.string.install_too_old, hm.tizenVersion));
-            if (hm == null || !hm.connected()) msg.append("\n\n").append(getString(R.string.install_not_connected));
-            runOnUiThread(() -> {
-                installStatus.setText("");
-                AlertDialog.Builder d = new AlertDialog.Builder(this).setTitle(name).setMessage(msg.toString())
-                    .setNegativeButton(android.R.string.cancel, null);
-                if (p.installable() && hm != null && hm.connected())
-                    d.setPositiveButton(R.string.install_on_watch, (x, y) -> {
-                        installStatus.setText(R.string.install_starting);
-                        new Thread(() -> PackageInstall.start(this, uri, name, p, (text, done) -> installStatus.setText(text))).start();
-                    });
-                d.show();
-            });
-        }).start();
-    }
-    private String displayName(Uri uri) {
-        try (Cursor c = getContentResolver().query(uri, new String[]{ OpenableColumns.DISPLAY_NAME }, null, null, null)) {
-            if (c != null && c.moveToFirst()) return c.getString(0);
-        } catch (Exception ignored) {}
-        String s = uri.getLastPathSegment(); return s != null ? s : "package";
-    }
     private String recordingsLabel() {
         long[] s = FrameRecorder.saved(this);
         return getString(R.string.dev_delete_recordings, s[0], Formatter.formatShortFileSize(this, s[1]));

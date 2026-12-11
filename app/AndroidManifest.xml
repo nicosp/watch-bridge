@@ -94,6 +94,19 @@
                 <data android:mimeType="audio/*"/>
             </intent-filter>
         </activity>
+        <!-- watch app and face files (.tpk, .wgt) opened or shared from a file manager or browser -->
+        <activity android:name=".app.InstallActivity" android:exported="true" android:label="@string/install_title" android:launchMode="singleTop">
+            <intent-filter android:label="@string/install_title">
+                <action android:name="android.intent.action.VIEW"/>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:mimeType="application/octet-stream"/>
+                <data android:mimeType="application/zip"/>
+                <data android:mimeType="application/widget"/>
+                <data android:mimeType="application/vnd.tizen.package"/>
+            </intent-filter>
+        </activity>
         <activity android:name=".app.WatchFacesActivity" android:exported="false" android:label="@string/main_watch_faces"/>
         <activity android:name=".app.QuickRepliesActivity" android:exported="false" android:label="@string/main_quick_replies"/>
         <activity android:name=".app.AppOrderActivity" android:exported="false" android:label="@string/main_apps_tiles"/>

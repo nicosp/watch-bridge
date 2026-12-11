@@ -8,7 +8,9 @@ On a Galaxy Watch3 in December 2026 the store app on the watch still opened and 
 faces (no apps), but installing needs a Samsung account signed in on the watch, which only
 Samsung's phone apps provide, so it asked to connect the phone (FINDINGS §71).
 Code: `TizenPackage.java` (reading a package), `HostManagerSession.installRequest` and the
-`Installs` callbacks (the exchange), `app/.../PackageInstall.java` (the app side).
+`Installs` callbacks (the exchange), `app/.../PackageInstall.java` (the app side) and
+`InstallActivity` (main screen button "Install a watch app or face file"; also opened for a
+`.tpk`/`.wgt` file opened or shared from a file manager or browser).
 Status: matches all five plugins and the simulated watch. **Works on a real Galaxy Watch3**
 (2026-12-10, FINDINGS §71): a 2017 Galaxy Store web face (`.wgt`, 101 KB) installed in about
 9 s and could then be chosen on the watch.
@@ -114,7 +116,7 @@ and `mgr_apps_order_res`. The watch shows nothing while installing. Still open:
 5. Whether `.tpk` and `.wgt` behave the same; time limits between the steps.
 6. The SAFT `accId`/agent-id formats for the host-manager peer (SAFT-WIRE §6).
 
-A Watch report with a frame recording of an install (Developer options) settles most of these.
+A Watch report with a frame recording of an install (record frames in Developer options) settles most of these.
 
 ## Sources
 

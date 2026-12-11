@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Opens the app's screens on the attached emulator and checks each shows what it should, without a
-# watch: main screen, Watch faces, Developer options with the install dialog (a test watch face),
+# watch: main screen, Watch faces, the install screen and dialog (a test watch face),
 # Send a report, the camera screen (driven like the watch would, through DebugInject), notification
 # forwarding (an INIT from the "watch", then a notification posted and removed on the phone), and ECG
 # (consent gate, a recording from the "watch", its screen, export, withdrawal).
@@ -108,9 +108,10 @@ if [ -n "$b" ]; then
 else failm "Watch faces: the saved face isn't listed"; fi
 adb_ shell "am broadcast -n $PKG/.app.DebugInject --es faces ''" >/dev/null
 
-# 3. Developer options and the install dialog with a test watch face
-home; menu "Developer options" || failm "Developer options: the menu didn't open it (screen: $(seen))"
-check "Developer options: the experimental install section" "Install a watch face or app file" 20
+# 3. The install screen (main screen button; also opened for .tpk/.wgt files) with a test watch face
+home; find_ "Install a watch app or face file" >/dev/null || failm "main screen: no install button"
+adb_ shell am start -n "$PKG/.app.InstallActivity" >/dev/null; sleep 2
+check "install screen: opens" "Choose a .tpk or .wgt file" 20
 ( cd "$WORK" && keytool -genkeypair -keystore k.p12 -storepass testpass -alias a -keyalg EC -groupname secp256r1 \
     -dname "CN=GEAR2 PROD Public Distributor" -validity 2 >/dev/null 2>&1 \
   && keytool -exportcert -keystore k.p12 -storepass testpass -alias a -file c.der >/dev/null 2>&1 \
