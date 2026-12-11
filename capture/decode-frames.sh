@@ -17,7 +17,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 OUT="$HERE/frames/out"; mkdir -p "$OUT"
 T="$ROOT/sap/src/main/java/io/github/nicosp/watchbridge/transport"
 # The transport and every service codec, the router and the decoder (services/diagnostics).
-mapfile -t SRC < <(printf '%s\n' "$T"/{Crc16,SapProtocol,SapFrame,SapMessages,SapService,PeerHandshake,SapCompression,SapFragments,SapReliability}.java
+mapfile -t SRC < <(printf '%s\n' "$T"/{Crc16,SapProtocol,SapVersion,SapFrame,SapMessages,SapService,PeerHandshake,SapCompression,SapFragments,SapReliability}.java
                    find "$ROOT/services" -mindepth 2 -maxdepth 2 -name '*.java' ! -name '*Tests.java' | sort)
 # Rebuild when any source is newer than the compiled decoder.
 CLS="$OUT/io/github/nicosp/watchbridge/services/FrameDecoder.class"

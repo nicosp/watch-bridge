@@ -89,10 +89,10 @@ public final class SapMessages {
             d.tlMode = r.u8(); d.tlWindow = r.u16(); d.clMode = r.u8();
             d.product = r.str(); d.manufacturer = r.str(); d.name = r.str(); d.profile = r.str();
             int v = d.protocolVersion;
-            if (v >= 518 && r.p + 36 <= m.length) { d.uniqueId = new String(m, r.p, 36, StandardCharsets.UTF_8); r.p += 36; }
-            if (v >= 769 && r.p < m.length) d.devCategory = r.u8();
-            if (v >= 771 && r.p < m.length) d.compression = r.u8();
-            if (v >= 771 && r.p < m.length) d.serviceCount = r.u8();
+            if (SapVersion.hasUniqueId(v) && r.p + 36 <= m.length) { d.uniqueId = new String(m, r.p, 36, StandardCharsets.UTF_8); r.p += 36; }
+            if (SapVersion.hasDeviceCategory(v) && r.p < m.length) d.devCategory = r.u8();
+            if (SapVersion.hasCompressionFields(v) && r.p < m.length) d.compression = r.u8();
+            if (SapVersion.hasCompressionFields(v) && r.p < m.length) d.serviceCount = r.u8();
             return d;
         }
 
@@ -124,8 +124,8 @@ public final class SapMessages {
             if (uniqueId != null) {
                 byte[] u = Arrays.copyOf(uniqueId.getBytes(StandardCharsets.UTF_8), 36); w.raw(u);
             }
-            if (trailer && protocolVersion >= 769) w.u8(Math.max(devCategory, 0));
-            if (trailer && protocolVersion >= 771) w.u8(Math.max(compression, 0)).u8(Math.max(serviceCount, 0));
+            if (trailer && SapVersion.hasDeviceCategory(protocolVersion)) w.u8(Math.max(devCategory, 0));
+            if (trailer && SapVersion.hasCompressionFields(protocolVersion)) w.u8(Math.max(compression, 0)).u8(Math.max(serviceCount, 0));
             return w.bytes();
         }
         private static String cap32(String x) { return x.length() > 32 ? x.substring(0, 32) : x; }
@@ -161,7 +161,7 @@ public final class SapMessages {
         public List<Integer> tlvs;
 
         public static boolean isLite(int configCode) { return configCode >= 1 && configCode <= 3; }
-        public boolean lite() { return isLite(configCode) && version >= 1025; }
+        public boolean lite() { return isLite(configCode) && SapVersion.shortLengths(version); }
         static boolean hasId(int t) { return t == 2 || t == 20 || t == 21; }
 
         public static TlvPd parse(byte[] m) {
@@ -367,7 +367,7 @@ public final class SapMessages {
      *  (2) or the version is 513. There is NO fragment byte in the transport body —
      *  fragmentation is in bits 0-1 of the per-message header byte (SapFragments). */
     public static boolean hasSeq(int qos, int version, int tlMode) {
-        return qos == SapProtocol.QOS_RELIABILITY_ENABLE && (version == 513 || (tlMode & 2) == 2);
+        return qos == SapProtocol.QOS_RELIABILITY_ENABLE && (version == SapVersion.FIXED_FRAMING || (tlMode & 2) == 2);
     }
     public static byte[] wrapData(boolean seqOn, int seq, byte[] data) {
         W w = new W();

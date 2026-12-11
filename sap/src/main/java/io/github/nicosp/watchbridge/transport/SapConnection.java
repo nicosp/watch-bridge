@@ -184,7 +184,7 @@ public class SapConnection {
 
     public boolean needsAuth() { return !SapProtocol.skipAuth(version, peerAuthMode); }
     /** WSM protocol version the blob must use (Common.set_protocol_version). */
-    public int authProtocolVersion() { return version < SapProtocol.AUTH_V2_MIN_VERSION ? 1 : 2; }
+    public int authProtocolVersion() { return SapVersion.authProtocol(version); }
 
     private static final int SEC_REQUEST = 0x10, SEC_RESPONSE = 0x11, SEC_CONFIRM = 0x12, SEC_INIT = 0x20;
 
@@ -222,7 +222,7 @@ public class SapConnection {
         // The reserved session must exist before the reader runs: a watch can send its
         // capability query in the same instant the framed phase starts, and a frame on a
         // session we don't know yet is dropped ("data on unknown session 1020").
-        Session cap = version >= SapProtocol.CAP_RESERVED_MIN_VERSION ? registerReservedCapability() : null;
+        Session cap = SapVersion.reservedCapabilitySession(version) ? registerReservedCapability() : null;
         Thread r = new Thread(this::readerLoop, "sap-reader-" + watchAddr);
         r.setDaemon(true); r.start();
         if (cap != null) startReservedCapability(cap);
@@ -485,7 +485,7 @@ public class SapConnection {
                 if (!asked.isEmpty() && !containsIgnoreCase(asked, svc.profile)) continue;
                 // From version 774 Samsung sets bit 2 (socket support) on every record whose app
                 // supports sockets, the default (SACapabilityUtils.formServiceCapabilityParams).
-                int roleByte = svc.role | (version >= SapProtocol.CAP_ROLE_FLAGS_MIN_VERSION ? SapProtocol.CAP_ROLE_SOCKET : 0);
+                int roleByte = svc.role | (SapVersion.capabilityRoleFlags(version) ? SapProtocol.CAP_ROLE_SOCKET : 0);
                 ours.services.add(new CapService(svc.agentId, svc.profile, svc.aspVersion, roleByte, svc.connTimeout));
             }
             if (!ours.services.isEmpty()) providers.add(ours);
@@ -740,7 +740,7 @@ public class SapConnection {
 
     private static final SecureRandom RNG = new SecureRandom();
     /** Samsung SASession.generateUniqueId: random 1..limit, unused; ids above the limit are reserved. */
-    static int sessionIdLimit(int version) { return version >= 771 ? 992 : version >= 770 ? 1021 : 1022; }
+    static int sessionIdLimit(int version) { return SapVersion.sessionIdLimit(version); }
     private int freeSessionId() {
         int limit = sessionIdLimit(version);
         if (sessions.size() >= limit) throw new IllegalStateException("no free SAP session");
@@ -761,8 +761,8 @@ public class SapConnection {
     }
     /** The phone's WSM identity. Samsung (SAFrameworkAccessory.getLocalAddress): from version 770
      *  its own peer id, the same string as in its peer description; below that its Bluetooth address. */
-    public String wsmLocalIdentity() { return version >= 770 ? localUniqueId() : phoneAddr; }
-    public String wsmRemoteIdentity() { String id = peerUniqueId(); return (version >= 770 && id != null && !id.trim().isEmpty()) ? id.trim() : watchAddr; }
+    public String wsmLocalIdentity() { return SapVersion.wsmUsesUniqueIds(version) ? localUniqueId() : phoneAddr; }
+    public String wsmRemoteIdentity() { String id = peerUniqueId(); return (SapVersion.wsmUsesUniqueIds(version) && id != null && !id.trim().isEmpty()) ? id.trim() : watchAddr; }
     public String peerFlavour() { return peer == null ? null : peer.flavour; }
     public int peerAuthMode() { return peerAuthMode; }
     public void close() throws Exception {

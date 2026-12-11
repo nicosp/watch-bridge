@@ -11,6 +11,7 @@ import android.os.Environment;
 import android.provider.Settings;
 import android.util.Log;
 
+import io.github.nicosp.watchbridge.services.Hex;
 import io.github.nicosp.watchbridge.services.AlarmCodec;
 import io.github.nicosp.watchbridge.services.CalendarCodec;
 import io.github.nicosp.watchbridge.services.ContactsCodec;
@@ -233,10 +234,5 @@ final class WatchActions implements WatchRouter.Actions {
         } catch (Exception ignored) {}
     }
     private static String trim(String s) { return s == null ? "" : (s.length() > 200 ? s.substring(0, 200) + "…" : s); }
-    private static String hex(byte[] b, int max) {
-        if (b == null) return "";
-        StringBuilder s = new StringBuilder();
-        for (int i = 0; i < Math.min(b.length, max); i++) s.append(String.format("%02x", b[i]));
-        return b.length > max ? s + "…" : s.toString();
-    }
+    private static String hex(byte[] b, int max) { return b == null ? "" : Hex.of(b, max) + (b.length > max ? "…" : ""); }
 }

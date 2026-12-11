@@ -113,7 +113,7 @@ public final class PeerHandshake {
         if (!expectConfirm) rep.trailer = false;            // Samsung flavour 0 (legacy chain)
         l.write(rep.toBytes());
         Result r = classicResult(p, rep, expectConfirm ? "classic" : "legacy+classic");
-        if (expectConfirm && p.protocolVersion >= 769) {
+        if (expectConfirm && SapVersion.classicConfirm(p.protocolVersion)) {
             byte[] f = l.read(confirmWaitMs);
             if (f == null) log.accept("no success confirmation (9) from watch; continuing");
             else if (f.length > 0 && (f[0] & 0xFF) == SUCCESS) log.accept("watch confirmed peer description (9)");
@@ -137,7 +137,7 @@ public final class PeerHandshake {
         PeerDescription neg = w.reply(product, manufacturer, name, "SWatch", uniqueId, serviceCount);   // same min() rules
         Result r = classicResult(w, neg, "classic(phone-initiated)");
         r.role = 2;
-        if (w.protocolVersion >= 769) l.write(new byte[]{ SUCCESS });
+        if (SapVersion.classicConfirm(w.protocolVersion)) l.write(new byte[]{ SUCCESS });
         return r;
     }
 
@@ -153,7 +153,7 @@ public final class PeerHandshake {
     // ---------------------------------------------------------------- TLV / 2.x
     private Result acceptProbe2x(Link l, byte[] m) throws IOException {
         TlvPd probe = TlvPd.parse(m);
-        if (probe.version < 512) {
+        if (!SapVersion.supported(probe.version)) {
             l.write(result(4, 3)); throw new Rejected("watch protocol version " + probe.version + " too old", true);
         }
         TlvPd offer = own(2);
@@ -185,7 +185,7 @@ public final class PeerHandshake {
             l.write(result(4, 3));
             throw new Rejected(liteReason(w.configCode), true);
         }
-        if (w.version < 512) { l.write(result(4, 3)); throw new Rejected("watch protocol version " + w.version + " too old", true); }
+        if (!SapVersion.supported(w.version)) { l.write(result(4, 3)); throw new Rejected("watch protocol version " + w.version + " too old", true); }
         Neg n = negotiate(w, w.version);
         l.write(result(4, 0));                                   // Samsung accepts regardless of mode mismatch
         if (!n.ok) log.accept("warning: watch's link modes differ from ours; using negotiated values");
@@ -195,7 +195,7 @@ public final class PeerHandshake {
     // ---------------------------------------------------------------- TLV / 3.3
     private Result acceptProbe33(Link l, byte[] m) throws IOException {
         TlvPd probe = TlvPd.parse(m);
-        if (probe.version < 512) {
+        if (!SapVersion.supported(probe.version)) {
             l.write(result(22, 1)); throw new Rejected("watch protocol version " + probe.version + " too old", true);
         }
         l.write(result(22, 3));                                  // no cached record -> ask for a full offer
@@ -210,7 +210,7 @@ public final class PeerHandshake {
     private Result acceptOffer33(Link l, byte[] m) throws IOException {
         TlvPd w = TlvPd.parse(m);
         if (TlvPd.isLite(w.configCode)) throw new Rejected(liteReason(w.configCode), true);
-        if (w.version < 512) throw new Rejected("watch protocol version " + w.version + " too old", true);
+        if (!SapVersion.supported(w.version)) throw new Rejected("watch protocol version " + w.version + " too old", true);
         Neg n = negotiate(w, w.version);
         n.pd.type = 21;
         l.write(n.pd.toBytes());
@@ -224,7 +224,7 @@ public final class PeerHandshake {
     /** Samsung s0.i.h (cases 2..4): min() numerics, counter-offer list, mode ANDs. */
     Neg negotiate(TlvPd w, int peerVersion) {
         Neg n = new Neg(); TlvPd a = own(3); n.pd = a;
-        a.version = (a.version > peerVersion && peerVersion >= 512) ? peerVersion : a.version;
+        a.version = (a.version > peerVersion && SapVersion.supported(peerVersion)) ? peerVersion : a.version;
         if (a.clMode != w.clMode) { if (w.clMode == 1) n.ok = false; a.clMode = 0; }
         if (a.tlMode != w.tlMode) { a.tlMode &= w.tlMode; if (a.tlMode != w.tlMode) n.ok = false; }
         if (a.authMode != w.authMode) { a.authMode &= w.authMode; if (a.authMode != w.authMode) n.ok = false; }

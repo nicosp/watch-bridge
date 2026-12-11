@@ -13,6 +13,8 @@ import java.util.concurrent.LinkedBlockingQueue;
 
 import io.github.nicosp.watchbridge.transport.SapConnection;
 
+import io.github.nicosp.watchbridge.services.Hex;
+
 /**
  * Raw SAP frame capture for diagnostics: "<ms> <in|out> <len> <hex>" per frame, into
  * files/watch-data/frames-<time>.txt (exported with Export diagnostics). Off by default: plain frames
@@ -56,7 +58,7 @@ final class FrameRecorder implements SapConnection.FrameTap {
     @Override public void frame(boolean outgoing, byte[] b) {
         if (stopped) return;
         StringBuilder s = new StringBuilder(b.length * 2 + 32).append(System.currentTimeMillis()).append(outgoing ? " out " : " in  ").append(b.length).append(' ');
-        for (byte x : b) { s.append(Character.forDigit((x >> 4) & 15, 16)).append(Character.forDigit(x & 15, 16)); }
+        s.append(Hex.of(b));
         q.offer(s.append('\n').toString());                                   // never block the link
     }
 }

@@ -22,6 +22,8 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipInputStream;
 
+import io.github.nicosp.watchbridge.services.Hex;
+
 /**
  * Samsung's WSM library (libwsm2.so + libwsm2_jni.so), which most watches need before they talk to
  * the phone. A build can bundle it (app/build-app.sh with Samsung's APK), or it is built without it
@@ -143,11 +145,8 @@ final class WsmLibrary {
         return null;
     }
     static String sha256(byte[] b) {
-        try {
-            StringBuilder s = new StringBuilder();
-            for (byte x : MessageDigest.getInstance("SHA-256").digest(b)) s.append(String.format("%02x", x));
-            return s.toString();
-        } catch (Exception e) { throw new IllegalStateException(e); }
+        try { return Hex.of(MessageDigest.getInstance("SHA-256").digest(b)); }
+        catch (Exception e) { throw new IllegalStateException(e); }
     }
     private static byte[] readAll(InputStream in, int max) throws IOException {
         ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[65536]; int n;

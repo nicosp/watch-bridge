@@ -51,7 +51,7 @@ public final class SapProtocol {
     // shouldSkipSecurity(version, authMode) == (version >= 1025 && authMode == 0)
     public static final byte AUTH_MODE_NONE = 0;   // no WSM handshake required
     public static final byte AUTH_MODE_SECURE = 3; // WSM handshake required
-    public static final int VERSION_SKIP_SECURITY_MIN = 1025;
+    public static final int VERSION_SKIP_SECURITY_MIN = SapVersion.SHORT_LENGTHS;
 
     public static boolean shouldSkipSecurity(int version, int authMode) {
         return version >= VERSION_SKIP_SECURITY_MIN && authMode == AUTH_MODE_NONE;
@@ -72,7 +72,7 @@ public final class SapProtocol {
     public static final int PEER_DESC_RESPONSE = 6;   // phone -> watch
     /** auth protocol v2 (phone INIT/commitment first) from this peer version up;
      *  below it v1 (watch sends REQUEST first). SASecurityManager.authorise. */
-    public static final int AUTH_V2_MIN_VERSION = 773;
+    public static final int AUTH_V2_MIN_VERSION = SapVersion.AUTH_V2;
 
     // Phone's own classic peer description (Samsung s0.i.g case 1, s0.b ctor for RFCOMM)
     public static final int PHONE_PROTOCOL_VERSION = 1025, PHONE_SW_VERSION = 513, PHONE_CONFIG_CODE = 2;
@@ -83,18 +83,18 @@ public final class SapProtocol {
 
     /** Effective version (s0.i.e): lowered to the peer's if peer is lower and >= 512. */
     public static int negotiateVersion(int peerVersion) {
-        return (peerVersion < PHONE_PROTOCOL_VERSION && peerVersion >= 512) ? peerVersion : PHONE_PROTOCOL_VERSION;
+        return (peerVersion < PHONE_PROTOCOL_VERSION && SapVersion.supported(peerVersion)) ? peerVersion : PHONE_PROTOCOL_VERSION;
     }
     /** Security gate (I.g line 134): skip if version <= 512, or v>=1025 && authMode==0. */
     public static boolean skipAuth(int version, int authMode) {
-        return version <= 512 || shouldSkipSecurity(version, authMode);
+        return version <= SapVersion.MIN_SUPPORTED || shouldSkipSecurity(version, authMode);
     }
 
     /** CRC rule (SAConnection.setCrcEnabled / reconfigureConnection). */
-    public static boolean crcEnabled(int version, int clMode) { return version == 513 || clMode == 1; }
+    public static boolean crcEnabled(int version, int clMode) { return version == SapVersion.FIXED_FRAMING || clMode == 1; }
     /** Length-field size after reconfigure: 1 byte iff version>=1025 && CSDU<=256. */
     public static int lengthSize(int version, int csdu) {
-        return (version < 1025 || csdu < 0 || csdu > 256) ? 2 : 1;
+        return (!SapVersion.shortLengths(version) || csdu < 0 || csdu > 256) ? 2 : 1;
     }
 
     // Sessions / control
@@ -105,13 +105,13 @@ public final class SapProtocol {
     public static final int CAP_QUERY = 1, CAP_RESPONSE = 2;
     /** From version 771 capability discovery runs on this reserved session, which both sides set up
      *  without a connection request (Samsung SACapabilityManager.createReservedSession, QoS 4). */
-    public static final int CAP_RESERVED_SESSION = 1020, CAP_RESERVED_MIN_VERSION = 771;
+    public static final int CAP_RESERVED_SESSION = 1020, CAP_RESERVED_MIN_VERSION = SapVersion.COMPRESSION_FIELDS;
     /** Capability query type for the selective sync (Samsung getServiceCapabilityParams(.., 3, 1, ..)). */
     public static final int CAP_QUERY_SYNC = 3;
     /** Component id of a placeholder record for a profile the answering side doesn't have (Samsung createDummyRecord). */
     public static final int CAP_DUMMY_COMPONENT = 65280;
     /** Role byte flags in a discovery answer, from this version on: bit 2 socket support, bit 3 message exchange. */
-    public static final int CAP_ROLE_FLAGS_MIN_VERSION = 774, CAP_ROLE_SOCKET = 4, CAP_ROLE_MEX = 8;
+    public static final int CAP_ROLE_FLAGS_MIN_VERSION = SapVersion.CAP_ROLE_FLAGS, CAP_ROLE_SOCKET = 4, CAP_ROLE_MEX = 8;
 
     // Control frames (frameType=1)
     public static final int CTRL_IMMEDIATE_ACK = 0, CTRL_BLOCK_ACK = 1, CTRL_NAK = 2;

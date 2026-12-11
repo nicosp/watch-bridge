@@ -61,16 +61,7 @@ public final class FrameDecoder {
         return fs;
     }
 
-    static byte[] hex(String s) {
-        if ((s.length() & 1) != 0) throw new IllegalArgumentException("odd hex length");
-        byte[] b = new byte[s.length() / 2];
-        for (int i = 0; i < b.length; i++) {
-            int hi = Character.digit(s.charAt(2 * i), 16), lo = Character.digit(s.charAt(2 * i + 1), 16);
-            if (hi < 0 || lo < 0) throw new IllegalArgumentException("bad hex");
-            b[i] = (byte) (hi << 4 | lo);
-        }
-        return b;
-    }
+    static byte[] hex(String s) { return Hex.parse(s); }
 
     // ---- options and output -----------------------------------------------------
     public boolean fullHex, verbose, routerOn = true; public String profileFilter;
@@ -129,7 +120,7 @@ public final class FrameDecoder {
                 + ", authentication " + (peer.needsAuth() ? "required" : "skipped"));
 
         // From version 771 discovery runs on reserved session 1020, opened by no request (FINDINGS §71).
-        if (peer.version >= SapProtocol.CAP_RESERVED_MIN_VERSION)
+        if (SapVersion.reservedCapabilitySession(peer.version))
             sessions.put(SapProtocol.CAP_RESERVED_SESSION, new Sess(SapProtocol.CAP_RESERVED_SESSION, SapProtocol.CAP_CHANNEL,
                     SapProtocol.QOS_RELIABILITY_DISABLE, SapProtocol.CAP_PROFILE, SapProtocol.CAP_AGENT_ID, SapProtocol.CAP_AGENT_ID));
 
@@ -144,7 +135,7 @@ public final class FrameDecoder {
             auth.add(dir(f) + " " + secName(f.b));
         }
         if (!auth.isEmpty()) {
-            int v = peer.version < SapProtocol.AUTH_V2_MIN_VERSION ? 1 : 2;
+            int v = SapVersion.authProtocol(peer.version);
             o.println("WSM authentication (protocol v" + v + "): " + String.join(", ", auth));
         } else if (peer.needsAuth()) o.println("WSM authentication: expected but not in the recording");
 
@@ -347,15 +338,7 @@ public final class FrameDecoder {
         byte[] out = Arrays.copyOf(head, head.length + text.length);
         System.arraycopy(text, 0, out, head.length, text.length); return out;
     }
-    static byte[] unhex(String h) {
-        if (h.length() % 2 != 0) return null;
-        byte[] b = new byte[h.length() / 2];
-        for (int i = 0; i < b.length; i++) {
-            int hi = Character.digit(h.charAt(2 * i), 16), lo = Character.digit(h.charAt(2 * i + 1), 16);
-            if (hi < 0 || lo < 0) return null; b[i] = (byte) (hi << 4 | lo);
-        }
-        return b;
-    }
+    static byte[] unhex(String h) { return Hex.parseOrNull(h); }
     /** What Watch Bridge does with one message from the watch: the recorded calls and replies, and
      *  "error: ..." if the router threw. Used by FixtureReplayTests; prints nothing. */
     public List<String> replay(String profile, byte[] payload) {
@@ -489,12 +472,7 @@ public final class FrameDecoder {
         for (int i = from; i < b.length; i++) { int c = b[i] & 0xFF; if (c < 0x20 && c != '\n' && c != '\r' && c != '\t') bad++; }
         return bad * 20 <= b.length - from;
     }
-    static String hexOf(byte[] b, int max) {
-        StringBuilder s = new StringBuilder();
-        for (int i = 0; i < b.length && i < max; i++) s.append(String.format("%02x", b[i]));
-        if (b.length > max) s.append("... (").append(b.length).append(" B, -x for all)");
-        return s.toString();
-    }
+    static String hexOf(byte[] b, int max) { return Hex.of(b, max) + (b.length > max ? "... (" + b.length + " B, -x for all)" : ""); }
 
     void summary() {
         o.println("\nSummary:");

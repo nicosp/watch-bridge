@@ -8,6 +8,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
+import io.github.nicosp.watchbridge.services.Hex;
 import io.github.nicosp.watchbridge.services.EcgProtocol;
 import io.github.nicosp.watchbridge.services.WatchFaces;
 import io.github.nicosp.watchbridge.services.ReminderSync;
@@ -32,8 +33,8 @@ import org.json.JSONObject;
  *       --es profile /system/calendar --es json '{"msgId":"..."}'
  */
 public final class DebugInject extends BroadcastReceiver {
-    static byte[] unhex(String h) { h = h.replaceAll("[^0-9a-fA-F]", ""); byte[] b = new byte[h.length() / 2]; for (int i = 0; i < b.length; i++) b[i] = (byte) Integer.parseInt(h.substring(2 * i, 2 * i + 2), 16); return b; }
-    static String hexOf(byte[] b, int max) { StringBuilder s = new StringBuilder(); for (int i = 0; i < b.length && i < max; i++) s.append(String.format("%02x", b[i] & 0xFF)); if (b.length > max) s.append("... (").append(b.length).append(" bytes)"); return s.toString(); }
+    static byte[] unhex(String h) { return Hex.parseLenient(h); }
+    static String hexOf(byte[] b, int max) { return Hex.of(b, max) + (b.length > max ? "... (" + b.length + " bytes)" : ""); }
     private static final String TAG = "WBInject";
     @Override public void onReceive(Context ctx, Intent i) {
         if (i.hasExtra("crash")) {                                       // --es crash main|event|show: test CrashLog and reports

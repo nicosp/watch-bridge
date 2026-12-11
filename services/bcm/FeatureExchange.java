@@ -34,8 +34,7 @@ public final class FeatureExchange {
         public Record(int main, int sub, int type, byte[] data) { this.main = main; this.sub = sub; this.type = type; this.data = data; }
         public String text() { return new String(data, StandardCharsets.UTF_8); }
         @Override public String toString() {
-            StringBuilder h = new StringBuilder(); for (byte b : data) h.append(String.format("%02x", b));
-            return main + "/" + sub + "/" + type + (data.length > 0 ? " " + h : "");
+            return main + "/" + sub + "/" + type + (data.length > 0 ? " " + Hex.of(data) : "");
         }
     }
 
