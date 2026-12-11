@@ -168,6 +168,23 @@ Pairing is by `sequence_num`: a RESPONSE echoes the REQUEST's number
    (`SP/sync/protocolstrategy/HealthServiceMessageActionStrategy.java:340-345`).
    After connecting, the phone sends whatever is queued (`HealthSAgent.sendDataToGear`).
    It sends **no fixed hello**.
+
+   **On a Galaxy Watch3 (R850XXU1DWK2), 2026-12-11:** the watch's health service
+   (`SHealthServiceCommon`) opens the connection itself, about 7 s after the link comes up
+   (`SAP.cpp: Connect`). Watch Bridge used to open it from the phone as soon as discovery
+   finished, which collided with the watch's own attempt on every connect:
+   * the watch's attempt failed (`SAPNotiOnServiceCreateConfirm: Connection Failed :
+     wStatusCode[7]`, sometimes `[1]`);
+   * its error handling reset the health connection (`TerminateServiceConnection: Reset
+     Connection`), once or twice;
+   * when the watch accepted our connection before that reset, what we sent next couldn't
+     be decrypted. The watch's WSM log dumps its history, and the health service gets a
+     0-byte payload or "parsing is faild". This happened 4 times on 2026-12-11, losing our
+     capability answer or our replies to the watch's sync requests.
+
+   Watch Bridge now lets the watch open it, as Samsung's phone does unless it has something
+   queued. If the watch hasn't opened it 20 s after discovery, the phone does
+   (`SapService.openAfterMs`).
 2. **Capability exchange** (JSON `SACapability`, `SP/datainfo/SACapability.java:12-44`):
    * Watch asks the manager: if `capability_type` is set and `receiver ==
      "wearable_manager"`, the plugin itself answers `RESPONSE_CAPABILITY`

@@ -539,7 +539,12 @@ public class SapConnection {
     private void connectConsumerServices() throws Exception {
         for (SapService svc : services) {
             if (svc.role != SapProtocol.ROLE_CONSUMER || !svc.initiate) continue;
-            openConsumer(svc);
+            if (svc.openAfterMs <= 0) { openConsumer(svc); continue; }
+            timers.schedule(() -> {                                      // the watch usually opens it first
+                if (!running || isServiceConnected(svc) || opening.containsKey(openKey(svc))) return;
+                Log.i(T, "the watch has not opened " + svc.profile + " in " + svc.openAfterMs / 1000 + " s: opening it");
+                try { openConsumer(svc); } catch (Exception e) { Log.w(T, "open " + svc.profile + ": " + e); }
+            }, svc.openAfterMs, TimeUnit.MILLISECONDS);
         }
     }
     private void openConsumer(SapService svc) throws Exception {
