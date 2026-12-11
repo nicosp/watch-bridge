@@ -209,6 +209,7 @@ public class WatchService extends Service {
         List<SapService> services = new ArrayList<>(SapService.defaults());
         if (!EcgConsent.active(this)) services.removeIf(sv -> sv.profile.equals(EcgProtocol.PROFILE));
         SapConnection c = new SapConnection(watchAddr, phoneAddr, services);
+        c.setManufacturer(Compat.hostVendor(this));                     // the same vendor as the host manager's (null: this phone's)
         if (Compat.frameCapture(this)) c.setFrameTap(FrameRecorder.start(this));   // before the first byte (handshake + auth)
         c.setGated(CaptureConfig.FORCE_AUTH_MODE, CaptureConfig.PEER_VERSION_OFFSET, CaptureConfig.PEER_AUTHMODE_OFFSET);
         c.setLengthSizeOverride(CaptureConfig.LENGTH_SIZE_OVERRIDE);
@@ -342,7 +343,8 @@ public class WatchService extends Service {
         Log.i(TAG, "feature exchange: watch sent " + in + (FeatureExchange.succeeded(in, bcmV2(c)) ? " (complete)" : ""));
         FeatureExchange.PhoneInfo me = new FeatureExchange.PhoneInfo();
         me.platformVersion = String.valueOf(Build.VERSION.SDK_INT);
-        me.manufacturer = Build.MANUFACTURER;
+        String vendor = Compat.hostVendor(this);
+        me.manufacturer = vendor != null ? vendor : Build.MANUFACTURER;   // the same vendor as the host manager's
         byte[] rep = FeatureExchange.replies(in, me);
         if (rep == null) return;
         try { c.send(svc, svc.channelId, rep, false); Log.i(TAG, "feature exchange: answered " + FeatureExchange.parse(rep)); }

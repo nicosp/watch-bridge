@@ -117,6 +117,9 @@ public class SapConnection {
         this.forceAuthMode = forceAuthMode; this.peerAuthOff = peerAuthOffset;
     }
     public void setLengthSizeOverride(int n) { this.lengthOverride = n; }
+    /** The manufacturer in the phone's peer description; null: this phone's (Build.MANUFACTURER). */
+    public void setManufacturer(String m) { this.manufacturer = m; }
+    private volatile String manufacturer;
 
     // ---------------------------------------------------------------- link setup
     /** Phone connects OUT to the watch ("nudge" service). */
@@ -163,7 +166,7 @@ public class SapConnection {
     /** Peer-description handshake for every watch generation (see PeerHandshake).
      *  Throws PeerHandshake.Rejected (with .permanent) when the watch can't be served. */
     public void exchangePeerDescription() throws Exception {
-        String mfr = Build.MANUFACTURER == null ? "generic" : Build.MANUFACTURER;
+        String mfr = manufacturer != null ? manufacturer : Build.MANUFACTURER == null ? "generic" : Build.MANUFACTURER;
         String id = localUniqueId();
         PeerHandshake hs = new PeerHandshake("WatchBridge", mfr, "WatchBridge", id, phoneAddr, services.size() + 2)
                 .setLog(m -> Log.i(T, m));

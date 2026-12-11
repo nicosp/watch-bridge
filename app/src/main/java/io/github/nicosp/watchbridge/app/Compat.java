@@ -20,6 +20,7 @@ final class Compat {
         // (services/ecg/ECG.md). So "samsung" is the default; "Google" is what a Pixel reports. Takes
         // effect at the next connection. Stored as the value's index, so values are only appended
         // (the key "vendor" replaced "host_vendor", whose order differed: see p()).
+        // Also sent as the manufacturer in the SAP peer description and the bcmservice feature exchange.
         { "vendor", "Phone maker told to the watch (next connection)", "samsung", "this phone's", "Google" },
     };
     private static SharedPreferences p(Context c) {

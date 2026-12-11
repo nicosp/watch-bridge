@@ -65,12 +65,17 @@ The phone answers every request record in one payload (`DB:937-943`):
 |---|---|---|
 | 1/1 platform name | `"Android"` | `DB:754-776` |
 | 1/2 platform version | SDK level as text | `DB:778-800` |
-| 1/3 manufacturer | `Build.MANUFACTURER` | `DB:802-829` |
+| 1/3 manufacturer | `Build.MANUFACTURER` (Samsung); Watch Bridge: the "Phone maker told to the watch" setting, "samsung" by default | `DB:802-829` |
 | 1/4 PDU version | `"1.5"` | `DB:831-855` |
 | 2/1 Bluetooth version | one byte, the local Bluetooth version | `DB:857-859` |
 | 2/2 Bluetooth address | the adapter address as text | `DB:861-893` |
 | 2/4 class of device | `CC BB AA`, a fixed value | `DB:94-96` |
 | 2/5 supported services | bitmask: 1 BLE autoconnect, 2 auto-lock, 4 power save, 8 random LE address (Bluetooth 5 only) | `DB:895-905` |
+
+The Galaxy Watch3 keeps the manufacturer (weconnd `wc_device_set_manufacturer`, saved in
+`file/private/weconn/connected_manufacturer`). `wc_device_is_other_manufacturer_using_android`
+(an Android phone whose manufacturer, upper-cased, isn't `SAMSUNG`) changes one thing seen so far:
+what the watch does when the link drops while the call-audio (HFP) link is still up.
 
 Watch Bridge sends Bluetooth version 5, supported services 7, and an empty address (a normal
 app cannot read the adapter address). It does not answer `2/6` or `6/2`, and the watch carried on
