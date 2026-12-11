@@ -23,6 +23,7 @@ import io.github.nicosp.watchbridge.services.MessagesCodec;
 import io.github.nicosp.watchbridge.services.MusicControlCodec;
 import io.github.nicosp.watchbridge.services.NotificationCodec;
 import io.github.nicosp.watchbridge.services.SaCallCodec;
+import io.github.nicosp.watchbridge.services.CycleSync;
 import io.github.nicosp.watchbridge.services.ShealthSync;
 import io.github.nicosp.watchbridge.services.VoiceMemoCodec;
 import io.github.nicosp.watchbridge.services.WatchRouter;
@@ -174,15 +175,23 @@ final class WatchActions implements WatchRouter.Actions {
     @Override public String countryIso() { return Locale.getDefault().getCountry().toLowerCase(Locale.ROOT); }
     @Override public void healthRecords(List<ShealthSync.Rec> recs, ShealthSync.Sync raw) {
         HealthBridge.onSyncRecords(ctx, recs);
+        CycleBridge.fromWatch(ctx, raw);
         if (!raw.tables.isEmpty()) {
             StringBuilder b = new StringBuilder();                     // names and row counts only, never values
             for (Map.Entry<String, List<JSONObject>> t : raw.tables.entrySet()) b.append(b.length() == 0 ? "" : ", ").append(t.getKey()).append(" x").append(t.getValue().size());
             handled("watch health tables: " + b);
         }
-        for (String table : raw.tables.keySet())                       // keep every table raw too (stress, oxygen, ...)
-            dump("health-table-" + table, raw.tables.get(table).toString().getBytes(StandardCharsets.UTF_8));
+        for (String table : raw.tables.keySet())                       // keep every table raw too (stress, oxygen, ...), not cycle data
+            if (!CycleSync.isCycleTable(table)) dump("health-table-" + table, raw.tables.get(table).toString().getBytes(StandardCharsets.UTF_8));
     }
     @Override public void healthSyncComplete() { handled("watch health sync complete"); }
+    /** Told to the watch in the capability answer; the cycle tables are read now for the sync that follows. */
+    @Override public boolean cycleTracking() { boolean on = CycleBridge.active(ctx); if (on) CycleBridge.refresh(ctx, false, true); return on; }
+    @Override public void cycleMessage(String body) {
+        Long day = CycleSync.startPeriodDay(body);
+        if (day != null) { handled("watch: period started"); CycleBridge.periodStarted(ctx, day); }
+        else handled("watch cycle message not used (" + body.length() + " bytes)");
+    }
     @Override public HostManagerSession hostManagerSession() { return WatchService.hostManagerSession(); }
     @Override public HmFraming.Reader hostManagerReader() { return WatchService.hostManagerReader(); }
     /** "Open the phone app" in the watch's ECG or blood-pressure app: a shealthmonitor:// link for

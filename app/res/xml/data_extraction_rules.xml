@@ -15,6 +15,7 @@
         <exclude domain="file" path="bp/"/>
         <exclude domain="file" path="bp-calibration/"/>
         <exclude domain="sharedpref" path="bp.xml"/>
+        <exclude domain="sharedpref" path="cycle.xml"/>
         <exclude domain="sharedpref" path="wsm_session_keys.xml"/>
         <exclude domain="file" path="watch-data/"/>
         <exclude domain="file" path="crashes/"/>
@@ -26,6 +27,7 @@
         <exclude domain="file" path="bp/"/>
         <exclude domain="file" path="bp-calibration/"/>
         <exclude domain="sharedpref" path="bp.xml"/>
+        <exclude domain="sharedpref" path="cycle.xml"/>
         <exclude domain="sharedpref" path="wsm_session_keys.xml"/>
         <exclude domain="file" path="watch-data/"/>
         <exclude domain="file" path="crashes/"/>

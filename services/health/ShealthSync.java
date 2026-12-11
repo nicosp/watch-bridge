@@ -67,7 +67,9 @@ public final class ShealthSync {
     }
 
     /** Samsung Health's RESPONSE_CAPABILITY (W/capability/a.java builder). */
-    public static String capabilityResponse(int shealthVersion, int sdkInt, String countryIso) {
+    public static String capabilityResponse(int shealthVersion, int sdkInt, String countryIso) { return capabilityResponse(shealthVersion, sdkInt, countryIso, false); }
+    /** cycle: announce cycle tracking (tracker_feature.cycle_message, CycleSync), which the watch's Women's Health needs. */
+    public static String capabilityResponse(int shealthVersion, int sdkInt, String countryIso, boolean cycle) {
         try {
             JSONObject c = new JSONObject();
             c.put("protocol_version", 4.51); c.put("shealth_version", shealthVersion);
@@ -89,6 +91,7 @@ public final class ShealthSync {
             tf.put("sleep_message", new JSONObject().put("sleep_message_version", 1001));
             tf.put("wm_caloric_balance", new JSONObject().put("formula", "dcn"));
             tf.put("daily_activity", new JSONObject().put("support", false));
+            if (cycle) tf.put("cycle_message", CycleSync.capability());
             c.put("tracker_feature", tf);
             c.put("config", new JSONObject().put("os", "android").put("os_version", String.valueOf(sdkInt)).put("country_iso", countryIso == null ? "" : countryIso));
             c.put("wearable_message", new JSONObject().put("message_version", 5.03).put("message_support", true).put("message_compression", true)
@@ -181,11 +184,21 @@ public final class ShealthSync {
         } catch (Exception e) { throw new RuntimeException(e); }
     }
     /** Our (empty) SYNC_DATA after the watch asks REQUEST_DATA: nothing from the phone, last chunk. */
-    public String emptySyncDataBody(String phoneModel, long now) {
+    public String emptySyncDataBody(String phoneModel, long now) { return syncDataBody(phoneModel, now, null, null); }
+    /**
+     * Tables the phone sends the watch (cycle tracking), set by the app; null or empty: none.
+     * They go in every SYNC_DATA the phone sends after the watch's REQUEST_DATA.
+     */
+    public volatile Map<String, JSONArray> phoneTables;
+    /** Our SYNC_DATA with tables (null: none); modules = request_module_list ("CYCLE" after a cycle change), or null. */
+    public String syncDataBody(String phoneModel, long now, Map<String, JSONArray> tables, String modules) {
         try {
             JSONObject di = deviceInfo(phoneModel).put("start_time", now).put("end_time", now).put("is_last_chunk", true);
+            JSONObject mi = new JSONObject().put("action", "SYNC_DATA");
+            if (modules != null) { di.put("request_module_list", modules); mi.put("request_module_list", modules); }
             JSONArray a = new JSONArray().put(new JSONObject().put("device_info", new JSONArray().put(di)))
-                .put(new JSONObject().put("message_info", new JSONArray().put(new JSONObject().put("action", "SYNC_DATA"))));
+                .put(new JSONObject().put("message_info", new JSONArray().put(mi)));
+            if (tables != null) for (Map.Entry<String, JSONArray> t : tables.entrySet()) a.put(new JSONObject().put(t.getKey(), t.getValue()));
             return wrap("SYNC_REQUEST", a);
         } catch (Exception e) { throw new RuntimeException(e); }
     }
@@ -247,7 +260,7 @@ public final class ShealthSync {
         h.responseEnvelope = response(req, older ? olderResponseBody(s == null ? "PARSING_ERROR" : "SUCCESS_REQUEST")
                                                  : responseBody(action, s == null ? "PARSING_ERROR" : "SUCCESS", phoneModel));
         if (s != null && "SYNC_DATA".equals(action) && s.lastChunk) h.syncComplete = true;
-        if (!older && s != null && "REQUEST_DATA".equals(action)) h.followUpRequest = request(emptySyncDataBody(phoneModel, now));   // Samsung follows with its SYNC_DATA
+        if (!older && s != null && "REQUEST_DATA".equals(action)) h.followUpRequest = request(syncDataBody(phoneModel, now, phoneTables, null));   // Samsung follows with its SYNC_DATA
         return h;
     }
     /** Protocol below 4.51: {"SYNC_RESPONSE":"<result>"}, or the bare string when wm_body_key is false. */

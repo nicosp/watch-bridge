@@ -15,3 +15,7 @@ EcgHealthConnect *
 # Blood pressure to Health Connect (Android 14, API 34): BpHealthConnect.write returns early unless
 # BpHealthConnect.available(), which checks SDK_INT >= 34 first; nothing else in it is called elsewhere.
 BpHealthConnect *
+
+# Cycle tracking with Health Connect (Android 14, API 34): every CycleBridge entry point returns
+# early unless CycleBridge.active(), which checks available() (SDK_INT >= 34) first.
+CycleBridge *

@@ -3,6 +3,7 @@ package io.github.nicosp.watchbridge.app;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.DatePickerDialog;
 import android.app.NotificationManager;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
@@ -36,6 +37,7 @@ import android.widget.*;
 import io.github.nicosp.watchbridge.R;
 import io.github.nicosp.watchbridge.services.HostManagerSession;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -88,6 +90,16 @@ public class MainActivity extends Activity {
             .setEnabled(HealthBridge.available(this));
         if (!HealthBridge.available(this))
             Ui.note(this, root, getString(R.string.main_health_unavailable));
+        cycleSwitch = Ui.switchRow(this, root, getString(R.string.main_cycle), CycleBridge.on(this), on -> {
+            if (on && !CycleBridge.permitted(this)) { cycleSwitch.setChecked(false); requestPermissions(CycleBridge.toRequest(), REQ_CYCLE); return; }
+            CycleBridge.set(this, on);
+            if (on) askIfNoHistory(); });
+        cycleSwitch.setEnabled(CycleBridge.available(this));
+        Ui.button(this, root, getString(R.string.main_cycle_log), v -> {
+            if (!CycleBridge.active(this)) { Ui.toast(this, getString(R.string.main_cycle_log_off)); return; }
+            askPeriodStart(false);
+        });
+        Ui.note(this, root, getString(R.string.main_cycle_note));
         Ui.note(this, root, getString(R.string.main_changes_apply));
 
         Ui.header(this, root, getString(R.string.main_send_to_watch));
@@ -106,6 +118,7 @@ public class MainActivity extends Activity {
         Ui.note(this, root, getString(R.string.main_where_files));
 
         setContentView(scroll);
+        if (getIntent().getBooleanExtra(EXTRA_CYCLE_ASK, false)) askPeriodStart(true);
         String dbg = getIntent().getStringExtra("debug_associate");      // tests and Developer options: open the system dialog
         if (dbg != null) associate(dbg.equals("name") ? null : dbg);
         if (getIntent().getBooleanExtra("request_permissions", false)) {   // Developer options: one by one
@@ -302,7 +315,32 @@ public class MainActivity extends Activity {
         "android.permission.health.WRITE_ACTIVE_CALORIES_BURNED", "android.permission.health.WRITE_EXERCISE",
         "android.permission.health.WRITE_SLEEP", "android.permission.health.WRITE_DISTANCE",
         "android.permission.health.WRITE_FLOORS_CLIMBED", "android.permission.health.WRITE_OXYGEN_SATURATION" };
-    private static final int REQ_HEALTH = 13, REQ_TASKS = 14;
+    private static final int REQ_HEALTH = 13, REQ_TASKS = 14, REQ_CYCLE = 15;
+    /** From the "your watch needs your last period start" notice. */
+    static final String EXTRA_CYCLE_ASK = "cycle_ask";
+    @Override protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        if (i.getBooleanExtra(EXTRA_CYCLE_ASK, false)) askPeriodStart(true);
+    }
+    /** Cycle tracking just turned on: with no period in Health Connect, ask for the last one. */
+    private void askIfNoHistory() {
+        CycleBridge.hasHistory(this, has -> { if (!has) runOnUiThread(() -> { if (!isFinishing()) askPeriodStart(true); }); });
+    }
+    /** The date picker for a period start; first: explain that the watch needs one (with Skip). */
+    private void askPeriodStart(boolean first) {
+        if (!CycleBridge.active(this)) return;
+        LocalDate today = LocalDate.now();
+        DatePickerDialog d = new DatePickerDialog(this, (dp, y, mo, day) -> {
+            LocalDate picked = LocalDate.of(y, mo + 1, day);
+            CycleBridge.periodStarted(this, picked.toEpochDay());
+            Ui.toast(this, getString(R.string.main_cycle_logged, picked.toString()));
+        }, today.getYear(), today.getMonthValue() - 1, today.getDayOfMonth());
+        d.getDatePicker().setMaxDate(System.currentTimeMillis());
+        if (first) { d.setTitle(R.string.cycle_ask_title); d.setMessage(getString(R.string.cycle_ask_dialog)); }
+        d.setButton(DatePickerDialog.BUTTON_NEGATIVE, getString(first ? R.string.cycle_ask_skip : android.R.string.cancel), (x, y) -> {});
+        d.show();
+    }
+    private Switch cycleSwitch;
 
     // ---------------------------------------------------------------- reminders need Tasks.org
     private Switch reminderSwitch;
@@ -336,6 +374,11 @@ public class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
         super.onRequestPermissionsResult(req, perms, res);
+        if (req == REQ_CYCLE) {
+            if (CycleBridge.permitted(this)) { CycleBridge.set(this, true); if (cycleSwitch != null) cycleSwitch.setChecked(true); askIfNoHistory(); }
+            else Ui.toast(this, getString(R.string.main_cycle_denied));
+            return;
+        }
         if (req == REQ_HEALTH) {
             boolean any = false;
             for (int r : res) any |= r == PackageManager.PERMISSION_GRANTED;

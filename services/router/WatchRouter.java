@@ -69,6 +69,10 @@ public final class WatchRouter {
         /** Decoded watch history rows (+ the raw tables, for anything we don't map). */
         default void healthRecords(List<ShealthSync.Rec> recs, ShealthSync.Sync raw) {}
         default void healthSyncComplete() {}
+        /** Cycle tracking is on: announced to the watch (CycleSync). */
+        default boolean cycleTracking() { return false; }
+        /** The watch's message to the cycle receiver, decoded (e.g. set_start_period). */
+        default void cycleMessage(String body) {}
         /** Host manager: per-watch session + reassembly (null = just log, the old behaviour). */
         default HostManagerSession hostManagerSession() { return null; }
         default HmFraming.Reader hostManagerReader() { return null; }
@@ -388,7 +392,7 @@ public final class WatchRouter {
                 ShealthSync sh = actions.healthReportInstalled() ? actions.shealthSync() : null;
                 if (sh == null) { actions.healthMessage(k, json); break; }   // Samsung Health role off: keep it
                 sh.onCapability(json);                                      // we are Samsung Health: answer, then ask for data
-                replier.reply(P_PEDOMETER, utf8b(ShealthSync.capabilityResponse(actions.healthVersionCode(), actions.sdkInt(), actions.countryIso())));
+                replier.reply(P_PEDOMETER, utf8b(ShealthSync.capabilityResponse(actions.healthVersionCode(), actions.sdkInt(), actions.countryIso(), actions.cycleTracking())));
                 if (sh.phoneRequestsSupported()) replier.reply(P_PEDOMETER, utf8b(sh.request(sh.requestDataBody(actions.phoneModel()))));
                 break;
             }
@@ -396,6 +400,11 @@ public final class WatchRouter {
                 ShealthSync sh = actions.healthReportInstalled() ? actions.shealthSync() : null;
                 ShealthSync.Envelope e = ShealthSync.parseEnvelope(json);
                 if (sh == null || e == null) { actions.healthMessage(k, json); break; }
+                if (CycleSync.isCycleMessage(e)) {                          // "period started" on the watch: no reply (as Samsung Health)
+                    if (actions.cycleTracking()) actions.cycleMessage(ShealthSync.decodeBody(e.body));
+                    else actions.ignored(P_PEDOMETER, "cycle message with cycle tracking off");
+                    break;
+                }
                 if ("REQUEST".equals(e.message) || "REQUEST_ONLY".equals(e.message)
                         || e.message.endsWith("REMOTE_REQUEST")) {
                     ShealthSync.Handled h = sh.onWatchRequest(e, actions.phoneModel(), System.currentTimeMillis());

@@ -422,6 +422,16 @@
     <string name="ecg_pdf_scale">25 mm/s, 10 mm/mV, lead I; 10 seconds per row.</string>
     <!-- blood pressure (services/bp/BP.md), beta -->
     <string name="main_bp">Blood pressure (beta)</string>
+    <string name="main_cycle">Cycle tracking on the watch (beta)</string>
+    <string name="main_cycle_note">Women\'s Health on the watch, with your periods kept in Health Connect (shared with cycle apps that use it). Watch Bridge estimates only your next periods, from the average of your recent cycles: no fertile window or ovulation. It is an estimate, not a method of contraception. Needs the full health sync on.</string>
+    <string name="main_cycle_log">Log a period start…</string>
+    <string name="main_cycle_log_off">Turn cycle tracking on first (it needs the full health sync on).</string>
+    <string name="main_cycle_logged">Period start %1$s saved in Health Connect and sent to the watch.</string>
+    <string name="cycle_ask_title">When did your last period start?</string>
+    <string name="cycle_ask_text">Your watch\'s Women\'s Health needs it to estimate your next period. Tap to enter it.</string>
+    <string name="cycle_ask_dialog">Health Connect has no period yet. Watch Bridge counts your next period from this day (28 days until you have logged more cycles).</string>
+    <string name="cycle_ask_skip">Skip</string>
+    <string name="main_cycle_denied">Cycle tracking stays off: Watch Bridge needs Health Connect permission for periods.</string>
     <string name="bp_title">Blood pressure (beta)</string>
     <string name="bp_cal_title">Calibrate blood pressure (beta)</string>
     <string name="bp_beta">Beta, untested: Watch Bridge\'s blood-pressure support was written from how Samsung\'s phone app works and has not yet been tried with a real watch and cuff. It may not work, and the watch may refuse some steps.</string>
