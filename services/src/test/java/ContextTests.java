@@ -56,6 +56,10 @@ public class ContextTests extends Checks {
         ok("other schemes refused", target("{\"msgId\":\"context-websearch-req\",\"url\":\"intent://x#Intent;end\"}").equals("NONE")
             && target("{\"msgId\":\"context-websearch-req\",\"url\":\"file:///sdcard/x\"}").equals("NONE"));
         ok("empty url -> none", target("{\"msgId\":\"context-websearch-req\",\"url\":\" \"}").equals("NONE"));
+        Request m = ContextCodec.parse(u("{\"msgId\":\"context-registermotion-req\",\"timeout\":30,\"eventFilter\":[\"motion-smart-relay\"]}"));
+        ok("motion request: timeout and events", m.timeout == 30 && m.events.size() == 1 && m.events.get(0).equals(ContextCodec.SMART_RELAY));
+        ok("timeout as a string", ContextCodec.parse(u("{\"msgId\":\"x\",\"timeout\":\"30\"}")).timeout == 30);
+        ok("motion event bytes", s(ContextCodec.motionEvent()).equals("{\"msgId\":\"context-motionevent-ind\",\"event\":\"motion-smart-relay\"}"));
         ok("motion request has no target", target("{\"msgId\":\"context-registermotion-req\"}").equals("NONE"));
     }
 }

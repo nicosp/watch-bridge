@@ -2,6 +2,8 @@
 package io.github.nicosp.watchbridge.services;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 import org.json.JSONArray;
@@ -20,7 +22,7 @@ public final class ContextCodec {
         WEB_REQ = "context-websearch-req", WEB_RSP = "context-websearch-rsp",
         MOTION_REQ = "context-registermotion-req", MOTION_RSP = "context_registermotion-rsp",
         UNMOTION_REQ = "context-unregistermotion-req", UNMOTION_RSP = "context_unregistermotion-rsp",
-        UNKNOWN = "unknown";
+        MOTION_IND = "context-motionevent-ind", SMART_RELAY = "motion-smart-relay", UNKNOWN = "unknown";
     /** Samsung's reason codes (SAContextModel.ProfileRspCode). */
     public static final String SUCCESS = "success", ERROR_IN_JSON = "error-in-json", ERROR_NO_MATCHING = "error-no-matching",
         ERROR_ILLEGAL = "error-illegal-message", ERROR_UNKNOWN = "error-unknown";
@@ -38,6 +40,8 @@ public final class ContextCodec {
     /** One message from the watch. msgId is lower-cased like Samsung's ProfileMessage.getMessage. */
     public static final class Request {
         public String msgId = UNKNOWN, name, type, url; public long itemId = -1; public boolean badJson;
+        /** context-registermotion-req: the events asked for, and how long to watch (s; -1 = not given). */
+        public final List<String> events = new ArrayList<>(); public int timeout = -1;
     }
 
     public static Request parse(byte[] payload) {
@@ -49,6 +53,9 @@ public final class ContextCodec {
             // SAContextModel.RequestType.getType: '_' -> '-', lower case
             if (o.has("type")) r.type = o.getString("type").replace('_', '-').toLowerCase(Locale.US);
             if (o.has("url")) r.url = o.getString("url");
+            if (o.has("timeout")) r.timeout = Integer.parseInt(o.get("timeout").toString().trim());
+            JSONArray ev = o.optJSONArray("eventFilter");
+            if (ev != null) for (int i = 0; i < ev.length(); i++) r.events.add(ev.getString(i));
             JSONArray extra = o.optJSONArray("extraData");
             if (extra != null) for (int i = 0; i < extra.length(); i++) {
                 JSONObject e = extra.optJSONObject(i);
@@ -69,6 +76,11 @@ public final class ContextCodec {
             case UNMOTION_REQ: return UNMOTION_RSP;
             default: return UNKNOWN;
         }
+    }
+
+    /** The phone was picked up (SAContextModelImpl.MotionEventNotification: msgId, event). */
+    public static byte[] motionEvent() {
+        return ("{\"msgId\":\"" + MOTION_IND + "\",\"event\":\"" + SMART_RELAY + "\"}").getBytes(StandardCharsets.UTF_8);
     }
 
     /** SAContextModel.ResponseMessage.toJSON: msgId, result, reason. */

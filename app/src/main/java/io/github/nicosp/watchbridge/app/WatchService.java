@@ -414,6 +414,15 @@ public class WatchService extends Service {
     }
     private BroadcastReceiver settingsReceiver;
 
+    /** The smart relay switch changed: tell a connected watch (mgr-smartrelay-req). */
+    static void smartRelayChanged() {
+        WatchService w = sInstance; if (w == null) return;
+        HostManagerSession hm = w.hmSession; SapConnection sc = w.conn;
+        if (hm == null || sc == null) return;
+        List<HostManagerSession.Out> outs = hm.smartRelayChanged();
+        if (!outs.isEmpty()) w.router.execute(() -> { try { w.routerFor(sc).hostManagerSend(outs); } catch (Exception e) { Log.w(TAG, "smart relay: " + e); } });
+    }
+
     private boolean refused;                                           // Android refused the foreground start
     /** Shows the ongoing notice; false (and stops the service) when Android refuses it. */
     private boolean startForegroundNotice() {

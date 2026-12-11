@@ -87,6 +87,9 @@ public class MainActivity extends Activity {
         }
         Ui.switchRow(this, root, getString(R.string.main_quiet_notifications), Features.forwardQuiet(this), on -> {
             Features.set(this, Features.QUIET_NOTIFICATIONS, on); NotificationForwarder.optionsChanged(this); });
+        Ui.switchRow(this, root, getString(R.string.main_smart_relay), Features.smartRelay(this), on -> {
+            Features.set(this, Features.SMART_RELAY, on); WatchService.smartRelayChanged(); });
+        Ui.note(this, root, getString(R.string.main_smart_relay_note));
         Ui.switchRow(this, root, getString(R.string.main_health_full), Features.healthFull(this), on -> Features.set(this, Features.HEALTH_FULL, on))
             .setEnabled(HealthBridge.available(this));
         if (!HealthBridge.available(this))

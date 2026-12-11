@@ -54,6 +54,9 @@ public final class WatchRouter {
         void stopRinging();
         /** "Open on phone" (/system/context): open the target; returns ContextCodec.SUCCESS or a reason code. */
         default String openOnPhone(ContextCodec.Target target) { return ContextCodec.ERROR_NO_MATCHING; }
+        /** Smart relay: tell the watch (ContextCodec.motionEvent) if the phone is picked up within seconds; false = can't. */
+        default boolean smartRelay(int seconds) { return false; }
+        default void smartRelayStop() {}
         void hostManager(String msgId, String json);
         void pedometer(byte[] raw);
         /** Health: report Samsung Health as installed in our capability answer (+ the versionCode to claim). */
@@ -349,10 +352,17 @@ public final class WatchRouter {
                 actions.declined(P_CONTEXT, "open on phone: nothing on this phone for " + (r.name != null ? r.name : "the request"));
             } else code = actions.openOnPhone(t);
         } else if (ContextCodec.MOTION_REQ.equals(r.msgId)) {
-            // "smart relay" needs Samsung's own pick-up motion sensor: declined
-            code = ContextCodec.ERROR_NO_MATCHING;
-            actions.declined(P_CONTEXT, "smart relay (pick up the phone to continue) is not supported");
+            // smart relay: Samsung's 30 s window plus one second (SAContextMotionListener.handleTimer)
+            if (!r.events.contains(ContextCodec.SMART_RELAY)) {
+                code = ContextCodec.ERROR_NO_MATCHING;
+                actions.declined(P_CONTEXT, "open on phone: motion events " + r.events + " are not supported");
+            } else if (actions.smartRelay(r.timeout > 0 ? r.timeout + 1 : 31)) code = ContextCodec.SUCCESS;
+            else {
+                code = ContextCodec.ERROR_NO_MATCHING;
+                actions.declined(P_CONTEXT, "smart relay is off on this phone");
+            }
         } else if (ContextCodec.UNMOTION_REQ.equals(r.msgId)) {
+            actions.smartRelayStop();
             code = ContextCodec.SUCCESS;
         } else {
             // Samsung answers anything else (context-registerevent-req too) this way

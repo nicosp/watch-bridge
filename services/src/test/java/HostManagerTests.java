@@ -12,7 +12,7 @@ public class HostManagerTests extends Checks {
     static byte[] u(String s) { return s.getBytes(StandardCharsets.UTF_8); }
     static final String MAC = "34:14:5F:00:11:22";
 
-    static final class Host implements HostManagerSession.Host {
+    static class Host implements HostManagerSession.Host {
         public String phoneBtMac() { return "AA:BB:CC:DD:EE:FF"; } public String phoneBtName() { return "Pixel & Co"; } public String model() { return "Pixel 9"; }
         public String release() { return "17"; } public String display() { return "BP1A"; } public int sdk() { return 37; } public String resolution() { return "1080x2400"; }
         public String manufacturer() { return "Google"; } public String locale() { return "en_GB"; } public TimeZone zone() { return TimeZone.getTimeZone("Europe/Athens"); }
@@ -76,6 +76,14 @@ public class HostManagerTests extends Checks {
         ok("ready_for_restore_res -> CONNECTED", x.hm.state == HostManagerSession.State.CONNECTED);
         ok("then time zone, date/time, 12/24", x.idx("mgr_sync_time_zone_req") >= n && x.sent.get(x.idx("mgr_sync_time_zone_req")).replace("\\/", "/").contains("\"data\":\"Europe/Athens\"")   // Android's org.json escapes "/" (as Samsung's app does)
             && x.idx("mgr_only_sync_date_time_req") > 0 && x.sent.get(x.idx("mgr_sync_time_1224_time")).contains("\"data\":\"24\""));
+        int relayIdx = x.idx("mgr-smartrelay-req");
+        ok("then smart relay off, plain (no support on this host)", relayIdx > 0 && !x.secure.get(relayIdx) && x.sent.get(relayIdx).contains("\"value\":\"off\""));
+        ok("smart relay switch while connected -> mgr-smartrelay-req", x.hm.smartRelayChanged().size() == 1);
+        ok("device status says smartrelay false", x.hm.hostStatusXml().contains("<smartrelay>false</smartrelay>"));
+        HostManagerSession relay = new HostManagerSession(MAC, new Host() {
+            public boolean smartRelaySupported() { return true; } public boolean smartRelayOn() { return true; } });
+        ok("supported: device status says smartrelay true", relay.hostStatusXml().contains("<smartrelay>true</smartrelay>"));
+        ok("not connected: nothing sent on a switch change", relay.smartRelayChanged().isEmpty());
         ok("then initial-done: apps, widgets (feature on), clocks order", x.idx("mgr_apps_order_req") > 0 && x.idx("mgr_widgets_order_req") > 0 && x.idx("mgr_clocks_order_req") > 0);
         int si = x.idx("mgr_sync_init_setting_req");
         ok("then sync_init_setting_req SECURE with timezone/locale/24h", si > 0 && x.secure.get(si) && x.sent.get(si).contains("\"isfrominitial\":true")

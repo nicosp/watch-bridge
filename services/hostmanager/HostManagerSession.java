@@ -41,6 +41,9 @@ public final class HostManagerSession {
         int batteryPercent(); int dataNetwork(); long[] ntp(); String hmVersion();
         /** A phone app's versionCode, or -1 if it isn't installed (mgr_validate_hostpackage_req). */
         int packageVersion(String pkg);
+        /** Smart relay ("open on phone" by picking the phone up, services/context/CONTEXT.md): offered, and turned on. */
+        default boolean smartRelaySupported() { return false; }
+        default boolean smartRelayOn() { return false; }
     }
     /** One outgoing message. */
     public static final class Out { public final String json; public final boolean secure;
@@ -230,7 +233,7 @@ public final class HostManagerSession {
                     break;
                 }
                 state = State.CONNECTED;
-                out.addAll(timeSync()); out.addAll(initialDone()); break;
+                out.addAll(timeSync()); out.addAll(initialDone()); out.add(smartRelay()); break;
             case "mgr_sync_init_setting_res":
                 watchSettings = o;
                 if (oobe) { if (state == State.OOBE_EXCHANGE) state = State.OOBE_WAIT_USER; break; }   // data exchange done: the user confirms
@@ -365,6 +368,7 @@ public final class HostManagerSession {
                 }
                 break;
             }
+            case "mgr-smartrelay-res": break;                            // the watch's ack of mgr-smartrelay-req
             default: break;                                              // unknown: ignored, as the plugin
         }
         return out;
@@ -490,6 +494,14 @@ public final class HostManagerSession {
     public List<Out> phoneLocaleChanged() {
         List<Out> out = new ArrayList<>();
         if (isUp()) out.add(msg(false, "mgr_only_sync_locale_req", "data", host.locale()));
+        return out;
+    }
+    /** Smart relay on or off on the watch (db/wms/smart_relay), as Samsung's "Auto open apps on phone"
+     *  (BroadcastUtil.setAutoOpenAppsOnPhoneSetMessage): plain, hyphenated msgId, "on"/"off". */
+    private Out smartRelay() { return msg(false, "mgr-smartrelay-req", "value", host.smartRelaySupported() && host.smartRelayOn() ? "on" : "off"); }
+    public List<Out> smartRelayChanged() {
+        List<Out> out = new ArrayList<>();
+        if (isUp()) out.add(smartRelay());
         return out;
     }
     /** Connected: a normal connect, or first-time setup that has finished on this link (OOBE.md: then normal-mode handling). */
@@ -665,7 +677,7 @@ public final class HostManagerSession {
         el(b, "swVersion", host.display()); el(b, "salesCode", ""); el(b, "countryCode", ""); el(b, "MCC", ""); el(b, "MNC", "");
         el(b, "SDKVersion", String.valueOf(host.sdk())); el(b, "Resolution", host.resolution());
         b.append("<deviceFeature>");
-        String[][] f = { {"telephony","true"}, {"messaging","true"}, {"tablet","false"}, {"vendor", host.manufacturer()}, {"smartrelay","false"},
+        String[][] f = { {"telephony","true"}, {"messaging","true"}, {"tablet","false"}, {"vendor", host.manufacturer()}, {"smartrelay", String.valueOf(host.smartRelaySupported())},
             {"safetyassistance","false"}, {"autolock","false"}, {"support.callforward","false"}, {"support.callforward.multisim","false"},
             {"support.callforward.primary","false"}, {"support.callforward.carrier","open"}, {"support.callforward.primarynum","none"},
             {"support.doublepressing.lastapp","true"}, {"support.texttemplate.default.vp1","true"}, {"support.app.nodisplay","true"},

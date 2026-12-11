@@ -262,7 +262,7 @@ The `data` XML has these values (`R:hm-HostDevice` `HostDevice.java` `requestGet
 
 * `telephony` and `messaging` are `"true"`.
 * `tablet` and `vendor` (`samsung` / `samsungMass` / `samsungGED` / manufacturer; `HostDevice.java getVendor`).
-* `smartrelay`, `safetyassistance`, `autolock`.
+* `smartrelay`, `safetyassistance`, `autolock`. Watch Bridge reports `smartrelay` true while "Open on phone" is on, and turns it on or off with `mgr-smartrelay-req` (context/CONTEXT.md, smart relay).
 * `phonenumber` (optional).
 * `support.ime.wordstransfer`.
 * `support.callforward` (`"true"`), `support.callforward.multisim` (`"false"`), `.primary` (`"false"`), `.carrier` (`"open"`), `.primarynum` (`"none"`). These are the defaults the code uses when no CF table matches.

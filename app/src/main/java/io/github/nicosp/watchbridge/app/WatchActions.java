@@ -110,6 +110,8 @@ final class WatchActions implements WatchRouter.Actions {
     @Override public void calendarUpdateAcked() { CalendarBridge.acked(); }
     @Override public void camera(byte[] message) { CameraBridge.onMessage(ctx, this, message); }
     @Override public String openOnPhone(ContextCodec.Target target) { return ContextLauncher.open(ctx, target); }
+    @Override public boolean smartRelay(int seconds) { return Features.smartRelay(ctx) && SmartRelay.start(ctx, seconds); }
+    @Override public void smartRelayStop() { SmartRelay.stop(); }
     @Override public void ecg(byte[] message) { EcgBridge.onMessage(ctx, message); }
     @Override public void bp(byte[] message) { BpBridge.onMessage(ctx, message); }
     @Override public void calendarOpenEvent(long id, long start, long end) { CalendarBridge.open(ctx, id, start, end); }

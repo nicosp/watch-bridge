@@ -24,6 +24,9 @@ public class WatchRouterTests extends Checks {
         public void declined(String p, String what) { ev.add("declined:" + p); }
         public void sendRejectMessage(String n, String t) { ev.add("rejectmsg:" + n + ":" + t); }
         public String contactName(String n) { return "+30999".equals(n) ? "Ann" : null; }
+        boolean relay = true;
+        public boolean smartRelay(int s) { ev.add("relay:" + s); return relay; }
+        public void smartRelayStop() { ev.add("relay-stop"); }
         public String openOnPhone(ContextCodec.Target t) { ev.add("open:" + t); return t.kind == ContextCodec.Kind.APP && t.text.equals("org.example.gone") ? ContextCodec.ERROR_NO_MATCHING : ContextCodec.SUCCESS; }
         public boolean startRinging(String time) { ev.add("ring:" + time); return canRing; }
         public void stopRinging() { ev.add("stop"); }
@@ -194,9 +197,13 @@ public class WatchRouterTests extends Checks {
         w.route(WatchRouter.P_CONTEXT, u("{\"msgId\":\"context-launchapplication-req\",\"name\":\"wallet\",\"type\":\"detail-view\"}"));
         ok("Samsung-only app -> ignored, error-no-matching", r.last().equals("declined:/system/context") && r.replies.get(r.replies.size() - 1).endsWith("\"reason\":\"error-no-matching\"}"));
         w.route(WatchRouter.P_CONTEXT, u("{\"msgId\":\"context-registermotion-req\",\"timeout\":30,\"eventFilter\":[\"motion-smart-relay\"]}"));
-        ok("smart relay declined with Samsung's underscore msgId", r.last().equals("declined:/system/context") && r.replies.get(r.replies.size() - 1).equals("/system/context {\"msgId\":\"context_registermotion-rsp\",\"result\":\"failure\",\"reason\":\"error-no-matching\"}"));
+        ok("smart relay watched for 31 s, success with Samsung's underscore msgId", r.last().equals("relay:31") && r.replies.get(r.replies.size() - 1).equals("/system/context {\"msgId\":\"context_registermotion-rsp\",\"result\":\"success\",\"reason\":\"none\"}"));
+        r.relay = false; w.route(WatchRouter.P_CONTEXT, u("{\"msgId\":\"context-registermotion-req\",\"eventFilter\":[\"motion-smart-relay\"]}"));
+        ok("smart relay off -> declined, error-no-matching", r.last().equals("declined:/system/context") && r.replies.get(r.replies.size() - 1).endsWith("\"result\":\"failure\",\"reason\":\"error-no-matching\"}"));
+        r.relay = true; w.route(WatchRouter.P_CONTEXT, u("{\"msgId\":\"context-registermotion-req\",\"timeout\":30,\"eventFilter\":[\"motion-shake\"]}"));
+        ok("other motion -> declined", r.last().equals("declined:/system/context"));
         w.route(WatchRouter.P_CONTEXT, u("{\"msgId\":\"context-unregistermotion-req\"}"));
-        ok("unregister -> success", r.replies.get(r.replies.size() - 1).equals("/system/context {\"msgId\":\"context_unregistermotion-rsp\",\"result\":\"success\",\"reason\":\"none\"}"));
+        ok("unregister -> stop + success", r.ev.get(r.ev.size() - 1).equals("relay-stop") && r.replies.get(r.replies.size() - 1).equals("/system/context {\"msgId\":\"context_unregistermotion-rsp\",\"result\":\"success\",\"reason\":\"none\"}"));
         w.route(WatchRouter.P_CONTEXT, u("{\"msgId\":\"context-registerevent-req\",\"event-filter\":[]}"));
         ok("registerevent -> unknown / error-illegal-message (as Samsung)", r.replies.get(r.replies.size() - 1).equals("/system/context {\"msgId\":\"unknown\",\"result\":\"failure\",\"reason\":\"error-illegal-message\"}"));
         w.route(WatchRouter.P_CONTEXT, u("not json"));

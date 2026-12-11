@@ -67,6 +67,9 @@ final class Features {
     static final String HEALTH_FULL = "health_full_sync";
     /** Forward low-importance (silent) notifications too. Default: off. */
     static final String QUIET_NOTIFICATIONS = "forward_quiet_notifications";
+    /** Smart relay: open the watch's app on the phone when the phone is picked up (needs "Open on phone"). */
+    static final String SMART_RELAY = "smart_relay";
+    static boolean smartRelay(Context c) { return c != null && p(c).getBoolean(SMART_RELAY, false); }
     static boolean forwardQuiet(Context c) { return c != null && p(c).getBoolean(QUIET_NOTIFICATIONS, false); }
     private Features() {}
 
@@ -93,6 +96,7 @@ final class Features {
             b.append(enabled(c, e.getKey()) ? "on  " : "OFF ").append(e.getValue()).append(available(c, e.getKey()) ? "" : " (no Health Connect on this phone)").append('\n');
         b.append(healthFull(c) ? "on  " : "OFF ").append("Health: full history (we act as Samsung Health)\n");
         b.append(forwardQuiet(c) ? "on  " : "OFF ").append("Notifications: include silent ones\n");
+        b.append(smartRelay(c) ? "on  " : "OFF ").append("Open on phone: when the phone is picked up\n");
         if (c != null) b.append(EcgConsent.summary(c)).append(BpConsent.summary(c));
         return b.toString();
     }

@@ -24,7 +24,9 @@ final class AndroidHost implements HostManagerSession.Host {
     private final Context ctx; private final String phoneBtMac;
     AndroidHost(Context ctx, String phoneBtMac) { this.ctx = ctx.getApplicationContext(); this.phoneBtMac = phoneBtMac; }
 
-    @Override public String phoneBtMac() { return phoneBtMac; }                 // what Samsung sends (02:00... on non-Samsung)
+    @Override public String phoneBtMac() { return phoneBtMac; }
+    @Override public boolean smartRelaySupported() { return Features.enabled(ctx, "/system/context"); }
+    @Override public boolean smartRelayOn() { return Features.smartRelay(ctx); }                 // what Samsung sends (02:00... on non-Samsung)
     @Override public String phoneBtName() {
         try { String n = BluetoothAdapter.getDefaultAdapter().getName(); return n != null ? n : "none"; } catch (SecurityException e) { return "none"; }
     }
