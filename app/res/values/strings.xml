@@ -90,6 +90,8 @@
     <string name="diag_check_listener">Notification access</string>
     <string name="diag_check_listener_no_access">Not granted: notifications don\'t reach the watch</string>
     <string name="diag_check_listener_disconnected">Granted, but Android disconnected the listener: notifications don\'t reach the watch until it reconnects</string>
+    <string name="diag_check_call_audio">Call audio (hands-free) to the watch</string>
+    <string name="diag_check_call_audio_detail">Not connected: the watch can\'t make or answer calls. In the phone\'s Bluetooth settings, turn Calls (call audio) on for the watch, or off and on again, or turn Bluetooth off and on</string>
     <string name="diag_check_missing">Missing: %1$s</string>
     <string name="diag_features">Features</string>
     <string name="diag_feature_detail">From the watch %1$s (%2$d) · to the watch %3$s (%4$d)</string>

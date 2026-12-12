@@ -3,6 +3,10 @@ package io.github.nicosp.watchbridge.app;
 import android.Manifest;
 import android.app.ActivityManager;
 import android.app.NotificationManager;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothHeadset;
+import android.bluetooth.BluetoothManager;
+import android.bluetooth.BluetoothProfile;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -33,6 +37,8 @@ import java.util.Map;
  *       kept across restarts;</li>
  *   <li>live checks: a permission or access a feature that is on needs and no longer has, the
  *       notification listener disconnected, battery optimisation or background restrictions;</li>
+ *   <li>call audio: whether Android's hands-free (HFP) link to the connected watch is up; the
+ *       watch refuses calls without it, and Watch Bridge can't connect it itself;</li>
  *   <li>host-manager requests the watch didn't answer, or answered late (RequestTracker).</li>
  * </ul>
  * Shown in Developer options ▸ Health check and added to reports. Never holds message contents.
@@ -154,6 +160,10 @@ final class Diag {
                 !access ? c.getString(R.string.diag_check_listener_no_access) : connected ? null : c.getString(R.string.diag_check_listener_disconnected),
                 access && connected));
         }
+        if (Features.enabled(c, "/system/callhandler")) {
+            Boolean audio = callAudio(c);
+            if (audio != null) out.add(new Check(c.getString(R.string.diag_check_call_audio), c.getString(R.string.diag_check_call_audio_detail), audio));
+        }
         for (Map.Entry<String, String[]> e : NEEDS.entrySet()) {
             if (!Features.enabled(c, e.getKey())) continue;
             if ("/system/watch_pedometer".equals(e.getKey()) && !HealthBridge.available(c)) continue;
@@ -162,6 +172,46 @@ final class Diag {
             out.add(new Check(Features.label(c, e.getKey()), missing.isEmpty() ? null : c.getString(R.string.diag_check_missing, String.join(", ", missing)), missing.isEmpty()));
         }
         return out;
+    }
+    /** Android's hands-free profile, once asked for (callAudio). */
+    private static volatile BluetoothHeadset headset;
+    private static volatile boolean headsetAsked;
+
+    /** Whether call audio (HFP) to the connected watch is up; null when no watch is connected or
+     *  Bluetooth can't be asked. The first call also asks Android for the profile (WatchService does
+     *  that at start); until it arrives the answer is the adapter's: any hands-free device connected. */
+    static Boolean callAudio(Context c) {
+        if (!granted(c, "android.permission.BLUETOOTH_CONNECT")) return null;
+        BluetoothManager bm = c.getSystemService(BluetoothManager.class);
+        BluetoothAdapter a = bm == null ? null : bm.getAdapter();
+        if (a == null || !a.isEnabled()) return null;
+        try {
+            if (!headsetAsked) {
+                headsetAsked = true;
+                a.getProfileProxy(c.getApplicationContext(), new BluetoothProfile.ServiceListener() {
+                    @Override public void onServiceConnected(int profile, BluetoothProfile p) { headset = (BluetoothHeadset) p; }
+                    @Override public void onServiceDisconnected(int profile) { headset = null; headsetAsked = false; }
+                }, BluetoothProfile.HEADSET);
+            }
+            String addr = WatchService.connectedAddress();
+            if (addr == null) return null;
+            BluetoothHeadset h = headset;
+            if (h != null) return h.getConnectionState(a.getRemoteDevice(addr)) == BluetoothProfile.STATE_CONNECTED;
+            return a.getProfileConnectionState(BluetoothProfile.HEADSET) == BluetoothProfile.STATE_CONNECTED;
+        } catch (SecurityException | IllegalArgumentException e) { return null; }
+    }
+    /** WatchService: the hands-free link to a remembered watch changed; goes to the log (DiagLog). */
+    static void callAudioChanged(int state, int previous) {
+        Log.i(TAG, "call audio (hands-free) to the watch: " + hfpState(previous) + " -> " + hfpState(state));
+    }
+    private static String hfpState(int s) {
+        switch (s) {
+            case BluetoothProfile.STATE_CONNECTED: return "connected";
+            case BluetoothProfile.STATE_CONNECTING: return "connecting";
+            case BluetoothProfile.STATE_DISCONNECTING: return "disconnecting";
+            case BluetoothProfile.STATE_DISCONNECTED: return "disconnected";
+            default: return String.valueOf(s);
+        }
     }
     private static boolean granted(Context c, String p) { return c.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED; }
 

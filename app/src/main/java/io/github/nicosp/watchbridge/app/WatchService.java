@@ -7,6 +7,8 @@ import android.app.NotificationManager;
 import android.app.Service;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothHeadset;
+import android.bluetooth.BluetoothProfile;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -417,13 +419,17 @@ public class WatchService extends Service {
                     onBondChanged(d.getAddress(), i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, -1), i.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, -1));
                 else if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(i.getAction())) startWorker(d.getAddress());
                 else if (BluetoothDevice.ACTION_ACL_DISCONNECTED.equals(i.getAction())) onDisconnected(d.getAddress());
+                else if (BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED.equals(i.getAction()))
+                    Diag.callAudioChanged(i.getIntExtra(BluetoothProfile.EXTRA_STATE, -1), i.getIntExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, -1));
             }
         };
         IntentFilter f = new IntentFilter();
         f.addAction(BluetoothDevice.ACTION_ACL_CONNECTED);
         f.addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED);
         f.addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
+        f.addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED);   // call audio: logged for the health check
         registerReceiver(aclReceiver, f);
+        Diag.callAudio(this);                                              // asks Android for the hands-free profile early
         // Phone time zone / time / locale changed while connected: tell the watch, as Samsung's HostManager does.
         settingsReceiver = new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) {
