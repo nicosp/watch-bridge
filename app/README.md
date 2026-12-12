@@ -11,7 +11,7 @@ service codecs (`../services`) to Android. ARCHITECTURE.md has the overall map.
 | From other apps | `ShareActivity` ("Send to watch" in the share sheet: photos and music, through `MediaPush`) |
 | To the watch | `NotificationForwarder`, `PhoneNotificationListener`, `CallMonitor`, `CalendarBridge`, `ContactsBridge`, `CallLogBridge`, `AlarmMirror`, `WeatherSource`, `MediaPush`, `PeriodicPushes`, `LocationBridge` |
 | Features | `CameraActivity`/`CameraBridge`, `HealthBridge` + `health/`, `Ecg*` (ECG, services/ecg/ECG.md), `PackageInstall`, `WatchFacesActivity`/`FaceCache`, `SmsBridge`, `MediaBridge`/`MediaSaver`, `FindPhoneRinger` |
-| Screens and settings | `MainActivity`, `DeveloperActivity`, `WsmLibraryActivity`, `ReportActivity`, `Features` (per-feature switches), `Compat`, `Ui` |
+| Screens and settings | `MainActivity`, `SettingsActivity`, `DeveloperActivity`, `WsmLibraryActivity`, `ReportActivity`, `Features` (per-feature switches), `Compat`, `Ui` |
 | Diagnostics | `FrameRecorder`, `DiagnosticsExport`, `Report`/`ReportProvider`, `CrashLog`, `DebugInject` (test hook, `adb shell` only) |
 
 Text is in `res/values/strings.xml`; `res/xml/data_extraction_rules.xml` keeps

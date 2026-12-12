@@ -46,7 +46,8 @@ On the phone, in Watch Bridge:
 - [ ] only if you want location sharing: "Allow location" (twice: precise, then all the time);
 - [ ] for the FIRST session you may switch off everything except
       *Watch setup handshake* and *Notifications* to keep it simple (the switches are
-      in ⋮ -> Settings, the handshake one in Developer options; they apply without rebuilding).
+      in Settings, the gear in the title bar; the handshake one in Developer options; they
+      apply without rebuilding).
 
 ## 3. Connect
 - [ ] After setup Watch Bridge connects by itself (Developer options -> Paired watches ->

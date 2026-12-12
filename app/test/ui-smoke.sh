@@ -64,6 +64,19 @@ menu() {
   done
   return 1
 }
+# action <description>: tap a title-bar icon by its description (e.g. the Settings gear); retried as menu
+action() {
+  local i b x1 y1 x2 y2
+  for i in 1 2 3 4; do
+    dump; b="$(grep -oE "content-desc=\"$1\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]" "$WORK/ui.xml" | head -1 | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]$')"
+    if [ -n "$b" ]; then
+      IFS='[],' read -r _ x1 y1 _ x2 y2 _ <<<"$b"
+      adb_ shell input tap $(( (x1 + x2) / 2 )) $(( (y1 + y2) / 2 )); sleep 3; return 0
+    fi
+    sleep $((1 + i))
+  done
+  return 1
+}
 # what's on screen (for a failure message)
 seen() { grep -oE 'text="[^"]+"' "$WORK/ui.xml" | cut -d'"' -f2 | head -12 | paste -sd '|' - | cut -c1-300; }
 top() { local _; for _ in 1 2 3 4; do adb_ shell input swipe $CX $YLO $CX $YBOT 600; done; sleep 1.5; }   # a slow drag: a fast one can land as a tap on small screens
@@ -78,13 +91,14 @@ adb_ shell "am broadcast -n $PKG/.app.DebugInject --es faces ''" >/dev/null 2>&1
 
 # 1. main screen
 home
-check "main screen: title, settings, Watch faces button" "On your watch"
-check "main screen: Watch faces button" 'Watch faces"'
+check "main screen: the Watch section" 'Watch"'
+check "main screen: Watch faces row, with its description" "Choose and arrange the faces on the watch"
 
-# 1b. Settings (from the menu): the switches moved off the main screen
-home; menu "Settings" || failm "Settings: the menu didn't open it (screen: $(seen))"
+# 1b. Settings (the gear in the title bar): the switches, grouped, off the main screen
+home; action "Settings" || failm "Settings: the gear didn't open it (screen: $(seen))"
 sleep 2
-check "Settings: opens with the feature switches" "Features"
+check "Settings: opens with the grouped switches" "Notifications and calls"
+check "Settings: a switch has its description" "Phone notifications show on the watch"
 check "Settings: the voice memo switch is there" "Copy voice memos to the phone automatically" 10
 adb_ shell input keyevent KEYCODE_BACK; sleep 1
 home

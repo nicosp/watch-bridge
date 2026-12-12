@@ -7,12 +7,16 @@ import android.content.res.Configuration;
 import android.content.res.TypedArray;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import io.github.nicosp.watchbridge.R;
 
 import java.util.function.Consumer;
 
@@ -62,6 +66,70 @@ final class Ui {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.setMargins(0, dp(a, 8), 0, dp(a, 8)); root.addView(c, lp); return c;
     }
+    // ---------------------------------------------------------------- lists (main screen, Settings)
+    /** The theme's secondary text colour, for icons and descriptions. */
+    static ColorStateList secondary(Activity a) {
+        TypedArray t = a.obtainStyledAttributes(new int[]{ android.R.attr.textColorSecondary });
+        try { return t.getColorStateList(0); } finally { t.recycle(); }
+    }
+    /** A header and, under it, a panel to hold rows (navRow, setting). */
+    static LinearLayout section(Activity a, LinearLayout root, String title) {
+        header(a, root, title);
+        LinearLayout c = card(a, root, NEUTRAL);
+        c.setPadding(0, dp(a, 4), 0, dp(a, 4));
+        ((LinearLayout.LayoutParams) c.getLayoutParams()).setMargins(0, 0, 0, dp(a, 4));
+        return c;
+    }
+    /** A tappable row: icon, title, a one-line description and a chevron. */
+    static LinearLayout navRow(Activity a, LinearLayout root, int icon, String title, String detail, View.OnClickListener l) {
+        return iconRow(a, root, icon, title, detail, true, l);
+    }
+    /** As navRow, without the chevron: the row acts at once instead of opening something. */
+    static LinearLayout actionRow(Activity a, LinearLayout root, int icon, String title, String detail, View.OnClickListener l) {
+        return iconRow(a, root, icon, title, detail, false, l);
+    }
+    private static LinearLayout iconRow(Activity a, LinearLayout root, int icon, String title, String detail, boolean chevron, View.OnClickListener l) {
+        LinearLayout row = row(a, root, title, detail, 0);
+        ImageView start = new ImageView(a); start.setImageResource(icon); start.setImageTintList(secondary(a));
+        int s = dp(a, 24); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(s, s); lp.setMarginEnd(dp(a, 16));
+        row.addView(start, 0, lp);
+        if (chevron) {
+            ImageView end = new ImageView(a); end.setImageResource(R.drawable.ic_chevron_right); end.setImageTintList(secondary(a));
+            row.addView(end, new LinearLayout.LayoutParams(s, s));
+        }
+        row.setOnClickListener(l);
+        return row;
+    }
+    /** A switch with its title and description; the whole row toggles it. indent: it depends on the
+     *  setting above, and is greyed out while that one is off (setEnabled). */
+    static final class Setting {
+        final LinearLayout row; final Switch sw;
+        Setting(LinearLayout row, Switch sw) { this.row = row; this.sw = sw; }
+        void setEnabled(boolean on) { row.setEnabled(on); sw.setEnabled(on); row.setAlpha(on ? 1f : 0.45f); }
+    }
+    static Setting setting(Activity a, LinearLayout root, String title, String detail, boolean on, boolean indent, Consumer<Boolean> change) {
+        LinearLayout row = row(a, root, title, detail, indent ? dp(a, 20) : 0);
+        Switch sw = new Switch(a); sw.setChecked(on); sw.setContentDescription(title);
+        sw.setOnCheckedChangeListener((x, c) -> change.accept(c));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMarginStart(dp(a, 12)); row.addView(sw, lp);
+        row.setOnClickListener(v -> sw.toggle());
+        return new Setting(row, sw);
+    }
+    /** A clickable horizontal row with a title over a description (null: none), filling the middle. */
+    private static LinearLayout row(Activity a, LinearLayout root, String title, String detail, int indent) {
+        LinearLayout row = new LinearLayout(a); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(a, 56)); row.setPadding(dp(a, 16) + indent, dp(a, 10), dp(a, 16), dp(a, 10));
+        TypedArray t = a.obtainStyledAttributes(new int[]{ android.R.attr.selectableItemBackground });
+        try { row.setBackground(t.getDrawable(0)); } finally { t.recycle(); }
+        LinearLayout text = column(a);
+        TextView tv = new TextView(a); tv.setText(title); tv.setTextSize(16); tv.setTextColor(primary(a)); text.addView(tv);
+        if (detail != null) { TextView d = new TextView(a); d.setText(detail); d.setTextSize(13); d.setTextColor(secondary(a)); text.addView(d); }
+        row.addView(text, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        root.addView(row, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        return row;
+    }
+
     static final int OK = 0x332E7D32, WARN = 0x33F9A825, BAD = 0x33C62828, NEUTRAL = 0x22808080;
 
     static void toast(Activity a, String m) { Toast.makeText(a, m, Toast.LENGTH_LONG).show(); }
@@ -75,8 +143,8 @@ final class Ui {
     static void onExportResult(Activity a, Intent data) {
         if (data == null || data.getData() == null) return;
         new Thread(() -> {
-            try { int n = DiagnosticsExport.write(a, data.getData()); a.runOnUiThread(() -> toast(a, a.getString(io.github.nicosp.watchbridge.R.string.export_done, n))); }
-            catch (Exception e) { a.runOnUiThread(() -> toast(a, a.getString(io.github.nicosp.watchbridge.R.string.export_failed, e.getMessage()))); }
+            try { int n = DiagnosticsExport.write(a, data.getData()); a.runOnUiThread(() -> toast(a, a.getString(R.string.export_done, n))); }
+            catch (Exception e) { a.runOnUiThread(() -> toast(a, a.getString(R.string.export_failed, e.getMessage()))); }
         }).start();
     }
 }

@@ -16,7 +16,10 @@ import android.content.Intent;
 import android.content.IntentSender;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -27,11 +30,13 @@ import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.provider.Settings;
+import android.text.format.DateUtils;
 import android.text.format.Formatter;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.*;
+import android.widget.Button;
 
 import io.github.nicosp.watchbridge.R;
 import io.github.nicosp.watchbridge.services.HostManagerSession;
@@ -42,10 +47,11 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
- * Main screen, for everyday use: a plain-language status, what's still missing in setup, the
- * watch's tools and sending files. The switches live in Settings (SettingsActivity), opened from
- * the overflow menu with the rare and developer tools: setting up a factory-fresh watch, other
- * watches, sending a report, and Developer options (DeveloperActivity).
+ * Main screen, for everyday use: a plain-language status (with Find my watch), what's still
+ * missing in setup, then rows grouped as Watch, Health and Send and receive. The switches live in
+ * Settings (SettingsActivity), behind the gear in the title bar; the overflow menu keeps the rare
+ * and developer tools: setting up a factory-fresh watch, other watches, sending a report, and
+ * Developer options (DeveloperActivity).
  */
 public class MainActivity extends Activity {
     private static final int REQ_ASSOCIATE = 8, REQ_PHOTOS = 9, REQ_MUSIC = 10;
@@ -66,27 +72,33 @@ public class MainActivity extends Activity {
         statusCard = Ui.card(this, root, Ui.NEUTRAL);
         checklist = Ui.column(this); root.addView(checklist);
 
-        Ui.header(this, root, getString(R.string.main_on_your_watch));
-        Ui.button(this, root, getString(R.string.main_watch_faces), v -> startActivity(new Intent(this, WatchFacesActivity.class)));
-        Ui.button(this, root, getString(R.string.main_apps_tiles), v -> startActivity(new Intent(this, AppOrderActivity.class)));
-        Ui.button(this, root, getString(R.string.main_quick_replies), v -> startActivity(new Intent(this, QuickRepliesActivity.class)));
-        Ui.button(this, root, getString(R.string.main_ecg), v -> startActivity(new Intent(this, EcgActivity.class)));
-        Ui.button(this, root, getString(R.string.main_bp), v -> startActivity(new Intent(this, BpActivity.class)));
-        Ui.button(this, root, getString(R.string.main_install), v -> startActivity(new Intent(this, InstallActivity.class)));
-        Ui.button(this, root, getString(R.string.find_watch_title), v -> FindWatch.start(this));
-        cycleSlot = Ui.column(this); root.addView(cycleSlot);              // "Log a period start…" while cycle tracking is on
+        LinearLayout watch = Ui.section(this, root, getString(R.string.main_section_watch));
+        Ui.navRow(this, watch, R.drawable.ic_watch, getString(R.string.main_watch_faces), getString(R.string.main_watch_faces_detail),
+            v -> startActivity(new Intent(this, WatchFacesActivity.class)));
+        Ui.navRow(this, watch, R.drawable.ic_apps, getString(R.string.main_apps_tiles), getString(R.string.main_apps_tiles_detail),
+            v -> startActivity(new Intent(this, AppOrderActivity.class)));
+        Ui.navRow(this, watch, R.drawable.ic_quickreply, getString(R.string.main_quick_replies), getString(R.string.main_quick_replies_detail),
+            v -> startActivity(new Intent(this, QuickRepliesActivity.class)));
+        Ui.navRow(this, watch, R.drawable.ic_install_mobile, getString(R.string.main_install), getString(R.string.main_install_detail),
+            v -> startActivity(new Intent(this, InstallActivity.class)));
 
-        Ui.header(this, root, getString(R.string.main_send_to_watch));
-        Ui.button(this, root, getString(R.string.main_photos), v -> {
+        LinearLayout health = Ui.section(this, root, getString(R.string.main_section_health));
+        Ui.navRow(this, health, R.drawable.ic_ecg_heart, getString(R.string.main_ecg), getString(R.string.main_ecg_detail),
+            v -> startActivity(new Intent(this, EcgActivity.class)));
+        Ui.navRow(this, health, R.drawable.ic_blood_pressure, getString(R.string.main_bp), getString(R.string.main_bp_detail),
+            v -> startActivity(new Intent(this, BpActivity.class)));
+        cycleSlot = Ui.column(this); health.addView(cycleSlot);            // "Log a period start…" while cycle tracking is on
+
+        LinearLayout files = Ui.section(this, root, getString(R.string.main_section_files));
+        Ui.navRow(this, files, R.drawable.ic_photo_library, getString(R.string.main_photos), getString(R.string.main_photos_detail), v -> {
             Intent i = new Intent(MediaStore.ACTION_PICK_IMAGES).putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, 50);
             startActivityForResult(i, REQ_PHOTOS);                          // Photo Picker: no permission needed
         });
-        Ui.button(this, root, getString(R.string.main_music), v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
-            .addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), REQ_MUSIC));
-
-        Ui.header(this, root, getString(R.string.main_voice_memos));
-        Ui.button(this, root, getString(R.string.main_voice_now), v -> { WatchService.voiceMemosNow(); Ui.toast(this, getString(R.string.main_asked_watch)); });
-        Ui.note(this, root, getString(R.string.main_where_files));
+        Ui.navRow(this, files, R.drawable.ic_library_music, getString(R.string.main_music), getString(R.string.main_music_detail),
+            v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), REQ_MUSIC));
+        Ui.actionRow(this, files, R.drawable.ic_mic, getString(R.string.main_voice_memos), getString(R.string.main_voice_detail),
+            v -> { WatchService.voiceMemosNow(); Ui.toast(this, getString(R.string.main_asked_watch)); });
 
         setContentView(scroll);
         if (getIntent().getBooleanExtra(EXTRA_CYCLE_ASK, false)) SettingsActivity.askPeriodStart(this, true);
@@ -101,7 +113,9 @@ public class MainActivity extends Activity {
     @Override protected void onPause() { super.onPause(); ui.removeCallbacks(tick); }
 
     @Override public boolean onCreateOptionsMenu(Menu m) {
-        m.add(0, MENU_SETTINGS, 0, R.string.settings_title);
+        MenuItem settings = m.add(0, MENU_SETTINGS, 0, R.string.settings_title);
+        settings.setIcon(R.drawable.ic_settings).setIconTintList(ColorStateList.valueOf(Color.WHITE));   // the action bar is dark in both themes
+        settings.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
         m.add(0, MENU_NEW_WATCH, 1, R.string.menu_new_watch);
         m.add(0, MENU_WATCHES, 2, R.string.main_watches);
         m.add(0, MENU_REPORT, 3, R.string.menu_report);
@@ -149,7 +163,10 @@ public class MainActivity extends Activity {
             color = Ui.WARN;
         } else if (addr != null && hm != null && hm.connected()) {
             title = getString(R.string.status_connected, name); color = Ui.OK;
-            if (hm.watchModel != null) detail = hm.watchSw != null ? getString(R.string.status_model_software, hm.watchModel, hm.watchSw) : hm.watchModel;
+            // The model only when the title doesn't already say it (the watch's name usually starts with it).
+            boolean modelInName = hm.watchModel != null && name.startsWith(hm.watchModel);
+            if (hm.watchModel != null && !modelInName) detail = hm.watchSw != null ? getString(R.string.status_model_software, hm.watchModel, hm.watchSw) : hm.watchModel;
+            else if (hm.watchSw != null) detail = getString(R.string.status_software, hm.watchSw);
             String more = watchState(hm);
             if (!more.isEmpty()) detail = detail == null ? more : detail + "\n" + more;
             askDeviceInfo(hm);
@@ -159,7 +176,8 @@ public class MainActivity extends Activity {
             title = getString(R.string.status_not_connected, nameStart);
             detail = getString(R.string.status_not_connected_detail);
         }
-        String key = title + "|" + detail + "|" + color;
+        boolean canFind = addr != null && hm != null && hm.connected() && hm.state != HostManagerSession.State.OOBE_WAIT_USER;
+        String key = title + "|" + detail + "|" + color + "|" + canFind;
         if (key.equals(statusCard.getTag())) return;                        // unchanged: don't rebuild (keeps buttons stable)
         statusCard.setTag(key); statusCard.removeAllViews();
         ((GradientDrawable) statusCard.getBackground()).setColor(color);
@@ -169,6 +187,11 @@ public class MainActivity extends Activity {
         if (needsLibrary) Ui.button(this, statusCard, getString(R.string.status_add_library), v -> startActivity(SamsungWsm.libraryScreen(this)));
         if (hm != null && hm.state == HostManagerSession.State.OOBE_WAIT_USER)
             Ui.button(this, statusCard, getString(R.string.status_finish_setup), v -> confirmFinishSetup());
+        if (canFind) {                                                      // urgent when needed: on the card, not in a list
+            Button find = Ui.button(this, statusCard, getString(R.string.find_watch_title), v -> FindWatch.start(this));
+            Drawable icon = getDrawable(R.drawable.ic_vibration);
+            if (icon != null) { icon.setTintList(Ui.primary(this)); find.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, null, null, null); }
+        }
     }
 
     /** Battery, storage and whether the watch is worn, one per line; only what the watch has reported. */
@@ -188,7 +211,13 @@ public class MainActivity extends Activity {
             lines.add(getString(R.string.status_storage, Formatter.formatShortFileSize(this, di.storageUsed), Formatter.formatShortFileSize(this, di.storageTotal)));
         Boolean worn = hm.worn();
         if (worn != null) lines.add(getString(worn ? R.string.status_worn : R.string.status_not_worn));
-        return String.join("\n", lines);
+        long synced = WatchActions.lastHealthSync(this);
+        if (synced > 0 && Features.enabled(this, Features.HEALTH)) {
+            int flags = DateUtils.isToday(synced) ? DateUtils.FORMAT_SHOW_TIME : DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_ABBREV_MONTH;
+            lines.add(getString(R.string.status_health_synced, DateUtils.formatDateTime(this, synced, flags)));
+        }
+        lines.replaceAll(l -> l.replace(' ', '\u00A0'));                     // wrap between the items, not inside one
+        return String.join(" · ", lines);
     }
     /** Asks for the watch's battery and storage while this screen shows: at most once every 5 minutes. */
     private static long lastDeviceInfoAsk;
@@ -305,7 +334,8 @@ public class MainActivity extends Activity {
     private void renderCycle() {
         cycleSlot.removeAllViews();
         if (CycleBridge.active(this))
-            Ui.button(this, cycleSlot, getString(R.string.main_cycle_log), v -> SettingsActivity.askPeriodStart(this, false));
+            Ui.navRow(this, cycleSlot, R.drawable.ic_calendar_month, getString(R.string.main_cycle_log), getString(R.string.main_cycle_log_detail),
+                v -> SettingsActivity.askPeriodStart(this, false));
     }
 
     @Override public void onRequestPermissionsResult(int req, String[] perms, int[] res) {

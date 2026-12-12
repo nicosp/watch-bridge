@@ -29,25 +29,21 @@
     <string name="faces_remove_failed">The watch didn\'t remove %1$s.</string>
 
     <!-- Main screen -->
-    <string name="main_on_your_watch">On your watch</string>
     <string name="find_watch_title">Find my watch</string>
     <string name="find_watch_ringing">Your watch is ringing for up to 3 minutes. Stop it here or on the watch.</string>
     <string name="find_watch_stop">Stop</string>
     <string name="main_watch_faces">Watch faces</string>
     <string name="main_smart_relay">Open the watch\'s app on the phone when you pick it up</string>
     <string name="main_smart_relay_note">While a notification is on the watch, turning on or unlocking the phone within 30 seconds opens that app on the phone. Needs \"Open on phone\" on.</string>
-    <string name="main_quiet_notifications">Notifications: also send silent ones (low importance)</string>
-    <string name="main_health_full">Health: sync the full history (off: today\'s summary only)</string>
+    <string name="main_quiet_notifications">Also send silent notifications</string>
+    <string name="main_health_full">Sync the full history</string>
     <string name="main_health_unavailable">Health sync is off: this phone doesn\'t have Android\'s Health Connect (built into Android 14 and later), so your watch\'s health data stays on the watch.</string>
-    <string name="main_changes_apply">Changes apply right away. Health mode changes apply the next time the watch connects.</string>
-    <string name="main_send_to_watch">Send to your watch</string>
+    <string name="main_changes_apply">Changes apply right away.</string>
     <string name="main_photos">Photos</string>
     <string name="main_music">Music</string>
     <string name="main_voice_memos">Voice memos</string>
     <string name="main_voice_auto">Copy voice memos to the phone automatically</string>
-    <string name="main_voice_now">Get voice memos now</string>
     <string name="main_asked_watch">Asked the watch</string>
-    <string name="main_where_files">Voice memos are saved in Recordings/Sounds/Gear (transcripts in Documents/Watch), pictures from the watch in Pictures/Watch.</string>
     <string name="menu_new_watch">Set up a new watch…</string>
     <string name="menu_report">Send a report…</string>
     <string name="menu_developer">Developer options</string>
@@ -165,7 +161,7 @@
     <string name="feature_system_music">Music control</string>
     <string name="feature_system_weather2">Weather</string>
     <string name="feature_system_calendar">Calendar</string>
-    <string name="feature_system_reminder">Reminders (kept in Tasks.org)</string>
+    <string name="feature_system_reminder">Reminders</string>
     <string name="reminders_need_tasks_title">Install Tasks.org</string>
     <string name="reminders_need_tasks">Reminders from the watch are kept in Tasks.org, a free, open-source task app (version 15.12 or later). Install or update it, open it once, then turn this switch on again.</string>
     <string name="reminders_get_play">Google Play</string>
@@ -178,10 +174,10 @@
     <string name="feature_app_gallery_transfer">Send photos to the watch</string>
     <string name="feature_system_musictransfer">Send music to the watch</string>
     <string name="feature_app_minimessage">Reply to SMS from the watch</string>
-    <string name="feature_system_webproxy">Internet for watch apps (through the phone)</string>
+    <string name="feature_system_webproxy">Internet for watch apps</string>
     <string name="feature_system_lbs_server">Share the phone\'s location with the watch</string>
-    <string name="feature_system_context">Open on phone (calendar events, call log, contacts, apps)</string>
-    <string name="feature_wearable_cameracontrol">Camera remote (the watch takes pictures with the phone\'s camera)</string>
+    <string name="feature_system_context">Open on phone</string>
+    <string name="feature_wearable_cameracontrol">Camera remote</string>
 
     <!-- Developer options and installing a file -->
     <string name="dev_title">Developer options</string>
@@ -216,7 +212,6 @@
     <string name="dev_cancelled">Cancelled</string>
     <string name="main_watches">Other watches</string>
     <string name="settings_title">Settings</string>
-    <string name="settings_features">Features</string>
     <string name="settings_health">Health</string>
     <string name="watches_title">Other watches</string>
     <string name="watches_in_use">The watch in use, %1$s, is not listed.</string>
@@ -521,4 +516,48 @@
     <string name="bp_cal_err_locked">Unlock the watch and try again.</string>
     <string name="bp_cal_err_cancelled">The measurement was stopped on the watch.</string>
     <string name="bp_cal_err_other">The watch reported a problem (%1$s). Try this round again.</string>
+    <!-- main screen: sections and rows -->
+    <string name="main_section_watch">Watch</string>
+    <string name="main_section_health">Health</string>
+    <string name="main_section_files">Send and receive</string>
+    <string name="main_watch_faces_detail">Choose and arrange the faces on the watch</string>
+    <string name="main_apps_tiles_detail">Arrange the watch\'s apps and tiles</string>
+    <string name="main_quick_replies_detail">Short answers to send from the watch</string>
+    <string name="main_install_detail">From a file on this phone</string>
+    <string name="main_ecg_detail">Recordings from the watch\'s ECG app</string>
+    <string name="main_bp_detail">Readings and cuff calibration</string>
+    <string name="main_cycle_log_detail">Saved in Health Connect and sent to the watch</string>
+    <string name="main_photos_detail">Pick photos for the watch\'s gallery</string>
+    <string name="main_music_detail">Copy songs to play from the watch</string>
+    <string name="main_voice_detail">Get new recordings now. Saved in Recordings/Sounds/Gear, transcripts in Documents/Watch</string>
+    <string name="status_software">Software %1$s</string>
+    <string name="status_health_synced">Health synced %1$s</string>
+    <!-- Settings: groups and descriptions -->
+    <string name="settings_group_notifications">Notifications and calls</string>
+    <string name="settings_group_everyday">Everyday</string>
+    <string name="settings_group_phone">Phone services</string>
+    <string name="settings_group_files">Files and media</string>
+    <string name="settings_group_other">Other</string>
+    <string name="feature_detail_notificationservice">Phone notifications show on the watch</string>
+    <string name="main_quiet_notifications_detail">Low-importance ones, which the phone shows without a sound</string>
+    <string name="feature_detail_callhandler">See who\'s calling, answer or reject on the watch</string>
+    <string name="feature_detail_minimessage">Answer text messages from the watch</string>
+    <string name="feature_detail_b2contacts">Your phone\'s contacts, for calls and messages</string>
+    <string name="feature_detail_fmp">Ring the phone from the watch</string>
+    <string name="feature_detail_alarm">Snooze or dismiss the phone\'s alarms on the watch</string>
+    <string name="feature_detail_music">Control what the phone is playing</string>
+    <string name="feature_detail_weather2">The forecast for the watch\'s weather app and faces</string>
+    <string name="feature_detail_calendar">Your phone\'s calendar events on the watch</string>
+    <string name="feature_detail_reminder">Kept in Tasks.org, so you can see and edit them on the phone</string>
+    <string name="feature_detail_context">Open calendar events, calls, contacts and apps from the watch on the phone</string>
+    <string name="feature_detail_cameracontrol">Take pictures with the phone\'s camera from the watch</string>
+    <string name="feature_detail_lbs_server">The watch uses the phone\'s location</string>
+    <string name="feature_detail_webproxy">Watch apps reach the internet through the phone</string>
+    <string name="feature_detail_watch_pedometer">Steps, heart rate, sleep and workouts from the watch</string>
+    <string name="main_health_full_detail">Off: only today\'s summary. Applies the next time the watch connects.</string>
+    <string name="feature_detail_voicememo">Recordings from the watch\'s voice recorder</string>
+    <string name="main_voice_auto_detail">Saved in Recordings/Sounds/Gear, transcripts in Documents/Watch</string>
+    <string name="feature_detail_gallery_receiver">Saved in Pictures/Watch</string>
+    <string name="feature_detail_gallery_transfer">Choose photos on the main screen</string>
+    <string name="feature_detail_musictransfer">Choose songs on the main screen</string>
 </resources>

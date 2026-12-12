@@ -188,7 +188,12 @@ final class WatchActions implements WatchRouter.Actions {
         for (String table : raw.tables.keySet())                       // keep every table raw too (stress, oxygen, ...), not cycle data
             if (!CycleSync.isCycleTable(table)) dump("health-table-" + table, raw.tables.get(table).toString().getBytes(StandardCharsets.UTF_8));
     }
-    @Override public void healthSyncComplete() { handled("watch health sync complete"); }
+    @Override public void healthSyncComplete() {
+        handled("watch health sync complete");
+        ctx.getSharedPreferences("health_sync", Context.MODE_PRIVATE).edit().putLong("last_complete", System.currentTimeMillis()).apply();
+    }
+    /** When the watch last finished a health sync (0: never), for the main screen. */
+    static long lastHealthSync(Context c) { return c.getSharedPreferences("health_sync", Context.MODE_PRIVATE).getLong("last_complete", 0); }
     /** Told to the watch in the capability answer; the cycle tables are read now for the sync that follows. */
     @Override public boolean cycleTracking() { boolean on = CycleBridge.active(ctx); if (on) CycleBridge.refresh(ctx, false, true); return on; }
     @Override public boolean cycleSurvey() {

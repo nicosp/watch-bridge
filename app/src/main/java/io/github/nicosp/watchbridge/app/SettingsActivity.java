@@ -9,17 +9,18 @@ import android.os.Bundle;
 import android.view.MenuItem;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Switch;
 
 import io.github.nicosp.watchbridge.R;
 
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.Map;
 
 /** Settings: which features run and how. The main screen keeps the status and the everyday actions. */
 public class SettingsActivity extends Activity {
     private static final int REQ_TASKS = 14, REQ_CYCLE = 15;
-    private Switch cycleSwitch, reminderSwitch;
+    private final Map<String, Ui.Setting> features = new HashMap<>();
+    private Ui.Setting quiet, smartRelay, healthFull, cycle, voiceAuto;
 
     @Override protected void onCreate(Bundle b) {
         Ui.applyTheme(this);
@@ -30,41 +31,81 @@ public class SettingsActivity extends Activity {
         int pad = Ui.dp(this, 16); root.setPadding(pad, pad / 2, pad, pad);
         scroll.addView(root);
 
-        Ui.header(this, root, getString(R.string.settings_features));
-        for (Map.Entry<String, String> e : Features.ALL.entrySet()) {
-            if (e.getKey().equals("/system/hostmanager")) continue;          // a developer switch (Developer options)
-            Switch sw = Ui.switchRow(this, root, Features.label(this, e.getKey()), Features.enabled(this, e.getKey()), on -> {
-                if (on && e.getKey().equals(ReminderBridge.PROFILE) && !remindersCanStart()) return;   // switched back off by it
-                Features.set(this, e.getKey(), on);
-                if (on && e.getKey().equals(ReminderBridge.PROFILE)) remindersStartNow(); });
-            sw.setEnabled(Features.available(this, e.getKey()));            // off and greyed out if the phone can't do it
-            if (e.getKey().equals(ReminderBridge.PROFILE)) reminderSwitch = sw;
-        }
-        Ui.switchRow(this, root, getString(R.string.main_quiet_notifications), Features.forwardQuiet(this), on -> {
-            Features.set(this, Features.QUIET_NOTIFICATIONS, on); NotificationForwarder.optionsChanged(this); });
-        Ui.switchRow(this, root, getString(R.string.main_smart_relay), Features.smartRelay(this), on -> {
-            Features.set(this, Features.SMART_RELAY, on); WatchService.smartRelayChanged(); });
-        Ui.note(this, root, getString(R.string.main_smart_relay_note));
+        // Grouped by topic; a setting that needs another sits indented under it and is greyed out while it's off.
+        LinearLayout g = Ui.section(this, root, getString(R.string.settings_group_notifications));
+        feature(g, "/system/NotificationService", R.string.feature_detail_notificationservice);
+        quiet = Ui.setting(this, g, getString(R.string.main_quiet_notifications), getString(R.string.main_quiet_notifications_detail),
+            Features.forwardQuiet(this), true, on -> { Features.set(this, Features.QUIET_NOTIFICATIONS, on); NotificationForwarder.optionsChanged(this); });
+        feature(g, "/system/callhandler", R.string.feature_detail_callhandler);
+        feature(g, "/app/minimessage", R.string.feature_detail_minimessage);
+        feature(g, "/system/b2contacts", R.string.feature_detail_b2contacts);
 
-        Ui.header(this, root, getString(R.string.settings_health));
-        Ui.switchRow(this, root, getString(R.string.main_health_full), Features.healthFull(this), on -> Features.set(this, Features.HEALTH_FULL, on))
-            .setEnabled(HealthBridge.available(this));
-        if (!HealthBridge.available(this))
-            Ui.note(this, root, getString(R.string.main_health_unavailable));
-        cycleSwitch = Ui.switchRow(this, root, getString(R.string.main_cycle), CycleBridge.on(this), on -> {
-            if (on && !CycleBridge.permitted(this)) { cycleSwitch.setChecked(false); requestPermissions(CycleBridge.toRequest(), REQ_CYCLE); return; }
+        g = Ui.section(this, root, getString(R.string.settings_group_everyday));
+        feature(g, "/system/fmp", R.string.feature_detail_fmp);
+        feature(g, "/system/alarm", R.string.feature_detail_alarm);
+        feature(g, "/system/music", R.string.feature_detail_music);
+        feature(g, "/system/weather2", R.string.feature_detail_weather2);
+        feature(g, "/system/calendar", R.string.feature_detail_calendar);
+        feature(g, ReminderBridge.PROFILE, R.string.feature_detail_reminder);
+
+        g = Ui.section(this, root, getString(R.string.settings_group_phone));
+        feature(g, "/system/context", R.string.feature_detail_context);
+        smartRelay = Ui.setting(this, g, getString(R.string.main_smart_relay), getString(R.string.main_smart_relay_note),
+            Features.smartRelay(this), true, on -> { Features.set(this, Features.SMART_RELAY, on); WatchService.smartRelayChanged(); });
+        feature(g, "/wearable/cameracontrol", R.string.feature_detail_cameracontrol);
+        feature(g, "/system/lbs-server", R.string.feature_detail_lbs_server);
+        feature(g, "/system/webproxy", R.string.feature_detail_webproxy);
+
+        g = Ui.section(this, root, getString(R.string.settings_health));
+        feature(g, Features.HEALTH, R.string.feature_detail_watch_pedometer);
+        healthFull = Ui.setting(this, g, getString(R.string.main_health_full), getString(R.string.main_health_full_detail),
+            Features.healthFull(this), true, on -> { Features.set(this, Features.HEALTH_FULL, on); updateDependents(); });
+        cycle = Ui.setting(this, g, getString(R.string.main_cycle), getString(R.string.main_cycle_note), CycleBridge.on(this), true, on -> {
+            if (on && !CycleBridge.permitted(this)) { cycle.sw.setChecked(false); requestPermissions(CycleBridge.toRequest(), REQ_CYCLE); return; }
             CycleBridge.set(this, on);
             if (on) askIfNoHistory(); });
-        cycleSwitch.setEnabled(CycleBridge.available(this));
-        Ui.note(this, root, getString(R.string.main_cycle_note));
+        if (!HealthBridge.available(this)) Ui.note(this, root, getString(R.string.main_health_unavailable));
 
-        Ui.header(this, root, getString(R.string.main_voice_memos));
+        g = Ui.section(this, root, getString(R.string.settings_group_files));
+        feature(g, "/system/voicememo", R.string.feature_detail_voicememo);
         int vs = getSharedPreferences("voicememo", MODE_PRIVATE).getInt("transfer_state", 0);
-        Ui.switchRow(this, root, getString(R.string.main_voice_auto), vs != 2,
+        voiceAuto = Ui.setting(this, g, getString(R.string.main_voice_auto), getString(R.string.main_voice_auto_detail), vs != 2, true,
             on -> getSharedPreferences("voicememo", MODE_PRIVATE).edit().putInt("transfer_state", on ? 0 : 2).apply());
+        feature(g, "/app/gallery/receiver", R.string.feature_detail_gallery_receiver);
+        feature(g, "/app/gallery/transfer", R.string.feature_detail_gallery_transfer);
+        feature(g, "/system/musictransfer", R.string.feature_detail_musictransfer);
+
+        // A feature added to Features.ALL but not placed above still gets its switch.
+        LinearLayout other = null;
+        for (String profile : Features.ALL.keySet()) {
+            if (profile.equals("/system/hostmanager") || features.containsKey(profile)) continue;   // host manager: Developer options
+            if (other == null) other = Ui.section(this, root, getString(R.string.settings_group_other));
+            feature(other, profile, 0);
+        }
+        updateDependents();
 
         Ui.note(this, root, getString(R.string.main_changes_apply));
         setContentView(scroll);
+    }
+
+    /** A feature's switch (detail 0: no description); off and greyed out if the phone can't do it. */
+    private void feature(LinearLayout group, String profile, int detail) {
+        Ui.Setting st = Ui.setting(this, group, Features.label(this, profile), detail == 0 ? null : getString(detail), Features.enabled(this, profile), false, on -> {
+            if (on && profile.equals(ReminderBridge.PROFILE) && !remindersCanStart()) return;   // switched back off by it
+            Features.set(this, profile, on);
+            if (on && profile.equals(ReminderBridge.PROFILE)) remindersStartNow();
+            updateDependents(); });
+        if (!Features.available(this, profile)) st.setEnabled(false);
+        features.put(profile, st);
+    }
+    /** Grey out the settings whose parent is off. */
+    private void updateDependents() {
+        quiet.setEnabled(Features.enabled(this, "/system/NotificationService"));
+        smartRelay.setEnabled(Features.enabled(this, "/system/context"));
+        boolean health = Features.enabled(this, Features.HEALTH) && HealthBridge.available(this);
+        healthFull.setEnabled(health);
+        cycle.setEnabled(health && Features.healthFull(this) && CycleBridge.available(this));
+        voiceAuto.setEnabled(Features.enabled(this, "/system/voicememo"));
     }
 
     @Override public boolean onOptionsItemSelected(MenuItem item) {
@@ -96,7 +137,7 @@ public class SettingsActivity extends Activity {
     /** Turning reminders on: Tasks.org must be installed (else offer it) and its permissions granted (else ask). */
     private boolean remindersCanStart() {
         if (!ReminderBridge.installed(this)) {
-            reminderSwitch.setChecked(false);
+            features.get(ReminderBridge.PROFILE).sw.setChecked(false);
             new AlertDialog.Builder(this).setTitle(R.string.reminders_need_tasks_title).setMessage(R.string.reminders_need_tasks)
                 .setPositiveButton(R.string.reminders_get_play, (d, w) -> openStore("market://details?id=" + ReminderBridge.PKG,
                     "https://play.google.com/store/apps/details?id=" + ReminderBridge.PKG))
@@ -105,7 +146,7 @@ public class SettingsActivity extends Activity {
             return false;
         }
         if (!ReminderBridge.permitted(this)) {
-            reminderSwitch.setChecked(false);
+            features.get(ReminderBridge.PROFILE).sw.setChecked(false);
             requestPermissions(new String[]{ ReminderBridge.READ, ReminderBridge.WRITE }, REQ_TASKS);
             return false;
         }
@@ -124,10 +165,10 @@ public class SettingsActivity extends Activity {
     @Override public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
         super.onRequestPermissionsResult(req, perms, res);
         if (req == REQ_CYCLE) {
-            if (CycleBridge.permitted(this)) cycleSwitch.setChecked(true);   // its listener turns it on and asks for a period
+            if (CycleBridge.permitted(this)) cycle.sw.setChecked(true);   // its listener turns it on and asks for a period
             else Ui.toast(this, getString(R.string.main_cycle_denied));
         } else if (req == REQ_TASKS) {
-            if (ReminderBridge.permitted(this)) reminderSwitch.setChecked(true);
+            if (ReminderBridge.permitted(this)) features.get(ReminderBridge.PROFILE).sw.setChecked(true);
             else Ui.toast(this, getString(R.string.reminders_need_permission));
         }
     }
