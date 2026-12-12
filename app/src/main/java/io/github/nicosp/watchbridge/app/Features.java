@@ -68,6 +68,9 @@ final class Features {
     /** Forward low-importance (silent) notifications too. Default: off. */
     static final String QUIET_NOTIFICATIONS = "forward_quiet_notifications";
     /** Smart relay: open the watch's app on the phone when the phone is picked up (needs "Open on phone"). */
+    static final String DND_SYNC = "dnd_sync";
+    /** Do Not Disturb follows between phone and watch (DndSync); off by default. */
+    static boolean dndSync(Context c) { return c != null && p(c).getBoolean(DND_SYNC, false); }
     static final String SMART_RELAY = "smart_relay";
     static boolean smartRelay(Context c) { return c != null && p(c).getBoolean(SMART_RELAY, false); }
     static boolean forwardQuiet(Context c) { return c != null && p(c).getBoolean(QUIET_NOTIFICATIONS, false); }

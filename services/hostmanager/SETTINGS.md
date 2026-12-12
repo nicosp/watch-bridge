@@ -80,10 +80,25 @@ Never sent:
 * water lock (Samsung's phone only ever turns it on; it locks the touch screen until the user holds
   the home key on the watch).
 
+## Do Not Disturb with the phone
+
+Samsung syncs Do Not Disturb only on Samsung phones (`G:hostmanager/setting/SyncDNDManager.java:248-250`):
+a phone change sets the watch's `dndTurnOnNow`, a watch change calls `setInterruptionFilter`, and
+with both changed the newer `lastModifiedTime` wins. Watch Bridge does the same on any phone with
+its own switch ("Same as the phone" under Do not disturb, off by default; `DndSync`):
+
+* the phone's filter changes (`NotificationListenerService.onInterruptionFilterChanged`): the
+  watch's "Turn on now" follows, when it differs;
+* the watch changes it (`changed` on `dndTurnOnNow/enabled`): the phone follows through the
+  notification listener's `requestInterruptionFilter` (priority only when on, all when off);
+* the watch sends its file (on connecting, which asks for it when the switch is on, or when the
+  Watch settings screen opens): the phone's state wins.
+
+Each side is changed only when it differs, so nothing echoes. Tried with a Galaxy Watch3
+(2026-12-12): the phone's Do Not Disturb on and off, the watch followed within a second each time
+(`setValueDndTurnOnNow`) and sent nothing back. A change made on the watch is covered by the tests
+but not yet tried on the watch.
+
 ## Not done yet
 
-* **Do Not Disturb with the phone.** Samsung syncs it only on Samsung phones
-  (`G:hostmanager/setting/SyncDNDManager.java:248-250`): a phone change sets the watch's
-  `dndTurnOnNow`, a watch change calls `setInterruptionFilter`, and with both changed the newer
-  `lastModifiedTime` wins.
-* Theater mode's duration (`index` of `theaterMode`) and DND's days and end time for "now".
+* Theater mode's duration (`index` of `theaterMode`), DND's days, and an end time for "Turn on now".

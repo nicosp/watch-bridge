@@ -20,6 +20,7 @@ public class PhoneNotificationListener extends NotificationListenerService {
         } catch (RuntimeException e) { Log.w("AlarmMirror", "active notifications: " + e); }
     }
     @Override public void onListenerDisconnected() { sInstance = null; }
+    @Override public void onInterruptionFilterChanged(int filter) { DndSync.phoneChanged(getApplicationContext()); }
 
     @Override public void onNotificationPosted(StatusBarNotification sbn, RankingMap map) {
         if (AlarmMirror.isAlarm(sbn)) { AlarmMirror.onPosted(sbn); NotificationForwarder.removed(sbn); return; }   // ringing alarm -> alarm service (clear any card)

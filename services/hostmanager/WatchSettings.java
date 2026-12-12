@@ -84,6 +84,7 @@ public final class WatchSettings {
     /** One element of a category: its text, attributes and &lt;item&gt; children. */
     private static final class Value { String text; final Map<String, String> attrs = new HashMap<>(); final List<String> items = new ArrayList<>(); }
     private final Map<String, Map<String, Value>> cats = new LinkedHashMap<>();   // category -> "parent/tag" -> value
+    private boolean lastFull;
 
     /** The inner message that asks the watch for every category (no value: it only reads). */
     public static String fullSyncRequest() {
@@ -99,7 +100,7 @@ public final class WatchSettings {
         if ("fullsync".equals(action)) {
             Map<String, Value> read = parse(in.optString("value", ""));
             if (read == null) return null;
-            cats.put(cat, read);
+            cats.put(cat, read); lastFull = true;
             return cat;
         }
         if ("changed".equals(action)) {
@@ -109,6 +110,7 @@ public final class WatchSettings {
             Value v = c.computeIfAbsent(parent + "/" + tag, k -> new Value());
             String value = in.optString("value", "");
             if (attr.isEmpty()) v.text = value; else v.attrs.put(attr, value);
+            lastFull = false;
             return cat;
         }
         return null;
@@ -161,6 +163,8 @@ public final class WatchSettings {
     }
 
     public synchronized boolean known() { return !cats.isEmpty(); }
+    /** Whether the last message accepted was a whole file (fullsync), not one change made on the watch. */
+    public synchronized boolean lastWasFullSync() { return lastFull; }
     public synchronized boolean known(String category) { return cats.containsKey(category); }
     private Value value(Def d) { Map<String, Value> c = cats.get(d.category); return c == null ? null : c.get(d.parent + "/" + d.tag); }
     /** Whether the watch has this setting (its category arrived and lists it). */

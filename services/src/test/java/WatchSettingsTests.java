@@ -77,6 +77,17 @@ public class WatchSettingsTests extends Checks {
         JSONObject c = new JSONObject(ch.get(0).json);
         ok("changeSetting: plain, to the settings app, the inner change", ch.size() == 1 && !ch.get(0).secure && c.optString("to").equals(WatchSettings.TARGET)
             && new JSONObject(c.optString("data")).optString("tag").equals("goodNightMode"));
+        ok("a change made on the watch is not a full sync; a file is", h.settings.lastWasFullSync() == true);
+        h.onMessage(tunnel(new JSONObject().put("msgId", WatchSettings.MSG).put("category", "advancedfeatures").put("action", "changed")
+            .put("tag", "enabled").put("parenttag", "dndTurnOnNow").put("value", "true")));
+        ok("the watch turning DND on: kept, marked as a change", h.settings.on(WatchSettings.DND_NOW) && !h.settings.lastWasFullSync());
+        for (boolean sync : new boolean[] { false, true }) {
+            HostManagerSession d = new HostManagerSession("34:14:5F:00:11:22", new WatchAppsTests.Host());
+            d.syncDnd = sync; d.onConnected();
+            boolean asks = false;
+            for (HostManagerSession.Out x : d.onMessage("{\"msgId\":\"mgr_wearable_ready_for_restore_res\"}")) asks |= x.json.contains(WatchSettings.TARGET);
+            ok("on connecting, settings asked only with DND sync on (" + sync + ")", asks == sync);
+        }
         ok("changeSetting refuses unknown settings and categories not yet sent", h.changeSetting("x", "true").isEmpty() && h.changeSetting(WatchSettings.BRIGHTNESS, "5").isEmpty());
     }
 }

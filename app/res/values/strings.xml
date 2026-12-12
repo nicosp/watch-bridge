@@ -75,6 +75,10 @@
     <string name="wset_asking">Asking the watch for its settings…</string>
     <string name="wset_sent">Sent to the watch.</string>
     <string name="wset_dnd">Do not disturb</string>
+    <string name="wset_dnd_sync">Same as the phone</string>
+    <string name="wset_dnd_sync_detail">Turning Do Not Disturb on or off on the phone or the watch does the same on the other</string>
+    <string name="wset_dnd_sync_no_access">Needs notification access for Watch Bridge</string>
+    <string name="wset_dnd_sync_started">The watch now follows the phone\'s Do Not Disturb.</string>
     <string name="wset_dnd_now">Turn on now</string>
     <string name="wset_dnd_now_detail">Until you turn it off</string>
     <string name="wset_dnd_scheduled">Turn on as scheduled</string>

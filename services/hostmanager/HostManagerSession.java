@@ -240,7 +240,9 @@ public final class HostManagerSession {
                     break;
                 }
                 state = State.CONNECTED;
-                out.addAll(timeSync()); out.addAll(initialDone()); out.add(smartRelay()); break;
+                out.addAll(timeSync()); out.addAll(initialDone()); out.add(smartRelay());
+                if (syncDnd) out.add(settingsRequest());                 // Do Not Disturb sync needs the watch's state
+                break;
             case "mgr_sync_init_setting_res":
                 watchSettings = o;
                 if (oobe) { if (state == State.OOBE_EXCHANGE) state = State.OOBE_WAIT_USER; break; }   // data exchange done: the user confirms
@@ -425,12 +427,17 @@ public final class HostManagerSession {
     /** Asks the watch's settings app for every category (Samsung's requestFullSync; read only). */
     public synchronized List<Out> requestSettings() {
         if (!isUp()) return new ArrayList<>();
+        return List.of(settingsRequest());
+    }
+    private Out settingsRequest() {
         guard("mgr_host_message_delivery_req");
         try {
-            return List.of(new Out(new JSONObject().put("msgId", "mgr_host_message_delivery_req").put("to", WatchSettings.TARGET)
-                .put("data", WatchSettings.fullSyncRequest()).toString(), false));
+            return new Out(new JSONObject().put("msgId", "mgr_host_message_delivery_req").put("to", WatchSettings.TARGET)
+                .put("data", WatchSettings.fullSyncRequest()).toString(), false);
         } catch (Exception e) { throw new RuntimeException(e); }
     }
+    /** Set by the app: Do Not Disturb follows the phone, so the settings are asked for once connected. */
+    public volatile boolean syncDnd;
 
     /**
      * Changes one of the watch's settings (WatchSettings.SETTINGS only), as Samsung's settings screens:

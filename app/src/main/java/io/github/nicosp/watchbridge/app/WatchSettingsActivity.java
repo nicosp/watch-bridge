@@ -89,6 +89,13 @@ public final class WatchSettingsActivity extends Activity {
         if (status.getText().toString().equals(getString(R.string.wset_asking))) status.setText("");
 
         LinearLayout dnd = Ui.section(this, body, getString(R.string.wset_dnd));
+        boolean canSync = DndSync.available();
+        Ui.Setting sync = Ui.setting(this, dnd, getString(R.string.wset_dnd_sync), getString(canSync ? R.string.wset_dnd_sync_detail : R.string.wset_dnd_sync_no_access),
+            DndSync.on(this), false, on -> {
+                Features.set(this, Features.DND_SYNC, on); hm.syncDnd = on;
+                if (on) { DndSync.phoneChanged(this); status.setText(R.string.wset_dnd_sync_started); }
+            });
+        sync.setEnabled(canSync || DndSync.on(this));
         toggle(dnd, s, WatchSettings.DND_NOW, R.string.wset_dnd_now, R.string.wset_dnd_now_detail);
         toggle(dnd, s, WatchSettings.DND_SCHEDULED, R.string.wset_dnd_scheduled, 0);
         if (s.has(WatchSettings.DND_START) && s.has(WatchSettings.DND_END)) {
