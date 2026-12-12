@@ -66,7 +66,17 @@ Watch Bridge does the same and pushes the new tables at once. Its `set_delete_pe
 Samsung Health 6.24 too.
 
 "Show on phone" on the watch needs `launch_support` in the capability; without it the watch logs
-"show on phone not supported". Watch Bridge does not announce it yet.
+"Not support ShowOnMobile. 'launch_support' is not exist." With cycle tracking on, Watch Bridge
+announces `{"support":true,"target_list":"tracker.cycle.survey"}`, both at the top level and in
+`tracker_feature`, where Samsung Health has its own lists (`c50/c.java`, `c50/d.java`; the watch
+stores one flag and one list, `launch_support` and `launch_support_target_list`). The watch then
+sends a `REQUEST` to `com.samsung.android.app.shealth.wearable.launch` with
+`{"action":"view","target_id":…,"device_id":…}` (Samsung Health's `WearableLaunchCommandBody`).
+For the cycle survey Watch Bridge opens the period picker and answers `{"result": "SUCCESS"}`;
+any other target gets `ILLEGAL_STATE` and a body without action `view`, target or device
+`ILLEGAL_ARGUMENT`, as Samsung Health answers (`WearableLaunchManager`). Samsung Health itself
+answers `ILLEGAL_STATE` to every request on Android 10 and later. A tap on the watch has not been
+tried yet.
 
 ## 5. What Watch Bridge does
 
@@ -97,5 +107,5 @@ Samsung Health 6.24 too.
 ## 6. Open
 
 * Logging on the watch: flow, spotting, symptoms, deletions.
-* `launch_support` and what the watch then sends, to open Watch Bridge from "show on phone".
+* Where the watch offers "show on phone" for the cycle survey, and that its tap arrives as above.
 * Whether the watch uses the profile and preference rows for anything shown.

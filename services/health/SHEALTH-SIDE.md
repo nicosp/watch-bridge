@@ -134,7 +134,8 @@ decompiled", the `BAD/` or `FB/` file is cited instead.
 * `daily_activity:{"support":false}` (`CONST/DailyActivityConstants.java:19`).
 * `sport_status_sync:{"protocol_version":2000,...}` (`CONST/ExerciseCapabilityConstants.java:30-34`).
 * Plus `common_program_sync:2000`, `water_minus_support`, `water_amount_support`,
-  `mindfulness`, `sound_relay`, `social_message`, `gear_plugin_version`, `launch_support`,
+  `mindfulness`, `sound_relay`, `social_message`, `gear_plugin_version` (the versionCode of
+  `com.samsung.android.gearoplugin`, -1 when not installed; Watch Bridge sends -1), `launch_support`,
   `cycle_message`, `gender_extended`, `dashboard_config_sync` and `deep_link`.
   Several of these values were not resolved (they live in classes2-4).
 

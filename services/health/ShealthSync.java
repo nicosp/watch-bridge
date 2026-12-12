@@ -1,6 +1,7 @@
 package io.github.nicosp.watchbridge.services;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
@@ -91,13 +92,41 @@ public final class ShealthSync {
             tf.put("sleep_message", new JSONObject().put("sleep_message_version", 1001));
             tf.put("wm_caloric_balance", new JSONObject().put("formula", "dcn"));
             tf.put("daily_activity", new JSONObject().put("support", false));
+            tf.put("gear_plugin_version", -1);        // Samsung Health: the gearoplugin package's versionCode, -1 when not installed (a.java:86-87)
             if (cycle) tf.put("cycle_message", CycleSync.capability());
+            // "Show on phone": the screens the watch may ask the phone to open (Samsung Health lists its
+            // own in both places, c50/c.java and c50/d.java). Only the cycle survey, which opens the
+            // period picker; announced in both places, as the watch stores one support flag and list.
+            if (cycle) tf.put("launch_support", launchSupport());
             c.put("tracker_feature", tf);
             c.put("config", new JSONObject().put("os", "android").put("os_version", String.valueOf(sdkInt)).put("country_iso", countryIso == null ? "" : countryIso));
             c.put("wearable_message", new JSONObject().put("message_version", 5.03).put("message_support", true).put("message_compression", true)
                     .put("message_compression_format", "gzip").put("message_size", 10000));
+            if (cycle) c.put("launch_support", launchSupport());
             return c.toString();
         } catch (Exception e) { throw new RuntimeException(e); }
+    }
+
+    // ================================================================ "show on phone"
+    /** The watch's launch requests go to this receiver (Samsung Health's WearableLaunchManagerReceiver). */
+    public static final String LAUNCH_RECEIVER = "com.samsung.android.app.shealth.wearable.launch";
+    /** The one target Watch Bridge opens: the cycle survey, as the period picker. */
+    public static final String TARGET_CYCLE_SURVEY = "tracker.cycle.survey";
+    /** Samsung Health's answers (WearableLaunchManager). ILLEGAL_STATE: it won't open (Samsung on Android 10+). */
+    public static final String LAUNCH_SUCCESS = "{\"result\": \"SUCCESS\"}", LAUNCH_ILLEGAL_ARGUMENT = "{\"result\": \"ILLEGAL_ARGUMENT\"}",
+            LAUNCH_ILLEGAL_STATE = "{\"result\": \"ILLEGAL_STATE\"}";
+    static JSONObject launchSupport() throws JSONException {
+        return new JSONObject().put("support", true).put("target_list", TARGET_CYCLE_SURVEY);
+    }
+    public static boolean isLaunchRequest(Envelope e) { return e != null && e.receiver != null && e.receiver.endsWith(".wearable.launch"); }
+    /** The target a launch body asks for (target_id), or null when Samsung Health would refuse it as
+     *  ILLEGAL_ARGUMENT: device_id, action or target_id missing, or an action other than "view". */
+    public static String launchTarget(String decodedBody) {
+        try {
+            JSONObject o = new JSONObject(decodedBody);
+            if (o.isNull("device_id") || o.isNull("target_id") || !"view".equals(o.optString("action", null))) return null;
+            return o.getString("target_id");
+        } catch (Exception e) { return null; }
     }
 
     // ================================================================ body codec

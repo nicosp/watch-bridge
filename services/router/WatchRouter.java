@@ -76,6 +76,8 @@ public final class WatchRouter {
         default void healthSyncComplete() {}
         /** Cycle tracking is on: announced to the watch (CycleSync). */
         default boolean cycleTracking() { return false; }
+        /** "Show on phone" for the cycle survey: open the period picker; false when cycle tracking is off. */
+        default boolean cycleSurvey() { return false; }
         /** The watch's message to the cycle receiver, decoded (e.g. set_start_period). */
         default void cycleMessage(String body) {}
         /** Host manager: per-watch session + reassembly (null = just log, the old behaviour). */
@@ -447,6 +449,15 @@ public final class WatchRouter {
                 ShealthSync sh = actions.healthReportInstalled() ? actions.shealthSync() : null;
                 ShealthSync.Envelope e = ShealthSync.parseEnvelope(json);
                 if (sh == null || e == null) { actions.healthMessage(k, json); break; }
+                if (ShealthSync.isLaunchRequest(e)) {                       // "show on phone" (Samsung's WearableLaunchManager)
+                    String target = ShealthSync.launchTarget(ShealthSync.decodeBody(e.body));
+                    String result;
+                    if (target == null) result = ShealthSync.LAUNCH_ILLEGAL_ARGUMENT;
+                    else if (ShealthSync.TARGET_CYCLE_SURVEY.equals(target) && actions.cycleSurvey()) result = ShealthSync.LAUNCH_SUCCESS;
+                    else { result = ShealthSync.LAUNCH_ILLEGAL_STATE; actions.ignored(P_PEDOMETER, "show on phone: " + target + " has no screen here"); }
+                    if ("REQUEST".equals(e.message)) replier.reply(P_PEDOMETER, utf8b(sh.response(e, result)));
+                    break;
+                }
                 if (CycleSync.isCycleMessage(e)) {                          // "period started" on the watch: no reply (as Samsung Health)
                     if (actions.cycleTracking()) actions.cycleMessage(ShealthSync.decodeBody(e.body));
                     else actions.ignored(P_PEDOMETER, "cycle message with cycle tracking off");

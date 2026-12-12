@@ -99,6 +99,18 @@ final class CycleBridge {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notify.post(c, c.getString(R.string.cycle_ask_title), c.getString(R.string.cycle_ask_text), tap);
     }
+    /** "Show on phone" from the watch: the period picker now (companion apps may open screens from the
+     *  background, as ContextLauncher does), else the notice that opens it. */
+    static void openPeriodPicker(Context c) {
+        Intent i = new Intent(c, MainActivity.class).putExtra(MainActivity.EXTRA_CYCLE_ASK, true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        try { c.startActivity(i); }
+        catch (Exception e) {
+            Log.w(TAG, "period picker: " + e);
+            PendingIntent tap = PendingIntent.getActivity(c, 15, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            Notify.post(c, c.getString(R.string.cycle_ask_title), c.getString(R.string.cycle_ask_text), tap);
+        }
+    }
     /** On, allowed, with the full health sync (Samsung Health's part) on: then the watch is told. */
     static boolean active(Context c) { return on(c) && Features.healthFull(c) && available(c) && permitted(c); }
 

@@ -191,6 +191,12 @@ final class WatchActions implements WatchRouter.Actions {
     @Override public void healthSyncComplete() { handled("watch health sync complete"); }
     /** Told to the watch in the capability answer; the cycle tables are read now for the sync that follows. */
     @Override public boolean cycleTracking() { boolean on = CycleBridge.active(ctx); if (on) CycleBridge.refresh(ctx, false, true); return on; }
+    @Override public boolean cycleSurvey() {
+        if (!CycleBridge.active(ctx)) return false;
+        handled("watch: show on phone, cycle survey");
+        CycleBridge.openPeriodPicker(ctx);
+        return true;
+    }
     @Override public void cycleMessage(String body) {
         Long day = CycleSync.startPeriodDay(body);
         if (day != null) { handled("watch: period started"); CycleBridge.periodStarted(ctx, day); }

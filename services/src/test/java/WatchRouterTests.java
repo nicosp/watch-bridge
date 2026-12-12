@@ -37,6 +37,8 @@ public class WatchRouterTests extends Checks {
         public void healthMessage(HealthWireCodec.Kind k, String j) { healthKind = k.name(); }
         boolean shOn; final ShealthSync sh = new ShealthSync(); List<ShealthSync.Rec> recs = new ArrayList<>(); boolean syncDone;
         public boolean healthReportInstalled() { return shOn; }
+        boolean cycleOn; int surveys;
+        public boolean cycleSurvey() { if (!cycleOn) return false; surveys++; return true; }
         public ShealthSync shealthSync() { return sh; }
         public String phoneModel() { return "Pixel"; }
         public void healthRecords(List<ShealthSync.Rec> r, ShealthSync.Sync raw) { recs.addAll(r); }
@@ -554,6 +556,24 @@ public class WatchRouterTests extends Checks {
         ok("then REQUEST_DATA to the watch's sync address, gzip+base64 body", te != null && te.message.equals("REQUEST") && te.type.equals("DATA")
             && te.receiver.equals("com.samsung.wearable.shealth.syncmanager") && !te.body.startsWith("{")
             && ShealthSync.decodeBody(te.body).contains("\"action\":\"REQUEST_DATA\""));
+        // "show on phone" (WearableLaunchManager): view + target_id + device_id
+        String launch = "{\"message\":\"REQUEST\",\"type\":\"MESSAGE\",\"version\":5.03,\"sequence_num\":9,\"device\":\"10050\","
+            + "\"sender\":\"com.samsung.wearable.app.shealth.launch\",\"receiver\":\"com.samsung.android.app.shealth.wearable.launch\",\"body\":\"%s\"}";
+        String survey = "{\\\"action\\\":\\\"view\\\",\\\"target_id\\\":\\\"tracker.cycle.survey\\\",\\\"device_id\\\":\\\"abc\\\"}";
+        r.cycleOn = true; nr = r.replies.size();
+        w.route(WatchRouter.P_PEDOMETER, u(String.format(launch, survey)));
+        ShealthSync.Envelope launchRsp = ShealthSync.parseEnvelope(r.replies.get(nr).substring(r.replies.get(nr).indexOf(' ') + 1));
+        ok("show on phone, cycle survey -> period picker, RESPONSE SUCCESS with the same sequence", r.surveys == 1 && launchRsp != null
+            && launchRsp.message.equals("RESPONSE") && launchRsp.seq == 9 && ShealthSync.decodeBody(launchRsp.body).contains("SUCCESS"));
+        r.cycleOn = false; nr = r.replies.size();
+        w.route(WatchRouter.P_PEDOMETER, u(String.format(launch, survey)));
+        ok("... with cycle tracking off -> ILLEGAL_STATE, nothing opened", r.surveys == 1 && launchResult(r.replies.get(nr)).contains("ILLEGAL_STATE"));
+        nr = r.replies.size();
+        w.route(WatchRouter.P_PEDOMETER, u(String.format(launch, survey.replace("tracker.cycle.survey", "together.challenge"))));
+        ok("show on phone, another target -> ILLEGAL_STATE (no such screen here)", launchResult(r.replies.get(nr)).contains("ILLEGAL_STATE"));
+        nr = r.replies.size();
+        w.route(WatchRouter.P_PEDOMETER, u(String.format(launch, survey.replace("view", "edit"))));
+        ok("show on phone, an action other than view -> ILLEGAL_ARGUMENT", launchResult(r.replies.get(nr)).contains("ILLEGAL_ARGUMENT"));
         String rows = "{\"SYNC_REQUEST\":[{\"device_info\":[{\"device\":\"SM-R840\",\"is_last_chunk\":false,\"last_sync_time\":1795000000000}]},"
             + "{\"message_info\":[{\"action\":\"SYNC_DATA\"}]},"
             + "{\"com.samsung.shealth.tracker.pedometer_step_count\":[{\"datauuid\":\"s1\",\"start_time\":1795000000000,\"end_time\":1795000059999,\"time_offset\":7200000,\"count\":87,\"distance\":61.5,\"calorie\":3.2}]},"
@@ -598,5 +618,10 @@ public class WatchRouterTests extends Checks {
         ok("empty -> unhandled", r.last().contains("empty"));
 
         System.out.println();
+    }
+    /** The decoded body of a health RESPONSE reply ("<profile> <envelope>"). */
+    static String launchResult(String reply) {
+        ShealthSync.Envelope e = ShealthSync.parseEnvelope(reply.substring(reply.indexOf(' ') + 1));
+        return e == null ? "" : ShealthSync.decodeBody(e.body);
     }
 }

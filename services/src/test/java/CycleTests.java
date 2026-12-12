@@ -90,6 +90,17 @@ public class CycleTests extends Checks {
         ok("cycle tables are kept out of raw dumps", CycleSync.isCycleTable(CycleSync.T_FLOW) && CycleSync.isCycleTable(CycleSync.T_PREDICTION)
             && !CycleSync.isCycleTable(ShealthSync.T_STEPS));
 
+        // ---- "show on phone": only with cycle tracking, the cycle survey, in both places
+        JSONObject capOn = new JSONObject(ShealthSync.capabilityResponse(6_240_000, 34, "cy", true));
+        JSONObject capOff = new JSONObject(ShealthSync.capabilityResponse(6_240_000, 34, "cy"));
+        ok("launch_support: the cycle survey, top level and tracker_feature (c50/c.java, c50/d.java keys)",
+            capOn.getJSONObject("launch_support").getBoolean("support") && capOn.getJSONObject("launch_support").getString("target_list").equals("tracker.cycle.survey")
+            && capOn.getJSONObject("tracker_feature").getJSONObject("launch_support").getString("target_list").equals("tracker.cycle.survey"));
+        ok("launch_support: none with cycle tracking off", !capOff.has("launch_support") && !capOff.getJSONObject("tracker_feature").has("launch_support"));
+        ok("launch target: view + target_id + device_id; else null", "tracker.cycle.survey".equals(ShealthSync.launchTarget("{\"action\":\"view\",\"target_id\":\"tracker.cycle.survey\",\"device_id\":\"d\"}"))
+            && ShealthSync.launchTarget("{\"action\":\"view\",\"target_id\":\"x\"}") == null && ShealthSync.launchTarget("{\"action\":\"open\",\"target_id\":\"x\",\"device_id\":\"d\"}") == null
+            && ShealthSync.launchTarget("not json") == null);
+
         // ---- "period started" message
         ok("set_start_period: the picked day in its time zone", CycleSync.startPeriodDay("{\"message\":\"set_start_period\",\"date\":" + (20_600L * 86_400_000L - off2h) + ",\"time_offset\":" + off2h + "}") == 20_600L);
         ok("other cycle messages: none", CycleSync.startPeriodDay("{\"message\":\"set_delete_period\",\"date\":5}") == null && CycleSync.startPeriodDay("not json") == null);

@@ -105,6 +105,7 @@ public class ShealthSyncTests extends Checks {
         ok("tracker_feature pedometer_sync / sleep_message / caloric / daily_activity", tf.getJSONObject("pedometer_sync").getBoolean("support_wearable_all_step")
             && tf.getJSONObject("sleep_message").getInt("sleep_message_version") == 1001 && tf.getJSONObject("wm_caloric_balance").getString("formula").equals("dcn")
             && !tf.getJSONObject("daily_activity").getBoolean("support"));
+        ok("tracker_feature gear_plugin_version -1 (no Samsung plugin, a.java:86-87)", tf.getInt("gear_plugin_version") == -1);
         JSONObject cfg = r.getJSONObject("config");
         ok("config: os android, os_version as string, country_iso", cfg.getString("os").equals("android") && cfg.get("os_version").equals("34") && cfg.getString("country_iso").equals("GR"));
         ok("null country -> \"\"", new JSONObject(ShealthSync.capabilityResponse(1, 30, null)).getJSONObject("config").getString("country_iso").equals(""));
