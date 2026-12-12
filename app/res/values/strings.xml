@@ -81,6 +81,9 @@
     <string name="wset_dnd_sync_started">The watch now follows the phone\'s Do Not Disturb.</string>
     <string name="wset_dnd_now">Turn on now</string>
     <string name="wset_dnd_now_detail">Until you turn it off</string>
+    <string name="wset_dnd_until">Turn on until…</string>
+    <string name="wset_dnd_until_choose">Choose when it turns off by itself</string>
+    <string name="wset_dnd_until_detail">Until %1$s</string>
     <string name="wset_dnd_scheduled">Turn on as scheduled</string>
     <string name="wset_dnd_from">From</string>
     <string name="wset_dnd_to">To</string>

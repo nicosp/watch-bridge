@@ -53,7 +53,7 @@ public final class WatchSettings {
     }
     private static Def bool(String id, String cat, String tag, String parent) { return new Def(id, cat, tag, parent, null, Kind.BOOL, List.of(), 0, 1); }
 
-    public static final String DND_NOW = "dnd_now", DND_SCHEDULED = "dnd_scheduled", DND_START = "dnd_start", DND_END = "dnd_end", DND_DAYS = "dnd_days",
+    public static final String DND_NOW = "dnd_now", DND_SCHEDULED = "dnd_scheduled", DND_START = "dnd_start", DND_END = "dnd_end", DND_DAYS = "dnd_days", DND_UNTIL = "dnd_until",
         THEATER = "theater", THEATER_HOURS = "theater_hours", GOODNIGHT = "goodnight", SOUND_MODE = "sound_mode", VIBRATION = "vibration", VIBRATE_WITH_SOUND = "vibrate_with_sound",
         TOUCH_SOUND = "touch_sound", BRIGHTNESS = "brightness", AUTO_LOW_BRIGHTNESS = "auto_low_brightness", SCREEN_TIMEOUT = "screen_timeout",
         ALWAYS_ON = "always_on", NOTI_INDICATOR = "noti_indicator", WAKE_GESTURE = "wake_gesture", WAKE_BEZEL = "wake_bezel", WAKE_TOUCH = "wake_touch";
@@ -63,6 +63,8 @@ public final class WatchSettings {
         Map<String, Def> m = new LinkedHashMap<>();
         for (Def d : new Def[] {
             bool(DND_NOW, "advancedfeatures", "enabled", "dndTurnOnNow"),
+            // "Turn on now" until a time, "HH:mm" (the next day if it has passed): the watch sets an end alarm and turns DND on.
+            new Def(DND_UNTIL, "advancedfeatures", "endTime", "dndTurnOnNow", null, Kind.CHOICE, List.of(), 0, 0),
             bool(DND_SCHEDULED, "advancedfeatures", "enabled", "dndScheduled"),
             new Def(DND_START, "advancedfeatures", "startTime", "dndScheduled", null, Kind.CHOICE, List.of(), 0, 0),   // "HH:mm"
             new Def(DND_END, "advancedfeatures", "endTime", "dndScheduled", null, Kind.CHOICE, List.of(), 0, 0),
@@ -208,6 +210,10 @@ public final class WatchSettings {
         Def d = SETTINGS.get(id); Value v = d == null ? null : value(d);
         if (v == null || value == null || !valid(d, v, value)) return null;
         if (d.attribute != null) v.attrs.put(d.attribute, value); else v.text = value;
+        Value now = value(SETTINGS.get(DND_NOW));                       // what the watch does as well (setValueDndTurnOnNow)
+        if (id.equals(DND_UNTIL) && now != null) now.text = "true";
+        Value until = value(SETTINGS.get(DND_UNTIL));
+        if (id.equals(DND_NOW) && until != null) until.text = "";       // on or off by hand: no end time
         try {
             JSONObject o = new JSONObject().put("msgId", MSG).put("category", d.category).put("action", "changed")
                 .put("tag", d.tag).put("parenttag", d.parent);

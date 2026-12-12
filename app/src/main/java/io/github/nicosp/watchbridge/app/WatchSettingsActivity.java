@@ -97,7 +97,16 @@ public final class WatchSettingsActivity extends Activity {
                 if (on) { DndSync.phoneChanged(this); status.setText(R.string.wset_dnd_sync_started); }
             });
         sync.setEnabled(canSync || DndSync.on(this));
-        toggle(dnd, s, WatchSettings.DND_NOW, R.string.wset_dnd_now, R.string.wset_dnd_now_detail);
+        String until = s.get(WatchSettings.DND_UNTIL);
+        boolean timed = s.on(WatchSettings.DND_NOW) && until != null && until.matches("\\d\\d:\\d\\d");
+        if (s.has(WatchSettings.DND_NOW))
+            Ui.setting(this, dnd, getString(R.string.wset_dnd_now), timed ? getString(R.string.wset_dnd_until_detail, time(until)) : getString(R.string.wset_dnd_now_detail),
+                s.on(WatchSettings.DND_NOW), false, on -> set(WatchSettings.DND_NOW, String.valueOf(on)));
+        if (s.has(WatchSettings.DND_UNTIL))
+            Ui.navRow(this, dnd, 0, getString(R.string.wset_dnd_until), timed ? time(until) : getString(R.string.wset_dnd_until_choose), v -> {
+                Calendar c = Calendar.getInstance(); c.add(Calendar.HOUR_OF_DAY, 1);
+                pickTime(WatchSettings.DND_UNTIL, timed ? until : String.format(Locale.ROOT, "%02d:00", c.get(Calendar.HOUR_OF_DAY)));
+            });
         toggle(dnd, s, WatchSettings.DND_SCHEDULED, R.string.wset_dnd_scheduled, 0);
         if (s.has(WatchSettings.DND_START) && s.has(WatchSettings.DND_END)) {
             boolean on = s.on(WatchSettings.DND_SCHEDULED);

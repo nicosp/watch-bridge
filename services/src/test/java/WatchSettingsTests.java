@@ -65,6 +65,14 @@ public class WatchSettingsTests extends Checks {
         ok("theater duration: hours in the index attribute of theaterMode, 1..4; the on/off text untouched", th.optString("tag").equals("theaterMode")
             && th.optString("attribute").equals("index") && th.optString("value").equals("1") && s.on(WatchSettings.THEATER) == theaterWas
             && s.change(WatchSettings.THEATER_HOURS, "4") != null && s.change(WatchSettings.THEATER_HOURS, "5") == null && s.change(WatchSettings.THEATER_HOURS, "0") == null);
+        ok("DND until: none on the watch yet", "".equals(s.get(WatchSettings.DND_UNTIL)));
+        s.change(WatchSettings.DND_NOW, "false");
+        JSONObject until = new JSONObject(s.change(WatchSettings.DND_UNTIL, "07:30"));
+        ok("DND until: endTime under dndTurnOnNow (not the schedule's), and DND is on", until.optString("tag").equals("endTime")
+            && until.optString("parenttag").equals("dndTurnOnNow") && until.optString("value").equals("07:30")
+            && s.on(WatchSettings.DND_NOW) && "07:30".equals(s.get(WatchSettings.DND_UNTIL)) && "06:00".equals(s.get(WatchSettings.DND_END)));
+        ok("DND until: a bad time refused; turning DND off by hand clears it", s.change(WatchSettings.DND_UNTIL, "7:30") == null
+            && s.change(WatchSettings.DND_UNTIL, "24:00") == null && s.change(WatchSettings.DND_NOW, "false") != null && "".equals(s.get(WatchSettings.DND_UNTIL)));
         ok("valid values pass", s.change(WatchSettings.BRIGHTNESS, "10") != null && s.change(WatchSettings.SOUND_MODE, "mute") != null && s.change(WatchSettings.DND_START, "23:30") != null);
 
         // changes from the watch

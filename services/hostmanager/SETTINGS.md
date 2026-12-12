@@ -65,7 +65,7 @@ its `index` attribute. Excerpts (the full files are in `fixtures/settings/`):
 ## What Watch Bridge changes
 
 Only the settings in `WatchSettings.SETTINGS`, each checked against its kind and range before it
-is sent: Do Not Disturb now and scheduled (with its start and end time and its days), theater
+is sent: Do Not Disturb now (on, off, or on until a time) and scheduled (with its start and end time and its days), theater
 mode and how long it stays on, goodnight mode, sound mode, vibration intensity, vibrate with sound, touch sounds, brightness, auto low
 brightness, screen timeout, always-on watch, notification indicator, and the three wake-up
 gestures. The screen asks for every category when it opens and shows changes the watch sends.
@@ -80,7 +80,16 @@ Never sent:
 * water lock (Samsung's phone only ever turns it on; it locks the touch screen until the user holds
   the home key on the watch).
 
-### Two values worked out from the watch's own code
+### Three values worked out from the watch's own code
+
+* **"Turn on now" until a time:** `endTime` under `dndTurnOnNow`, as `HH:mm`. Samsung's phone code
+  reads this value but never sends it. The watch's `setValueDndTurnOnNow` reads characters 0-1 as
+  hours and 3-4 as minutes. It sets a one-off end alarm (`DND_ONCE_SCHEDULE_END_ALARM_TIME`), which
+  moves to the next day if the time has passed ("end Time is in next day"), and turns Do Not
+  Disturb on. It then writes `enabled` true and `endTimeDisplay` ("Until 6:07 PM") itself.
+  Turning DND on or off by hand clears the end time.
+  Tried with a Galaxy Watch3: "until 18:07", sent at 18:04, turned DND on. At 18:07 the watch
+  turned it off itself (`__END_DND_ONCE__`) and sent the phone the changes, so the screen followed.
 
 * **Theater mode's `index` is hours.** The watch's settings service (`bin/setting-service`)
   converts it with `stoi`, refuses anything outside 1-4 ("theater mode index value invalid"), and
@@ -114,4 +123,4 @@ but not yet tried on the watch.
 
 ## Not done yet
 
-* An end time for "Turn on now" (`dndTurnOnNow/endTime`).
+* Nothing in the allow-list. Other settings could be added the same way.
