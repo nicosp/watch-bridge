@@ -100,6 +100,9 @@ public class DeveloperActivity extends Activity {
             });
 
         LinearLayout diag = Ui.section(this, root, getString(R.string.dev_diagnostics));
+        Ui.navRow(this, diag, 0, getString(R.string.diag_title), getString(R.string.diag_title_detail), v -> startActivity(new Intent(this, HealthCheckActivity.class)));
+        Ui.setting(this, diag, getString(R.string.diag_extra), getString(R.string.diag_extra_detail), Features.extraChecks(this), false,
+            on -> Features.set(this, Features.EXTRA_CHECKS, on));
         Ui.navRow(this, diag, 0, getString(R.string.dev_export), getString(R.string.dev_export_note), v -> Ui.startExport(this, REQ_EXPORT));
 
         setContentView(scroll);

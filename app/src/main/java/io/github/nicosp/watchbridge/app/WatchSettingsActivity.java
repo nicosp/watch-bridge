@@ -75,8 +75,7 @@ public final class WatchSettingsActivity extends Activity {
     private void set(String id, String value) {
         HostManagerSession hm = live();
         if (hm == null) { status.setText(R.string.faces_connect_first); render(); return; }
-        List<HostManagerSession.Out> outs = hm.changeSetting(id, value);
-        if (outs.isEmpty() || !WatchService.sendHostManager(outs)) { status.setText(R.string.faces_connect_first); render(); return; }
+        if (!WatchService.changeWatchSetting(hm, id, value)) { status.setText(R.string.faces_connect_first); render(); return; }
         status.setText(R.string.wset_sent);
         render();
     }

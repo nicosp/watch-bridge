@@ -424,8 +424,11 @@ public final class WatchRouter {
             HostManagerSession hm = actions.hostManagerSession();
             if (hm != null) hm.checkOutgoing(id); else HostManagerSession.guard(id);
         }
-        for (HostManagerSession.Out o : outs)
+        HostManagerSession hm = actions.hostManagerSession();
+        for (HostManagerSession.Out o : outs) {
             for (byte[] chunk : HmFraming.frame(HostManagerSession.bytes(o))) replier.reply(P_HOSTMANAGER, chunk, o.secure);
+            if (hm != null) hm.requests.sent(HmJsonCodec.peekMsgId(HostManagerSession.bytes(o)), System.currentTimeMillis());
+        }
     }
 
     private void health(byte[] p) throws Exception {

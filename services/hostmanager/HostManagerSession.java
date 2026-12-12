@@ -174,7 +174,10 @@ public final class HostManagerSession {
     public List<Out> onMessage(String json) {
         List<Out> out = new ArrayList<>();
         JSONObject o; try { o = new JSONObject(json); } catch (Exception e) { return out; }
-        String id = o.optString("msgId", ""); if (state == State.STOPPED_RESET || state == State.STOPPED_LOCKED || state == State.STOPPED_STANDALONE) return out;     // say nothing to a reset / locked / standalone watch
+        String id = o.optString("msgId", "");
+        String late = requests.received(id, System.currentTimeMillis());
+        if (late != null) { Consumer<String> n = requestNote; if (n != null) n.accept(late); }
+        if (state == State.STOPPED_RESET || state == State.STOPPED_LOCKED || state == State.STOPPED_STANDALONE) return out;     // say nothing to a reset / locked / standalone watch
         switch (id) {
             case "mgr_watch_info_res":
                 watchModel = o.optString("model_name", null); watchSw = o.optString("software_version", null);
@@ -417,6 +420,10 @@ public final class HostManagerSession {
     /** The watch's settings (WatchSettings); settingsChanged runs (router thread) with the category that changed. */
     public final WatchSettings settings = new WatchSettings();
     public volatile Consumer<String> settingsChanged;
+    /** Requests the watch should answer, and whether it does (diagnostics; WatchRouter records what is sent). */
+    public final RequestTracker requests = new RequestTracker();
+    /** Told when a request is answered late, or not at all (WatchService checks every 30 s). */
+    public volatile Consumer<String> requestNote;
     private void settingsReport(JSONObject o) {
         try {
             String cat = settings.accept(new JSONObject(o.optString("data", "{}")));

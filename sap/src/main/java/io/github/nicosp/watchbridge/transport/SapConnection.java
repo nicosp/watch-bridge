@@ -144,6 +144,17 @@ public class SapConnection {
     public interface FrameTap { void frame(boolean outgoing, byte[] frame); }
     private volatile FrameTap tap;
     public void setFrameTap(FrameTap t) { tap = t; }
+    /**
+     * Optional message counter (diagnostics): once per whole message in each direction, after
+     * reassembly or before splitting, with its size. error is null on success; for a send that
+     * failed, or an incoming message dropped as corrupt, it says why. Never sees the contents.
+     */
+    public interface MessageTap { void message(String profile, boolean outgoing, int bytes, String error); }
+    private volatile MessageTap messageTap;
+    public void setMessageTap(MessageTap t) { messageTap = t; }
+    private void tapMessage(String profile, boolean out, int bytes, String error) {
+        MessageTap t = messageTap; if (t != null) try { t.message(profile, out, bytes, error); } catch (Throwable ignored) {}
+    }
     private byte[] tapIn(byte[] f) { FrameTap t = tap; if (t != null && f != null) try { t.frame(false, f); } catch (Throwable ignored) {} return f; }
     private void tapOut(byte[] f) { FrameTap t = tap; if (t != null && f != null) try { t.frame(true, f); } catch (Throwable ignored) {} }
 
@@ -600,12 +611,13 @@ public class SapConnection {
         if ((flags & SapProtocol.MSGFLAG_COMPRESSED) != 0) {
             if (!compression) Log.w(T, "compressed message although compression was not negotiated; inflating anyway");
             byte[] plain = SapCompression.inflate(data);
-            if (plain == null) { Log.w(T, "dropping corrupt compressed message on " + s.service.profile); return; }  // as Samsung
+            if (plain == null) { Log.w(T, "dropping corrupt compressed message on " + s.service.profile); tapMessage(s.service.profile, false, data.length, "corrupt compressed message dropped"); return; }  // as Samsung
             data = plain;
         }
         if (s.reassembler == null) s.reassembler = new SapFragments.Reassembler(peer == null ? SapProtocol.PHONE_APDU : peer.apdu);
         byte[] whole = s.reassembler.accept(flags, data);              // -> reassemble
-        if (s.reassembler.lastError != null) Log.w(T, "reassembly on " + s.service.profile + ": " + s.reassembler.lastError);
+        if (s.reassembler.lastError != null) { Log.w(T, "reassembly on " + s.service.profile + ": " + s.reassembler.lastError); tapMessage(s.service.profile, false, data.length, "reassembly: " + s.reassembler.lastError); }
+        if (whole != null) tapMessage(s.service.profile, false, whole.length, null);
         if (whole != null && listener != null) listener.onData(s.service, s, whole);
     }
 
@@ -682,6 +694,11 @@ public class SapConnection {
     public void send(SapService svc, int channelId, byte[] payload, boolean secure) throws Exception { send(svc, channelId, payload, secure, true); }
     /** compress=false is Samsung's sendUncompressed() (SAFT data of already-compressed files). */
     public void send(SapService svc, int channelId, byte[] payload, boolean secure, boolean compress) throws Exception {
+        try { sendNow(svc, channelId, payload, secure, compress); }
+        catch (Exception e) { tapMessage(svc.profile, true, payload.length, String.valueOf(e.getMessage() != null ? e.getMessage() : e)); throw e; }
+        tapMessage(svc.profile, true, payload.length, null);
+    }
+    private void sendNow(SapService svc, int channelId, byte[] payload, boolean secure, boolean compress) throws Exception {
         Session s = activeSession(svc, channelId);
         if (s == null && svc.role == SapProtocol.ROLE_CONSUMER && !svc.initiate)       // e.g. SAFT receiver: only the watch opens it
             throw new IllegalStateException("the watch's connection to " + svc.profile + " is closed");

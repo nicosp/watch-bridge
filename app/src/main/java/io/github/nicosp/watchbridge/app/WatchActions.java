@@ -246,6 +246,7 @@ final class WatchActions implements WatchRouter.Actions {
     @Override public void unhandled(String profile, String reason, byte[] payload) {
         Log.w(TAG, "unhandled from watch on " + profile + ": " + reason + " (" + (payload == null ? 0 : payload.length) + " B) " + hex(payload, 48));
         if (payload != null) dump("unhandled-" + profile.replace('/', '_'), payload);
+        Diag.error(profile, "not understood: " + reason);
     }
 
     private void dump(String kind, byte[] b) {

@@ -42,7 +42,7 @@ final class DndSync {
         boolean phone = phoneOn(c);
         if (phone == hm.settings.on(WatchSettings.DND_NOW)) return;
         Log.i(TAG, "phone Do Not Disturb " + (phone ? "on" : "off") + ": the watch follows");
-        WatchService.sendHostManager(hm.changeSetting(WatchSettings.DND_NOW, String.valueOf(phone)));
+        WatchService.changeWatchSetting(hm, WatchSettings.DND_NOW, String.valueOf(phone));
         shown();
     }
 
@@ -56,7 +56,7 @@ final class DndSync {
         if (watch == phone) return;
         if (hm.settings.lastWasFullSync()) {
             Log.i(TAG, "watch Do Not Disturb " + (watch ? "on" : "off") + " on connecting: the phone's state wins");
-            WatchService.sendHostManager(hm.changeSetting(WatchSettings.DND_NOW, String.valueOf(phone)));
+            WatchService.changeWatchSetting(hm, WatchSettings.DND_NOW, String.valueOf(phone));
             shown();
             return;
         }

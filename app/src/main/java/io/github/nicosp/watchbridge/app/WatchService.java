@@ -134,6 +134,7 @@ public class WatchService extends Service {
                     try {
                         doConnect(addr);
                         connectedAddr = addr;
+                        ExtraChecks.up(this, "phone connected");
                         WatchStore.setLastUsed(this, addr);
                         backoff = BACKOFF_MIN_MS;
                         Log.i(TAG, "silent-connected " + addr);
@@ -144,6 +145,7 @@ public class WatchService extends Service {
                         continue;
                     } catch (Exception e) {
                         Log.w(TAG, "connect " + addr + " failed, retry in " + backoff + "ms: " + e);
+                        ExtraChecks.failed(this, String.valueOf(e));
                         sleep(backoff);
                         backoff = Math.min(backoff * 2, BACKOFF_MAX_MS);
                         continue;
@@ -201,6 +203,7 @@ public class WatchService extends Service {
                 catch (Exception e) { try { c.close(); } catch (Exception ignored) {} throw e; }
                 connectedAddr = addr;
                 WatchStore.setLastUsed(this, addr);
+                ExtraChecks.up(this, "watch connected");
                 Log.i(TAG, "watch connected in " + addr);
             } catch (PeerHandshake.Rejected r) {
                 Log.w(TAG, "incoming watch " + addr + " rejected: " + r.getMessage());
@@ -220,6 +223,7 @@ public class WatchService extends Service {
         SapConnection c = new SapConnection(watchAddr, phoneAddr, services);
         c.setManufacturer(Compat.hostVendor(this));                     // the same vendor as the host manager's (null: this phone's)
         if (Compat.frameCapture(this)) c.setFrameTap(FrameRecorder.start(this));   // before the first byte (handshake + auth)
+        c.setMessageTap(Diag::message);                                 // health check: counts and errors per feature, no contents
         c.setGated(CaptureConfig.FORCE_AUTH_MODE, CaptureConfig.PEER_VERSION_OFFSET, CaptureConfig.PEER_AUTHMODE_OFFSET);
         c.setLengthSizeOverride(CaptureConfig.LENGTH_SIZE_OVERRIDE);
         c.setListener(new SapConnection.Listener() {
@@ -241,10 +245,10 @@ public class WatchService extends Service {
                     try { routerFor(c).route(svc.profile, payload); }
                     // StackOverflowError: Android's org.json parses recursively, so a deeply nested
                     // message from the watch would otherwise kill this executor (and all routing).
-                    catch (Exception | StackOverflowError e) { Log.w(TAG, "routing " + svc.profile + ": " + e); }
+                    catch (Exception | StackOverflowError e) { Log.w(TAG, "routing " + svc.profile + ": " + e); Diag.error(svc.profile, "routing: " + e); }
                 });
             }
-            @Override public void onDisconnected(Exception cause) { WatchService.this.onDisconnected(watchAddr); }
+            @Override public void onDisconnected(Exception cause) { ExtraChecks.down(WatchService.this, cause); WatchService.this.onDisconnected(watchAddr); }
             @Override public void onServiceDisconnected(SapService svc, SapConnection.Session s) {
                 Log.i(TAG, "watch closed " + svc.profile);
                 if (svc.profile.equals("/system/filetransfer")) SaftHub.onServiceClosed(svc);
@@ -303,12 +307,19 @@ public class WatchService extends Service {
         hm0.hideAnswered = (cls, took) -> { BiConsumer<String, Boolean> ui = hideUi; if (ui != null) ui.accept(cls, took); };
         hm0.syncDnd = DndSync.on(this);
         hm0.settingsChanged = cat -> {
+            ExtraChecks.onSettings(hm0, cat);
             if ("advancedfeatures".equals(cat)) DndSync.watchChanged(this, hm0);
             Runnable ui = watchSettingsUi; if (ui != null) ui.run();
         };
         hm0.appRemoved = (pkg, ok) -> { BiConsumer<String, Boolean> ui = appRemovedUi; if (ui != null) ui.accept(pkg, ok); };
         hm0.appLaunched = r -> { Consumer<String> ui = appLaunchedUi; if (ui != null) ui.accept(r); };
         hm0.statusChanged = () -> { Runnable ui = statusUi; if (ui != null) ui.run(); };
+        hm0.requestNote = note -> Diag.error("/system/hostmanager", note);
+        Handler requestCheck = new Handler(Looper.getMainLooper());     // unanswered requests, every 30 s while this session lasts
+        requestCheck.postDelayed(new Runnable() { @Override public void run() {
+            if (hmSession != hm0) return;
+            Diag.checkRequests(hm0); requestCheck.postDelayed(this, 30_000);
+        } }, 30_000);
         hmReader = new HmFraming.Reader();
         c.start();
         conn = c;
@@ -377,6 +388,9 @@ public class WatchService extends Service {
     }
 
     private void onDisconnected(String addr) {
+        HostManagerSession hm = hmSession;
+        if (hm != null) hm.requests.disconnected();                     // what was still waiting is lost, not ignored
+        Diag.save(this);
         LocationBridge.stopAll(this);                                  // as Samsung: link lost -> stop tracking
         NotificationForwarder.onDisconnected();
         SaftHub.linkLost();
@@ -501,6 +515,13 @@ public class WatchService extends Service {
         SapService svc = w.conn.service(profile); return svc == null ? null : new ServiceChannel(w.conn, svc, svc.channelId);
     }
     // ---------------------------------------------------------------- new-watch setup (OOBE.md)
+    /** Change one of the watch's own settings (WatchSettings); with Extra checks on, it is read back. */
+    static boolean changeWatchSetting(HostManagerSession hm, String id, String value) {
+        List<HostManagerSession.Out> outs = hm.changeSetting(id, value);
+        if (outs.isEmpty() || !sendHostManager(outs)) return false;
+        ExtraChecks.expect(appContext(), id, value);
+        return true;
+    }
     /** Host-manager messages from outside the router (they still pass its never-send guard). */
     static boolean sendHostManager(List<HostManagerSession.Out> outs) {
         WatchService w = sInstance; if (w == null || w.conn == null || w.hmSession == null) return false;

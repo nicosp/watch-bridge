@@ -50,9 +50,13 @@ final class Report {
             + "\nCompatibility:\n" + Compat.summary(ctx) + "\nAndroid " + Build.VERSION.RELEASE + " (SDK " + Build.VERSION.SDK_INT + "), "
             + Build.MANUFACTURER + " " + Build.MODEL + "\nApp " + ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName + "\n") });
 
-        Process p = new ProcessBuilder("logcat", "-d", "-v", "threadtime").redirectErrorStream(true).start();   // own process only
-        String log; try (InputStream in = p.getInputStream()) { log = read(in, MAX_PART); }
+        String log = DiagLog.text(ctx, MAX_PART);                           // the lasting log: days, not hours
+        if (log.isEmpty()) {
+            Process p = new ProcessBuilder("logcat", "-d", "-v", "threadtime").redirectErrorStream(true).start();   // own process only
+            try (InputStream in = p.getInputStream()) { log = read(in, MAX_PART); }
+        }
         parts.add(new String[]{ "logcat.txt", Redactor.redactText(log) });
+        parts.add(new String[]{ "healthcheck.txt", Redactor.redactText(Diag.text(ctx) + ExtraChecks.text(ctx)) });
         String crashes = CrashLog.text(ctx);
         boolean hasCrashes = !crashes.isEmpty();
         if (hasCrashes) parts.add(new String[]{ "crashes.txt", Redactor.redactText(crashes) });
@@ -85,7 +89,8 @@ final class Report {
         String readme = "Watch Bridge report (shareable)\n\n"
             + "Included, with personal data removed as far as Watch Bridge can tell:\n"
             + "  status.txt     connection state and settings\n"
-            + "  logcat.txt     Watch Bridge's log; Bluetooth addresses, e-mail addresses, phone numbers, IP addresses masked\n"
+            + "  logcat.txt     Watch Bridge's log (the last few days); Bluetooth addresses, e-mail addresses, phone numbers, IP addresses masked\n"
+            + "  healthcheck.txt  permissions and access each feature needs, messages and errors per feature, watch requests not answered\n"
             + (hasCrashes ? "  crashes.txt    crashes and unexpected process ends: stack traces, Android's exit records\n" : "")
             + (r.recordings > 0 ? "  recording-*    the watch connection, decoded: message types and field names only, no contents\n" : "")
             + (r.unhandled > 0 ? "  unhandled.txt  watch messages Watch Bridge didn't understand: field names only\n" : "")

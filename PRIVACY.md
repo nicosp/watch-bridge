@@ -47,6 +47,13 @@ Links you tap (Google Play, F-Droid, GitHub) open in your browser or store.
 - Raw copies of watch messages Watch Bridge can't decode yet, and of health
   data, for working out the format (at most 200 files), plus crash logs (the
   last 10).
+- Watch Bridge's own log of the last few days (at most 5 MB). It may hold
+  message and notification text. It is in the app's folder under
+  `Android/data`, which other apps can't read; a computer connected with adb
+  can copy it.
+- The health check: message and error counts per feature, the last error, and,
+  with Extra checks on (Developer options), a connection history. No message
+  contents.
 - The watch's security keys, and Samsung's library if you added it.
 
 All of these are left out of Android's backups and phone-to-phone transfers
@@ -56,9 +63,9 @@ there and is managed by those apps.
 
 ## Reports you share
 
-**Send a report** (main menu) builds a report with personal data removed: no
-message or notification text, contact names, phone numbers, e-mail or Bluetooth
-addresses, and no health records. You see a preview and choose where to share
+**Send a report** (main menu) builds a report from the log and the health check
+with personal data removed: no message or notification text, contact names,
+phone numbers, e-mail or Bluetooth addresses, and no health records. You see a preview and choose where to share
 it. **Export full diagnostics** (Developer options) is not redacted: share it
 only privately, when a maintainer asks.
 
