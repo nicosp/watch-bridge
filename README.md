@@ -297,7 +297,9 @@ Releases are built by `.github/workflows/release.yml` when a GitHub release is
 published: it runs the tests, builds `WSM_LIBS=none` with the version from the
 tag (`v1.2.3`), checks that the APK contains our bridge and loader and no
 Samsung library, and attaches the APK and its SHA-256 to the release. The
-signing key comes from repository secrets, listed at the top of the workflow.
+signing key is kept as secrets of the repository's `release` environment, which
+only that workflow uses, and only for a published release from a `v*` tag (see
+the top of the workflow).
 
 The build is reproducible: the same commit, version and pinned tool versions
 give the same APK apart from its signature. Anyone can check that a release

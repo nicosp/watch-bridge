@@ -7,14 +7,20 @@ name: Release APK
 # (GET-SAMSUNG-LIBRARY.md), which then runs in an isolated process.
 #
 # Signing: a release must be signed with the same key every time, or users can't
-# update. Set these repository secrets:
+# update. The key is kept as secrets of the "release" environment (Settings >
+# Environments), never as repository secrets:
 #   RELEASE_KEYSTORE_BASE64   base64 of the keystore file (base64 -w0 release.jks)
 #   RELEASE_KEYSTORE_PASSWORD
 #   RELEASE_KEY_ALIAS
 #   RELEASE_KEY_PASSWORD      (optional; defaults to the keystore password)
+# Only a job that names that environment can read them, and the environment
+# accepts only runs from version tags (deployment policy: tag "v*"), as a
+# published release's run is. This job names it only for a release, so a
+# hand-started run, a pull request or a workflow edited on a branch never gets
+# the key.
 # Run it by hand (Actions > Release APK > Run workflow) to get a test build as a
-# workflow artifact; without the secrets that build is signed with the public CI
-# test key (env.sh), which a release refuses.
+# workflow artifact, signed with the public CI test key (env.sh), which a release
+# refuses.
 
 on:
   release:
@@ -28,6 +34,8 @@ jobs:
   apk:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # the signing key's secrets: for a published release only (see the top)
+    environment: ${{ github.event_name == 'release' && 'release' || '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
