@@ -17,6 +17,7 @@ import io.github.nicosp.watchbridge.R;
 import io.github.nicosp.watchbridge.services.HostManagerSession;
 import io.github.nicosp.watchbridge.services.WatchSettings;
 
+import java.text.DateFormatSymbols;
 import java.util.Calendar;
 import java.util.List;
 import java.util.Locale;
@@ -103,9 +104,21 @@ public final class WatchSettingsActivity extends Activity {
             LinearLayout from = Ui.navRow(this, dnd, 0, getString(R.string.wset_dnd_from), time(s.get(WatchSettings.DND_START)), v -> pickTime(WatchSettings.DND_START, s.get(WatchSettings.DND_START)));
             LinearLayout to = Ui.navRow(this, dnd, 0, getString(R.string.wset_dnd_to), time(s.get(WatchSettings.DND_END)), v -> pickTime(WatchSettings.DND_END, s.get(WatchSettings.DND_END)));
             Ui.setRowEnabled(from, on); Ui.setRowEnabled(to, on);
+            if (s.has(WatchSettings.DND_DAYS)) {
+                LinearLayout days = Ui.navRow(this, dnd, 0, getString(R.string.wset_dnd_days), daysText(s.days(WatchSettings.DND_DAYS)), v -> pickDays(s.days(WatchSettings.DND_DAYS)));
+                Ui.setRowEnabled(days, on);
+            }
         }
         LinearLayout modes = Ui.section(this, body, getString(R.string.wset_modes));
         toggle(modes, s, WatchSettings.THEATER, R.string.wset_theater, R.string.wset_theater_detail);
+        if (s.has(WatchSettings.THEATER_HOURS)) {
+            String[] hours = new String[4];
+            for (int i = 0; i < hours.length; i++) hours[i] = getResources().getQuantityString(R.plurals.wset_hours, i + 1, i + 1);
+            int at; try { at = Integer.parseInt(s.get(WatchSettings.THEATER_HOURS)) - 1; } catch (Exception e) { at = -1; }   // the index is the hours, 1-4
+            final int chosen = at;
+            Ui.navRow(this, modes, 0, getString(R.string.wset_theater_hours), chosen >= 0 && chosen < hours.length ? hours[chosen] : null,
+                v -> choose(R.string.wset_theater_hours, hours, chosen, i -> set(WatchSettings.THEATER_HOURS, String.valueOf(i + 1))));
+        }
         toggle(modes, s, WatchSettings.GOODNIGHT, R.string.wset_goodnight, R.string.wset_goodnight_detail);
 
         LinearLayout sound = Ui.section(this, body, getString(R.string.wset_sound));
@@ -170,6 +183,41 @@ public final class WatchSettingsActivity extends Activity {
         new AlertDialog.Builder(this).setTitle(R.string.wset_brightness).setView(box)
             .setPositiveButton(android.R.string.ok, (d, w) -> { if (bar.getProgress() + 1 != was) set(WatchSettings.BRIGHTNESS, String.valueOf(bar.getProgress() + 1)); })
             .setNegativeButton(android.R.string.cancel, null).show();
+    }
+    /** The days of the week in the phone's order (its first day first), as Calendar.DAY_OF_WEEK - 1 (0 = Sunday, as the watch). */
+    private static int[] weekOrder() {
+        int first = Calendar.getInstance().getFirstDayOfWeek() - 1; int[] o = new int[7];
+        for (int i = 0; i < 7; i++) o[i] = (first + i) % 7;
+        return o;
+    }
+    private String daysText(boolean[] d) {
+        int n = 0; for (boolean b : d) if (b) n++;
+        if (n == 7) return getString(R.string.wset_days_every);
+        if (n == 5 && !d[0] && !d[6]) return getString(R.string.wset_days_weekdays);
+        if (n == 2 && d[0] && d[6]) return getString(R.string.wset_days_weekends);
+        String[] names = DateFormatSymbols.getInstance().getShortWeekdays();      // index Calendar.SUNDAY (1) ..
+        StringBuilder b = new StringBuilder();
+        for (int i : weekOrder()) if (d[i]) b.append(b.length() == 0 ? "" : ", ").append(names[i + 1]);
+        return b.toString();
+    }
+    private void pickDays(boolean[] now) {
+        int[] order = weekOrder(); String[] names = DateFormatSymbols.getInstance().getWeekdays();
+        String[] labels = new String[7]; boolean[] checked = new boolean[7];
+        for (int i = 0; i < 7; i++) { labels[i] = names[order[i] + 1]; checked[i] = now[order[i]]; }
+        AlertDialog d = new AlertDialog.Builder(this).setTitle(R.string.wset_dnd_days)
+            .setMultiChoiceItems(labels, checked, (dlg, i, on) -> {
+                checked[i] = on;
+                boolean any = false; for (boolean c : checked) any |= c;
+                ((AlertDialog) dlg).getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(any);          // the watch needs at least one day
+            })
+            .setPositiveButton(android.R.string.ok, (dlg, w) -> {
+                boolean[] days = new boolean[7];
+                for (int i = 0; i < 7; i++) days[order[i]] = checked[i];
+                String v = WatchSettings.daysValue(days);
+                if (v != null && !v.equals(WatchSettings.daysValue(now))) set(WatchSettings.DND_DAYS, v);
+            })
+            .setNegativeButton(android.R.string.cancel, null).create();
+        d.show();
     }
     private void pickTime(String id, String hhmm) {
         int h = 0, m = 0;

@@ -51,6 +51,20 @@ public class WatchSettingsTests extends Checks {
         ok("out of range or not allowed: nothing", s.change(WatchSettings.BRIGHTNESS, "11") == null && s.change(WatchSettings.BRIGHTNESS, "0") == null
             && s.change(WatchSettings.SCREEN_TIMEOUT, "5") == null && s.change(WatchSettings.SOUND_MODE, "loud") == null && s.change(WatchSettings.DND_NOW, "yes") == null
             && s.change(WatchSettings.DND_START, "25:00") == null && s.change("voiceAssistant", "true") == null && s.change(null, "1") == null);
+        boolean[] all = s.days(WatchSettings.DND_DAYS); boolean every = true; for (boolean b : all) every &= b;
+        ok("DND days: every day (0 = Sunday ... 6), theater for 2 hours (index 2)", every && "2".equals(s.get(WatchSettings.THEATER_HOURS)));
+        JSONObject days = new JSONObject(s.change(WatchSettings.DND_DAYS, "1,2,3,4,5"));
+        ok("DND days: tag day under dndScheduled", days.optString("tag").equals("day") && days.optString("parenttag").equals("dndScheduled")
+            && !days.has("attribute") && days.optString("value").equals("1,2,3,4,5"));
+        ok("DND days: weekdays read back, value built from a set", !s.days(WatchSettings.DND_DAYS)[0] && s.days(WatchSettings.DND_DAYS)[1]
+            && "0,6".equals(WatchSettings.daysValue(new boolean[] { true, false, false, false, false, false, true })) && WatchSettings.daysValue(new boolean[7]) == null);
+        ok("DND days: unordered, repeated, empty or out of range refused", s.change(WatchSettings.DND_DAYS, "2,1") == null && s.change(WatchSettings.DND_DAYS, "1,1") == null
+            && s.change(WatchSettings.DND_DAYS, "") == null && s.change(WatchSettings.DND_DAYS, "7") == null && s.change(WatchSettings.DND_DAYS, "1, 2") == null);
+        JSONObject th = new JSONObject(s.change(WatchSettings.THEATER_HOURS, "1"));
+        boolean theaterWas = s.on(WatchSettings.THEATER);
+        ok("theater duration: hours in the index attribute of theaterMode, 1..4; the on/off text untouched", th.optString("tag").equals("theaterMode")
+            && th.optString("attribute").equals("index") && th.optString("value").equals("1") && s.on(WatchSettings.THEATER) == theaterWas
+            && s.change(WatchSettings.THEATER_HOURS, "4") != null && s.change(WatchSettings.THEATER_HOURS, "5") == null && s.change(WatchSettings.THEATER_HOURS, "0") == null);
         ok("valid values pass", s.change(WatchSettings.BRIGHTNESS, "10") != null && s.change(WatchSettings.SOUND_MODE, "mute") != null && s.change(WatchSettings.DND_START, "23:30") != null);
 
         // changes from the watch

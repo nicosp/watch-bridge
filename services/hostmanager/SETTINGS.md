@@ -53,8 +53,8 @@ its `index` attribute. Excerpts (the full files are in `fixtures/settings/`):
   <wakeUpGesture>true</wakeUpGesture> <bezelWakeUp>true</bezelWakeUp> <touchWakeUp>false</touchWakeUp>
   <dndTurnOnNow lastModifiedTime="0"><enabled>false</enabled><endTime/><endTimeDisplay/></dndTurnOnNow>
   <dndScheduled lastModifiedTime="0"><enabled>false</enabled><day>0,1,2,3,4,5,6</day>
-    <startTime>22:00</startTime><endTime>06:00</endTime></dndScheduled>
-  <theaterMode index="2" endtime="">false</theaterMode>
+    <startTime>22:00</startTime><endTime>06:00</endTime></dndScheduled>   <!-- day: 0 = Sunday .. 6, ascending -->
+  <theaterMode index="2" endtime="">false</theaterMode>     <!-- on/off; index = how many hours it stays on, 1..4 -->
   <goodNightMode>false</goodNightMode> …
 </advancedFeatures>
 <watchface>
@@ -65,8 +65,8 @@ its `index` attribute. Excerpts (the full files are in `fixtures/settings/`):
 ## What Watch Bridge changes
 
 Only the settings in `WatchSettings.SETTINGS`, each checked against its kind and range before it
-is sent: Do Not Disturb now and scheduled (with its start and end time), theater and goodnight
-modes, sound mode, vibration intensity, vibrate with sound, touch sounds, brightness, auto low
+is sent: Do Not Disturb now and scheduled (with its start and end time and its days), theater
+mode and how long it stays on, goodnight mode, sound mode, vibration intensity, vibrate with sound, touch sounds, brightness, auto low
 brightness, screen timeout, always-on watch, notification indicator, and the three wake-up
 gestures. The screen asks for every category when it opens and shows changes the watch sends.
 
@@ -79,6 +79,19 @@ Never sent:
   leave the watch hard to use;
 * water lock (Samsung's phone only ever turns it on; it locks the touch screen until the user holds
   the home key on the watch).
+
+### Two values worked out from the watch's own code
+
+* **Theater mode's `index` is hours.** The watch's settings service (`bin/setting-service`)
+  converts it with `stoi`, refuses anything outside 1-4 ("theater mode index value invalid"), and
+  stores index - 1 in `db/setting/theater_mode_duration`. Turning theater mode on
+  (`setting-theater-mode-enable-popup`) sets its end alarm at now + (that value + 1) hours. The
+  watch's own duration list has four entries. Tried with a Galaxy Watch3: 1, 3 and 4 hours were
+  accepted, and 0 was refused.
+* **`day` lists the days of the week**, comma-separated and ascending, with 0 = Sunday. This is
+  Samsung's `convertPhoneDayToGearDay`, which subtracts one from Android's `Calendar.DAY_OF_WEEK`
+  (`G:hostmanager/setting/SyncDNDManager.java:150-172`). Watch Bridge sends at least one day.
+  Tried with a Galaxy Watch3: weekdays (`1,2,3,4,5`) and every day were applied.
 
 ## Do Not Disturb with the phone
 
@@ -101,4 +114,4 @@ but not yet tried on the watch.
 
 ## Not done yet
 
-* Theater mode's duration (`index` of `theaterMode`), DND's days, and an end time for "Turn on now".
+* An end time for "Turn on now" (`dndTurnOnNow/endTime`).

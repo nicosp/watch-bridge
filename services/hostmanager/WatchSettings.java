@@ -38,8 +38,11 @@ public final class WatchSettings {
     public static final String TARGET = "com.samsung.clocksetting.service";
     public static final String MSG = "gear_setting_mirroring_sync_req";
 
-    public enum Kind { BOOL, CHOICE, LEVEL }
-    /** A setting the phone may change. CHOICE: values (text) or, with attribute "index", the watch's item list; LEVEL: min..max. */
+    public enum Kind { BOOL, CHOICE, LEVEL, DAYS }
+    /**
+     * A setting the phone may change. CHOICE: values (text) or, with attribute "index", the watch's item list; LEVEL: min..max;
+     * DAYS: days of the week, "0,1,…,6" with 0 = Sunday, ascending, at least one.
+     */
     public static final class Def {
         public final String id, category, tag, parent, attribute; public final Kind kind;
         public final List<String> values; public final int min, max;
@@ -50,8 +53,8 @@ public final class WatchSettings {
     }
     private static Def bool(String id, String cat, String tag, String parent) { return new Def(id, cat, tag, parent, null, Kind.BOOL, List.of(), 0, 1); }
 
-    public static final String DND_NOW = "dnd_now", DND_SCHEDULED = "dnd_scheduled", DND_START = "dnd_start", DND_END = "dnd_end",
-        THEATER = "theater", GOODNIGHT = "goodnight", SOUND_MODE = "sound_mode", VIBRATION = "vibration", VIBRATE_WITH_SOUND = "vibrate_with_sound",
+    public static final String DND_NOW = "dnd_now", DND_SCHEDULED = "dnd_scheduled", DND_START = "dnd_start", DND_END = "dnd_end", DND_DAYS = "dnd_days",
+        THEATER = "theater", THEATER_HOURS = "theater_hours", GOODNIGHT = "goodnight", SOUND_MODE = "sound_mode", VIBRATION = "vibration", VIBRATE_WITH_SOUND = "vibrate_with_sound",
         TOUCH_SOUND = "touch_sound", BRIGHTNESS = "brightness", AUTO_LOW_BRIGHTNESS = "auto_low_brightness", SCREEN_TIMEOUT = "screen_timeout",
         ALWAYS_ON = "always_on", NOTI_INDICATOR = "noti_indicator", WAKE_GESTURE = "wake_gesture", WAKE_BEZEL = "wake_bezel", WAKE_TOUCH = "wake_touch";
     /** The settings Watch Bridge shows and may change, as Samsung's settings screens send them. */
@@ -63,7 +66,10 @@ public final class WatchSettings {
             bool(DND_SCHEDULED, "advancedfeatures", "enabled", "dndScheduled"),
             new Def(DND_START, "advancedfeatures", "startTime", "dndScheduled", null, Kind.CHOICE, List.of(), 0, 0),   // "HH:mm"
             new Def(DND_END, "advancedfeatures", "endTime", "dndScheduled", null, Kind.CHOICE, List.of(), 0, 0),
+            new Def(DND_DAYS, "advancedfeatures", "day", "dndScheduled", null, Kind.DAYS, List.of(), 0, 6),
             bool(THEATER, "advancedfeatures", "theaterMode", "advancedFeatures"),
+            // How long theater mode stays on, in hours: the watch accepts 1-4 (its own list) and refuses anything else.
+            new Def(THEATER_HOURS, "advancedfeatures", "theaterMode", "advancedFeatures", "index", Kind.LEVEL, List.of(), 1, 4),
             bool(GOODNIGHT, "advancedfeatures", "goodNightMode", "advancedFeatures"),
             bool(WAKE_GESTURE, "advancedfeatures", "wakeUpGesture", "advancedFeatures"),
             bool(WAKE_BEZEL, "advancedfeatures", "bezelWakeUp", "advancedFeatures"),
@@ -176,6 +182,18 @@ public final class WatchSettings {
         return d.attribute != null ? v.attrs.get(d.attribute) : v.text;
     }
     public synchronized boolean on(String id) { return "true".equalsIgnoreCase(get(id)); }
+    /** DND_DAYS as a set of days, 0 = Sunday … 6 = Saturday (empty when unknown). */
+    public synchronized boolean[] days(String id) {
+        boolean[] d = new boolean[7]; String v = get(id);
+        if (v != null) for (String x : v.split(",")) { x = x.trim(); if (x.matches("[0-6]")) d[x.charAt(0) - '0'] = true; }
+        return d;
+    }
+    /** The DND_DAYS value for a set of days, or null when none is chosen. */
+    public static String daysValue(boolean[] d) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < 7; i++) if (d[i]) b.append(b.length() == 0 ? "" : ",").append(i);
+        return b.length() == 0 ? null : b.toString();
+    }
     /** An indexed choice's options as the watch lists them (empty otherwise). */
     public synchronized List<String> items(String id) {
         Def d = SETTINGS.get(id); Value v = d == null ? null : value(d);
@@ -200,6 +218,12 @@ public final class WatchSettings {
     private static boolean valid(Def d, Value v, String value) {
         switch (d.kind) {
             case BOOL: return "true".equals(value) || "false".equals(value);
+            case DAYS: {
+                if (!value.matches("[0-6](,[0-6])*")) return false;
+                int last = -1;
+                for (String x : value.split(",")) { int n = x.charAt(0) - '0'; if (n <= last) return false; last = n; }
+                return true;
+            }
             case LEVEL:
                 try { int n = Integer.parseInt(value); return n >= d.min && n <= d.max; } catch (NumberFormatException e) { return false; }
             default:

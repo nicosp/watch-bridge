@@ -84,7 +84,13 @@
     <string name="wset_dnd_scheduled">Turn on as scheduled</string>
     <string name="wset_dnd_from">From</string>
     <string name="wset_dnd_to">To</string>
+    <string name="wset_dnd_days">Days</string>
+    <string name="wset_days_every">Every day</string>
+    <string name="wset_days_weekdays">Weekdays</string>
+    <string name="wset_days_weekends">Weekends</string>
     <string name="wset_modes">Modes</string>
+    <string name="wset_theater_hours">Turn off after</string>
+    <plurals name="wset_hours"><item quantity="one">%d hour</item><item quantity="other">%d hours</item></plurals>
     <string name="wset_theater">Theater mode</string>
     <string name="wset_theater_detail">Screen off and sound off for a while</string>
     <string name="wset_goodnight">Goodnight mode</string>
