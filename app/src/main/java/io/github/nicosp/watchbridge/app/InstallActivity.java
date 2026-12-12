@@ -34,7 +34,7 @@ public class InstallActivity extends Activity {
         int pad = Ui.dp(this, 16); root.setPadding(pad, pad / 2, pad, pad);
         scroll.addView(root);
         Ui.note(this, root, getString(R.string.dev_install_note));
-        Ui.button(this, root, getString(R.string.dev_install_choose), v -> {
+        Ui.primaryButton(this, root, getString(R.string.dev_install_choose), v -> {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
             startActivityForResult(i, REQ_PACKAGE);
         });

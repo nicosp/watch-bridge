@@ -150,26 +150,28 @@ public final class BpCalibrationActivity extends Activity {
             case INTRO:
                 if (round == 1) Ui.text(this, body, getString(R.string.bp_cal_intro));
                 else Ui.text(this, body, getString(R.string.bp_cal_next_round));
-                Button go = Ui.button(this, body, getString(R.string.bp_cal_start_round, round), v -> beginRound());
-                go.setEnabled(BpBridge.connected());
+                Button go = Ui.primaryButton(this, body, getString(R.string.bp_cal_start_round, round), v -> beginRound());
+                Ui.setButtonEnabled(go, BpBridge.connected());
                 if (!BpBridge.connected()) Ui.note(this, body, getString(R.string.bp_cal_not_connected));
                 break;
             case WAITING:
                 Ui.text(this, body, getString(R.string.bp_cal_waiting));
+                Ui.spinner(this, body);
                 break;
             case CUFF:
                 Ui.text(this, body, getString(R.string.bp_cal_cuff));
-                Ui.button(this, body, getString(R.string.bp_cal_measure), v -> request(BpProtocol.START));
+                Ui.primaryButton(this, body, getString(R.string.bp_cal_measure), v -> request(BpProtocol.START));
                 break;
             case MEASURING:
                 Ui.text(this, body, getString(R.string.bp_cal_measuring));
+                Ui.spinner(this, body);
                 break;
             case ENTER: {
                 Ui.text(this, body, getString(R.string.bp_cal_enter));
                 EditText sys = number(getString(R.string.bp_cal_systolic)), dia = number(getString(R.string.bp_cal_diastolic));
                 TextView err = Ui.note(this, body, "");
                 err.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-                Ui.button(this, body, getString(R.string.bp_cal_save, round), v -> {
+                Ui.primaryButton(this, body, getString(R.string.bp_cal_save, round), v -> {
                     int s = parse(sys), d = parse(dia);
                     if (!BpProtocol.validCuff(s, d)) { err.setText(getString(R.string.bp_cal_range, BpProtocol.SYS_MIN, BpProtocol.SYS_MAX, BpProtocol.DIA_MIN, BpProtocol.DIA_MAX)); return; }
                     sendUpdate(s, d);
@@ -178,11 +180,11 @@ public final class BpCalibrationActivity extends Activity {
             }
             case ERROR:
                 Ui.text(this, body, errorText);
-                Ui.button(this, body, getString(R.string.bp_cal_retry, round), v -> beginRound());
+                Ui.primaryButton(this, body, getString(R.string.bp_cal_retry, round), v -> beginRound());
                 break;
             case DONE:
                 Ui.text(this, body, getString(R.string.bp_cal_done));
-                Ui.button(this, body, getString(android.R.string.ok), v -> finish());
+                Ui.primaryButton(this, body, getString(android.R.string.ok), v -> finish());
                 break;
         }
     }

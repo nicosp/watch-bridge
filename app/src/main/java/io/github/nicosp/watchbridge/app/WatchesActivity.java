@@ -75,14 +75,13 @@ public class WatchesActivity extends Activity {
         if (all.isEmpty()) { Ui.text(this, root, getString(R.string.watches_none)); return; }
         Ui.note(this, root, getString(R.string.watches_note));
         for (Watch w : all.values()) {
-            LinearLayout card = Ui.card(this, root, Ui.NEUTRAL);
-            Ui.header(this, card, w.name != null ? w.name : getString(R.string.watches_unnamed));
+            LinearLayout panel = Ui.section(this, root, null);
             List<String> where = new ArrayList<>();
             if (w.bonded) where.add(getString(R.string.watches_bonded));
             if (w.setUp) where.add(getString(R.string.watches_set_up));
             if (!w.associations.isEmpty()) where.add(getString(R.string.watches_companion));
-            Ui.note(this, card, w.addr + "\n" + String.join(" · ", where));
-            Ui.button(this, card, getString(R.string.watches_forget), v -> confirmForget(w));
+            Ui.infoRow(this, panel, w.name != null ? w.name : getString(R.string.watches_unnamed), w.addr + "\n" + String.join(" · ", where));
+            Ui.actionRow(this, panel, 0, getString(R.string.watches_forget), null, v -> confirmForget(w));
         }
     }
 

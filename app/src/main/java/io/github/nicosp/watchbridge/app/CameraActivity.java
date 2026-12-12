@@ -105,9 +105,11 @@ public final class CameraActivity extends Activity {
         status.setText(R.string.camera_status);
         bar.addView(status);
         LinearLayout buttons = new LinearLayout(this); buttons.setGravity(Gravity.CENTER);
-        Button shoot = new Button(this); shoot.setText(R.string.camera_take_picture); shoot.setOnClickListener(v -> takePicture());
-        Button close = new Button(this); close.setText(R.string.camera_close); close.setOnClickListener(v -> finish());
-        buttons.addView(shoot); buttons.addView(close);
+        Button shoot = Ui.primaryButton(this, buttons, getString(R.string.camera_take_picture), v -> takePicture());
+        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        half.setMarginEnd(Ui.dp(this, 8)); shoot.setLayoutParams(half);
+        Button close = new Button(this); close.setText(R.string.camera_close); close.setAllCaps(false); close.setOnClickListener(v -> finish());
+        buttons.addView(close, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         bar.addView(buttons);
         root.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         setContentView(root);

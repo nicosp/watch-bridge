@@ -43,21 +43,20 @@ public class WsmLibraryActivity extends Activity {
         Ui.note(this, card, getString(R.string.lib_checked_only));
 
         if (!bundled) {
-            Ui.button(this, root, getString(R.string.lib_how_to_get), v -> openHelp());
-            Ui.header(this, root, getString(added ? R.string.lib_replace : R.string.lib_add));
+            Ui.navRow(this, Ui.section(this, root, null), 0, getString(R.string.lib_how_to_get), null, v -> openHelp());
+            LinearLayout add = Ui.section(this, root, getString(added ? R.string.lib_replace : R.string.lib_add));
             if (WsmLibrary.installedSamsungApp(this) != null) {
-                Ui.button(this, root, getString(R.string.lib_use_installed), v -> run(() -> WsmLibrary.addFromInstalled(this)));
+                Ui.actionRow(this, add, 0, getString(R.string.lib_use_installed), null, v -> run(() -> WsmLibrary.addFromInstalled(this)));
             } else {
-                Ui.note(this, root, getString(R.string.lib_install_first));
-                Ui.button(this, root, getString(R.string.lib_open_play), v -> {
+                Ui.navRow(this, add, 0, getString(R.string.lib_open_play), getString(R.string.lib_install_first), v -> {
                     try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + WsmLibrary.SAMSUNG_PACKAGE))); }
                     catch (Exception e) { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=" + WsmLibrary.SAMSUNG_PACKAGE))); }
                 });
             }
-            Ui.button(this, root, getString(engineOnly ? R.string.lib_choose_engine : R.string.lib_choose_apk), v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+            Ui.navRow(this, add, 0, getString(engineOnly ? R.string.lib_choose_engine : R.string.lib_choose_apk),
+                getString(engineOnly ? R.string.lib_choose_note_engine : R.string.lib_choose_note), v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_PICK));
-            Ui.note(this, root, getString(engineOnly ? R.string.lib_choose_note_engine : R.string.lib_choose_note));
-            if (added) Ui.button(this, root, getString(R.string.lib_remove), v -> {
+            if (added) Ui.actionRow(this, add, 0, getString(R.string.lib_remove), null, v -> {
                 WsmLibrary.remove(this); Ui.toast(this, getString(R.string.lib_removed)); render();
             });
         }

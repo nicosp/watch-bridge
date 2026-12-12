@@ -179,10 +179,10 @@ public class MainActivity extends Activity {
         ((GradientDrawable) statusCard.getBackground()).setColor(color);
         TextView t = Ui.text(this, statusCard, title); t.setTextSize(19); t.setTypeface(null, Typeface.BOLD);
         if (detail != null) Ui.text(this, statusCard, detail);
-        if (ai == null && addr == null) Ui.button(this, statusCard, getString(R.string.status_set_up_watch), v -> startSetup());
-        if (needsLibrary) Ui.button(this, statusCard, getString(R.string.status_add_library), v -> startActivity(SamsungWsm.libraryScreen(this)));
+        if (ai == null && addr == null) Ui.primaryButton(this, statusCard, getString(R.string.status_set_up_watch), v -> startSetup());
+        if (needsLibrary) Ui.primaryButton(this, statusCard, getString(R.string.status_add_library), v -> startActivity(SamsungWsm.libraryScreen(this)));
         if (hm != null && hm.state == HostManagerSession.State.OOBE_WAIT_USER)
-            Ui.button(this, statusCard, getString(R.string.status_finish_setup), v -> confirmFinishSetup());
+            Ui.primaryButton(this, statusCard, getString(R.string.status_finish_setup), v -> confirmFinishSetup());
         if (canFind) {                                                      // urgent when needed: on the card, not in a list
             Button find = Ui.button(this, statusCard, getString(R.string.find_watch_title), v -> FindWatch.start(this));
             Drawable icon = getDrawable(R.drawable.ic_vibration);
@@ -260,7 +260,7 @@ public class MainActivity extends Activity {
     private void item(int why, int action, View.OnClickListener l) {
         LinearLayout c = Ui.card(this, checklist, Ui.WARN);
         Ui.text(this, c, getString(why));
-        Ui.button(this, c, getString(action), l);
+        Ui.primaryButton(this, c, getString(action), l);
     }
 
     private static final int REQ_BT = 11, REQ_BT_NEW = 12;

@@ -9,6 +9,7 @@ import android.content.res.TypedArray;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.text.format.DateFormat;
 import android.view.Gravity;
 import android.view.Menu;
@@ -17,6 +18,7 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.RadioButton;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -64,6 +66,31 @@ final class Ui {
     static Switch switchRow(Activity a, LinearLayout root, String t, boolean on, Consumer<Boolean> change) {
         Switch s = new Switch(a); s.setText(t); s.setTextSize(15); s.setChecked(on);
         s.setPadding(0, dp(a, 6), 0, dp(a, 6)); s.setOnCheckedChangeListener((x, c) -> change.accept(c)); root.addView(s); return s;
+    }
+    /** The one action that moves a screen forward: filled with the theme's accent colour, its text
+     *  black or white, whichever reads better on it; greyed out while disabled. */
+    static Button primaryButton(Activity a, LinearLayout root, String t, View.OnClickListener l) {
+        Button b = new Button(a); b.setText(t); b.setAllCaps(false); b.setOnClickListener(l);
+        TypedArray ta = a.obtainStyledAttributes(new int[]{ android.R.attr.colorAccent });
+        int accent; try { accent = ta.getColor(0, 0xFF3F51B5); } finally { ta.recycle(); }
+        GradientDrawable bg = new GradientDrawable(); bg.setColor(accent); bg.setCornerRadius(dp(a, 24));
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), bg, null));
+        b.setTextColor(Color.luminance(accent) > 0.5f ? Color.BLACK : Color.WHITE);
+        b.setMinHeight(dp(a, 48)); b.setStateListAnimator(null);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(a, 8), 0, dp(a, 4));
+        root.addView(b, lp);
+        return b;
+    }
+    /** Grey a primary button out (or back): a filled button shows no disabled look of its own. */
+    static void setButtonEnabled(Button b, boolean on) { b.setEnabled(on); b.setAlpha(on ? 1f : 0.45f); }
+    /** An indeterminate spinner (waiting for the watch). */
+    static ProgressBar spinner(Activity a, LinearLayout root) {
+        ProgressBar p = new ProgressBar(a); p.setIndeterminate(true);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(a, 40), dp(a, 40));
+        lp.gravity = Gravity.CENTER_HORIZONTAL; lp.setMargins(0, dp(a, 16), 0, dp(a, 16));
+        root.addView(p, lp);
+        return p;
     }
     /** A rounded, lightly tinted panel; the tint is translucent so it works in light and dark themes. */
     static LinearLayout card(Activity a, LinearLayout root, int argb) {

@@ -84,18 +84,18 @@ public class DeveloperActivity extends Activity {
                 String name = d.getName();
                 if (name == null || !name.toLowerCase(Locale.ROOT).matches(".*(galaxy|watch|gear).*")) continue;
                 any = true;
-                LinearLayout c = Ui.card(this, root, Ui.NEUTRAL);
-                Ui.text(this, c, name + "  " + d.getAddress());
-                Ui.button(this, c, getString(R.string.dev_connect), v -> {
+                LinearLayout c = Ui.section(this, root, null);
+                Ui.infoRow(this, c, name, d.getAddress());
+                Ui.actionRow(this, c, 0, getString(R.string.dev_connect), null, v -> {
                     startForegroundService(new Intent(this, WatchService.class).putExtra("watch_addr", d.getAddress()));
                     Ui.toast(this, getString(R.string.connecting_to, d.getAddress()));
                 });
-                Ui.button(this, c, getString(R.string.dev_set_up_as_watch), v -> startActivity(new Intent(this, MainActivity.class).putExtra("debug_associate", d.getAddress())));
+                Ui.navRow(this, c, 0, getString(R.string.dev_set_up_as_watch), null, v -> startActivity(new Intent(this, MainActivity.class).putExtra("debug_associate", d.getAddress())));
             }
         } catch (SecurityException e) { Ui.note(this, root, getString(R.string.dev_allow_nearby)); any = true; }
         if (!any) Ui.note(this, root, getString(R.string.dev_no_paired));
         if (WatchStore.newWatchAddress(this) != null)
-            Ui.button(this, root, getString(R.string.dev_cancel_new_watch, WatchStore.newWatchAddress(this)), v -> {
+            Ui.actionRow(this, Ui.section(this, root, null), 0, getString(R.string.dev_cancel_new_watch, WatchStore.newWatchAddress(this)), null, v -> {
                 WatchStore.setNewWatch(this, null); Ui.toast(this, getString(R.string.dev_cancelled)); recreate();
             });
 

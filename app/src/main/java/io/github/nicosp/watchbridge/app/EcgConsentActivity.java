@@ -46,7 +46,7 @@ public final class EcgConsentActivity extends Activity {
         root.addView(agree);
         TextView error = Ui.note(this, root, "");
         error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        Button accept = Ui.button(this, root, getString(R.string.ecg_accept), v -> {
+        Button accept = Ui.primaryButton(this, root, getString(R.string.ecg_accept), v -> {
             Calendar now = Calendar.getInstance();
             if (!EcgProtocol.oldEnough(dob.year, dob.month, dob.day,
                     now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH))) {
@@ -55,8 +55,8 @@ public final class EcgConsentActivity extends Activity {
             EcgConsent.accept(this, dob.year, dob.month, dob.day, wrist[0] == 0);
             setResult(RESULT_OK); finish();
         });
-        accept.setEnabled(false);
-        agree.setOnCheckedChangeListener((x, on) -> accept.setEnabled(on));
+        Ui.setButtonEnabled(accept, false);
+        agree.setOnCheckedChangeListener((x, on) -> Ui.setButtonEnabled(accept, on));
         Ui.button(this, root, getString(R.string.ecg_decline), v -> { setResult(RESULT_CANCELED); finish(); });
         setContentView(scroll);
     }

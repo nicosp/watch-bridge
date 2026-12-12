@@ -35,8 +35,8 @@ public class ReportActivity extends Activity {
         LinearLayout intro = Ui.card(this, root, Ui.NEUTRAL);
         Ui.text(this, intro, getString(R.string.report_intro));
         TextView state = Ui.note(this, root, getString(R.string.report_preparing));
-        Button share = Ui.button(this, root, getString(R.string.report_share), v -> share());
-        share.setEnabled(false);
+        Button share = Ui.primaryButton(this, root, getString(R.string.report_share), v -> share());
+        Ui.setButtonEnabled(share, false);
         TextView preview = Ui.text(this, root, "");
         preview.setTypeface(Typeface.MONOSPACE); preview.setTextSize(11); preview.setTextIsSelectable(true);
 
@@ -50,7 +50,7 @@ public class ReportActivity extends Activity {
                         : getString(r.recordingOn ? R.string.report_no_recording_yet : R.string.report_no_recording);
                     state.setText(getString(R.string.report_size, rec, (int) (r.zip.length() / 1024 + 1)));
                     preview.setText(r.preview);
-                    share.setEnabled(true);
+                    Ui.setButtonEnabled(share, true);
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> state.setText(getString(R.string.report_failed, e.toString())));
