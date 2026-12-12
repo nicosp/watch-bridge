@@ -62,10 +62,8 @@ public final class QuickRepliesActivity extends Activity {
         Ui.note(this, root, getString(R.string.replies_intro));
         status = Ui.note(this, root, "");
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        Ui.header(this, root, getString(R.string.replies_messages));
-        replies = Ui.column(this); root.addView(replies);
-        Ui.header(this, root, getString(R.string.replies_calls));
-        calls = Ui.column(this); root.addView(calls);
+        replies = Ui.section(this, root, getString(R.string.replies_messages));
+        calls = Ui.section(this, root, getString(R.string.replies_calls));
         setContentView(scroll);
     }
     @Override protected void onResume() { super.onResume(); WatchService.statusUi = () -> runOnUiThread(this::render); render(); }
@@ -95,8 +93,8 @@ public final class QuickRepliesActivity extends Activity {
             final int at = i; String s = l.get(i);
             ItemRows.add(this, into, label(s), null, i, l.size(), true, true, how -> act(callList, at, how));
         }
-        if (l.size() < max) Ui.button(this, into, getString(addLabel), v -> edit(callList, -1));
-        else Ui.note(this, into, getString(R.string.replies_full, max));
+        if (l.size() < max) Ui.actionRow(this, into, R.drawable.ic_add, getString(addLabel), null, v -> edit(callList, -1));
+        else Ui.infoRow(this, into, getString(R.string.replies_full, max), null);
     }
 
     private void act(boolean callList, int i, int how) {

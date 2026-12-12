@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Watch faces screen -->
-    <string name="faces_intro">The faces installed on your watch. Tap one to show it on the watch. Touch and hold one to move it in the watch\'s list or remove it. To add faces, see Developer options (experimental).</string>
+    <string name="faces_intro">The faces installed on your watch. Tap one to show it on the watch. Tap ⋮ next to one (or touch and hold it) to move it in the watch\'s list or remove it. To add a face, use Install a watch app or face file on the main screen.</string>
     <string name="faces_refresh">Refresh from the watch</string>
     <string name="faces_connect_first">Connect the watch first.</string>
     <string name="faces_asking">Asking the watch for its faces…</string>
@@ -69,7 +69,7 @@
     <string name="status_not_worn">Not on your wrist</string>
     <string name="main_quick_replies">Quick replies</string>
     <string name="main_apps_tiles">App and tile order</string>
-    <string name="replies_intro">The short messages the watch offers when you reply to a message or decline a call. Changes go to the watch straight away. Tap a message to edit it; touch and hold it to move or delete it. The watch\'s built-in messages show in the watch\'s own language; editing one turns it into your own text.</string>
+    <string name="replies_intro">The short messages the watch offers when you reply to a message or decline a call. Changes go to the watch straight away. Tap a message to edit it; tap ⋮ next to it (or touch and hold it) to move or delete it. The watch\'s built-in messages show in the watch\'s own language; editing one turns it into your own text.</string>
     <string name="replies_messages">Message replies</string>
     <string name="replies_calls">Call-decline messages</string>
     <string name="replies_add">Add a reply</string>
@@ -83,7 +83,7 @@
     <string name="replies_last">The watch needs at least one message in each list.</string>
     <string name="replies_sent">Sent to the watch.</string>
     <string name="replies_not_yet">The watch hasn\'t sent its quick replies yet. They come when it connects.</string>
-    <string name="apps_intro">The order of the apps and tiles on the watch. Touch and hold one to move it, or to hide an app from the watch\'s app screen. The watch\'s recent-apps button always stays first.</string>
+    <string name="apps_intro">The order of the apps and tiles on the watch. Tap ⋮ next to one (or touch and hold it) to move it, or to hide an app from the watch\'s app screen. The watch\'s recent-apps button always stays first.</string>
     <string name="apps_apps">Apps</string>
     <string name="apps_tiles">Tiles</string>
     <string name="apps_move_top">Move to the top</string>
@@ -392,7 +392,6 @@
     <string name="ecg_recordings">Recordings</string>
     <string name="ecg_none">No recordings. Turn ECG on, then record with the ECG app on the watch.</string>
     <string name="ecg_none_yet">No recordings yet. Record with the ECG app on the watch; it sends each recording here.</string>
-    <string name="ecg_row">%1$s · %2$s · %3$d bpm</string>
     <string name="ecg_manage">Your data</string>
     <string name="ecg_delete_all">Delete all recordings</string>
     <string name="ecg_delete_all_confirm">Delete all ECG recordings from this phone? Copies you exported or saved to Health Connect stay where they are; delete them there if you no longer want them.</string>
@@ -467,8 +466,6 @@
     <string name="bp_readings">Readings</string>
     <string name="bp_none">No readings. Turn blood pressure on, calibrate, then measure with the watch.</string>
     <string name="bp_none_yet">No readings yet. Measure with the blood-pressure app on the watch; it sends each reading here.</string>
-    <string name="bp_row">%1$s · %2$d/%3$d mmHg · %4$d bpm</string>
-    <string name="bp_row_no_pulse">%1$s · %2$d/%3$d mmHg</string>
     <string name="bp_hc_switch">Also save readings to Health Connect</string>
     <string name="bp_hc_note">Each reading is written to Health Connect as a blood-pressure record, exactly as the watch measured it. Other apps you allow can read it.</string>
     <string name="bp_hc_unavailable">Health Connect is not available on this phone.</string>
@@ -560,4 +557,8 @@
     <string name="feature_detail_gallery_receiver">Saved in Pictures/Watch</string>
     <string name="feature_detail_gallery_transfer">Choose photos on the main screen</string>
     <string name="feature_detail_musictransfer">Choose songs on the main screen</string>
+    <string name="ecg_row_detail">%1$s · %2$d bpm</string>
+    <string name="bp_row_detail">%1$d/%2$d mmHg · %3$d bpm</string>
+    <string name="bp_row_detail_no_pulse">%1$d/%2$d mmHg</string>
+    <string name="item_more">More for %1$s</string>
 </resources>

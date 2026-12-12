@@ -1,7 +1,7 @@
 # Watch faces: list, switch, reorder, remove
 
 The **Watch faces** screen lists the faces installed on the watch and shows one when tapped.
-Touch and hold a face (or use TalkBack's actions) to move it up or down in the watch's list or,
+Its ⋮ button, touch and hold, or TalkBack's actions move a face up or down in the watch's list or,
 for a face the user installed, remove it. Without a connection the screen shows the last list
 the watch sent (`app/.../FaceCache.java`, in the app's files), read-only.
 Code: `WatchFaces.java` (the state and parsing), `HostManagerSession` (the messages),

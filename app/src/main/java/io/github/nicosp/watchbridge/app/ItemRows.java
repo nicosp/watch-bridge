@@ -3,13 +3,12 @@ package io.github.nicosp.watchbridge.app;
 import android.app.Activity;
 import android.os.Bundle;
 import android.util.TypedValue;
-import android.view.Gravity;
 import android.view.Menu;
 import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
-import android.widget.TextView;
 
 import io.github.nicosp.watchbridge.R;
 
@@ -33,31 +32,32 @@ final class ItemRows {
     /** extra: the label of one more action (EXTRA), or null. With count 1 the row can't move. */
     static void add(Activity a, LinearLayout list, String title, String subtitle, int index, int count,
                     boolean editable, boolean deletable, String extra, IntConsumer onAction) {
-        int pad = Ui.dp(a, 8);
         boolean first = index == 0, last = index == count - 1;
-        LinearLayout row = new LinearLayout(a);
-        row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(pad, pad, pad, pad);
-        TypedValue ripple = new TypedValue();
-        a.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true);
-        row.setBackgroundResource(ripple.resourceId);
-        row.setMinimumHeight(Ui.dp(a, 48));
-        TextView t = new TextView(a);
-        t.setText(subtitle == null ? title : title + "\n" + subtitle);
-        t.setTextSize(16); t.setTextColor(Ui.primary(a));
-        row.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout row = Ui.row(a, list, title, subtitle, 0);
         row.setContentDescription(subtitle == null ? title : title + ", " + subtitle);
         if (editable) row.setOnClickListener(v -> onAction.accept(EDIT));
-        row.setOnLongClickListener(v -> {
-            PopupMenu m = new PopupMenu(a, v); Menu mm = m.getMenu();
-            if (editable) mm.add(0, EDIT, 0, R.string.replies_edit);
-            if (!first) { mm.add(0, UP, 1, R.string.faces_move_up); mm.add(0, TOP, 3, R.string.apps_move_top); }
-            if (!last) mm.add(0, DOWN, 2, R.string.faces_move_down);
-            if (deletable) mm.add(0, DELETE, 4, R.string.replies_delete);
-            if (extra != null) mm.add(0, EXTRA, 5, extra);
-            if (mm.size() == 0) return false;
-            m.setOnMenuItemClickListener(it -> { onAction.accept(it.getItemId()); return true; });
-            m.show(); return true;
-        });
+        else row.setClickable(false);
+        PopupMenu m = new PopupMenu(a, row); Menu mm = m.getMenu();
+        if (editable) mm.add(0, EDIT, 0, R.string.replies_edit);
+        if (!first) { mm.add(0, UP, 1, R.string.faces_move_up); mm.add(0, TOP, 3, R.string.apps_move_top); }
+        if (!last) mm.add(0, DOWN, 2, R.string.faces_move_down);
+        if (deletable) mm.add(0, DELETE, 4, R.string.replies_delete);
+        if (extra != null) mm.add(0, EXTRA, 5, extra);
+        m.setOnMenuItemClickListener(it -> { onAction.accept(it.getItemId()); return true; });
+        if (mm.size() > 0) {
+            row.setOnLongClickListener(v -> { m.show(); return true; });
+            // The same menu behind a visible button: touch and hold alone is easy to miss.
+            ImageButton more = new ImageButton(a);
+            more.setImageResource(R.drawable.ic_more_vert); more.setImageTintList(Ui.secondary(a));
+            TypedValue ripple = new TypedValue();
+            a.getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true);
+            more.setBackgroundResource(ripple.resourceId);
+            more.setContentDescription(a.getString(R.string.item_more, title));
+            more.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);   // the row's own actions cover it
+            more.setOnClickListener(v -> m.show());
+            int s = Ui.dp(a, 40);
+            row.addView(more, new LinearLayout.LayoutParams(s, s));
+        }
         row.setAccessibilityDelegate(new View.AccessibilityDelegate() {
             @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
                 super.onInitializeAccessibilityNodeInfo(host, info);
@@ -78,7 +78,6 @@ final class ItemRows {
                 return super.performAccessibilityAction(host, action, args);
             }
         });
-        list.addView(row);
     }
 
     /** A copy of the list with item i moved (UP, DOWN or TOP), or null when it can't move that way. */

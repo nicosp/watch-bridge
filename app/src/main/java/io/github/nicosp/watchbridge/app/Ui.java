@@ -5,9 +5,12 @@ import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.content.res.TypedArray;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 import android.widget.Button;
 import android.widget.ImageView;
@@ -66,21 +69,29 @@ final class Ui {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.setMargins(0, dp(a, 8), 0, dp(a, 8)); root.addView(c, lp); return c;
     }
+    /** A title-bar icon (always shown, white: the action bar is dark in both themes). */
+    static MenuItem barIcon(Menu m, int id, int title, int icon) {
+        MenuItem it = m.add(0, id, 0, title);
+        it.setIcon(icon).setIconTintList(ColorStateList.valueOf(Color.WHITE));
+        it.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+        return it;
+    }
+
     // ---------------------------------------------------------------- lists (main screen, Settings)
     /** The theme's secondary text colour, for icons and descriptions. */
     static ColorStateList secondary(Activity a) {
         TypedArray t = a.obtainStyledAttributes(new int[]{ android.R.attr.textColorSecondary });
         try { return t.getColorStateList(0); } finally { t.recycle(); }
     }
-    /** A header and, under it, a panel to hold rows (navRow, setting). */
+    /** A header (null: none) and, under it, a panel to hold rows (navRow, setting). */
     static LinearLayout section(Activity a, LinearLayout root, String title) {
-        header(a, root, title);
+        if (title != null) header(a, root, title);
         LinearLayout c = card(a, root, NEUTRAL);
         c.setPadding(0, dp(a, 4), 0, dp(a, 4));
         ((LinearLayout.LayoutParams) c.getLayoutParams()).setMargins(0, 0, 0, dp(a, 4));
         return c;
     }
-    /** A tappable row: icon, title, a one-line description and a chevron. */
+    /** A tappable row: icon (0: none), title, a one-line description and a chevron. */
     static LinearLayout navRow(Activity a, LinearLayout root, int icon, String title, String detail, View.OnClickListener l) {
         return iconRow(a, root, icon, title, detail, true, l);
     }
@@ -90,9 +101,12 @@ final class Ui {
     }
     private static LinearLayout iconRow(Activity a, LinearLayout root, int icon, String title, String detail, boolean chevron, View.OnClickListener l) {
         LinearLayout row = row(a, root, title, detail, 0);
-        ImageView start = new ImageView(a); start.setImageResource(icon); start.setImageTintList(secondary(a));
-        int s = dp(a, 24); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(s, s); lp.setMarginEnd(dp(a, 16));
-        row.addView(start, 0, lp);
+        int s = dp(a, 24);
+        if (icon != 0) {
+            ImageView start = new ImageView(a); start.setImageResource(icon); start.setImageTintList(secondary(a));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(s, s); lp.setMarginEnd(dp(a, 16));
+            row.addView(start, 0, lp);
+        }
         if (chevron) {
             ImageView end = new ImageView(a); end.setImageResource(R.drawable.ic_chevron_right); end.setImageTintList(secondary(a));
             row.addView(end, new LinearLayout.LayoutParams(s, s));
@@ -105,7 +119,7 @@ final class Ui {
     static final class Setting {
         final LinearLayout row; final Switch sw;
         Setting(LinearLayout row, Switch sw) { this.row = row; this.sw = sw; }
-        void setEnabled(boolean on) { row.setEnabled(on); sw.setEnabled(on); row.setAlpha(on ? 1f : 0.45f); }
+        void setEnabled(boolean on) { setRowEnabled(row, on); sw.setEnabled(on); }
     }
     static Setting setting(Activity a, LinearLayout root, String title, String detail, boolean on, boolean indent, Consumer<Boolean> change) {
         LinearLayout row = row(a, root, title, detail, indent ? dp(a, 20) : 0);
@@ -116,15 +130,36 @@ final class Ui {
         row.setOnClickListener(v -> sw.toggle());
         return new Setting(row, sw);
     }
-    /** A clickable horizontal row with a title over a description (null: none), filling the middle. */
-    private static LinearLayout row(Activity a, LinearLayout root, String title, String detail, int indent) {
+    /** A row that only shows something (not tappable): title and description. */
+    static LinearLayout infoRow(Activity a, LinearLayout root, String title, String detail) {
+        LinearLayout row = row(a, root, title, detail, 0);
+        row.setBackground(null); row.setClickable(false);
+        return row;
+    }
+    /** Change a row's description (null hides it). */
+    static void setDetail(LinearLayout row, String detail) {
+        TextView d = (TextView) row.getTag();
+        d.setText(detail); d.setVisibility(detail == null ? View.GONE : View.VISIBLE);
+    }
+    /** Change a row's title. */
+    static void setTitle(LinearLayout row, String title) {
+        TextView d = (TextView) row.getTag();
+        ((TextView) ((LinearLayout) d.getParent()).getChildAt(0)).setText(title);
+    }
+    /** Grey a tappable row out (or back). */
+    static void setRowEnabled(View row, boolean on) { row.setEnabled(on); row.setAlpha(on ? 1f : 0.45f); }
+    /** A clickable horizontal row with a title over a description (null: none), filling the middle;
+     *  the description's TextView is the row's tag (setDetail). */
+    static LinearLayout row(Activity a, LinearLayout root, String title, String detail, int indent) {
         LinearLayout row = new LinearLayout(a); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(a, 56)); row.setPadding(dp(a, 16) + indent, dp(a, 10), dp(a, 16), dp(a, 10));
         TypedArray t = a.obtainStyledAttributes(new int[]{ android.R.attr.selectableItemBackground });
         try { row.setBackground(t.getDrawable(0)); } finally { t.recycle(); }
         LinearLayout text = column(a);
         TextView tv = new TextView(a); tv.setText(title); tv.setTextSize(16); tv.setTextColor(primary(a)); text.addView(tv);
-        if (detail != null) { TextView d = new TextView(a); d.setText(detail); d.setTextSize(13); d.setTextColor(secondary(a)); text.addView(d); }
+        TextView d = new TextView(a); d.setText(detail); d.setTextSize(13); d.setTextColor(secondary(a)); text.addView(d);
+        if (detail == null) d.setVisibility(View.GONE);
+        row.setTag(d);
         row.addView(text, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         root.addView(row, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         return row;

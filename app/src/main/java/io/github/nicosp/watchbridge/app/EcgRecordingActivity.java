@@ -51,12 +51,13 @@ public final class EcgRecordingActivity extends Activity {
             Ui.note(this, root, getString(R.string.ecg_scale));
         }
 
-        Ui.button(this, root, getString(R.string.ecg_export_pdf), v -> create("application/pdf", EcgExport.fileName(rec, "pdf"), REQ_PDF));
-        Ui.button(this, root, getString(R.string.ecg_export_csv), v -> create("text/csv", EcgExport.fileName(rec, "csv"), REQ_CSV));
+        LinearLayout actions = Ui.section(this, root, null);
+        Ui.actionRow(this, actions, 0, getString(R.string.ecg_export_pdf), null, v -> create("application/pdf", EcgExport.fileName(rec, "pdf"), REQ_PDF));
+        Ui.actionRow(this, actions, 0, getString(R.string.ecg_export_csv), null, v -> create("text/csv", EcgExport.fileName(rec, "csv"), REQ_CSV));
         if (EcgHealthConnect.permitted(this))
-            Ui.button(this, root, getString(R.string.ecg_hc_save), v -> EcgHealthConnect.write(this, Collections.singletonList(rec),
+            Ui.actionRow(this, actions, 0, getString(R.string.ecg_hc_save), null, v -> EcgHealthConnect.write(this, Collections.singletonList(rec),
                 err -> runOnUiThread(() -> Ui.toast(this, err == null ? getString(R.string.ecg_hc_written, 1) : getString(R.string.ecg_hc_failed, err)))));
-        Ui.button(this, root, getString(R.string.ecg_delete), v -> new AlertDialog.Builder(this)
+        Ui.actionRow(this, actions, 0, getString(R.string.ecg_delete), null, v -> new AlertDialog.Builder(this)
             .setMessage(R.string.ecg_delete_confirm)
             .setPositiveButton(R.string.ecg_delete, (x, y) -> { EcgStore.delete(this, id); finish(); })
             .setNegativeButton(android.R.string.cancel, null).show());

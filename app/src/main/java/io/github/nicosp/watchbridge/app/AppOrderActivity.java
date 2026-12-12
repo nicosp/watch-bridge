@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -37,15 +39,12 @@ public final class AppOrderActivity extends Activity {
         LinearLayout root = Ui.column(this); scroll.addView(root);
         int p = Ui.dp(this, 16); root.setPadding(p, p, p, p);
         Ui.note(this, root, getString(R.string.apps_intro));
-        Ui.button(this, root, getString(R.string.faces_refresh), v -> refresh());
         status = Ui.note(this, root, "");
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        Ui.header(this, root, getString(R.string.apps_apps));
-        apps = Ui.column(this); root.addView(apps);
+        apps = Ui.section(this, root, getString(R.string.apps_apps));
         hiddenBox = Ui.column(this); root.addView(hiddenBox);
-        Ui.header(this, root, getString(R.string.apps_tiles));
+        tiles = Ui.section(this, root, getString(R.string.apps_tiles));
         tilesNote = Ui.note(this, root, "");
-        tiles = Ui.column(this); root.addView(tiles);
         setContentView(scroll);
     }
 
@@ -61,6 +60,12 @@ public final class AppOrderActivity extends Activity {
     @Override protected void onPause() {
         super.onPause(); WatchService.appsUi = null; WatchService.appsOrderUi = null; WatchService.hideUi = null; main.removeCallbacks(hideNoAnswer); main.removeCallbacks(recheck);
     }
+    private static final int MENU_REFRESH = 1;
+    @Override public boolean onCreateOptionsMenu(Menu m) { Ui.barIcon(m, MENU_REFRESH, R.string.faces_refresh, R.drawable.ic_refresh); return true; }
+    @Override public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() == MENU_REFRESH) { refresh(); return true; }
+        return super.onOptionsItemSelected(item);
+    }
     @Override public boolean onNavigateUp() { finish(); return true; }
 
     private HostManagerSession live() {
@@ -74,11 +79,16 @@ public final class AppOrderActivity extends Activity {
     }
 
     private void render() {
+        renderLists();
+        apps.setVisibility(apps.getChildCount() > 0 ? View.VISIBLE : View.GONE);   // no empty panels
+        tiles.setVisibility(tiles.getChildCount() > 0 ? View.VISIBLE : View.GONE);
+    }
+    private void renderLists() {
         apps.removeAllViews(); tiles.removeAllViews(); hiddenBox.removeAllViews(); tilesNote.setText("");
         HostManagerSession hm = live();
         if (hm == null) { status.setText(R.string.faces_connect_first); return; }
         if (status.getText().toString().equals(getString(R.string.apps_asking)) && hm.apps.appsKnown()) status.setText("");
-        if (!hm.apps.appsKnown()) Ui.note(this, apps, getString(R.string.apps_no_list_yet));
+        if (!hm.apps.appsKnown()) Ui.infoRow(this, apps, getString(R.string.apps_no_list_yet), null);
         List<WatchApps.App> al = hm.apps.apps();
         boolean canHide = hm.apps.hiddenKnown();
         List<String> listed = new ArrayList<>();
@@ -92,10 +102,10 @@ public final class AppOrderActivity extends Activity {
         List<WatchApps.App> hiddenOnly = new ArrayList<>();             // hidden apps the order leaves out
         for (WatchApps.App x : hm.apps.hiddenApps()) if (!listed.contains(x.className)) hiddenOnly.add(x);
         if (!hiddenOnly.isEmpty()) {
-            Ui.header(this, hiddenBox, getString(R.string.apps_hidden_header));
+            LinearLayout hidden = Ui.section(this, hiddenBox, getString(R.string.apps_hidden_header));
             Ui.note(this, hiddenBox, getString(R.string.apps_hidden_note));
             for (WatchApps.App x : hiddenOnly)
-                ItemRows.add(this, hiddenBox, x.name, null, 0, 1, true, false, getString(R.string.apps_show), how -> hide(x, false));
+                ItemRows.add(this, hidden, x.name, null, 0, 1, true, false, getString(R.string.apps_show), how -> hide(x, false));
         }
         if (!hm.supportsTiles()) { tilesNote.setText(R.string.apps_no_tiles); return; }
         if (!hm.apps.tilesKnown()) { tilesNote.setText(R.string.apps_no_list_yet); return; }
@@ -106,7 +116,7 @@ public final class AppOrderActivity extends Activity {
         for (int i = 0; i < tl.size(); i++) {
             final int at = i; WatchApps.Tile x = tl.get(i);
             if (editable) ItemRows.add(this, tiles, x.name, x.app, i, tl.size(), false, false, how -> moveTile(at, how, x.name));
-            else Ui.text(this, tiles, x.app == null ? x.name : x.name + "\n" + x.app);
+            else Ui.infoRow(this, tiles, x.name, x.app);
         }
     }
 

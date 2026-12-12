@@ -10,7 +10,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.format.Formatter;
-import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -44,36 +43,36 @@ public class DeveloperActivity extends Activity {
         LinearLayout card = Ui.card(this, root, Ui.NEUTRAL);
         status = Ui.text(this, card, ""); status.setTextIsSelectable(true); status.setTypeface(Typeface.MONOSPACE); status.setTextSize(13);
 
-        Ui.header(this, root, getString(R.string.dev_testing));
-        Ui.switchRow(this, root, getString(R.string.dev_record_frames), Compat.frameCapture(this), on -> Compat.setFrameCapture(this, on));
-        Ui.note(this, root, getString(R.string.dev_record_frames_note));
-        Button del = Ui.button(this, root, recordingsLabel(), null);
-        del.setOnClickListener(v -> new AlertDialog.Builder(this).setMessage(R.string.dev_delete_recordings_confirm)
+        LinearLayout testing = Ui.section(this, root, getString(R.string.dev_testing));
+        Ui.setting(this, testing, getString(R.string.dev_record_frames), getString(R.string.dev_record_frames_note),
+            Compat.frameCapture(this), false, on -> Compat.setFrameCapture(this, on));
+        LinearLayout[] del = new LinearLayout[1];
+        del[0] = Ui.actionRow(this, testing, 0, recordingsLabel(), null, v -> new AlertDialog.Builder(this).setMessage(R.string.dev_delete_recordings_confirm)
             .setPositiveButton(R.string.dev_delete_recordings_ok, (d, w) -> {
                 int n = FrameRecorder.deleteAll(this);
                 Ui.toast(this, getResources().getQuantityString(R.plurals.dev_recordings_deleted, n, n));
-                del.setText(recordingsLabel());
+                Ui.setTitle(del[0], recordingsLabel());
             }).setNegativeButton(android.R.string.cancel, null).show());
-        Ui.switchRow(this, root, getString(R.string.dev_log_handled), Compat.logHandled(this), on -> Compat.setLogHandled(this, on));
-        Ui.note(this, root, getString(R.string.dev_log_handled_note));
-        Ui.text(this, root, getString(R.string.dev_compat));
+        Ui.setting(this, testing, getString(R.string.dev_log_handled), getString(R.string.dev_log_handled_note),
+            Compat.logHandled(this), false, on -> Compat.setLogHandled(this, on));
+
+        LinearLayout compat = Ui.section(this, root, getString(R.string.dev_compat));
         Ui.note(this, root, getString(R.string.dev_compat_note));
-        for (String[] o : Compat.OPTIONS) {
-            Button cb = Ui.button(this, root, o[1] + ": " + o[2 + Compat.get(this, o[0])], null);
-            cb.setOnClickListener(v -> { int nv = Compat.cycle(this, o[0], o.length - 2); cb.setText(o[1] + ": " + o[2 + nv]); });
+        for (String[] o : Compat.OPTIONS) {                                 // tap: the next value
+            LinearLayout[] row = new LinearLayout[1];
+            row[0] = Ui.actionRow(this, compat, 0, o[1], o[2 + Compat.get(this, o[0])], v -> {
+                int nv = Compat.cycle(this, o[0], o.length - 2); Ui.setDetail(row[0], o[2 + nv]); });
         }
-        Ui.switchRow(this, root, Features.label(this, "/system/hostmanager"), Features.enabled(this, "/system/hostmanager"),
-            on -> Features.set(this, "/system/hostmanager", on));
-        Ui.note(this, root, getString(R.string.dev_handshake_note));
-
+        Ui.setting(this, compat, Features.label(this, "/system/hostmanager"), getString(R.string.dev_handshake_note),
+            Features.enabled(this, "/system/hostmanager"), false, on -> Features.set(this, "/system/hostmanager", on));
         if (SamsungWsm.SUPPORTED) {                                        // not in the Play build
-            Ui.button(this, root, getString(SamsungWsm.statusLabel(this)), v -> startActivity(SamsungWsm.libraryScreen(this)));
-            Ui.switchRow(this, root, getString(R.string.dev_wsm_java), Compat.wsmJava(this), on -> Compat.setWsmJava(this, on));
-            Ui.note(this, root, getString(R.string.dev_wsm_java_note));
+            Ui.navRow(this, compat, 0, getString(SamsungWsm.statusLabel(this)), null, v -> startActivity(SamsungWsm.libraryScreen(this)));
+            Ui.setting(this, compat, getString(R.string.dev_wsm_java), getString(R.string.dev_wsm_java_note),
+                Compat.wsmJava(this), false, on -> Compat.setWsmJava(this, on));
         }
 
-        Ui.header(this, root, getString(R.string.dev_permissions));
-        Ui.button(this, root, getString(R.string.dev_ask_permissions),
+        LinearLayout perms = Ui.section(this, root, getString(R.string.dev_permissions));
+        Ui.navRow(this, perms, 0, getString(R.string.dev_ask_permissions), null,
             v -> startActivity(new Intent(this, MainActivity.class).putExtra("request_permissions", true)));
 
         Ui.header(this, root, getString(R.string.dev_paired_watches));
@@ -100,9 +99,8 @@ public class DeveloperActivity extends Activity {
                 WatchStore.setNewWatch(this, null); Ui.toast(this, getString(R.string.dev_cancelled)); recreate();
             });
 
-        Ui.header(this, root, getString(R.string.dev_diagnostics));
-        Ui.button(this, root, getString(R.string.dev_export), v -> Ui.startExport(this, REQ_EXPORT));
-        Ui.note(this, root, getString(R.string.dev_export_note));
+        LinearLayout diag = Ui.section(this, root, getString(R.string.dev_diagnostics));
+        Ui.navRow(this, diag, 0, getString(R.string.dev_export), getString(R.string.dev_export_note), v -> Ui.startExport(this, REQ_EXPORT));
 
         setContentView(scroll);
     }

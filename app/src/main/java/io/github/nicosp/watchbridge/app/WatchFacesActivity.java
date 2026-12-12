@@ -11,8 +11,10 @@ import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
@@ -52,10 +54,9 @@ public final class WatchFacesActivity extends Activity {
         LinearLayout root = Ui.column(this); scroll.addView(root);
         int p = Ui.dp(this, 16); root.setPadding(p, p, p, p);
         Ui.note(this, root, getString(R.string.faces_intro));
-        Ui.button(this, root, getString(R.string.faces_refresh), v -> refresh());
         status = Ui.note(this, root, "");
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);   // TalkBack reads progress and results
-        list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL); root.addView(list);
+        list = Ui.section(this, root, null);
         setContentView(scroll);
     }
 
@@ -84,6 +85,12 @@ public final class WatchFacesActivity extends Activity {
         super.onPause();
         WatchService.facesUi = null; WatchService.faceRemovedUi = null; WatchService.faceOrderUi = null;
         main.removeCallbacks(noAnswer); pending = null;                 // a late answer still updates the list
+    }
+    private static final int MENU_REFRESH = 1;
+    @Override public boolean onCreateOptionsMenu(Menu m) { Ui.barIcon(m, MENU_REFRESH, R.string.faces_refresh, R.drawable.ic_refresh); return true; }
+    @Override public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() == MENU_REFRESH) { refresh(); return true; }
+        return super.onOptionsItemSelected(item);
     }
     @Override public boolean onNavigateUp() { finish(); return true; }
 
@@ -130,7 +137,7 @@ public final class WatchFacesActivity extends Activity {
             boolean current = f.packageName.equals(faces.current()), busy = f.packageName.equals(pending);
             boolean first = i == 0, last = i == all.size() - 1, removable = faces.removable(f.packageName);
             LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(pad, pad, pad, pad);
+            row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(pad * 2, pad, pad, pad);
             row.setBackgroundResource(ripple.resourceId);                  // touch feedback
             row.setMinimumHeight(Ui.dp(this, 48));
             ImageView icon = new ImageView(this);
@@ -147,6 +154,15 @@ public final class WatchFacesActivity extends Activity {
             row.setContentDescription(state == null ? f.name : f.name + ", " + state);
             row.setOnClickListener(v -> act(f, ACT_SHOW));
             row.setOnLongClickListener(v -> { menu(v, f, first, last, removable); return true; });
+            ImageButton more = new ImageButton(this);                       // the same menu, visibly
+            more.setImageResource(R.drawable.ic_more_vert); more.setImageTintList(Ui.secondary(this));
+            TypedValue borderless = new TypedValue();
+            getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, borderless, true);
+            more.setBackgroundResource(borderless.resourceId);
+            more.setContentDescription(getString(R.string.item_more, f.name));
+            more.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);   // the row's own actions cover it
+            more.setOnClickListener(v -> menu(row, f, first, last, removable));
+            row.addView(more, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40)));
             row.setAccessibilityDelegate(new View.AccessibilityDelegate() {    // the same actions for TalkBack and switch access
                 @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
                     super.onInitializeAccessibilityNodeInfo(host, info);

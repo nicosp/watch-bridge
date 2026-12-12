@@ -8,7 +8,6 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Switch;
 import android.widget.TextView;
 
 import io.github.nicosp.watchbridge.R;
@@ -24,8 +23,9 @@ import java.util.List;
 public final class EcgActivity extends Activity {
     private static final int REQ_CONSENT = 1, REQ_HC = 2;
     private LinearLayout root, list;
-    private Switch on, hc;
-    private Button withdraw, hcRetry;
+    private Ui.Setting on, hc;
+    private Button hcRetry;
+    private View withdraw;
     private TextView hcStatus;
 
     @Override protected void onCreate(Bundle b) {
@@ -37,34 +37,34 @@ public final class EcgActivity extends Activity {
         int p = Ui.dp(this, 16); root.setPadding(p, p, p, p);
         LinearLayout card = Ui.card(this, root, Ui.WARN);
         Ui.text(this, card, getString(R.string.ecg_disclaimer));
-        on = Ui.switchRow(this, root, getString(R.string.ecg_switch), EcgConsent.active(this), want -> {
-            if (want && !EcgConsent.accepted(this)) { on.setChecked(false); startActivityForResult(new Intent(this, EcgConsentActivity.class), REQ_CONSENT); return; }
-            if (want && !EcgConsent.oldEnough(this)) { on.setChecked(false); Ui.toast(this, getString(R.string.ecg_too_young)); return; }
+        LinearLayout settings = Ui.section(this, root, null);
+        on = Ui.setting(this, settings, getString(R.string.ecg_switch), getString(R.string.ecg_switch_note), EcgConsent.active(this), false, want -> {
+            if (want && !EcgConsent.accepted(this)) { on.sw.setChecked(false); startActivityForResult(new Intent(this, EcgConsentActivity.class), REQ_CONSENT); return; }
+            if (want && !EcgConsent.oldEnough(this)) { on.sw.setChecked(false); Ui.toast(this, getString(R.string.ecg_too_young)); return; }
             EcgConsent.setOn(this, want); render();
         });
-        Ui.note(this, root, getString(R.string.ecg_switch_note));
-        hc = Ui.switchRow(this, root, getString(R.string.ecg_hc_switch), EcgConsent.healthConnect(this) && EcgHealthConnect.permitted(this), want -> {
-            if (want && !EcgHealthConnect.permitted(this)) { hc.setChecked(false); requestPermissions(new String[]{ EcgHealthConnect.PERMISSION }, REQ_HC); return; }
-            EcgConsent.setHealthConnect(this, want);
-        });
-        Ui.note(this, root, getString(EcgHealthConnect.available(this) ? R.string.ecg_hc_note : R.string.ecg_hc_unavailable));
+        hc = Ui.setting(this, settings, getString(R.string.ecg_hc_switch),
+            getString(EcgHealthConnect.available(this) ? R.string.ecg_hc_note : R.string.ecg_hc_unavailable),
+            EcgConsent.healthConnect(this) && EcgHealthConnect.permitted(this), false, want -> {
+                if (want && !EcgHealthConnect.permitted(this)) { hc.sw.setChecked(false); requestPermissions(new String[]{ EcgHealthConnect.PERMISSION }, REQ_HC); return; }
+                EcgConsent.setHealthConnect(this, want);
+            });
         hcStatus = Ui.note(this, root, "");
         hcStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         hcRetry = Ui.button(this, root, getString(R.string.ecg_hc_retry), v -> {
             v.setEnabled(false); EcgHealthConnect.retryPending(this, false, () -> runOnUiThread(this::render));
         });
 
-        Ui.header(this, root, getString(R.string.ecg_recordings));
-        list = Ui.column(this); root.addView(list);
+        list = Ui.section(this, root, getString(R.string.ecg_recordings));
 
-        Ui.header(this, root, getString(R.string.ecg_manage));
-        Ui.button(this, root, getString(R.string.ecg_delete_all), v -> new AlertDialog.Builder(this)
+        LinearLayout data = Ui.section(this, root, getString(R.string.ecg_manage));
+        Ui.actionRow(this, data, 0, getString(R.string.ecg_delete_all), null, v -> new AlertDialog.Builder(this)
             .setMessage(R.string.ecg_delete_all_confirm)
             .setPositiveButton(R.string.ecg_delete, (x, y) -> { EcgStore.deleteAll(this); render(); })
             .setNegativeButton(android.R.string.cancel, null).show());
-        withdraw = Ui.button(this, root, getString(R.string.ecg_withdraw), v -> new AlertDialog.Builder(this)
+        withdraw = Ui.actionRow(this, data, 0, getString(R.string.ecg_withdraw), null, v -> new AlertDialog.Builder(this)
             .setMessage(R.string.ecg_withdraw_confirm)
-            .setPositiveButton(R.string.ecg_withdraw, (x, y) -> { EcgConsent.withdraw(this); on.setChecked(false); hc.setChecked(false); render(); })
+            .setPositiveButton(R.string.ecg_withdraw, (x, y) -> { EcgConsent.withdraw(this); on.sw.setChecked(false); hc.sw.setChecked(false); render(); })
             .setNegativeButton(android.R.string.cancel, null).show());
         setContentView(scroll);
     }
@@ -72,8 +72,8 @@ public final class EcgActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         EcgBridge.listUi = () -> runOnUiThread(this::render);
-        on.setChecked(EcgConsent.active(this));
-        hc.setChecked(EcgConsent.healthConnect(this) && EcgHealthConnect.permitted(this));
+        on.sw.setChecked(EcgConsent.active(this));
+        hc.sw.setChecked(EcgConsent.healthConnect(this) && EcgHealthConnect.permitted(this));
         EcgHealthConnect.retryPending(this, false, () -> runOnUiThread(this::render));
         render();
     }
@@ -81,13 +81,13 @@ public final class EcgActivity extends Activity {
     @Override public boolean onNavigateUp() { finish(); return true; }
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
-        if (req == REQ_CONSENT && res == RESULT_OK) on.setChecked(EcgConsent.active(this));
+        if (req == REQ_CONSENT && res == RESULT_OK) on.sw.setChecked(EcgConsent.active(this));
     }
     @Override public void onRequestPermissionsResult(int req, String[] perms, int[] results) {
         if (req != REQ_HC) return;
         boolean ok = EcgHealthConnect.permitted(this);
         EcgConsent.setHealthConnect(this, ok);
-        hc.setChecked(ok);
+        hc.sw.setChecked(ok);
         if (ok) {                                                           // what is already here goes too
             List<Recording> all = EcgStore.all(this);
             if (!all.isEmpty()) EcgHealthConnect.write(this, all, err -> runOnUiThread(() -> {
@@ -112,10 +112,10 @@ public final class EcgActivity extends Activity {
             List<Recording> all = EcgStore.all(this);
             runOnUiThread(() -> {
                 list.removeAllViews();
-                if (all.isEmpty()) { Ui.note(this, list, getString(EcgConsent.active(this) ? R.string.ecg_none_yet : R.string.ecg_none)); return; }
+                if (all.isEmpty()) { Ui.infoRow(this, list, getString(EcgConsent.active(this) ? R.string.ecg_none_yet : R.string.ecg_none), null); return; }
                 for (Recording r : all) {
                     String when = EcgProtocol.isoTime(r.startTime, r.timeOffset).substring(0, 16).replace('T', ' ');
-                    Ui.button(this, list, getString(R.string.ecg_row, when, EcgProtocol.classificationName(r.classification), r.avgHeartRate),
+                    Ui.navRow(this, list, 0, when, getString(R.string.ecg_row_detail, EcgProtocol.classificationName(r.classification), r.avgHeartRate),
                         v -> startActivity(new Intent(this, EcgRecordingActivity.class).putExtra(EcgRecordingActivity.EXTRA_ID, EcgStore.id(r))));
                 }
             });

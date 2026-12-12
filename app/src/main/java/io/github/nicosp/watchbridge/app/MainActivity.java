@@ -16,8 +16,6 @@ import android.content.Intent;
 import android.content.IntentSender;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.content.res.ColorStateList;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -113,9 +111,7 @@ public class MainActivity extends Activity {
     @Override protected void onPause() { super.onPause(); ui.removeCallbacks(tick); }
 
     @Override public boolean onCreateOptionsMenu(Menu m) {
-        MenuItem settings = m.add(0, MENU_SETTINGS, 0, R.string.settings_title);
-        settings.setIcon(R.drawable.ic_settings).setIconTintList(ColorStateList.valueOf(Color.WHITE));   // the action bar is dark in both themes
-        settings.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+        Ui.barIcon(m, MENU_SETTINGS, R.string.settings_title, R.drawable.ic_settings);
         m.add(0, MENU_NEW_WATCH, 1, R.string.menu_new_watch);
         m.add(0, MENU_WATCHES, 2, R.string.main_watches);
         m.add(0, MENU_REPORT, 3, R.string.menu_report);

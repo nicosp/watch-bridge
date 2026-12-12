@@ -6,11 +6,8 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.text.format.DateFormat;
 import android.view.View;
-import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Switch;
-import android.widget.TextView;
 
 import io.github.nicosp.watchbridge.R;
 import io.github.nicosp.watchbridge.services.BpProtocol.Reading;
@@ -27,9 +24,9 @@ import java.util.List;
 public final class BpActivity extends Activity {
     private static final int REQ_CONSENT = 1, REQ_HC = 2;
     private LinearLayout list;
-    private Switch on, hc;
-    private Button calibrate, withdraw;
-    private TextView calStatus;
+    private Ui.Setting on, hc;
+    private LinearLayout calibrate;
+    private View withdraw;
 
     @Override protected void onCreate(Bundle b) {
         Ui.applyTheme(this);
@@ -41,33 +38,29 @@ public final class BpActivity extends Activity {
         LinearLayout beta = Ui.card(this, root, Ui.WARN);
         Ui.text(this, beta, getString(R.string.bp_beta));
         Ui.text(this, beta, getString(R.string.bp_disclaimer));
-        on = Ui.switchRow(this, root, getString(R.string.bp_switch), BpConsent.active(this), want -> {
-            if (want && !BpConsent.accepted(this)) { on.setChecked(false); startActivityForResult(new Intent(this, BpConsentActivity.class), REQ_CONSENT); return; }
-            if (want && !BpConsent.oldEnough(this)) { on.setChecked(false); Ui.toast(this, getString(R.string.bp_too_young)); return; }
+        LinearLayout settings = Ui.section(this, root, null);
+        on = Ui.setting(this, settings, getString(R.string.bp_switch), getString(R.string.bp_switch_note), BpConsent.active(this), false, want -> {
+            if (want && !BpConsent.accepted(this)) { on.sw.setChecked(false); startActivityForResult(new Intent(this, BpConsentActivity.class), REQ_CONSENT); return; }
+            if (want && !BpConsent.oldEnough(this)) { on.sw.setChecked(false); Ui.toast(this, getString(R.string.bp_too_young)); return; }
             BpConsent.setOn(this, want); render();
         });
-        Ui.note(this, root, getString(R.string.bp_switch_note));
-
-        Ui.header(this, root, getString(R.string.bp_calibration));
-        calStatus = Ui.text(this, root, "");
-        calibrate = Ui.button(this, root, getString(R.string.bp_calibrate), v -> startActivity(new Intent(this, BpCalibrationActivity.class)));
-
-        Ui.header(this, root, getString(R.string.bp_readings));
-        hc = Ui.switchRow(this, root, getString(R.string.bp_hc_switch), BpConsent.healthConnect(this) && BpHealthConnect.permitted(this), want -> {
-            if (want && !BpHealthConnect.permitted(this)) { hc.setChecked(false); requestPermissions(new String[]{ BpHealthConnect.PERMISSION }, REQ_HC); return; }
-            BpConsent.setHealthConnect(this, want);
-        });
-        Ui.note(this, root, getString(BpHealthConnect.available(this) ? R.string.bp_hc_note : R.string.bp_hc_unavailable));
-        list = Ui.column(this); root.addView(list);
-
-        Ui.header(this, root, getString(R.string.ecg_manage));
-        Ui.button(this, root, getString(R.string.bp_delete_all), v -> new AlertDialog.Builder(this)
+        hc = Ui.setting(this, settings, getString(R.string.bp_hc_switch),
+            getString(BpHealthConnect.available(this) ? R.string.bp_hc_note : R.string.bp_hc_unavailable),
+            BpConsent.healthConnect(this) && BpHealthConnect.permitted(this), false, want -> {
+                if (want && !BpHealthConnect.permitted(this)) { hc.sw.setChecked(false); requestPermissions(new String[]{ BpHealthConnect.PERMISSION }, REQ_HC); return; }
+                BpConsent.setHealthConnect(this, want);
+            });
+        LinearLayout cal = Ui.section(this, root, getString(R.string.bp_calibration));
+        calibrate = Ui.navRow(this, cal, 0, getString(R.string.bp_calibrate), "", v -> startActivity(new Intent(this, BpCalibrationActivity.class)));
+        list = Ui.section(this, root, getString(R.string.bp_readings));
+        LinearLayout data = Ui.section(this, root, getString(R.string.ecg_manage));
+        Ui.actionRow(this, data, 0, getString(R.string.bp_delete_all), null, v -> new AlertDialog.Builder(this)
             .setMessage(R.string.bp_delete_all_confirm)
             .setPositiveButton(R.string.ecg_delete, (x, y) -> { BpStore.deleteAll(this); render(); })
             .setNegativeButton(android.R.string.cancel, null).show());
-        withdraw = Ui.button(this, root, getString(R.string.ecg_withdraw), v -> new AlertDialog.Builder(this)
+        withdraw = Ui.actionRow(this, data, 0, getString(R.string.ecg_withdraw), null, v -> new AlertDialog.Builder(this)
             .setMessage(R.string.bp_withdraw_confirm)
-            .setPositiveButton(R.string.ecg_withdraw, (x, y) -> { BpConsent.withdraw(this); on.setChecked(false); hc.setChecked(false); render(); })
+            .setPositiveButton(R.string.ecg_withdraw, (x, y) -> { BpConsent.withdraw(this); on.sw.setChecked(false); hc.sw.setChecked(false); render(); })
             .setNegativeButton(android.R.string.cancel, null).show());
         setContentView(scroll);
     }
@@ -75,21 +68,21 @@ public final class BpActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         BpBridge.listUi = () -> runOnUiThread(this::render);
-        on.setChecked(BpConsent.active(this));
-        hc.setChecked(BpConsent.healthConnect(this) && BpHealthConnect.permitted(this));
+        on.sw.setChecked(BpConsent.active(this));
+        hc.sw.setChecked(BpConsent.healthConnect(this) && BpHealthConnect.permitted(this));
         render();
     }
     @Override protected void onPause() { super.onPause(); BpBridge.listUi = null; }
     @Override public boolean onNavigateUp() { finish(); return true; }
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
-        if (req == REQ_CONSENT && res == RESULT_OK) { on.setChecked(BpConsent.active(this)); render(); }
+        if (req == REQ_CONSENT && res == RESULT_OK) { on.sw.setChecked(BpConsent.active(this)); render(); }
     }
     @Override public void onRequestPermissionsResult(int req, String[] perms, int[] results) {
         if (req != REQ_HC) return;
         boolean ok = BpHealthConnect.permitted(this);
         BpConsent.setHealthConnect(this, ok);
-        hc.setChecked(ok);
+        hc.sw.setChecked(ok);
         if (ok) {                                                           // what is already here goes too
             List<Reading> all = BpStore.all(this);
             if (!all.isEmpty()) BpHealthConnect.write(this, all, err -> runOnUiThread(() ->
@@ -107,19 +100,19 @@ public final class BpActivity extends Activity {
         else if (cal <= 0) s = getString(R.string.bp_cal_none);
         else if (until <= System.currentTimeMillis()) s = getString(R.string.bp_cal_expired, date(cal));
         else s = getString(R.string.bp_cal_valid, date(cal), date(until));
-        calStatus.setText(active ? s : getString(R.string.bp_cal_off));
-        calibrate.setEnabled(active);
+        Ui.setDetail(calibrate, active ? s : getString(R.string.bp_cal_off));
+        Ui.setRowEnabled(calibrate, active);
         hc.setEnabled(BpHealthConnect.available(this) && BpConsent.accepted(this));
         withdraw.setVisibility(BpConsent.accepted(this) ? View.VISIBLE : View.GONE);
         new Thread(() -> {
             List<Reading> all = BpStore.all(this);
             runOnUiThread(() -> {
                 list.removeAllViews();
-                if (all.isEmpty()) { Ui.note(this, list, getString(active ? R.string.bp_none_yet : R.string.bp_none)); return; }
+                if (all.isEmpty()) { Ui.infoRow(this, list, getString(active ? R.string.bp_none_yet : R.string.bp_none), null); return; }
                 for (Reading r : all) {
                     String when = EcgProtocol.isoTime(r.startTime, r.timeOffset).substring(0, 16).replace('T', ' ');
-                    Ui.text(this, list, r.pulse > 0 ? getString(R.string.bp_row, when, r.systolic, r.diastolic, r.pulse)
-                        : getString(R.string.bp_row_no_pulse, when, r.systolic, r.diastolic));
+                    Ui.infoRow(this, list, when, r.pulse > 0 ? getString(R.string.bp_row_detail, r.systolic, r.diastolic, r.pulse)
+                        : getString(R.string.bp_row_detail_no_pulse, r.systolic, r.diastolic));
                 }
             });
         }, "bp-list").start();
