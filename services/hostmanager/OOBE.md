@@ -397,6 +397,10 @@ Implementation notes. Do not change the normal mode.
   (`R:hm-HostManager HostManager.java:2210-2213`), but no plugin UI calls it. GW may.
 * All other FORBIDDEN entries stay forbidden, `mgr_reset_device_req` in particular.
 * Normal mode must keep stopping on `is_initialed_watch`.
+* After that stop the app offers **Set up** on its main screen (`canOfferSetup()`: stopped on a
+  reset watch, not in setup mode, Reactivation Lock not reported on). Only the user's tap acts: it
+  marks that watch for setup and reconnects, so the next connection runs in setup mode with all
+  the checks above and the Finish confirmation. Normal mode itself still sends nothing more.
 
 ---
 

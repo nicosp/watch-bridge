@@ -154,6 +154,10 @@ public class MainActivity extends Activity {
             title = getString(R.string.status_needs_library, nameStart);
             detail = getString(R.string.status_needs_library_detail);
             color = Ui.BAD; needsLibrary = true;
+        } else if (addr != null && hm != null && hm.canOfferSetup()) {          // a new or reset watch: set up only on the user's tap
+            title = getString(R.string.status_reset_watch, nameStart);
+            detail = getString(R.string.status_reset_watch_detail);
+            color = Ui.WARN;
         } else if (hm != null && hm.stopReason != null) {
             title = getString(R.string.status_stopped, name); detail = hm.stopReason; color = Ui.BAD;
         } else if (addr != null && hm != null && (hm.oobe || hm.setupMode) && hm.state != HostManagerSession.State.OOBE_DONE) {
@@ -183,6 +187,8 @@ public class MainActivity extends Activity {
         if (detail != null) Ui.text(this, statusCard, detail);
         if (ai == null && addr == null) Ui.primaryButton(this, statusCard, getString(R.string.status_set_up_watch), v -> startSetup());
         if (needsLibrary) Ui.primaryButton(this, statusCard, getString(R.string.status_add_library), v -> startActivity(SamsungWsm.libraryScreen(this)));
+        if (addr != null && hm != null && hm.canOfferSetup())
+            Ui.primaryButton(this, statusCard, getString(R.string.status_reset_watch_set_up), v -> confirmSetUpResetWatch(addr));
         if (hm != null && hm.state == HostManagerSession.State.OOBE_WAIT_USER)
             Ui.primaryButton(this, statusCard, getString(R.string.status_finish_setup), v -> confirmFinishSetup());
         if (canFind) {                                                      // urgent when needed: on the card, not in a list
@@ -290,6 +296,18 @@ public class MainActivity extends Activity {
         try {
             if (d.getBondState() != BluetoothDevice.BOND_BONDED && !d.createBond()) toast(getString(R.string.pair_could_not_start));
         } catch (SecurityException e) { toast(getString(R.string.bt_permission_missing)); }
+    }
+    /** The connected watch reported it is new or reset: set it up in place (no new pairing). The next
+     *  connection runs in setup mode, which checks the lock state again and waits for Finish. */
+    private void confirmSetUpResetWatch(String addr) {
+        new AlertDialog.Builder(this).setTitle(R.string.reset_watch_title)
+            .setMessage(R.string.reset_watch_message)
+            .setPositiveButton(R.string.action_continue, (d, w) -> {
+                WatchStore.setNewWatch(this, addr);
+                WatchService.reconnect();
+                Ui.toast(this, getString(R.string.status_new_watch_setting_up));
+            })
+            .setNegativeButton(android.R.string.cancel, null).show();
     }
     private void confirmFinishSetup() {
         new AlertDialog.Builder(this).setTitle(R.string.status_finish_setup)

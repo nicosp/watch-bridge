@@ -546,13 +546,22 @@ public final class HostManagerSession {
 
     /** A reset watch (is_initialed_watch or mgr_first_connection_res): stop, or start setup when the user chose it.
      *  Returns true when setup starts. */
+    private boolean lockReported() {
+        Object rl = reactivationLock;
+        return Boolean.TRUE.equals(rl) || "true".equalsIgnoreCase(String.valueOf(rl)) || "1".equals(String.valueOf(rl));
+    }
+    /** Normal mode stopped on a new or reset watch that hasn't reported Reactivation Lock on: the app may
+     *  offer to set it up. Only the user's tap does that (setupMode on the next connection), and setup
+     *  then runs every setup-mode check again, the lock state included, and waits for Finish. */
+    public boolean canOfferSetup() { return state == State.STOPPED_RESET && !setupMode && !lockReported(); }
+
     private boolean resetWatch(List<Out> out) {
         if (!setupMode) {                                                 // normal mode: a reset watch is never touched
-            state = State.STOPPED_RESET; stopReason = "the watch reports it has been reset. Use \"Set up a new watch\" only if you mean to set it up from scratch.";
+            state = State.STOPPED_RESET; stopReason = "the watch reports it is new or has been reset. It is set up only if you choose to (Set up on the main screen).";
             return false;
         }
         Object rl = reactivationLock;
-        boolean locked = Boolean.TRUE.equals(rl) || "true".equalsIgnoreCase(String.valueOf(rl)) || "1".equals(String.valueOf(rl));
+        boolean locked = lockReported();
         if (locked || (rl == null && !allowUnknownLock)) {                // RL needs a Samsung account + server code: impossible
             state = State.STOPPED_LOCKED;
             stopReason = locked ? "the watch has Reactivation Lock on: unlocking needs Samsung's servers, so it can't be set up"

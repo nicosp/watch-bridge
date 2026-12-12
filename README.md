@@ -463,13 +463,12 @@ example too little disk space; `./doctor.sh` shows how much is free).
    match (see [Building](#building), which also explains building it yourself).
 2. **Pair.** Open Watch Bridge and tap **Set up your watch**. Android's
    companion-device dialog finds the watch and grants the needed permissions.
-   This is for a watch that is already set up. A new or reset watch (it says
-   "Check your phone" or shows the phone icon) needs ⋮ ▸ **Set up a new
-   watch…** instead: otherwise Watch Bridge connects, sees a reset watch and
-   stops ("the watch reports it has been reset"), on purpose, so it never sets
-   a watch up from scratch unless you ask. Setting up with a new phone resets
-   the watch, so note your faces, apps and settings first.
-   `capture/NEW-WATCH.md` covers the new-watch setup in detail.
+   If the watch turns out to be new or reset (it says "Check your phone"), the
+   main screen says so and offers **Set up**: Watch Bridge never sets a watch up
+   from scratch unless you tap it, and you confirm once more at the end. For a
+   watch in pairing mode that isn't paired yet, use ⋮ ▸ **Set up a new watch…**.
+   Setting up with a new phone resets the watch, so note your faces, apps and
+   settings first. `capture/NEW-WATCH.md` covers the new-watch setup in detail.
 3. **Choose features.** The main screen shows the connection and a checklist
    of what's left to allow; the feature switches are in **Settings** (⋮ menu).
    ECG, blood pressure, cycle tracking and reminders stay off until you turn

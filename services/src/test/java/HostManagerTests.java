@@ -154,6 +154,10 @@ public class HostManagerTests extends Checks {
         Rec n0 = new Rec(); WatchRouter wn0 = new WatchRouter(n0, n0); wn0.onServiceConnected(WatchRouter.P_HOSTMANAGER); int b0 = n0.sent.size();
         wn0.route(WatchRouter.P_HOSTMANAGER, hm(fresh));
         ok("normal mode + factory watch: STOPPED_RESET, nothing sent", n0.hm.state == HostManagerSession.State.STOPPED_RESET && n0.sent.size() == b0 && n0.stopped != null);
+        ok("normal mode + factory watch: the app may offer setup", n0.hm.canOfferSetup());
+        Rec nl = new Rec(); WatchRouter wnl = new WatchRouter(nl, nl); wnl.onServiceConnected(WatchRouter.P_HOSTMANAGER);
+        wnl.route(WatchRouter.P_HOSTMANAGER, hm(fresh.replace("\"isReactivationlocked\":false", "\"isReactivationlocked\":true")));
+        ok("normal mode + factory watch with Reactivation Lock on: stopped, setup not offered", nl.hm.state == HostManagerSession.State.STOPPED_RESET && !nl.hm.canOfferSetup());
 
         Rec lk = new Rec(new HostManagerSession(MAC, new Host(), true, false)); WatchRouter wl = new WatchRouter(lk, lk); wl.onServiceConnected(WatchRouter.P_HOSTMANAGER); int b1 = lk.sent.size();
         wl.route(WatchRouter.P_HOSTMANAGER, hm(fresh.replace("\"isReactivationlocked\":false", "\"isReactivationlocked\":true")));

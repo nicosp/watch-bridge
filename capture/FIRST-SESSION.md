@@ -55,8 +55,9 @@ On the phone, in Watch Bridge:
       **Connected to <your watch>**. Developer options -> Connection details shows more:
       `Watch: connected`, a link flavour (`classic` or `3.3`), then
       `Setup handshake: CONNECTED (SM-R8xx ...)`.
-- [ ] If the status says **Stopped** because the watch reports it has been reset, the watch was already
-      reset — stop and report it (CONTRIBUTING.md); Watch Bridge sends nothing more in that state.
+- [ ] If the status says the watch **is new or was reset**, the watch was already reset. Watch Bridge
+      sends nothing more in that state. If you didn't expect that, stop and report it (CONTRIBUTING.md);
+      otherwise **Set up** runs its first-time setup (capture/NEW-WATCH.md).
 - [ ] Send yourself a notification (e.g. a test message) and check the watch shows it.
 
 ## 3b. If a maintainer asks you to change a compatibility option
