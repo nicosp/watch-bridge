@@ -33,7 +33,7 @@ X
 LIST="$B/sources.txt"; : > "$LIST"
 find "$ROOT/app/wsm-min" -name '*.java' >> "$LIST"
 find "$ROOT/sap/src/main/java" -name '*.java' >> "$LIST"
-for f in WsmBlobCrypto WsmService WsmHost RemoteWsmCrypto; do echo "$ROOT/app/src/main/java/io/github/nicosp/watchbridge/app/secure/$f.java" >> "$LIST"; done
+for f in WsmBlobCrypto WsmService WsmHost RemoteWsmCrypto; do echo "$ROOT/app/src/samsung/java/io/github/nicosp/watchbridge/app/secure/$f.java" >> "$LIST"; done
 echo "$ROOT/app/src/main/java/io/github/nicosp/watchbridge/app/CrashLog.java" >> "$LIST"   # WsmHost records WSM process deaths
 find "$ROOT/services" -mindepth 2 -maxdepth 2 -name '*.java' ! -name '*Tests.java' | sort >> "$LIST"   # every codec, as app/build-app.sh
 find "$HERE/src" -name '*.java' >> "$LIST"

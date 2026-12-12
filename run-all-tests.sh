@@ -246,15 +246,24 @@ if step "Google Play APK build (WSM_LIBS=play: no way to load Samsung's library)
   # none of Samsung's classes, no library screen or process, and no call that loads code.
   if [ ! -x "$BT/d8" ]; then
     skip "Android build-tools not found (see README)" optional
-  elif BUILDOUT="$(WSM_LIBS=play bash "$HERE/app/build-app.sh" 2>&1)"; then
-    APK="$HERE/app/build/app.apk"; L="$(unzip -l "$APK")"
-    M="$("$BT/aapt2" dump xmltree --file AndroidManifest.xml "$APK")"
-    D="$("$BT/dexdump" -d "$APK" 2>/dev/null)"
+  else
+    # The build writes app/build/app.apk: keep the release APK built above (the emulator steps
+    # install it, and CI compares it with a rebuild) and put the Play one next to it.
+    SAVED=""; if [ -f "$HERE/app/build/app.apk" ]; then SAVED="$(mktemp)"; cp "$HERE/app/build/app.apk" "$SAVED"; fi
+    if BUILDOUT="$(WSM_LIBS=play bash "$HERE/app/build-app.sh" 2>&1)"; then PLAYRC=0; else PLAYRC=1; fi
+    if [ $PLAYRC -eq 0 ]; then mv "$HERE/app/build/app.apk" "$HERE/app/build/app-play.apk"; fi
+    if [ -n "$SAVED" ]; then mv "$SAVED" "$HERE/app/build/app.apk"; fi
+  fi
+  if [ ! -x "$BT/d8" ]; then :
+  elif [ $PLAYRC -eq 0 ]; then
+    PAPK="$HERE/app/build/app-play.apk"; L="$(unzip -l "$PAPK")"
+    M="$("$BT/aapt2" dump xmltree --file AndroidManifest.xml "$PAPK")"
+    D="$("$BT/dexdump" -d "$PAPK" 2>/dev/null)"
     if <<<"$L" grep -q ' lib/'; then fail "Play APK contains native code: $(<<<"$L" grep -o 'lib/.*' | paste -sd' ')"
     elif <<<"$M" grep -qi 'WsmService\|WsmLibraryActivity'; then fail "Play APK's manifest names the WSM library's process or screen"
     elif [ "$(<<<"$D" grep -c 'Lcom/sec/android/WSM/\|/app/WsmLibrary;\|/secure/WsmService;')" != 0 ]; then fail "Play APK contains Samsung's WSM classes or the library code"
     elif [ "$(<<<"$D" grep -cE 'Ljava/lang/(System|Runtime);\.load|DexClassLoader|PathClassLoader|InMemoryDexClassLoader')" != 0 ]; then fail "Play APK contains a call that loads code"
-    else echo "RESULT: Play APK built OK: no native code, no Samsung classes, nothing that loads code"; fi
+    else echo "RESULT: Play APK built OK (app/build/app-play.apk): no native code, no Samsung classes, nothing that loads code"; fi
   else
     echo "$BUILDOUT" | tail -30; fail "Play APK build"
   fi
