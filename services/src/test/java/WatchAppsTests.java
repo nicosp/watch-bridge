@@ -210,4 +210,96 @@ public class WatchAppsTests extends Checks {
             .put("data", "{\"msgId\":\"something_else\"}").toString()).isEmpty() && !h.apps.hidden("com.samsung.alarm") && h.apps.hiddenKnown());
 
     }
+
+    /** App details, icons, uninstall and open (wapplist flags; mgr_wapps_uninstall_req, mgr_application_launch_req). */
+    @Test public void details() throws Exception {
+        String wapps = "<Wapp>"
+            + "<item><AppName>Maps</AppName><PackageName>com.example.maps</PackageName><ClassName>com.example.maps.Main</ClassName><ImageFileName>maps.png</ImageFileName>"
+            + "<SettingFileName>null</SettingFileName><PreLoad>false</PreLoad><Version>2.1.0</Version><IsRemovable>true</IsRemovable><NoDisplay>false</NoDisplay></item>"
+            + "<item><AppName>Alarm</AppName><PackageName>com.samsung.alarm</PackageName><ClassName>com.samsung.alarm</ClassName><ImageFileName>alarm.png</ImageFileName>"
+            + "<PreLoad>true</PreLoad><IsRemovable>true</IsRemovable></item>"
+            + "<item><AppName>Helper</AppName><PackageName>com.example.helper</PackageName><ClassName>com.example.helper</ClassName><ImageFileName>null</ImageFileName>"
+            + "<PreLoad>false</PreLoad><IsRemovable>true</IsRemovable><NoDisplay>true</NoDisplay></item>"
+            + "<item><AppName>Fixed</AppName><PackageName>com.example.fixed</PackageName><ClassName>com.example.fixed</ClassName><PreLoad>false</PreLoad></item>"
+            + "</Wapp>";
+        WatchApps w = new WatchApps();
+        w.setNames(wapps, null);
+        WatchApps.Info maps = w.info("com.example.maps");
+        ok("details read: name, class, version, icon file, flags", maps != null && maps.name.equals("Maps") && maps.className.equals("com.example.maps.Main")
+            && "2.1.0".equals(maps.version) && "maps.png".equals(maps.imageFile) && maps.removable && !maps.preloaded && !maps.noDisplay);
+        ok("missing tags: no version, no icon, not removable", w.info("com.example.fixed").version == null && w.info("com.example.fixed").imageFile == null
+            && !w.info("com.example.fixed").removable && w.info("com.example.helper").imageFile == null);
+        ok("removable only: listed removable, shown, not preinstalled", w.removable("com.example.maps") && !w.removable("com.samsung.alarm")
+            && !w.removable("com.example.helper") && !w.removable("com.example.fixed") && !w.removable("x") && !w.removable(null));
+        String png = Base64.getEncoder().encodeToString(new byte[]{ (byte) 0x89, 'P', 'N', 'G' });
+        ok("icons: only those an app names are kept", w.addIcons(List.of("maps.png", "face.png"), List.of(png, png)) == 1 && w.icon("com.example.maps").length == 4
+            && w.icon("com.samsung.alarm") == null);
+        ok("icons under a folder, or named after the class when the list names none", w.addIcons(List.of("/opt/x/com.example.fixed.png"), List.of(png)) == 1
+            && w.icon("com.example.fixed") != null && w.icon("com.example.helper") == null);
+        WatchApps fresh = new WatchApps(); fresh.restoreIcons(w.icons()); fresh.setNames(wapps, null);
+        ok("icons saved on the phone show before the watch sends its own", fresh.icon("com.example.maps") != null && fresh.icon("com.example.fixed") != null);
+        w.setAppOrder("<data><item><packageName>com.example.maps</packageName><className>com.example.maps.Main</className></item>"
+            + "<item><packageName>com.samsung.alarm</packageName><className>com.samsung.alarm</className></item></data>");
+        ok("remove: gone from details, icon and order", w.remove("com.example.maps") && w.info("com.example.maps") == null && w.apps().size() == 1 && !w.remove("com.example.maps"));
+
+        // the session
+        HostManagerSession h = connected(false);
+        h.onMessage(new JSONObject().put("msgId", "mgr_apps_info_res").put("wapplist", wapps).put("clocklist",
+            "<ClockList><item><AppName>Face</AppName><PackageName>com.example.face</PackageName><ImageFileName>face.png</ImageFileName></item></ClockList>").toString());
+        final int[] changed = { 0 }; h.appsChanged = () -> changed[0]++;
+        h.onMessage(new JSONObject().put("msgId", "mgr_apps_icon_res").put("imagenamearray", new JSONArray().put("maps.png").put("face.png"))
+            .put("imagedataarray", new JSONArray().put(png).put(png)).toString());
+        ok("apps_icon_res: the app's icon kept, apps changed", h.apps.icon("com.example.maps") != null && changed[0] == 1);
+
+        List<HostManagerSession.Out> again = h.refreshApps();
+        List<HostManagerSession.Out> listAgain = h.onMessage(new JSONObject().put("msgId", "mgr_apps_info_res").put("wapplist", wapps).toString());
+        boolean askedIcons = false; for (HostManagerSession.Out x : listAgain) askedIcons |= id(x).equals("mgr_apps_icon_req");
+        ok("a refresh asks icons again while an app lacks one", again.size() == 2 && askedIcons);
+        h.apps.restoreIcons(Map.of("com.example.fixed.png", new byte[]{ 1 }, "alarm.png", new byte[]{ 1 }));
+        h.refreshApps(); askedIcons = false;
+        for (HostManagerSession.Out x : h.onMessage(new JSONObject().put("msgId", "mgr_apps_info_res").put("wapplist", wapps).toString())) askedIcons |= id(x).equals("mgr_apps_icon_req");
+        ok("a refresh with every icon known doesn't ask for them (the big message holds up the link)", !askedIcons && !h.apps.missingIcons());
+        askedIcons = false;
+        for (HostManagerSession.Out x : h.onMessage(new JSONObject().put("msgId", "mgr_apps_info_res").put("wapplist", wapps).toString())) askedIcons |= id(x).equals("mgr_apps_icon_req");
+        ok("an app list the phone didn't ask for still asks icons, as Samsung", askedIcons);
+        List<HostManagerSession.Out> open = h.openApp("com.example.maps");
+        ok("openApp: plain mgr_application_launch_req {packageName, className}", open.size() == 1 && !open.get(0).secure && id(open.get(0)).equals("mgr_application_launch_req")
+            && j(open.get(0)).optString("packageName").equals("com.example.maps") && j(open.get(0)).optString("className").equals("com.example.maps.Main"));
+        ok("openApp refuses an unknown or hidden-from-display app", h.openApp("x").isEmpty() && h.openApp("com.example.helper").isEmpty());
+        final String[] launched = { null }; h.appLaunched = r -> launched[0] = r;
+        h.onMessage("{\"msgId\":\"mgr_application_launch_res\",\"result\":\"success\",\"reason\":0}");
+        ok("launch_res -> appLaunched with the watch's result", "success".equals(launched[0]));
+
+        ok("removeApp refuses preinstalled, not removable, not shown, unknown apps and faces", h.removeApp("com.samsung.alarm").isEmpty() && h.removeApp("com.example.fixed").isEmpty()
+            && h.removeApp("com.example.helper").isEmpty() && h.removeApp("x").isEmpty() && h.removeApp("com.example.face").isEmpty());
+        final String[] removed = { null }; final Boolean[] removedOk = { null };
+        h.appRemoved = (p, k) -> { removed[0] = p; removedOk[0] = k; };
+        List<HostManagerSession.Out> rm = h.removeApp("com.example.maps");
+        ok("removeApp: plain mgr_wapps_uninstall_req with the package", rm.size() == 1 && !rm.get(0).secure && id(rm.get(0)).equals("mgr_wapps_uninstall_req")
+            && j(rm.get(0)).optString("packageName").equals("com.example.maps") && j(rm.get(0)).optString("companion_packageName").equals("null"));
+        boolean through; try { h.checkOutgoing("mgr_wapps_uninstall_req"); through = true; } catch (SecurityException e) { through = false; }
+        boolean twice; try { h.checkOutgoing("mgr_wapps_uninstall_req"); twice = true; } catch (SecurityException e) { twice = false; }
+        ok("the send point lets that one request through, once", through && !twice);
+        List<HostManagerSession.Out> fail = h.onMessage("{\"msgId\":\"mgr_wapps_uninstall_res\",\"result\":\"failure\",\"reason\":2,\"errorcode\":5}");
+        ok("uninstall_res failure -> kept, listener told", "com.example.maps".equals(removed[0]) && Boolean.FALSE.equals(removedOk[0]) && h.apps.info("com.example.maps") != null && fail.isEmpty());
+        h.removeApp("com.example.maps"); removed[0] = null;
+        List<HostManagerSession.Out> done = h.onMessage("{\"msgId\":\"mgr_wapps_uninstall_res\",\"result\":\"com.example.maps\",\"reason\":1,\"errorcode\":0}");
+        ok("uninstall_res reason 1 -> removed, listener told, order asked again", "com.example.maps".equals(removed[0]) && Boolean.TRUE.equals(removedOk[0])
+            && h.apps.info("com.example.maps") == null && done.size() == 1 && id(done.get(0)).equals("mgr_apps_order_req"));
+        ok("faces untouched by an app's removal", h.faces.list().size() == 1);
+
+        // the watch's own changes
+        changed[0] = 0;
+        List<HostManagerSession.Out> wl = h.onMessage(new JSONObject().put("msgId", "mgr_wapps_list_req").put("clocklist", wapps).put("wapplistname", "wapplist.xml")
+            .put("imagenamearray", new JSONArray().put("maps.png")).put("imagedataarray", new JSONArray().put(png)).toString());
+        ok("the watch's wapps_list_req: list and icons kept, success answered", h.apps.info("com.example.maps") != null && h.apps.icon("com.example.maps") != null
+            && changed[0] == 1 && wl.size() == 1 && id(wl.get(0)).equals("mgr_wapps_list_res") && j(wl.get(0)).optString("result").equals("success"));
+        List<HostManagerSession.Out> un = h.onMessage("{\"msgId\":\"mgr_wapps_uninstall_req\",\"result\":\"com.example.maps\",\"reason\":1}");
+        ok("an app uninstalled on the watch: dropped, order asked", h.apps.info("com.example.maps") == null && un.size() == 1 && id(un.get(0)).equals("mgr_apps_order_req"));
+        ok("an unknown package uninstalled on the watch: nothing", h.onMessage("{\"msgId\":\"mgr_wapps_uninstall_req\",\"result\":\"x\"}").isEmpty());
+        h.onMessage(new JSONObject().put("msgId", "mgr_update_checklist_ind").put("wapplist", wapps).toString());
+        ok("update_checklist_ind: list kept, no answer", h.apps.info("com.example.maps") != null);
+        List<HostManagerSession.Out> self = h.onMessage("{\"msgId\":\"mgr_wapps_install_res\",\"returncode\":1,\"packagename\":\"com.example.new\"}");
+        ok("an install the watch made itself: app list and order asked", self.size() == 2 && id(self.get(0)).equals("mgr_apps_info_req") && id(self.get(1)).equals("mgr_apps_order_req"));
+    }
 }

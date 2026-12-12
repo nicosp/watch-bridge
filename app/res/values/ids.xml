@@ -7,6 +7,8 @@
     <item type="id" name="item_action_top"/>
     <item type="id" name="item_action_delete"/>
     <item type="id" name="item_action_extra"/>
+    <item type="id" name="item_action_extra2"/>
+    <item type="id" name="item_action_extra3"/>
     <item type="id" name="face_action_down"/>
     <item type="id" name="face_action_remove"/>
 </resources>

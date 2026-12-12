@@ -1,6 +1,9 @@
 package io.github.nicosp.watchbridge.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -16,12 +19,15 @@ import io.github.nicosp.watchbridge.services.HostManagerSession;
 import io.github.nicosp.watchbridge.services.WatchApps;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * The order of the watch's apps and tiles (WatchApps): touch and hold (or the accessibility
- * actions) to move one. Each move sends the whole list, as Samsung's phone, then asks the watch
- * for its order to check it took. Needs a connection; nothing is saved on the phone.
+ * The watch's apps and tiles (WatchApps): touch and hold (or the accessibility actions) to move
+ * one, open an app on the watch, hide it, or uninstall one the watch marks as removable. Each move
+ * sends the whole list, as Samsung's phone, then asks the watch for its order to check it took.
+ * Needs a connection; nothing is saved on the phone.
  */
 public final class AppOrderActivity extends Activity {
     private LinearLayout apps, tiles, hiddenBox;
@@ -53,12 +59,19 @@ public final class AppOrderActivity extends Activity {
         WatchService.appsUi = () -> runOnUiThread(this::render);
         WatchService.appsOrderUi = (isTiles, took) -> runOnUiThread(() -> status.setText(took ? R.string.apps_order_taken : R.string.apps_order_not_taken));
         WatchService.hideUi = (cls, took) -> runOnUiThread(() -> { main.removeCallbacks(hideNoAnswer); main.removeCallbacks(recheck); status.setText(took ? R.string.apps_hide_taken : R.string.apps_hide_not_taken); });
+        WatchService.appRemovedUi = (pkg, ok) -> runOnUiThread(() -> status.setText(getString(ok ? R.string.apps_uninstalled : R.string.apps_uninstall_failed, nameOf(pkg))));
+        WatchService.appLaunchedUi = r -> runOnUiThread(() -> {
+            String name = opening; opening = null; if (name == null) return;
+            boolean ok = r.isEmpty() || "success".equalsIgnoreCase(r) || "1".equals(r) || "true".equalsIgnoreCase(r);
+            status.setText(ok ? getString(R.string.apps_opened, name) : getString(R.string.apps_open_failed, name));
+        });
         HostManagerSession hm = live();
+        if (hm != null && hm.apps.icons().isEmpty()) hm.apps.restoreIcons(AppIconCache.load(this, hm.watchMac));   // the watch's icons come late
         if (hm != null && !asked && (!hm.apps.appsKnown() || !hm.apps.namesKnown() || (hm.supportsTiles() && !hm.apps.tilesKnown()))) refresh();
         render();
     }
     @Override protected void onPause() {
-        super.onPause(); WatchService.appsUi = null; WatchService.appsOrderUi = null; WatchService.hideUi = null; main.removeCallbacks(hideNoAnswer); main.removeCallbacks(recheck);
+        super.onPause(); WatchService.appsUi = null; WatchService.appsOrderUi = null; WatchService.hideUi = null; WatchService.appRemovedUi = null; WatchService.appLaunchedUi = null; main.removeCallbacks(hideNoAnswer); main.removeCallbacks(recheck);
     }
     private static final int MENU_REFRESH = 1;
     @Override public boolean onCreateOptionsMenu(Menu m) { Ui.barIcon(m, MENU_REFRESH, R.string.faces_refresh, R.drawable.ic_refresh); return true; }
@@ -95,9 +108,16 @@ public final class AppOrderActivity extends Activity {
         for (int i = 0; i < al.size(); i++) {
             final int at = i; WatchApps.App x = al.get(i); listed.add(x.className);
             boolean hid = hm.apps.hidden(x.className);
-            ItemRows.add(this, apps, x.name, hid ? getString(R.string.apps_hidden_mark) : null, i, al.size(), false, false,
-                canHide ? getString(hid ? R.string.apps_show : R.string.apps_hide) : null,
-                how -> { if (how == ItemRows.EXTRA) hide(x, !hid); else moveApp(at, how, x.name); });
+            WatchApps.Info info = hm.apps.info(x.packageName);
+            List<String> extras = new ArrayList<>(); List<Runnable> acts = new ArrayList<>();
+            if (info != null && !info.noDisplay) { extras.add(getString(R.string.apps_open)); acts.add(() -> open(x)); }
+            if (canHide) { extras.add(getString(hid ? R.string.apps_show : R.string.apps_hide)); acts.add(() -> hide(x, !hid)); }
+            if (hm.apps.removable(x.packageName)) { extras.add(getString(R.string.apps_uninstall)); acts.add(() -> confirmUninstall(x)); }
+            List<String> detail = new ArrayList<>();
+            if (info != null && info.version != null) detail.add(getString(R.string.apps_version, info.version));
+            if (hid) detail.add(getString(R.string.apps_hidden_mark));
+            ItemRows.add(this, apps, icon(hm, x.packageName), x.name, detail.isEmpty() ? null : String.join(" · ", detail), i, al.size(), false, false, extras,
+                how -> { int k = how - ItemRows.EXTRA; if (k >= 0 && k < acts.size()) acts.get(k).run(); else moveApp(at, how, x.name); });
         }
         List<WatchApps.App> hiddenOnly = new ArrayList<>();             // hidden apps the order leaves out
         for (WatchApps.App x : hm.apps.hiddenApps()) if (!listed.contains(x.className)) hiddenOnly.add(x);
@@ -105,7 +125,7 @@ public final class AppOrderActivity extends Activity {
             LinearLayout hidden = Ui.section(this, hiddenBox, getString(R.string.apps_hidden_header));
             Ui.note(this, hiddenBox, getString(R.string.apps_hidden_note));
             for (WatchApps.App x : hiddenOnly)
-                ItemRows.add(this, hidden, x.name, null, 0, 1, true, false, getString(R.string.apps_show), how -> hide(x, false));
+                ItemRows.add(this, hidden, icon(hm, x.packageName), x.name, null, 0, 1, true, false, List.of(getString(R.string.apps_show)), how -> hide(x, false));
         }
         if (!hm.supportsTiles()) { tilesNote.setText(R.string.apps_no_tiles); return; }
         if (!hm.apps.tilesKnown()) { tilesNote.setText(R.string.apps_no_list_yet); return; }
@@ -120,6 +140,34 @@ public final class AppOrderActivity extends Activity {
         }
     }
 
+    private static Bitmap icon(HostManagerSession hm, String pkg) {
+        byte[] png = hm.apps.icon(pkg);
+        return png == null ? null : BitmapFactory.decodeByteArray(png, 0, png.length);
+    }
+    private String nameOf(String pkg) {
+        HostManagerSession hm = WatchService.hostManagerSession();
+        WatchApps.Info i = hm == null ? null : hm.apps.info(pkg);
+        return i != null ? i.name : pending.getOrDefault(pkg, pkg);
+    }
+    private String opening;
+    private final Map<String, String> pending = new HashMap<>();   // package -> name, for the answer after the app is gone
+    private void open(WatchApps.App x) {
+        HostManagerSession hm = live(); if (hm == null) { status.setText(R.string.faces_connect_first); return; }
+        List<HostManagerSession.Out> outs = hm.openApp(x.packageName);
+        if (outs.isEmpty() || !WatchService.sendHostManager(outs)) { status.setText(R.string.faces_connect_first); return; }
+        opening = x.name; status.setText(getString(R.string.apps_opening, x.name));
+    }
+    private void confirmUninstall(WatchApps.App x) {
+        new AlertDialog.Builder(this).setTitle(getString(R.string.apps_uninstall_title, x.name)).setMessage(R.string.apps_uninstall_message)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.apps_uninstall_confirm, (d, w) -> {
+                HostManagerSession hm = live(); if (hm == null) { status.setText(R.string.faces_connect_first); return; }
+                List<HostManagerSession.Out> outs = hm.removeApp(x.packageName);
+                if (outs.isEmpty() || !WatchService.sendHostManager(outs)) { status.setText(R.string.faces_connect_first); return; }
+                pending.put(x.packageName, x.name);
+                status.setText(getString(R.string.apps_uninstalling, x.name));
+            }).show();
+    }
     private void moveApp(int i, int how, String name) {
         HostManagerSession hm = live(); if (hm == null) { status.setText(R.string.faces_connect_first); return; }
         List<String> keys = new ArrayList<>(); for (WatchApps.App x : hm.apps.apps()) keys.add(x.key());

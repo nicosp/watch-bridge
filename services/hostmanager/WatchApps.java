@@ -23,6 +23,11 @@ import java.util.regex.Pattern;
  * exactly the items the watch reported, each once; anything else is refused. Names come from
  * mgr_apps_info_res (wapplist: &lt;item&gt;&lt;AppName/&gt;&lt;PackageName/&gt;&lt;ClassName/&gt;...; widgetlist adds
  * &lt;WidgetName/&gt;, matched to the order by ClassName = widgetID).
+ * <p>
+ * The same wapplist gives each app's details (Info: version, PreLoad, IsRemovable, NoDisplay,
+ * ImageFileName; Samsung's SetupManager.parseMyAppsInfo); its icon arrives in mgr_apps_icon_res.
+ * Samsung offers to uninstall an app only when IsRemovable is true and NoDisplay false
+ * (HMWatchAppsUninstallFragment); {@link #removable} also refuses preinstalled apps and the task manager.
  */
 public final class WatchApps {
     /** Samsung keeps its task manager ("recent apps") first, whatever the user's order. */
@@ -41,6 +46,17 @@ public final class WatchApps {
         public String key() { return packageName + "/" + widgetId + "/" + uid; }
         @Override public String toString() { return name; }
     }
+
+    /** One app from the watch's wapplist. version: null when the watch sent none. */
+    public static final class Info {
+        public final String packageName, className, name, version, imageFile;
+        public final boolean preloaded, removable, noDisplay;
+        Info(String p, String c, String n, String v, String img, boolean pre, boolean rem, boolean nd) {
+            packageName = p; className = c; name = n; version = v; imageFile = img; preloaded = pre; removable = rem; noDisplay = nd;
+        }
+    }
+    private final Map<String, Info> infos = new LinkedHashMap<>();   // by package
+    private final Map<String, byte[]> icons = new HashMap<>();       // by image file name
 
     private final List<String[]> apps = new ArrayList<>();    // {package, class}, the watch's order
     private final List<String[]> tiles = new ArrayList<>();   // {package, widgetID, uid}
@@ -77,6 +93,15 @@ public final class WatchApps {
     /** wapplist / widgetlist from mgr_apps_info_res. */
     public synchronized void setNames(String wapplist, String widgetlist) {
         if (readNames(wapplist, appNames) > 0) namesKnown = true;
+        Map<String, Info> read = new LinkedHashMap<>();
+        for (String it : items(wapplist)) {
+            String p = tag(it, "PackageName"); if (p == null || p.isEmpty()) continue;
+            String n = tag(it, "AppName"), v = tag(it, "Version"), img = tag(it, "ImageFileName");
+            read.put(p, new Info(p, nz(tag(it, "ClassName")), n == null || n.isEmpty() ? prettify(p) : n,
+                v == null || v.isEmpty() ? null : v, img == null || img.isEmpty() || "null".equals(img) ? null : img,
+                yes(tag(it, "PreLoad")), yes(tag(it, "IsRemovable")), yes(tag(it, "NoDisplay"))));
+        }
+        if (!read.isEmpty()) { infos.clear(); infos.putAll(read); }
         // tiles: Samsung matches <ClassName> to the order's widgetID and shows <WidgetName> with <AppName> (HMWidgetsFragment)
         for (String it : items(widgetlist)) {
             String w = tag(it, "WidgetName"), n = tag(it, "AppName"), c = tag(it, "ClassName");
@@ -85,6 +110,71 @@ public final class WatchApps {
             if (n != null && !n.isEmpty()) tileApps.put(c, n);
         }
     }
+    /** The app's details from the wapplist, or null when the watch hasn't listed it. */
+    public synchronized Info info(String packageName) { return packageName == null ? null : infos.get(packageName); }
+    /**
+     * Icons by file name (mgr_apps_icon_res, and with the watch's own list updates); only those an
+     * app refers to are kept. Returns how many were kept.
+     */
+    public synchronized int addIcons(List<String> names, List<String> base64) {
+        if (names == null || base64 == null) return 0;
+        Set<String> wanted = new HashSet<>();
+        for (Info i : infos.values()) wanted.addAll(iconNames(i));
+        int n = 0;
+        for (int i = 0; i < Math.min(names.size(), base64.size()); i++) {
+            String name = baseName(names.get(i));
+            if (!wanted.contains(name)) continue;
+            try { icons.put(name, Base64.getDecoder().decode(base64.get(i).replaceAll("\\s", ""))); n++; } catch (IllegalArgumentException ignored) {}
+        }
+        return n;
+    }
+    /** Whether an app shown on the watch has no icon yet (true before the list is known). */
+    public synchronized boolean missingIcons() {
+        if (infos.isEmpty()) return true;
+        for (Info i : infos.values()) if (!i.noDisplay && icon(i.packageName) == null) return true;
+        return false;
+    }
+    /** A copy of the icons kept, by file name (for the phone's cache). */
+    public synchronized Map<String, byte[]> icons() { return new HashMap<>(icons); }
+    /** Icons saved on the phone from an earlier connection: kept unless the watch has sent its own. */
+    public synchronized void restoreIcons(Map<String, byte[]> saved) {
+        if (saved != null) for (Map.Entry<String, byte[]> e : saved.entrySet()) icons.putIfAbsent(baseName(e.getKey()), e.getValue());
+    }
+    /** The app's icon as the watch sent it (PNG), or null. */
+    public synchronized byte[] icon(String packageName) {
+        Info i = info(packageName); if (i == null) return null;
+        for (String name : iconNames(i)) { byte[] b = icons.get(name); if (b != null) return b; }
+        return null;
+    }
+    /** The file names an app's icon may come under: its ImageFileName (without a folder), else its class or package name + ".png". */
+    private static List<String> iconNames(Info i) {
+        List<String> out = new ArrayList<>();
+        if (i.imageFile != null) out.add(baseName(i.imageFile));
+        if (!i.className.isEmpty()) out.add(i.className + ".png");
+        out.add(i.packageName + ".png");
+        return out;
+    }
+    private static String baseName(String f) { return f.substring(Math.max(f.lastIndexOf('/'), f.lastIndexOf('\\')) + 1); }
+    /**
+     * Whether the user may uninstall this app from the phone: one the watch lists as removable, shown
+     * in its app screen (not NoDisplay), not preinstalled, and not the task manager.
+     */
+    public synchronized boolean removable(String packageName) {
+        Info i = info(packageName);
+        return i != null && i.removable && !i.noDisplay && !i.preloaded && !TASK_MANAGER.equals(packageName);
+    }
+    /** The app is gone from the watch (uninstalled from the phone or on the watch). Returns whether it was listed. */
+    public synchronized boolean remove(String packageName) {
+        Info i = infos.remove(packageName);
+        boolean was = i != null;
+        if (i != null) for (String name : iconNames(i)) icons.remove(name);
+        for (Iterator<String[]> it = apps.iterator(); it.hasNext(); ) if (it.next()[0].equals(packageName)) { it.remove(); was = true; }
+        hiddenList.values().removeIf(h -> h[0].equals(packageName));
+        return was;
+    }
+    private static boolean yes(String v) { return v != null && "true".equalsIgnoreCase(v.trim()); }
+    private static String nz(String v) { return v == null ? "" : v; }
+
     /** Whether the watch has sent its app names (mgr_apps_info_res), which it does on connect only after changes. */
     public synchronized boolean namesKnown() { return namesKnown; }
     private static int readNames(String xml, Map<String, String> into) {

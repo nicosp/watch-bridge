@@ -68,7 +68,7 @@
     <string name="status_worn">On your wrist</string>
     <string name="status_not_worn">Not on your wrist</string>
     <string name="main_quick_replies">Quick replies</string>
-    <string name="main_apps_tiles">App and tile order</string>
+    <string name="main_apps_tiles">Apps and tiles</string>
     <string name="replies_intro">The short messages the watch offers when you reply to a message or decline a call. Changes go to the watch straight away. Tap a message to edit it; tap ⋮ next to it (or touch and hold it) to move or delete it. The watch\'s built-in messages show in the watch\'s own language; editing one turns it into your own text.</string>
     <string name="replies_messages">Message replies</string>
     <string name="replies_calls">Call-decline messages</string>
@@ -83,7 +83,7 @@
     <string name="replies_last">The watch needs at least one message in each list.</string>
     <string name="replies_sent">Sent to the watch.</string>
     <string name="replies_not_yet">The watch hasn\'t sent its quick replies yet. They come when it connects.</string>
-    <string name="apps_intro">The order of the apps and tiles on the watch. Tap ⋮ next to one (or touch and hold it) to move it, or to hide an app from the watch\'s app screen. The watch\'s recent-apps button always stays first.</string>
+    <string name="apps_intro">The apps and tiles on the watch, in the watch\'s order. Tap ⋮ next to one (or touch and hold it) to move it, open an app on the watch, hide it from the watch\'s app screen, or uninstall an app you installed. The watch\'s recent-apps button always stays first.</string>
     <string name="apps_apps">Apps</string>
     <string name="apps_tiles">Tiles</string>
     <string name="apps_move_top">Move to the top</string>
@@ -97,6 +97,18 @@
     <string name="apps_hide">Hide on the watch</string>
     <string name="apps_show">Show on the watch</string>
     <string name="apps_hidden_mark">hidden on the watch</string>
+    <string name="apps_version">Version %1$s</string>
+    <string name="apps_open">Open on the watch</string>
+    <string name="apps_opening">Opening %1$s on the watch…</string>
+    <string name="apps_opened">%1$s is open on the watch.</string>
+    <string name="apps_open_failed">The watch didn\'t open %1$s.</string>
+    <string name="apps_uninstall">Uninstall from the watch</string>
+    <string name="apps_uninstall_title">Uninstall %1$s?</string>
+    <string name="apps_uninstall_message">It will be removed from the watch, with what it keeps on the watch. To use it again you will need to install it again. Preinstalled apps can\'t be uninstalled.</string>
+    <string name="apps_uninstall_confirm">Uninstall</string>
+    <string name="apps_uninstalling">Uninstalling %1$s…</string>
+    <string name="apps_uninstalled">%1$s was uninstalled from the watch.</string>
+    <string name="apps_uninstall_failed">The watch didn\'t uninstall %1$s.</string>
     <string name="apps_hidden_header">Hidden apps</string>
     <string name="apps_hidden_note">These stay installed but don\'t appear on the watch\'s app screen. Tap one to show it again.</string>
     <string name="apps_hiding">Hiding %1$s…</string>
@@ -518,7 +530,7 @@
     <string name="main_section_health">Health</string>
     <string name="main_section_files">Send and receive</string>
     <string name="main_watch_faces_detail">Choose and arrange the faces on the watch</string>
-    <string name="main_apps_tiles_detail">Arrange the watch\'s apps and tiles</string>
+    <string name="main_apps_tiles_detail">Open, arrange, hide or uninstall the watch\'s apps</string>
     <string name="main_quick_replies_detail">Short answers to send from the watch</string>
     <string name="main_install_detail">From a file on this phone</string>
     <string name="main_ecg_detail">Recordings from the watch\'s ECG app</string>

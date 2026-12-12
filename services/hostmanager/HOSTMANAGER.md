@@ -564,6 +564,39 @@ these methods decompiled; the Watch3 plugin has the same code wherever its own c
   Tested on a Watch3: Stopwatch hidden and shown again, each confirmed in about 11 s.
 * **Names.** From `mgr_apps_info_res` `wapplist` / `widgetlist` (`<item><AppName/><PackageName/><ClassName/>…`,
   `G:SetupManager.java:1247-1560`), which Watch Bridge asks for with the orders.
+* **App details and icons.** Each wapplist `<item>` also has `ImageFileName`, `SettingFileName`
+  ("null" when none), `PreLoad`, and optionally `Version`, `AppCategory`, `IsRemovable`, `NoDisplay`,
+  `IsHidden`; booleans are the text "true"/"false", a missing tag counts as false
+  (`O:setup/SetupManager.java:1242-1353`, tags `P:aidl/MyAppsSetup.java:21-35`). Icons come in
+  `mgr_apps_icon_req {deviceid, sync:"all"}` → `_res {imagenamearray[], imagedataarray[] base64 PNG}`,
+  all faces' and apps' icons inline (`P:...ConnectionExchangeJSONReceiver.java:824-838`). On the Watch3
+  (2026-12-12) every `ImageFileName` is `<packageName>.png` and matches the icon names; Watch Bridge
+  matches it without a folder, then the class, then the package name. The Watch3 sends the icons about
+  75 s after the request (all of them in one message), so they appear a while after the list.
+  It marks every app `PreLoad` true, Outlook included (in its firmware); six are also `IsRemovable`
+  (Outlook, Alarm, PPT Controller, Stopwatch, Timer, Voice Recorder), which Samsung's phone would offer
+  to uninstall.
+* **The watch's own app changes.** `mgr_wapps_list_req {clocklist: the wapplist XML (sic), wapplistname,
+  imagenamearray, imagedataarray, …}` → the phone answers `mgr_wapps_list_res {result:"success", reason:0}`
+  (`P:...connectionexchange/HandleWappList.java`); `mgr_update_checklist_ind {wapplist, …}`, no answer;
+  an app uninstalled on the watch arrives as a W→P `mgr_wapps_uninstall_req` with the fields of the
+  `_res` (the package in `result`), after which Samsung asks for the app order (`P:jsoncontroller/PMJSONReceiver.java:274-281`);
+  an install the watch made itself arrives as `mgr_wapps_install_res` without our `reqId`. Watch Bridge
+  updates its list from each and asks for the list and order after a watch-made install.
+* **Open an app on the watch.** `mgr_application_launch_req {deviceid, packageName, className}` →
+  `mgr_application_launch_res {result, reason}`, which Samsung reads only as "done"
+  (`gearoplugin/activity/watchapps/HMGearAppInfo.java:1186-1208`, `P:jsoncontroller/PMJSONReceiver.java:335-337`).
+  Watch Bridge offers it for apps shown in the watch's app screen (`NoDisplay` false).
+* **Uninstall an app.** The same one-shot release of `mgr_wapps_uninstall_req {deviceid, packageName,
+  companion_packageName:"null"}` as for faces (WATCHFACES.md), only for an app the watch lists with
+  `IsRemovable` true, `NoDisplay` false and `PreLoad` false, never the task manager or a watch face.
+  Preinstalled apps are refused on purpose: with Samsung's servers going away the Galaxy Store may not
+  offer them again, so an uninstalled one could be gone for good. So on a Watch3 only apps the user
+  installed can be uninstalled from the phone.
+  Samsung offers it on `IsRemovable` and not `NoDisplay` (`gearoplugin/activity/watchapps/HMWatchAppsUninstallFragment.java:205`).
+  The answer is `mgr_wapps_uninstall_res {result: the package or "failure", reason, errorcode}`: success
+  is reason 1 or 3, or errorcode 3 (`P:jsoncontroller/PMJSONReceiver.java:432-452`). The same message
+  also removes fonts and keyboards, which Watch Bridge never offers.
 * **Current face.** `mgr_clock_set_widget_req {pkgName}`: the face the user picked on the watch; the Watch3 also sends it on every connect. No reply.
 
 **The catalog in `../hostmanager-messages.txt` is incomplete.** It is missing the

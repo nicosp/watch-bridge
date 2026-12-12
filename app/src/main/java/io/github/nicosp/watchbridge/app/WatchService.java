@@ -88,6 +88,9 @@ public class WatchService extends Service {
     static volatile BiConsumer<Boolean, Boolean> appsOrderUi;
     /** The watch's answer to a hide/show: the app's class name, whether it took. */
     static volatile BiConsumer<String, Boolean> hideUi;
+    /** The Apps screen: an app uninstalled (package, whether it was), and the watch's answer to opening an app. */
+    static volatile BiConsumer<String, Boolean> appRemovedUi;
+    static volatile Consumer<String> appLaunchedUi;
     static volatile Consumer<Boolean> faceOrderUi;
     static HmFraming.Reader hostManagerReader() { return sInstance != null ? sInstance.hmReader : null; }
     private BroadcastReceiver aclReceiver;
@@ -290,9 +293,14 @@ public class WatchService extends Service {
         };
         hm0.orderAnswered = took -> { Consumer<Boolean> ui = faceOrderUi; if (ui != null) ui.accept(took); };
         hm0.faceRemoved = (pkg, ok) -> { BiConsumer<String, Boolean> ui = faceRemovedUi; if (ui != null) ui.accept(pkg, ok); };
-        hm0.appsChanged = () -> { Runnable ui = appsUi; if (ui != null) ui.run(); };
+        hm0.appsChanged = () -> {                                      // keep the icons (AppIconCache), then tell the screen
+            AppIconCache.saveLater(this, watchAddr, hm0.apps);
+            Runnable ui = appsUi; if (ui != null) ui.run();
+        };
         hm0.appsOrderAnswered = (tiles, took) -> { BiConsumer<Boolean, Boolean> ui = appsOrderUi; if (ui != null) ui.accept(tiles, took); };
         hm0.hideAnswered = (cls, took) -> { BiConsumer<String, Boolean> ui = hideUi; if (ui != null) ui.accept(cls, took); };
+        hm0.appRemoved = (pkg, ok) -> { BiConsumer<String, Boolean> ui = appRemovedUi; if (ui != null) ui.accept(pkg, ok); };
+        hm0.appLaunched = r -> { Consumer<String> ui = appLaunchedUi; if (ui != null) ui.accept(r); };
         hm0.statusChanged = () -> { Runnable ui = statusUi; if (ui != null) ui.run(); };
         hmReader = new HmFraming.Reader();
         c.start();

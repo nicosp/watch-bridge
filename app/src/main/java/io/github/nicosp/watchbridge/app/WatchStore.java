@@ -42,6 +42,7 @@ final class WatchStore {
         if (addr.equalsIgnoreCase(newWatchAddress(c))) setNewWatch(c, null);
         p(c, KEYS_PREF).edit().remove(addr).apply();
         FaceCache.forget(c, addr);
+        AppIconCache.forget(c, addr);
     }
 
     // ---- WSM session keys: no longer kept. Every login is fresh (WatchService), so a key stored by

@@ -217,14 +217,21 @@ public final class HostManagerSession {
             case "mgr_apps_info_res":
                 if (faces.setList(o.optString("clocklist", null)) > 0) facesChanged();
                 apps.setNames(o.optString("wapplist", null), o.optString("widgetlist", null)); appsChanged();
-                out.add(msg(false, "mgr_apps_icon_req", "sync", "all"));
+                // The icons come in one large message that holds up the link for about a minute on a
+                // Watch3: after connecting, an app-list refresh skips it when every app's icon is known.
+                boolean skipIcons = appsRefresh && (readySent || initialSent) && !apps.missingIcons();
+                appsRefresh = false;
+                if (!skipIcons) out.add(msg(false, "mgr_apps_icon_req", "sync", "all"));
                 // sync_required 2 (after a watch update): Samsung runs "initial done" right away, without
                 // waiting for the icons (HandleAppsInfoList); 1 waits for mgr_apps_icon_res.
                 if (!oobe && syncRequired == 2 && !readySent && !initialSent) out.addAll(initialDone());
                 out.add(msg(false, "mgr_clocks_order_req")); break;
-            case "mgr_apps_icon_res":
-                if (faces.addIcons(strings(o.optJSONArray("imagenamearray")), strings(o.optJSONArray("imagedataarray"))) > 0) facesChanged();
+            case "mgr_apps_icon_res": {
+                List<String> names = strings(o.optJSONArray("imagenamearray")), data = strings(o.optJSONArray("imagedataarray"));
+                if (faces.addIcons(names, data) > 0) facesChanged();
+                if (apps.addIcons(names, data) > 0) appsChanged();
                 if (oobe) { if (!initialSent) out.addAll(initialDone()); } else if (!readySent && !initialSent) out.addAll(initialDone()); break;
+            }
             case "mgr_wearable_ready_for_restore_res":
                 if (oobe) {                                               // then apps/icons (sync 1/2) or straight to initial settings
                     out.addAll(timeSync());
@@ -262,7 +269,26 @@ public final class HostManagerSession {
             case "mgr_noti_onoff_req": out.add(msg(false, "mgr_noti_onoff_res")); break;
             case "mgr_setting_mobile_network_state_req": out.add(msg(true, "mgr_setting_mobile_network_state_res")); break;
             // list requests from the watch: Samsung answers success once it has stored the list
-            case "mgr_wapps_list_req": out.add(msg(false, "mgr_wapps_list_res", "result", "success", "reason", 0)); break;
+            case "mgr_wapps_list_req":                                    // the watch's apps changed: "clocklist" holds the wapplist (HandleWappList)
+                apps.setNames(o.optString("clocklist", null), null);
+                apps.addIcons(strings(o.optJSONArray("imagenamearray")), strings(o.optJSONArray("imagedataarray")));
+                appsChanged();
+                out.add(msg(false, "mgr_wapps_list_res", "result", "success", "reason", 0)); break;
+            case "mgr_update_checklist_ind": {                            // stored only, no answer (ConnectionExchangeJSONReceiver)
+                String w = o.optString("wapplist", "");
+                if (!w.isEmpty()) { apps.setNames(w, null); appsChanged(); }
+                break;
+            }
+            case "mgr_wapps_uninstall_req": {                             // the user uninstalled an app on the watch (PMJSONReceiver): no answer
+                String pkg = o.optString("result", o.optString("packageName", ""));
+                if (apps.remove(pkg)) { appsChanged(); out.add(msg(false, "mgr_apps_order_req")); }
+                break;
+            }
+            case "mgr_application_launch_res": {                          // Samsung reads it only as "done" (PMJSONReceiver)
+                Consumer<String> l = appLaunched;
+                if (l != null) l.accept(o.optString("result", ""));
+                break;
+            }
             case "mgr_font_list_req": out.add(msg(false, "mgr_font_list_res", "result", "success", "reason", 0)); break;
             case "mgr_tts_list_req": out.add(msg(false, "mgr_tts_list_res", "result", "success", "reason", 0)); break;
             case "mgr_clocks_list_req":                                  // the watch's faces changed: it sends the new list (and icons)
@@ -327,9 +353,17 @@ public final class HostManagerSession {
             }
             case "mgr_wapps_uninstall_res": {                            // ours only (PMJSONReceiver.HandleWappsUninstallResultResponse)
                 String pkg = o.optString("result", "");                  // the package, or "failure"
-                if (!pendingRemovals.remove(pkg)) break;
                 int reason = o.optInt("reason", 0), err = o.optInt("errorcode", 0);
                 boolean ok = reason == 1 || reason == 3 || err == 3;     // Samsung: anything else is a failure
+                if ("failure".equals(pkg) && pendingAppRemovals.size() == 1) pkg = pendingAppRemovals.iterator().next();
+                if (pendingAppRemovals.remove(pkg)) {                    // an app (removeApp)
+                    if (ok) { apps.remove(pkg); appsChanged(); out.add(msg(false, "mgr_apps_order_req")); }
+                    BiConsumer<String, Boolean> l = appRemoved;
+                    if (l != null) l.accept(pkg, ok);
+                    break;
+                }
+                if ("failure".equals(pkg) && pendingRemovals.size() == 1) pkg = pendingRemovals.iterator().next();
+                if (!pendingRemovals.remove(pkg)) break;
                 if (ok) { faces.remove(pkg); facesChanged(); out.add(msg(false, "mgr_clockslist_req")); }
                 BiConsumer<String, Boolean> l = faceRemoved;
                 if (l != null) l.accept(pkg, ok);
@@ -344,7 +378,10 @@ public final class HostManagerSession {
             }
             case "mgr_wapps_install_res": {                              // ours only: updates the watch starts itself have no/other ids
                 String r = o.optString("reqId", "");
-                if (r.isEmpty() || !pendingInstalls.remove(r)) break;
+                if (r.isEmpty() || !pendingInstalls.remove(r)) {           // the watch installed or updated something itself
+                    if (apps.namesKnown()) out.addAll(List.of(msg(false, "mgr_apps_info_req", "locale", host.locale()), msg(false, "mgr_apps_order_req")));
+                    break;
+                }
                 int rc = o.optInt("returncode", 0);
                 Installs l = installs;
                 if (l != null) l.finished(r, rc == 1, rc, o.optString("errorcode", ""), o.optString("packagename", null), o.optBoolean("isclock", false));
@@ -561,6 +598,32 @@ public final class HostManagerSession {
             return List.of(new Out(o.toString(), false));
         } catch (Exception e) { throw new RuntimeException(e); }
     }
+    /** Runs (router thread) when the watch answers a removeApp: the package, and whether it was removed. */
+    public volatile BiConsumer<String, Boolean> appRemoved;
+    private final Set<String> pendingAppRemovals = new HashSet<>();
+    /**
+     * Uninstalls an app from the watch (PMJSONSender.requestUninstallAppToWearable), after the user
+     * confirmed it on the phone. As removeFace, this path alone releases mgr_wapps_uninstall_req, once,
+     * and only for an app the watch lists as removable (WatchApps.removable), never a watch face.
+     */
+    public synchronized List<Out> removeApp(String packageName) {
+        if (!isUp() || !apps.removable(packageName) || faces.list().stream().anyMatch(f -> f.packageName.equals(packageName))) return new ArrayList<>();
+        pendingAppRemovals.add(packageName);
+        released.add("mgr_wapps_uninstall_req");                         // one-shot, consumed at the send point
+        try {
+            JSONObject o = new JSONObject().put("msgId", "mgr_wapps_uninstall_req").put("deviceid", watchMac)
+                .put("packageName", packageName).put("companion_packageName", "null");
+            return List.of(new Out(o.toString(), false));
+        } catch (Exception e) { throw new RuntimeException(e); }
+    }
+    /** Runs (router thread) when the watch answers an openApp, with its result as sent (Samsung reads none). */
+    public volatile Consumer<String> appLaunched;
+    /** Opens an app on the watch, as Samsung's "Open app" in an app's info (mgr_application_launch_req; HMGearAppInfo). */
+    public synchronized List<Out> openApp(String packageName) {
+        WatchApps.Info i = apps.info(packageName);
+        if (!isUp() || i == null || i.noDisplay) return new ArrayList<>();
+        return List.of(msg(false, "mgr_application_launch_req", "packageName", i.packageName, "className", i.className.isEmpty() ? i.packageName : i.className));
+    }
     /** Sets the faces' order (every listed face, once): the phone sends its order file as
      *  mgr_clocks_order_res, as Samsung's sendClockOrderXml, then asks for the watch's order to
      *  check it took (orderAnswered). */
@@ -572,9 +635,11 @@ public final class HostManagerSession {
         facesChanged();
         return List.of(msg(false, "mgr_clocks_order_res", "data", xml), msg(false, "mgr_clocks_order_req"));
     }
-    /** Asks for the app list (names), the app order and the tile order. */
+    private boolean appsRefresh;
+    /** Asks for the app list (names), the app order and the tile order; the icons only when one is missing. */
     public synchronized List<Out> refreshApps() {
         if (!isUp()) return new ArrayList<>();
+        appsRefresh = true;
         List<Out> out = new ArrayList<>(List.of(msg(false, "mgr_apps_info_req", "locale", host.locale()), msg(false, "mgr_apps_order_req")));
         if (supportsTiles()) out.add(msg(false, "mgr_widgets_order_req"));
         return out;
