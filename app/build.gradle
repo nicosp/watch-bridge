@@ -4,7 +4,8 @@
 sourceSets {
     main { java { include 'io/github/nicosp/watchbridge/app/health/HealthSample.java',
                           'io/github/nicosp/watchbridge/app/health/HealthMapping.java',
-                          'io/github/nicosp/watchbridge/app/WsmLibrary.java' } }
+                          'io/github/nicosp/watchbridge/app/WsmLibrary.java'
+                  srcDir 'src/samsung/java' } }
 }
 
 dependencies {

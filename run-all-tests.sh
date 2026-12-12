@@ -241,6 +241,25 @@ if step "Release APK build (WSM_LIBS=none: no Samsung code)"; then
   fi
 fi
 
+if step "Google Play APK build (WSM_LIBS=play: no way to load Samsung's library)"; then
+  # Play doesn't allow loading native code from outside the APK: this build must hold no native code,
+  # none of Samsung's classes, no library screen or process, and no call that loads code.
+  if [ ! -x "$BT/d8" ]; then
+    skip "Android build-tools not found (see README)" optional
+  elif BUILDOUT="$(WSM_LIBS=play bash "$HERE/app/build-app.sh" 2>&1)"; then
+    APK="$HERE/app/build/app.apk"; L="$(unzip -l "$APK")"
+    M="$("$BT/aapt2" dump xmltree --file AndroidManifest.xml "$APK")"
+    D="$("$BT/dexdump" -d "$APK" 2>/dev/null)"
+    if <<<"$L" grep -q ' lib/'; then fail "Play APK contains native code: $(<<<"$L" grep -o 'lib/.*' | paste -sd' ')"
+    elif <<<"$M" grep -qi 'WsmService\|WsmLibraryActivity'; then fail "Play APK's manifest names the WSM library's process or screen"
+    elif [ "$(<<<"$D" grep -c 'Lcom/sec/android/WSM/\|/app/WsmLibrary;\|/secure/WsmService;')" != 0 ]; then fail "Play APK contains Samsung's WSM classes or the library code"
+    elif [ "$(<<<"$D" grep -cE 'Ljava/lang/(System|Runtime);\.load|DexClassLoader|PathClassLoader|InMemoryDexClassLoader')" != 0 ]; then fail "Play APK contains a call that loads code"
+    else echo "RESULT: Play APK built OK: no native code, no Samsung classes, nothing that loads code"; fi
+  else
+    echo "$BUILDOUT" | tail -30; fail "Play APK build"
+  fi
+fi
+
 if step "Android versions: no API newer than minSdk without a version check (re/api-check.py)"; then
   MINSDK="$(sed -nE 's/.*<uses-sdk android:minSdkVersion="([0-9]+)".*/\1/p' "$HERE/app/AndroidManifest.xml")"
   APIXML="$(dirname "$JAR")/data/api-versions.xml"

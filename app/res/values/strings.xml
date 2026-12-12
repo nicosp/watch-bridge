@@ -112,6 +112,7 @@
     <string name="status_not_connected">%1$s is not connected</string>
     <string name="status_not_connected_detail">It reconnects by itself when the watch is nearby with Bluetooth on.</string>
     <string name="status_set_up_watch">Set up your watch</string>
+    <string name="status_needs_library_play">This watch uses an older version of Samsung\'s security protocol that only Samsung\'s library speaks, and this version of Watch Bridge can\'t use that library. The version from the project\'s GitHub releases can.</string>
     <string name="status_add_library">Add the library</string>
     <string name="status_finish_setup">Finish setting up the watch</string>
     <string name="check_needs_library">Samsung\'s security library is chosen in Developer options but hasn\'t been added</string>

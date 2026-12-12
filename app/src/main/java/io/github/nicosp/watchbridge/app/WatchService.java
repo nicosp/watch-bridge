@@ -47,7 +47,6 @@ import io.github.nicosp.watchbridge.transport.SapProtocol;
 import io.github.nicosp.watchbridge.transport.SapService;
 import android.bluetooth.BluetoothSocket;
 import android.widget.Toast;
-import io.github.nicosp.watchbridge.app.secure.RemoteWsmCrypto;
 import io.github.nicosp.watchbridge.services.SaCallCodec;
 import io.github.nicosp.watchbridge.services.FmpCodec;
 import io.github.nicosp.watchbridge.services.AlarmCodec;
@@ -263,7 +262,7 @@ public class WatchService extends Service {
             // applies at the next one. Keys stored by older versions are not needed: delete them.
             WatchStore.forgetSessionKey(this, watchAddr);
             boolean useJava = Compat.wsmJava(this) && v >= 2;
-            if (!useJava && !WsmLibrary.available(this)) {               // blob-free build, library not added yet
+            if (!useJava && !SamsungWsm.available(this)) {               // not added yet, or a build without it (Play)
                 libraryMissing = true;
                 try { c.close(); } catch (Exception ignored) {}
                 throw new IOException("the watch needs Samsung's security library, which hasn't been added");
@@ -272,11 +271,11 @@ public class WatchService extends Service {
             String remoteId = c.wsmRemoteIdentity();                    // watch peer id (v>=770), as Samsung
             String localId = c.wsmLocalIdentity();                                          // our peer id (v>=770), as Samsung
             Log.i(TAG, "WSM identities: remote=" + remoteId + " local=" + localId + (useJava ? " (open-source WSM)" : ""));
-            // Samsung's library (RemoteWsmCrypto) runs in an isolated process for this connection
+            // Samsung's library (SamsungWsm) runs in an isolated process for this connection
             // (secure/WsmService); c.close() at disconnect releases it. JavaWsmCrypto runs in-process.
             WsmCrypto crypto = useJava
                 ? new JavaWsmCrypto(remoteId, localId, null)
-                : new RemoteWsmCrypto(this, WsmLibrary.engineFile(this), remoteId, localId, null, v);
+                : SamsungWsm.crypto(this, remoteId, localId, v);
             try { c.authenticate(crypto); }
             catch (Exception e) { crypto.close(); throw e; }
             wsmUsed = "v" + c.authProtocolVersion() + " " + (useJava ? "open-source" : "Samsung's library");
@@ -562,7 +561,7 @@ public class WatchService extends Service {
     private volatile boolean libraryMissing;
     /** How the current connection authenticated, for the status text (Watch reports): null = no WSM. */
     private volatile String wsmUsed;
-    /** A watch asked to authenticate and Samsung's library isn't there (see WsmLibrary). */
+    /** A watch asked to authenticate and Samsung's library isn't there (see SamsungWsm). */
     static boolean needsLibrary() { WatchService w = sInstance; return w != null && w.libraryMissing; }
     static String statusText() {
         WatchService w = sInstance;
@@ -570,7 +569,7 @@ public class WatchService extends Service {
         StringBuilder b = new StringBuilder();
         b.append("Watch: ").append(w.connectedAddr != null ? "connected " + w.connectedAddr : "not connected").append('\n');
         Context ctx = w.getApplicationContext();
-        b.append("Samsung library: ").append(WsmLibrary.bundled(ctx) ? "bundled" : WsmLibrary.added(ctx) ? "added by the user" : "missing")
+        b.append("Samsung library: ").append(SamsungWsm.describe(ctx))
          .append(w.libraryMissing ? " (a watch asked for it)" : "").append('\n');
         SapConnection c = w.conn;
         if (c != null) b.append("Link: flavour ").append(c.peerFlavour()).append(", protocol ").append(c.negotiatedVersion())

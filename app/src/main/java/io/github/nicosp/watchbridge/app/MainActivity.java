@@ -134,7 +134,11 @@ public class MainActivity extends Activity {
         if (ai == null && addr == null) {
             title = getString(R.string.status_no_watch);
             detail = getString(R.string.status_no_watch_detail);
-        } else if (WatchService.needsLibrary() && !WsmLibrary.available(this)) {
+        } else if (WatchService.needsLibrary() && !SamsungWsm.SUPPORTED) {   // a WSM v1 watch on the Play build
+            title = getString(R.string.status_needs_library, nameStart);
+            detail = getString(R.string.status_needs_library_play);
+            color = Ui.BAD;
+        } else if (WatchService.needsLibrary() && !SamsungWsm.available(this)) {
             title = getString(R.string.status_needs_library, nameStart);
             detail = getString(R.string.status_needs_library_detail);
             color = Ui.BAD; needsLibrary = true;
@@ -162,7 +166,7 @@ public class MainActivity extends Activity {
         TextView t = Ui.text(this, statusCard, title); t.setTextSize(19); t.setTypeface(null, Typeface.BOLD);
         if (detail != null) Ui.text(this, statusCard, detail);
         if (ai == null && addr == null) Ui.button(this, statusCard, getString(R.string.status_set_up_watch), v -> startSetup());
-        if (needsLibrary) Ui.button(this, statusCard, getString(R.string.status_add_library), v -> startActivity(new Intent(this, WsmLibraryActivity.class)));
+        if (needsLibrary) Ui.button(this, statusCard, getString(R.string.status_add_library), v -> startActivity(SamsungWsm.libraryScreen(this)));
         if (hm != null && hm.state == HostManagerSession.State.OOBE_WAIT_USER)
             Ui.button(this, statusCard, getString(R.string.status_finish_setup), v -> confirmFinishSetup());
     }
@@ -202,9 +206,9 @@ public class MainActivity extends Activity {
         List<Runnable> rows = new ArrayList<>();
         // Only when the user chose Samsung's library (Developer options): the open-source WSM, the
         // default, needs none. A v1 watch that needs it says so on the status card instead.
-        if (!Compat.wsmJava(this) && !WsmLibrary.available(this) && !WatchService.needsLibrary())
+        if (!Compat.wsmJava(this) && !SamsungWsm.available(this) && !WatchService.needsLibrary())
             rows.add(() -> item(R.string.check_needs_library, R.string.status_add_library,
-                v -> startActivity(new Intent(this, WsmLibraryActivity.class))));
+                v -> startActivity(SamsungWsm.libraryScreen(this))));
         if (!notificationAccess()) rows.add(() -> item(R.string.check_notifications, R.string.check_notifications_action, v -> requestNotificationAccess()));
         PowerManager pm = getSystemService(PowerManager.class);
         if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName()))

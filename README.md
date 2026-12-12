@@ -292,6 +292,7 @@ adb install -r app/build/app.apk
 |---|---|---|
 | `bundle` (default when the Samsung APK is present) | Samsung's two libraries included | No, for your own use |
 | `none` (default otherwise; needs the NDK) | no Samsung code: our bridge and loader built in; `libwsm2.so` is added in the app, only for WSM v1 watches | Yes: this is the release build |
+| `play` (no NDK needed) | for Google Play, which doesn't allow loading native code from outside the APK: no Samsung code, no native code and no way to add the library (`app/src/play` replaces `app/src/samsung`). Every watch uses the open-source WSM; WSM v1 watches (Gear S2) can't connect | Yes, but not published yet |
 
 Releases are built by `.github/workflows/release.yml` when a GitHub release is
 published: it runs the tests, builds `WSM_LIBS=none` with the version from the
