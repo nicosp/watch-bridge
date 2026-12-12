@@ -463,13 +463,46 @@ example too little disk space; `./doctor.sh` shows how much is free).
    match (see [Building](#building), which also explains building it yourself).
 2. **Pair.** Open Watch Bridge and tap **Set up your watch**. Android's
    companion-device dialog finds the watch and grants the needed permissions.
-   `capture/NEW-WATCH.md` covers setting up a factory-reset watch.
+   This is for a watch that is already set up. A new or reset watch (it says
+   "Check your phone" or shows the phone icon) needs ⋮ ▸ **Set up a new
+   watch…** instead: otherwise Watch Bridge connects, sees a reset watch and
+   stops ("the watch reports it has been reset"), on purpose, so it never sets
+   a watch up from scratch unless you ask. Setting up with a new phone resets
+   the watch, so note your faces, apps and settings first.
+   `capture/NEW-WATCH.md` covers the new-watch setup in detail.
 3. **Choose features.** The main screen shows the connection and a checklist
    of what's left to allow; the feature switches are in **Settings** (⋮ menu).
    ECG, blood pressure, cycle tracking and reminders stay off until you turn
    them on.
 4. **Update.** Install a newer APK from Releases over the old one; the pairing
    and your settings are kept.
+
+### Known problems
+
+- **Android refuses to install the APK** ("App blocked to protect your device:
+  this app can request access to sensitive data"). This is Google Play Protect,
+  not a fault in the APK. Watch Bridge asks for notification access (to forward
+  notifications) and SMS access (to reply from the watch), and Play Protect
+  blocks apps asking for these when they are installed from a browser, file
+  manager or messaging app. Which permission triggers it, and whether it
+  depends on the country or Android version, isn't confirmed yet. Two ways
+  round it:
+  - install from a computer with `adb install watchbridge-<version>.apk`
+    (USB debugging on; on Samsung phones Auto Blocker off while you do it), or
+  - pause Play Protect while you install: Play Store ▸ your profile picture ▸
+    Play Protect ▸ ⚙ ▸ turn off **Scan apps with Play Protect**, install, then
+    turn it straight back on.
+
+  Android then greys out notification access for Watch Bridge ("Restricted
+  setting"): open its App info, tap ⋮ ▸ **Allow restricted settings**, then turn
+  notification access on.
+- **The watch won't make calls** and asks you to turn on call audio in the
+  phone's Bluetooth settings, even though it is on. The watch makes calls over
+  Android's Bluetooth hands-free link, which Watch Bridge can't connect itself,
+  and Android doesn't always connect it after pairing. In the phone's Bluetooth
+  settings, open the watch and turn **Calls** (call audio) off and on again; if
+  that doesn't help, turn Bluetooth off and on. Developer options ▸ Health check
+  shows whether call audio to the watch is connected.
 
 If Samsung's apps are still installed, `capture/switch-to-watchbridge.sh` stops
 them so they don't compete for the watch, and `capture/restore-samsung.sh`
