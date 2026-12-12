@@ -142,6 +142,9 @@ if step "Codec tests on Android's runtime (emulator)"; then
       if "$BT/d8" --min-api 26 --output "$AO/tests.zip" "${CLS[@]}" "$SB"/android-test-libs/*.jar --lib "$JAR" 2>"$AO/d8.log"; then
         "$ADB" push -q "$AO/tests.zip" /data/local/tmp/wbtest.zip </dev/null
         "$ADB" push -q "$S/weather/sample-openmeteo.json" /data/local/tmp/wb-sample-openmeteo.json </dev/null
+        # repository files the tests read through Checks.root() (-Drepo.root below)
+        "$ADB" shell 'rm -rf /data/local/tmp/wb-root && mkdir -p /data/local/tmp/wb-root/services/hostmanager/fixtures' </dev/null
+        "$ADB" push -q "$S/hostmanager/fixtures/settings" /data/local/tmp/wb-root/services/hostmanager/fixtures/ </dev/null
         # no keytool on Android: the package tests' certificates are made here
         java -cp "$HERE/sap/build/classes/java/testFixtures:$SB/classes/java/main:$SB/classes/java/test:$SB/android-test-libs/*" TizenPackageTests --make-certs "$AO/certs.txt" \
           && "$ADB" push -q "$AO/certs.txt" /data/local/tmp/wb-certs.txt </dev/null
@@ -150,11 +153,11 @@ if step "Codec tests on Android's runtime (emulator)"; then
           tc="$(basename "$t" .java)"   # not n: that is the step counter
           case "$tc" in FrameDecoderTests|FixtureReplayTests) continue ;; esac
           # java.io.tmpdir: app_process defaults to /tmp, which older Android versions (13) don't have
-          out="$("$ADB" shell "CLASSPATH=/data/local/tmp/wbtest.zip timeout 300 app_process -Djava.io.tmpdir=/data/local/tmp -Dwb.weather.sample=/data/local/tmp/wb-sample-openmeteo.json -Dwb.certs=/data/local/tmp/wb-certs.txt /system/bin org.junit.runner.JUnitCore $tc" </dev/null 2>&1)"
+          out="$("$ADB" shell "CLASSPATH=/data/local/tmp/wbtest.zip timeout 300 app_process -Djava.io.tmpdir=/data/local/tmp -Drepo.root=/data/local/tmp/wb-root -Dwb.weather.sample=/data/local/tmp/wb-sample-openmeteo.json -Dwb.certs=/data/local/tmp/wb-certs.txt /system/bin org.junit.runner.JUnitCore $tc" </dev/null 2>&1)"
           if <<<"$out" grep -qE '^OK \('; then total=$((total + 1))
           else echo "$out" | grep -E '^\s+FAIL|checks failed|Exception|^Tests run' | head -10; fail "$tc on Android"; fi
         done < <(find "$S/src/test/java" -name '*Tests.java' | sort)
-        "$ADB" shell 'rm -f /data/local/tmp/wbtest.zip /data/local/tmp/wb-sample-openmeteo.json /data/local/tmp/wb-certs.txt' >/dev/null 2>&1
+        "$ADB" shell 'rm -rf /data/local/tmp/wbtest.zip /data/local/tmp/wb-sample-openmeteo.json /data/local/tmp/wb-certs.txt /data/local/tmp/wb-root' >/dev/null 2>&1
         echo "RESULT: $total test classes pass on Android's runtime"
       else head -20 "$AO/d8.log"; fail "d8"; fi
     else rc=1; fi
