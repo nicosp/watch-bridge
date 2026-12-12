@@ -397,6 +397,7 @@ public final class HostManagerSession {
                     out.add(new Out(tunnel(o.optString("from", null), "{\"msgId\":\"samsung_connect_eula_state_res\",\"result\":0}"), false));
                 }
                 hideAppsReport(o);
+                settingsReport(o);
                 String inner = launchWatchfaceRequest(o);
                 if (inner != null) {                                     // Samsung: open the watch faces tab, then answer success
                     guard(inner.replace("_req", "_res"));                // (ClockDataJsonMessenger.launchWatchFaceTab)
@@ -409,6 +410,42 @@ public final class HostManagerSession {
             default: break;                                              // unknown: ignored, as the plugin
         }
         return out;
+    }
+
+    /** The watch's settings (WatchSettings); settingsChanged runs (router thread) with the category that changed. */
+    public final WatchSettings settings = new WatchSettings();
+    public volatile Consumer<String> settingsChanged;
+    private void settingsReport(JSONObject o) {
+        try {
+            String cat = settings.accept(new JSONObject(o.optString("data", "{}")));
+            Consumer<String> l = settingsChanged;
+            if (cat != null && l != null) l.accept(cat);
+        } catch (Exception ignored) {}
+    }
+    /** Asks the watch's settings app for every category (Samsung's requestFullSync; read only). */
+    public synchronized List<Out> requestSettings() {
+        if (!isUp()) return new ArrayList<>();
+        guard("mgr_host_message_delivery_req");
+        try {
+            return List.of(new Out(new JSONObject().put("msgId", "mgr_host_message_delivery_req").put("to", WatchSettings.TARGET)
+                .put("data", WatchSettings.fullSyncRequest()).toString(), false));
+        } catch (Exception e) { throw new RuntimeException(e); }
+    }
+
+    /**
+     * Changes one of the watch's settings (WatchSettings.SETTINGS only), as Samsung's settings screens:
+     * a "changed" message tunnelled to the watch's settings app. The watch doesn't answer; the phone's
+     * copy changes at once. Empty when the setting isn't allowed, known or the value is out of range.
+     */
+    public synchronized List<Out> changeSetting(String id, String value) {
+        if (!isUp()) return new ArrayList<>();
+        String inner = settings.change(id, value);
+        if (inner == null) return new ArrayList<>();
+        guard("mgr_host_message_delivery_req");
+        try {
+            return List.of(new Out(new JSONObject().put("msgId", "mgr_host_message_delivery_req").put("to", WatchSettings.TARGET)
+                .put("data", inner).toString(), false));
+        } catch (Exception e) { throw new RuntimeException(e); }
     }
 
     /** The watch home screen's hide list, tunnelled as mgr_hide_apps_res: keep it, and answer a pending setAppHidden. */

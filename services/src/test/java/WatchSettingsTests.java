@@ -1,0 +1,82 @@
+import io.github.nicosp.watchbridge.testing.Checks;
+import org.junit.Test;
+import io.github.nicosp.watchbridge.services.HostManagerSession;
+import io.github.nicosp.watchbridge.services.WatchSettings;
+
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.util.List;
+
+import org.json.JSONObject;
+
+/** The watch's settings mirrored from a real Galaxy Watch3 (WatchSettings; services/hostmanager/SETTINGS.md). */
+public class WatchSettingsTests extends Checks {
+    static String fixture(String cat) throws Exception {
+        return new String(Files.readAllBytes(Paths.get(root(), "services/hostmanager/fixtures/settings/" + cat + ".xml")), "UTF-8");
+    }
+    static JSONObject fullsync(String cat) throws Exception {
+        return new JSONObject().put("msgId", WatchSettings.MSG).put("category", cat).put("action", "fullsync").put("value", fixture(cat));
+    }
+    static String tunnel(JSONObject inner) throws Exception {
+        return new JSONObject().put("msgId", "mgr_app_message_delivery_req").put("from", WatchSettings.TARGET).put("data", inner.toString()).toString();
+    }
+
+    @Test public void run() throws Exception {
+        WatchSettings s = new WatchSettings();
+        ok("nothing known before the watch sends", !s.known() && s.get(WatchSettings.BRIGHTNESS) == null && s.change(WatchSettings.BRIGHTNESS, "5") == null);
+        ok("request: all categories, read only (no value)", new JSONObject(WatchSettings.fullSyncRequest()).toString().equals(
+            new JSONObject().put("msgId", "gear_setting_mirroring_sync_req").put("category", "all").put("action", "fullsync").toString()));
+        for (String c : new String[] { "display", "sound", "advancedfeatures", "watchface" }) ok("fullsync " + c + " read", c.equals(s.accept(fullsync(c))));
+
+        // the Watch3's values (2026-12-12)
+        ok("display: brightness, auto low brightness, timeout index and its items", "6".equals(s.get(WatchSettings.BRIGHTNESS)) && s.on(WatchSettings.AUTO_LOW_BRIGHTNESS)
+            && "1".equals(s.get(WatchSettings.SCREEN_TIMEOUT)) && s.items(WatchSettings.SCREEN_TIMEOUT).equals(List.of("10", "15", "30", "60", "300")));
+        ok("sound: mode, vibration index and its items", "sound".equals(s.get(WatchSettings.SOUND_MODE)) && "0".equals(s.get(WatchSettings.VIBRATION))
+            && s.items(WatchSettings.VIBRATION).equals(List.of("Strong", "Light")) && !s.on(WatchSettings.VIBRATE_WITH_SOUND));
+        ok("advanced: DND now and scheduled, its times, modes, wake-up", !s.on(WatchSettings.DND_NOW) && !s.on(WatchSettings.DND_SCHEDULED)
+            && "22:00".equals(s.get(WatchSettings.DND_START)) && "06:00".equals(s.get(WatchSettings.DND_END))
+            && !s.on(WatchSettings.THEATER) && !s.on(WatchSettings.GOODNIGHT) && s.on(WatchSettings.WAKE_GESTURE) && s.on(WatchSettings.WAKE_BEZEL) && !s.on(WatchSettings.WAKE_TOUCH));
+        ok("watch face: always on, notification indicator", s.on(WatchSettings.ALWAYS_ON) && s.on(WatchSettings.NOTI_INDICATOR));
+
+        // changes from the phone: exactly Samsung's messages
+        JSONObject dnd = new JSONObject(s.change(WatchSettings.DND_NOW, "true"));
+        ok("DND now on: changed, tag enabled, parent dndTurnOnNow", dnd.optString("msgId").equals(WatchSettings.MSG) && dnd.optString("category").equals("advancedfeatures")
+            && dnd.optString("action").equals("changed") && dnd.optString("tag").equals("enabled") && dnd.optString("parenttag").equals("dndTurnOnNow")
+            && dnd.optString("value").equals("true") && !dnd.has("attribute") && s.on(WatchSettings.DND_NOW));
+        JSONObject tmo = new JSONObject(s.change(WatchSettings.SCREEN_TIMEOUT, "3"));
+        ok("screen timeout: the index attribute of screenTimeout under displaySetting", tmo.optString("tag").equals("screenTimeout") && tmo.optString("parenttag").equals("displaySetting")
+            && tmo.optString("attribute").equals("index") && tmo.optString("value").equals("3") && "3".equals(s.get(WatchSettings.SCREEN_TIMEOUT)));
+        JSONObject top = new JSONObject(s.change(WatchSettings.THEATER, "true"));
+        ok("a top-level setting's parent is the file's root", top.optString("tag").equals("theaterMode") && top.optString("parenttag").equals("advancedFeatures"));
+        ok("out of range or not allowed: nothing", s.change(WatchSettings.BRIGHTNESS, "11") == null && s.change(WatchSettings.BRIGHTNESS, "0") == null
+            && s.change(WatchSettings.SCREEN_TIMEOUT, "5") == null && s.change(WatchSettings.SOUND_MODE, "loud") == null && s.change(WatchSettings.DND_NOW, "yes") == null
+            && s.change(WatchSettings.DND_START, "25:00") == null && s.change("voiceAssistant", "true") == null && s.change(null, "1") == null);
+        ok("valid values pass", s.change(WatchSettings.BRIGHTNESS, "10") != null && s.change(WatchSettings.SOUND_MODE, "mute") != null && s.change(WatchSettings.DND_START, "23:30") != null);
+
+        // changes from the watch
+        ok("a change on the watch updates the copy", "sound".equals(s.accept(new JSONObject().put("msgId", WatchSettings.MSG).put("category", "sound").put("action", "changed")
+            .put("tag", "soundmode").put("parenttag", "soundSetting").put("value", "vibrate"))) && "vibrate".equals(s.get(WatchSettings.SOUND_MODE)));
+        s.accept(new JSONObject().put("msgId", WatchSettings.MSG).put("category", "sound").put("action", "changed").put("tag", "vibrationIntensity")
+            .put("parenttag", "soundSetting").put("attribute", "index").put("value", "1"));
+        ok("an attribute change on the watch", "1".equals(s.get(WatchSettings.VIBRATION)));
+        ok("other messages and broken XML are ignored", s.accept(new JSONObject().put("msgId", "other")) == null
+            && s.accept(new JSONObject().put("msgId", WatchSettings.MSG).put("category", "display").put("action", "fullsync").put("value", "<x")) == null
+            && "10".equals(s.get(WatchSettings.BRIGHTNESS)));
+        ok("a DOCTYPE is refused", s.accept(new JSONObject().put("msgId", WatchSettings.MSG).put("category", "watchInfo").put("action", "fullsync")
+            .put("value", "<?xml version=\"1.0\"?><!DOCTYPE x [<!ENTITY e SYSTEM \"file:///etc/passwd\">]><watchInfo><phoneNumber>&e;</phoneNumber></watchInfo>")) == null);
+
+        // the session: tunnelled both ways
+        HostManagerSession h = WatchAppsTests.connected(false);
+        List<HostManagerSession.Out> req = h.requestSettings();
+        JSONObject r = new JSONObject(req.get(0).json);
+        ok("requestSettings: plain host_message_delivery_req to the settings app", req.size() == 1 && !req.get(0).secure && r.optString("msgId").equals("mgr_host_message_delivery_req")
+            && r.optString("to").equals(WatchSettings.TARGET) && new JSONObject(r.optString("data")).optString("action").equals("fullsync"));
+        final String[] changed = { null }; h.settingsChanged = c -> changed[0] = c;
+        ok("the watch's answer, tunnelled, is kept", h.onMessage(tunnel(fullsync("advancedfeatures"))).isEmpty() && "advancedfeatures".equals(changed[0]) && h.settings.has(WatchSettings.DND_NOW));
+        List<HostManagerSession.Out> ch = h.changeSetting(WatchSettings.GOODNIGHT, "true");
+        JSONObject c = new JSONObject(ch.get(0).json);
+        ok("changeSetting: plain, to the settings app, the inner change", ch.size() == 1 && !ch.get(0).secure && c.optString("to").equals(WatchSettings.TARGET)
+            && new JSONObject(c.optString("data")).optString("tag").equals("goodNightMode"));
+        ok("changeSetting refuses unknown settings and categories not yet sent", h.changeSetting("x", "true").isEmpty() && h.changeSetting(WatchSettings.BRIGHTNESS, "5").isEmpty());
+    }
+}

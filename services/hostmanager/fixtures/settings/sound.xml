@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<soundSetting>
+  <version>1.1</version>
+  <soundmode>sound</soundmode>
+  <vibrateWithSound>false</vibrateWithSound>
+  <volume>
+    <ringtone>11</ringtone>
+    <media>7</media>
+    <bixby>7</bixby>
+    <notification>11</notification>
+    <system>9</system>
+  </volume>
+  <vibrationIntensity index="0">
+    <item>Strong</item>
+    <item>Light</item>
+  </vibrationIntensity>
+  <longVibration>false</longVibration>
+  <ringtoneList index="8" highlightsOnly="false">
+    <item>
+      <name>Beep Beep</name>
+      <userTone>false</userTone>
+    </item>
+    <item>
+      <name>Blossom</name>
+      <userTone>false</userTone>
+    </item>
+    <item>
+      <name>Classic</name>
+      <userTone>false</userTone>
+    </item>
+    <item>
+      <name>Digital Beep</name>
+      <userTone>false</userTone>
+    </item>
+    <item>
+      <name>Droplet</name>
+      <userTone>false</userTone>
+    </item>
+    <item>
+      <name>Glassy Tone</name>
+      <userTone>false</userTone>
+    </item>
+    <item>
+      <name>Kalimba</name>
+      <userTone>false</userTone>
+    </item>
+    <item>
+      <name>Morph</name>
+      <userTone>false</userTone>
+    </item>
+    <item>
+      <name>Rising Star</name>
+      <userTone>false</userTone>
+    </item>
+    <item>
+      <name>Stairway</name>
+      <userTone>false</userTone>
+    </item>
+  </ringtoneList>
+  <ringtoneVibration index="0">
+    <item>Basic</item>
+    <item>Cricket</item>
+    <item>March</item>
+    <item>Tick Tock</item>
+    <item>Zig-zig-zig</item>
+    <item>Echo</item>
+    <item>Off-beat</item>
+    <item>Short</item>
+    <item>Medium</item>
+    <item>Long</item>
+  </ringtoneVibration>
+  <notificationSound>6</notificationSound>
+  <notificationVibration index="0">
+    <item>Basic</item>
+    <item>Brief</item>
+    <item>Knock</item>
+    <item>Pulse</item>
+    <item>Zig-zig</item>
+    <item>Echo</item>
+    <item>Rebound</item>
+    <item>Short</item>
+    <item>Medium</item>
+    <item>Long</item>
+  </notificationVibration>
+  <muteDuration index="0">
+    <item>From now on</item>
+    <item>1 hour</item>
+    <item>2 hours</item>
+    <item>3 hours</item>
+  </muteDuration>
+  <muteDurationEndTime>On</muteDurationEndTime>
+  <touchSound>false</touchSound>
+  <tickingSound>false</tickingSound>
+  <hourlyChime>false</hourlyChime>
+  <screenLockSound>true</screenLockSound>
+  <chargingSound>true</chargingSound>
+  <dialingKeypadTone>true</dialingKeypadTone>
+  <vibrationFeedback>true</vibrationFeedback>
+</soundSetting>

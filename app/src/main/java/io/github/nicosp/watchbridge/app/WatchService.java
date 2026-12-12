@@ -91,6 +91,8 @@ public class WatchService extends Service {
     /** The Apps screen: an app uninstalled (package, whether it was), and the watch's answer to opening an app. */
     static volatile BiConsumer<String, Boolean> appRemovedUi;
     static volatile Consumer<String> appLaunchedUi;
+    /** The Watch settings screen: a settings category arrived or changed. */
+    static volatile Runnable watchSettingsUi;
     static volatile Consumer<Boolean> faceOrderUi;
     static HmFraming.Reader hostManagerReader() { return sInstance != null ? sInstance.hmReader : null; }
     private BroadcastReceiver aclReceiver;
@@ -299,6 +301,7 @@ public class WatchService extends Service {
         };
         hm0.appsOrderAnswered = (tiles, took) -> { BiConsumer<Boolean, Boolean> ui = appsOrderUi; if (ui != null) ui.accept(tiles, took); };
         hm0.hideAnswered = (cls, took) -> { BiConsumer<String, Boolean> ui = hideUi; if (ui != null) ui.accept(cls, took); };
+        hm0.settingsChanged = cat -> { Runnable ui = watchSettingsUi; if (ui != null) ui.run(); };
         hm0.appRemoved = (pkg, ok) -> { BiConsumer<String, Boolean> ui = appRemovedUi; if (ui != null) ui.accept(pkg, ok); };
         hm0.appLaunched = r -> { Consumer<String> ui = appLaunchedUi; if (ui != null) ui.accept(r); };
         hm0.statusChanged = () -> { Runnable ui = statusUi; if (ui != null) ui.run(); };

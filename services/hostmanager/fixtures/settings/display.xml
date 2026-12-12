@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<displaySetting>
+  <version>1.1</version>
+  <brightness outdoorMode="false">6</brightness>
+  <autoLowBrightness>true</autoLowBrightness>
+  <screenTimeout index="1">
+    <item>10</item>
+    <item>15</item>
+    <item>30</item>
+    <item>60</item>
+    <item>300</item>
+  </screenTimeout>
+  <showLastApp>0</showLastApp>
+  <showChargingInfo>true</showChargingInfo>
+  <backgroundStyle>0</backgroundStyle>
+</displaySetting>

@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<advancedFeatures>
+  <version>1.1</version>
+  <doublePress index="4">
+    <item enabled="1">None</item>
+    <item enabled="1">Create reminder</item>
+    <item enabled="1">Large watch</item>
+    <item enabled="1">Last app</item>
+    <item enabled="1">Recent apps</item>
+    <item enabled="1">Start latest workout</item>
+    <item enabled="1">Workout list</item>
+    <item enabled="1">Alarm</item>
+    <item enabled="1">Bixby</item>
+    <item enabled="1">Calendar</item>
+    <item enabled="1">Contacts</item>
+    <item enabled="1">Find My Phone</item>
+    <item enabled="1">Galaxy Store</item>
+    <item enabled="1">Gallery</item>
+    <item enabled="1">Messages</item>
+    <item enabled="1">Microsoft Outlook</item>
+    <item enabled="1">Music</item>
+    <item enabled="1">Phone</item>
+    <item enabled="1">PPT Controller</item>
+    <item enabled="1">Reminder</item>
+    <item enabled="1">Samsung Health</item>
+    <item enabled="1">Samsung Health Monitor</item>
+    <item enabled="1">Settings</item>
+    <item enabled="1">Stopwatch</item>
+    <item enabled="1">Timer</item>
+    <item enabled="1">Voice Recorder</item>
+    <item enabled="1">Weather</item>
+    <item enabled="1">World clock</item>
+  </doublePress>
+  <pressAndHold index="0">
+    <item>Wake Bixby</item>
+    <item>Power off menu</item>
+  </pressAndHold>
+  <wakeUpGesture>true</wakeUpGesture>
+  <bezelWakeUp>true</bezelWakeUp>
+  <touchWakeUp>false</touchWakeUp>
+  <waterLockMode>false</waterLockMode>
+  <touchSensitivity>true</touchSensitivity>
+  <dndTurnOnNow lastModifiedTime="0">
+    <enabled>false</enabled>
+    <endTime/>
+    <endTimeDisplay/>
+  </dndTurnOnNow>
+  <dndScheduled lastModifiedTime="0">
+    <enabled>false</enabled>
+    <day>0,1,2,3,4,5,6</day>
+    <startTime>22:00</startTime>
+    <endTime>06:00</endTime>
+  </dndScheduled>
+  <theaterMode index="2" endtime="">false</theaterMode>
+  <goodNightMode>false</goodNightMode>
+  <turnOnDaily>false</turnOnDaily>
+  <smartGestureEasyMute>false</smartGestureEasyMute>
+  <smartGesturePhone>false</smartGesturePhone>
+</advancedFeatures>

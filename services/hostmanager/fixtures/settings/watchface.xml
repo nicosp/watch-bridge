@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<watchface>
+  <version>1.1</version>
+  <watchAlwaysOn>true</watchAlwaysOn>
+  <watchfaceOrder>0</watchfaceOrder>
+  <hourlyChime>false</hourlyChime>
+  <notiIndicator>true</notiIndicator>
+  <showStatus>true</showStatus>
+  <ongoingIcon>true</ongoingIcon>
+  <ongoingPosition>0</ongoingPosition>
+</watchface>

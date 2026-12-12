@@ -1,0 +1,209 @@
+package io.github.nicosp.watchbridge.services;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
+
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import javax.xml.parsers.DocumentBuilderFactory;
+
+/**
+ * The watch's own settings, as Samsung's phone mirrors them (services/hostmanager/SETTINGS.md):
+ * one XML file per category, which the watch's settings app (com.samsung.clocksetting.service)
+ * sends whole after the phone asks, and changes one value at a time.
+ * <pre>
+ *   P mgr_host_message_delivery_req {to: com.samsung.clocksetting.service,
+ *       data: "{msgId: gear_setting_mirroring_sync_req, category: all, action: fullsync}"}
+ *   W mgr_app_message_delivery_req {from, data: "{msgId: gear_setting_mirroring_sync_req,
+ *       category: sound|display|advancedfeatures|…, action: fullsync, value: &lt;the category's XML&gt;}"}
+ *   P/W the same with action "changed", tag, parenttag (the element's parent; the root for a
+ *       top-level one), [attribute,] value: one setting. No answer.
+ * </pre>
+ * (Samsung: SettingManager.sendToWMS / createJsonObject / updateElement / updateAttribute.)
+ * The phone may change only the settings in {@link #SETTINGS}; everything else (accessibility,
+ * quick settings, keyboard, a whole file) is never sent.
+ */
+public final class WatchSettings {
+    public static final String TARGET = "com.samsung.clocksetting.service";
+    public static final String MSG = "gear_setting_mirroring_sync_req";
+
+    public enum Kind { BOOL, CHOICE, LEVEL }
+    /** A setting the phone may change. CHOICE: values (text) or, with attribute "index", the watch's item list; LEVEL: min..max. */
+    public static final class Def {
+        public final String id, category, tag, parent, attribute; public final Kind kind;
+        public final List<String> values; public final int min, max;
+        Def(String id, String category, String tag, String parent, String attribute, Kind kind, List<String> values, int min, int max) {
+            this.id = id; this.category = category; this.tag = tag; this.parent = parent; this.attribute = attribute;
+            this.kind = kind; this.values = values; this.min = min; this.max = max;
+        }
+    }
+    private static Def bool(String id, String cat, String tag, String parent) { return new Def(id, cat, tag, parent, null, Kind.BOOL, List.of(), 0, 1); }
+
+    public static final String DND_NOW = "dnd_now", DND_SCHEDULED = "dnd_scheduled", DND_START = "dnd_start", DND_END = "dnd_end",
+        THEATER = "theater", GOODNIGHT = "goodnight", SOUND_MODE = "sound_mode", VIBRATION = "vibration", VIBRATE_WITH_SOUND = "vibrate_with_sound",
+        TOUCH_SOUND = "touch_sound", BRIGHTNESS = "brightness", AUTO_LOW_BRIGHTNESS = "auto_low_brightness", SCREEN_TIMEOUT = "screen_timeout",
+        ALWAYS_ON = "always_on", NOTI_INDICATOR = "noti_indicator", WAKE_GESTURE = "wake_gesture", WAKE_BEZEL = "wake_bezel", WAKE_TOUCH = "wake_touch";
+    /** The settings Watch Bridge shows and may change, as Samsung's settings screens send them. */
+    public static final Map<String, Def> SETTINGS;
+    static {
+        Map<String, Def> m = new LinkedHashMap<>();
+        for (Def d : new Def[] {
+            bool(DND_NOW, "advancedfeatures", "enabled", "dndTurnOnNow"),
+            bool(DND_SCHEDULED, "advancedfeatures", "enabled", "dndScheduled"),
+            new Def(DND_START, "advancedfeatures", "startTime", "dndScheduled", null, Kind.CHOICE, List.of(), 0, 0),   // "HH:mm"
+            new Def(DND_END, "advancedfeatures", "endTime", "dndScheduled", null, Kind.CHOICE, List.of(), 0, 0),
+            bool(THEATER, "advancedfeatures", "theaterMode", "advancedFeatures"),
+            bool(GOODNIGHT, "advancedfeatures", "goodNightMode", "advancedFeatures"),
+            bool(WAKE_GESTURE, "advancedfeatures", "wakeUpGesture", "advancedFeatures"),
+            bool(WAKE_BEZEL, "advancedfeatures", "bezelWakeUp", "advancedFeatures"),
+            bool(WAKE_TOUCH, "advancedfeatures", "touchWakeUp", "advancedFeatures"),
+            new Def(SOUND_MODE, "sound", "soundmode", "soundSetting", null, Kind.CHOICE, List.of("sound", "vibrate", "mute"), 0, 0),
+            new Def(VIBRATION, "sound", "vibrationIntensity", "soundSetting", "index", Kind.CHOICE, List.of(), 0, 0),
+            bool(VIBRATE_WITH_SOUND, "sound", "vibrateWithSound", "soundSetting"),
+            bool(TOUCH_SOUND, "sound", "touchSound", "soundSetting"),
+            new Def(BRIGHTNESS, "display", "brightness", "displaySetting", null, Kind.LEVEL, List.of(), 1, 10),
+            bool(AUTO_LOW_BRIGHTNESS, "display", "autoLowBrightness", "displaySetting"),
+            new Def(SCREEN_TIMEOUT, "display", "screenTimeout", "displaySetting", "index", Kind.CHOICE, List.of(), 0, 0),
+            bool(ALWAYS_ON, "watchface", "watchAlwaysOn", "watchface"),
+            bool(NOTI_INDICATOR, "watchface", "notiIndicator", "watchface"),
+        }) m.put(d.id, d);
+        SETTINGS = Collections.unmodifiableMap(m);
+    }
+
+    /** One element of a category: its text, attributes and &lt;item&gt; children. */
+    private static final class Value { String text; final Map<String, String> attrs = new HashMap<>(); final List<String> items = new ArrayList<>(); }
+    private final Map<String, Map<String, Value>> cats = new LinkedHashMap<>();   // category -> "parent/tag" -> value
+
+    /** The inner message that asks the watch for every category (no value: it only reads). */
+    public static String fullSyncRequest() {
+        try { return new JSONObject().put("msgId", MSG).put("category", "all").put("action", "fullsync").toString(); }
+        catch (JSONException e) { throw new RuntimeException(e); }
+    }
+
+    /** A settings message from the watch (the inner JSON). Returns the category it changed, or null. */
+    public synchronized String accept(JSONObject in) {
+        if (in == null || !MSG.equals(in.optString("msgId"))) return null;
+        String cat = in.optString("category", ""), action = in.optString("action", "");
+        if (cat.isEmpty()) return null;
+        if ("fullsync".equals(action)) {
+            Map<String, Value> read = parse(in.optString("value", ""));
+            if (read == null) return null;
+            cats.put(cat, read);
+            return cat;
+        }
+        if ("changed".equals(action)) {
+            Map<String, Value> c = cats.get(cat);
+            String tag = in.optString("tag", ""), parent = in.optString("parenttag", ""), attr = in.optString("attribute", "");
+            if (c == null || tag.isEmpty()) return null;
+            Value v = c.computeIfAbsent(parent + "/" + tag, k -> new Value());
+            String value = in.optString("value", "");
+            if (attr.isEmpty()) v.text = value; else v.attrs.put(attr, value);
+            return cat;
+        }
+        return null;
+    }
+
+    private static Map<String, Value> parse(String xml) {
+        if (xml == null || xml.isEmpty()) return null;
+        try {
+            DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
+            f.setExpandEntityReferences(false);
+            try { f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true); } catch (Exception ignored) {}   // the watch's XML has none
+            Document d = f.newDocumentBuilder().parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+            Map<String, Value> out = new LinkedHashMap<>();
+            walk(d.getDocumentElement(), out);
+            return out;
+        } catch (Exception e) { return null; }
+    }
+    private static void walk(Element e, Map<String, Value> out) {
+        NodeList k = e.getChildNodes();
+        for (int i = 0; i < k.getLength(); i++) {
+            Node n = k.item(i);
+            if (!(n instanceof Element)) continue;
+            Element c = (Element) n;
+            if ("item".equals(c.getTagName())) continue;
+            Value v = new Value();
+            for (int a = 0; a < c.getAttributes().getLength(); a++) v.attrs.put(c.getAttributes().item(a).getNodeName(), c.getAttributes().item(a).getNodeValue());
+            boolean hasElements = false;
+            NodeList g = c.getChildNodes();
+            for (int j = 0; j < g.getLength(); j++) if (g.item(j) instanceof Element) {
+                hasElements = true;
+                Element it = (Element) g.item(j);
+                if ("item".equals(it.getTagName())) v.items.add(itemText(it));
+            }
+            if (!hasElements) v.text = c.getTextContent().trim();
+            else if (v.items.isEmpty()) v.text = directText(c);
+            out.put(e.getTagName() + "/" + c.getTagName(), v);
+            walk(c, out);
+        }
+    }
+    /** An item's text, or for &lt;item&gt;&lt;name/&gt;…&lt;/item&gt; its name. */
+    private static String itemText(Element it) {
+        NodeList names = it.getElementsByTagName("name");
+        return (names.getLength() > 0 ? names.item(0).getTextContent() : it.getTextContent()).trim();
+    }
+    private static String directText(Element c) {
+        StringBuilder b = new StringBuilder();
+        NodeList g = c.getChildNodes();
+        for (int j = 0; j < g.getLength(); j++) if (g.item(j).getNodeType() == Node.TEXT_NODE) b.append(g.item(j).getNodeValue());
+        return b.toString().trim();
+    }
+
+    public synchronized boolean known() { return !cats.isEmpty(); }
+    public synchronized boolean known(String category) { return cats.containsKey(category); }
+    private Value value(Def d) { Map<String, Value> c = cats.get(d.category); return c == null ? null : c.get(d.parent + "/" + d.tag); }
+    /** Whether the watch has this setting (its category arrived and lists it). */
+    public synchronized boolean has(String id) { Def d = SETTINGS.get(id); return d != null && value(d) != null; }
+    /** The setting's value as the watch sent it (the attribute's for an indexed choice), or null. */
+    public synchronized String get(String id) {
+        Def d = SETTINGS.get(id); Value v = d == null ? null : value(d);
+        if (v == null) return null;
+        return d.attribute != null ? v.attrs.get(d.attribute) : v.text;
+    }
+    public synchronized boolean on(String id) { return "true".equalsIgnoreCase(get(id)); }
+    /** An indexed choice's options as the watch lists them (empty otherwise). */
+    public synchronized List<String> items(String id) {
+        Def d = SETTINGS.get(id); Value v = d == null ? null : value(d);
+        return v == null ? List.of() : new ArrayList<>(v.items);
+    }
+
+    /**
+     * The inner "changed" message that sets this setting, or null when the phone may not change it, the
+     * watch hasn't listed it, or the value is out of range. The phone's copy is updated at once, as Samsung's.
+     */
+    public synchronized String change(String id, String value) {
+        Def d = SETTINGS.get(id); Value v = d == null ? null : value(d);
+        if (v == null || value == null || !valid(d, v, value)) return null;
+        if (d.attribute != null) v.attrs.put(d.attribute, value); else v.text = value;
+        try {
+            JSONObject o = new JSONObject().put("msgId", MSG).put("category", d.category).put("action", "changed")
+                .put("tag", d.tag).put("parenttag", d.parent);
+            if (d.attribute != null) o.put("attribute", d.attribute);
+            return o.put("value", value).toString();
+        } catch (JSONException e) { throw new RuntimeException(e); }
+    }
+    private static boolean valid(Def d, Value v, String value) {
+        switch (d.kind) {
+            case BOOL: return "true".equals(value) || "false".equals(value);
+            case LEVEL:
+                try { int n = Integer.parseInt(value); return n >= d.min && n <= d.max; } catch (NumberFormatException e) { return false; }
+            default:
+                if (d.attribute != null) {
+                    try { int n = Integer.parseInt(value); return n >= 0 && n < v.items.size(); } catch (NumberFormatException e) { return false; }
+                }
+                if (!d.values.isEmpty()) return d.values.contains(value);
+                return value.matches("([01][0-9]|2[0-3]):[0-5][0-9]");                            // DND times, "HH:mm"
+        }
+    }
+}

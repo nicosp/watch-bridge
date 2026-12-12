@@ -75,6 +75,8 @@ public class MainActivity extends Activity {
             v -> startActivity(new Intent(this, WatchFacesActivity.class)));
         Ui.navRow(this, watch, R.drawable.ic_apps, getString(R.string.main_apps_tiles), getString(R.string.main_apps_tiles_detail),
             v -> startActivity(new Intent(this, AppOrderActivity.class)));
+        Ui.navRow(this, watch, R.drawable.ic_tune, getString(R.string.main_watch_settings), getString(R.string.main_watch_settings_detail),
+            v -> startActivity(new Intent(this, WatchSettingsActivity.class)));
         Ui.navRow(this, watch, R.drawable.ic_quickreply, getString(R.string.main_quick_replies), getString(R.string.main_quick_replies_detail),
             v -> startActivity(new Intent(this, QuickRepliesActivity.class)));
         Ui.navRow(this, watch, R.drawable.ic_install_mobile, getString(R.string.main_install), getString(R.string.main_install_detail),

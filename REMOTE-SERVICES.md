@@ -35,3 +35,6 @@ belong to their providers), so the formats stay known if a service disappears.
 - **Identifiers, not servers.** `loinc.org`, `unitsofmeasure.org` and `terminology.hl7.org` appear in
   the ECG export as standard code-system names (`http://loinc.org` and so on) inside the exported
   data; nothing connects to them.
+- **`apache.org`** appears in `http://apache.org/xml/features/disallow-doctype-decl`, the standard
+  name of the XML parser setting that refuses a DOCTYPE in the watch's settings files
+  (services/hostmanager/WatchSettings.java); nothing connects to it.
