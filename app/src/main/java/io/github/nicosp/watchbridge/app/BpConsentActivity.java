@@ -5,7 +5,6 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
-import android.widget.DatePicker;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -33,13 +32,10 @@ public final class BpConsentActivity extends Activity {
 
         Ui.header(this, root, getString(R.string.ecg_dob_heading));
         Ui.note(this, root, getString(R.string.bp_dob_note));
-        DatePicker dob = new DatePicker(this);
-        dob.setCalendarViewShown(false); dob.setSpinnersShown(true);
-        dob.setMaxDate(System.currentTimeMillis());
         int[] d = BpConsent.dob(this);
         if (d == null) d = EcgConsent.dob(this);                          // the one given for ECG, if any
-        if (d != null) dob.updateDate(d[0], d[1], d[2]); else dob.updateDate(1980, 0, 1);
-        root.addView(dob);
+        if (d == null) d = new int[]{ 1980, 0, 1 };
+        Ui.DateChoice dob = Ui.dateRow(this, Ui.section(this, root, null), d[0], d[1], d[2], System.currentTimeMillis());
 
         CheckBox agree = new CheckBox(this); agree.setText(R.string.ecg_agree); agree.setTextSize(15);
         agree.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 12));
@@ -48,11 +44,11 @@ public final class BpConsentActivity extends Activity {
         error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         Button accept = Ui.button(this, root, getString(R.string.bp_accept), v -> {
             Calendar now = Calendar.getInstance();
-            if (!EcgProtocol.oldEnough(dob.getYear(), dob.getMonth(), dob.getDayOfMonth(),
+            if (!EcgProtocol.oldEnough(dob.year, dob.month, dob.day,
                     now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH))) {
                 error.setText(R.string.bp_too_young); return;
             }
-            BpConsent.accept(this, dob.getYear(), dob.getMonth(), dob.getDayOfMonth());
+            BpConsent.accept(this, dob.year, dob.month, dob.day);
             setResult(RESULT_OK); finish();
         });
         accept.setEnabled(false);

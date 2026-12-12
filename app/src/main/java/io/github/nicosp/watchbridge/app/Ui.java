@@ -1,6 +1,7 @@
 package io.github.nicosp.watchbridge.app;
 
 import android.app.Activity;
+import android.app.DatePickerDialog;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
@@ -8,6 +9,7 @@ import android.content.res.TypedArray;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.text.format.DateFormat;
 import android.view.Gravity;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -15,12 +17,14 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import io.github.nicosp.watchbridge.R;
 
+import java.util.Calendar;
 import java.util.function.Consumer;
 
 /** Small view helpers shared by the screens (no layout XML in this app; text is in app/res/values/strings.xml). */
@@ -129,6 +133,41 @@ final class Ui {
         lp.setMarginStart(dp(a, 12)); row.addView(sw, lp);
         row.setOnClickListener(v -> sw.toggle());
         return new Setting(row, sw);
+    }
+    /** A date shown as a row (calendar icon, the date, a chevron); tap: the date picker dialog. */
+    static final class DateChoice {
+        int year, month, day;                                               // month 0-11, as DatePicker
+        LinearLayout row;
+    }
+    static DateChoice dateRow(Activity a, LinearLayout root, int year, int month, int day, long maxDate) {
+        DateChoice c = new DateChoice(); c.year = year; c.month = month; c.day = day;
+        c.row = navRow(a, root, R.drawable.ic_calendar_month, formatDate(a, c), null, v -> {
+            DatePickerDialog d = new DatePickerDialog(a, (dp, y, m, dd) -> {
+                c.year = y; c.month = m; c.day = dd; setTitle(c.row, formatDate(a, c));
+            }, c.year, c.month, c.day);
+            d.getDatePicker().setMaxDate(maxDate);
+            d.show();
+        });
+        return c;
+    }
+    private static String formatDate(Activity a, DateChoice c) {
+        Calendar cal = Calendar.getInstance(); cal.clear(); cal.set(c.year, c.month, c.day);
+        return DateFormat.getLongDateFormat(a).format(cal.getTime());
+    }
+    /** Rows of which one is chosen, each with a radio button at the end; [0] holds the chosen index. */
+    static int[] choiceRows(Activity a, LinearLayout root, String[] labels, int chosen) {
+        int[] at = { chosen };
+        RadioButton[] buttons = new RadioButton[labels.length];
+        for (int i = 0; i < labels.length; i++) {
+            final int me = i;
+            LinearLayout row = row(a, root, labels[i], null, 0);
+            RadioButton rb = new RadioButton(a); rb.setChecked(i == chosen); rb.setContentDescription(labels[i]);
+            buttons[i] = rb;
+            View.OnClickListener pick = v -> { at[0] = me; for (int j = 0; j < buttons.length; j++) buttons[j].setChecked(j == me); };
+            rb.setOnClickListener(pick); row.setOnClickListener(pick);
+            row.addView(rb);
+        }
+        return at;
     }
     /** A row that only shows something (not tappable): title and description. */
     static LinearLayout infoRow(Activity a, LinearLayout root, String title, String detail) {
