@@ -8,11 +8,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.database.Cursor;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.Telephony;
 import android.telephony.SmsManager;
 import android.util.Log;
 
@@ -92,7 +90,10 @@ final class SmsBridge {
             synchronized (f) { if (to != null && !to.isEmpty() && !f.recipients.contains(to)) f.recipients.add(to); }
         }
         long sendId = System.nanoTime();
-        byte[] msg = MessagesCodec.status(m.msgid, sendId, st, m.body, st == MessagesCodec.ST_SENT ? sentRowId(ctx, to, m.body) : -1, System.currentTimeMillis());
+        // itemId -1: the sent message's row in the phone's SMS store is unknown. Looking it up needs
+        // READ_SMS (all of the user's texts), which Play Protect blocks sideloaded installs for; the
+        // watch only uses it to refer back to the message, and Samsung also sends -1 when unknown.
+        byte[] msg = MessagesCodec.status(m.msgid, sendId, st, m.body, -1, System.currentTimeMillis());
         awaitingAck.put(sendId, msg); push(msg);
         HostManagerSession hm = WatchService.hostManagerSession();
         if (!MessagesCodec.retrySupported(hm == null || hm.watchStatusXml == null ? null : hm.appFeatures)) { awaitingAck.remove(sendId); return; }   // older watch: once
@@ -101,14 +102,6 @@ final class SmsBridge {
     }
     static void acked(long sendId) { awaitingAck.remove(sendId); }
 
-    /** The platform stores SMS sent by a non-default app in sent; Samsung reports that row's _id. */
-    private static long sentRowId(Context ctx, String to, String body) {
-        if (ctx.checkSelfPermission(Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) return -1;
-        try (Cursor c = ctx.getContentResolver().query(Telephony.Sms.Sent.CONTENT_URI, new String[]{ "_id" },
-                "address=? AND body=?", new String[]{ to, body }, "date DESC LIMIT 1")) {
-            return c != null && c.moveToFirst() ? c.getLong(0) : -1;
-        } catch (Exception e) { return -1; }
-    }
     private static void push(byte[] m) {
         ServiceChannel ch = WatchService.messagesChannel();
         if (ch == null) { Log.i(TAG, "(no watch connected) status not delivered (" + m.length + " bytes)"); return; }

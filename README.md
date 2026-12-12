@@ -480,12 +480,13 @@ example too little disk space; `./doctor.sh` shows how much is free).
 
 - **Android refuses to install the APK** ("App blocked to protect your device:
   this app can request access to sensitive data"). This is Google Play Protect,
-  not a fault in the APK. Watch Bridge asks for notification access (to forward
-  notifications) and SMS access (to reply from the watch), and Play Protect
-  blocks apps asking for these when they are installed from a browser, file
-  manager or messaging app. Which permission triggers it, and whether it
-  depends on the country or Android version, isn't confirmed yet. Two ways
-  round it:
+  not a fault in the APK. In a growing list of countries it blocks any app
+  installed from a browser, messaging app or file manager that declares one of
+  RECEIVE_SMS, READ_SMS, a notification listener or an accessibility service
+  ([Google's guidance](https://developers.google.com/android/play-protect/warning-dev-guidance)).
+  Watch Bridge declares only the notification listener, which is how it
+  forwards notifications to the watch, so it can't avoid the block. Installs
+  from the Play Store or over adb aren't covered by it. Two ways round it:
   - install from a computer with `adb install watchbridge-<version>.apk`
     (USB debugging on; on Samsung phones Auto Blocker off while you do it), or
   - pause Play Protect while you install: Play Store ▸ your profile picture ▸

@@ -12,7 +12,7 @@ project's maintainers unless you send it yourself.
 |---|---|---|
 | Notifications (app name, icon, text, actions) | Shown on the watch; replies and dismissals come back | The watch |
 | Calls and call log, contacts | Caller names, call alerts, the watch's Phone and Contacts apps | The watch (contacts encrypted) |
-| SMS | The watch's Messages app: read and reply | The watch; replies are sent as SMS by the phone |
+| SMS | The watch's Messages app: texts arrive through their notifications, replies go out as SMS. Watch Bridge doesn't read the phone's message store | The watch; replies are sent as SMS by the phone |
 | Calendar | Events and reminders on the watch, edits from it | The watch, and your calendar |
 | Reminders (if turned on) | The watch's Reminder app | Tasks.org on the phone, and the watch |
 | Location (opt-in for GPS) | A GPS fix for the watch; the location for the weather forecast | The watch; Open-Meteo gets it rounded to about 1 km (see below) |

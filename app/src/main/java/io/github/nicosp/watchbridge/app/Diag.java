@@ -137,7 +137,7 @@ final class Diag {
     static {
         NEEDS.put("/system/callhandler", new String[]{ Manifest.permission.READ_PHONE_STATE, Manifest.permission.ANSWER_PHONE_CALLS, Manifest.permission.CALL_PHONE });
         NEEDS.put("/system/calendar", new String[]{ Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR });
-        NEEDS.put("/app/minimessage", new String[]{ Manifest.permission.SEND_SMS, Manifest.permission.READ_SMS });
+        NEEDS.put("/app/minimessage", new String[]{ Manifest.permission.SEND_SMS });
         NEEDS.put("/system/b2contacts", new String[]{ Manifest.permission.READ_CONTACTS });
         NEEDS.put("/system/lbs-server", new String[]{ Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_BACKGROUND_LOCATION });
         NEEDS.put("/system/watch_pedometer", MainActivity.HEALTH_PERMISSIONS);
