@@ -1,0 +1,72 @@
+# Privacy
+
+Watch Bridge has no account, no server of its own, no analytics, no ads and no
+crash reporting service. It connects your phone to your watch over Bluetooth, and
+everything it handles stays on the phone, the watch, or the places on your phone
+you choose (Health Connect, your calendar, Tasks.org). Nothing is sent to the
+project's maintainers unless you send it yourself.
+
+## What it reads and where it goes
+
+| Data | Why | Goes to |
+|---|---|---|
+| Notifications (app name, icon, text, actions) | Shown on the watch; replies and dismissals come back | The watch |
+| Calls and call log, contacts | Caller names, call alerts, the watch's Phone and Contacts apps | The watch (contacts encrypted) |
+| SMS | The watch's Messages app: read and reply | The watch; replies are sent as SMS by the phone |
+| Calendar | Events and reminders on the watch, edits from it | The watch, and your calendar |
+| Reminders (if turned on) | The watch's Reminder app | Tasks.org on the phone, and the watch |
+| Location (opt-in for GPS) | A GPS fix for the watch; the location for the weather forecast | The watch; Open-Meteo gets it rounded to about 1 km (see below) |
+| Installed apps list | App names and icons for notifications; opening an app the watch asks for | Nowhere: used on the phone |
+| Health: steps, heart rate, sleep, exercise, blood oxygen | Health sync | Health Connect on the phone |
+| Cycle tracking (beta, off by default) | Periods for the watch's Women's Health | Health Connect, and the watch |
+| ECG and blood pressure (off by default, behind their own terms) | Recordings, readings, calibration; date of birth and wrist for the terms | Stored in the app; the date of birth also to the watch (its apps check the age); Health Connect only if you turn that on; files only when you export them |
+| Camera (camera remote only) | Pictures taken from the watch | The phone's gallery; a thumbnail to the watch |
+
+The watch's own apps also reach the internet through the phone while connected
+(web proxy). Watch Bridge forwards those connections to the servers the watch
+picks and doesn't read or change them; connections to your local network are
+blocked.
+
+## Servers Watch Bridge contacts
+
+Only these, listed with what each receives in
+[REMOTE-SERVICES.md](REMOTE-SERVICES.md):
+
+- **Open-Meteo** for the weather forecast: the phone's location rounded to 2
+  decimals (about 1 km). The place name comes from your phone's own geocoder.
+- **GPS assistance files** (Broadcom, Qualcomm or LSI, by watch model): a plain
+  download of a public file; nothing about you or the watch is sent.
+- **pool.ntp.org** for the time: a standard time request.
+
+Links you tap (Google Play, F-Droid, GitHub) open in your browser or store.
+
+## Kept on the phone
+
+- ECG recordings, blood-pressure readings and calibration, their consent and
+  your date of birth.
+- Raw copies of watch messages Watch Bridge can't decode yet, and of health
+  data, for working out the format (at most 200 files), plus crash logs (the
+  last 10).
+- The watch's security keys, and Samsung's library if you added it.
+
+All of these are left out of Android's backups and phone-to-phone transfers
+(`app/res/xml/data_extraction_rules.xml`). Uninstalling Watch Bridge deletes
+them. Data written to Health Connect, your calendar, contacts or Tasks.org stays
+there and is managed by those apps.
+
+## Reports you share
+
+**Send a report** (main menu) builds a report with personal data removed: no
+message or notification text, contact names, phone numbers, e-mail or Bluetooth
+addresses, and no health records. You see a preview and choose where to share
+it. **Export full diagnostics** (Developer options) is not redacted: share it
+only privately, when a maintainer asks.
+
+## Turning things off
+
+Each feature has a switch in Settings, and Android's permission screens can take
+any permission away. ECG and blood pressure can be turned off and their consent
+withdrawn in the app.
+
+Questions or concerns: open an issue, or for anything sensitive see
+[SECURITY.md](SECURITY.md).

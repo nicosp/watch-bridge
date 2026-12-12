@@ -15,7 +15,8 @@ interoperability. This project is not affiliated with or endorsed by Samsung.
 > simulated watch on the Android emulator. One real watch so far, a Galaxy
 > Watch3 on the emulator: setup and most everyday features work, some are
 > still untried (see the table below and [FINDINGS.md §71](FINDINGS.md)). Expect rough edges. Read
-> [Safety](#safety) before connecting a watch you care about.
+> [Safety](#safety) before connecting a watch you care about. To install it, see
+> [Using it with a watch](#using-it-with-a-watch).
 
 ## Supported phones
 
@@ -454,15 +455,26 @@ example too little disk space; `./doctor.sh` shows how much is free).
 
 ## Using it with a watch
 
-`capture/FIRST-SESSION.md` walks through the first connection. In short:
+1. **Install.** Download `watchbridge-<version>.apk` from the
+   [Releases](https://github.com/nicosp/watch-bridge/releases) page and open it
+   on the phone (Android asks you to allow installing from your browser or file
+   manager). Optional: compare its SHA-256 with the `.sha256` file next to it,
+   or rebuild it from this source with `re/verify-release.sh` to confirm they
+   match (see [Building](#building), which also explains building it yourself).
+2. **Pair.** Open Watch Bridge and tap **Set up your watch**. Android's
+   companion-device dialog finds the watch and grants the needed permissions.
+   `capture/NEW-WATCH.md` covers setting up a factory-reset watch.
+3. **Choose features.** The main screen shows the connection and a checklist
+   of what's left to allow; the feature switches are in **Settings** (⋮ menu).
+   ECG, blood pressure, cycle tracking and reminders stay off until you turn
+   them on.
+4. **Update.** Install a newer APK from Releases over the old one; the pairing
+   and your settings are kept.
 
-1. Build and install, then in the app tap **Set up your watch**.
-   Android's companion-device dialog grants the needed permissions.
-2. If Samsung's apps are still installed, `capture/switch-to-watchbridge.sh`
-   stops them so they don't compete for the watch, and
-   `capture/restore-samsung.sh` undoes that. Both accept `--dry-run`.
-
-`capture/NEW-WATCH.md` covers setting up a factory-reset watch.
+If Samsung's apps are still installed, `capture/switch-to-watchbridge.sh` stops
+them so they don't compete for the watch, and `capture/restore-samsung.sh`
+undoes that. Both accept `--dry-run`. `capture/FIRST-SESSION.md` walks through
+a first connection in detail.
 
 **Help wanted:** reports from real watches are the most useful contribution.
 [CONTRIBUTING.md](CONTRIBUTING.md) explains how to export diagnostics, remove
@@ -503,6 +515,9 @@ readings, their consent and date of birth), diagnostics captures, crash logs, th
 your copy of Samsung's library are left out of Android's backups and
 phone-to-phone transfers (`app/res/xml/data_extraction_rules.xml`). ECG and blood
 pressure are off until you accept their terms, and Watch Bridge is not a medical device.
+
+What the app reads, where it goes and which servers it contacts:
+[PRIVACY.md](PRIVACY.md).
 
 To report a security vulnerability, see [SECURITY.md](SECURITY.md). Please
 don't open a public issue for it.
