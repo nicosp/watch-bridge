@@ -183,7 +183,7 @@ Pairing is by `sequence_num`: a RESPONSE echoes the REQUEST's number
      capability answer or our replies to the watch's sync requests.
 
    Watch Bridge now leaves it to the watch, as Samsung's phone does. The phone opens it only
-   when it has something to send, and within 20 s of a reconnect it first waits for the
+   when it has something to send, and within 30 s of a reconnect it first waits for the
    watch's open (`SapService.watchOpensMs`). Samsung's plugin also opens it on a 3/6/12/24 h
    sync timer (`PedometerUtil.setAlarm`); Watch Bridge has no such timer.
 2. **Capability exchange** (JSON `SACapability`, `SP/datainfo/SACapability.java:12-44`):

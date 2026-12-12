@@ -36,7 +36,7 @@ as if no ECG phone app were installed. The watch's ECG service opens the connect
 on every reconnect. When the phone also opened it at once, the watch's own attempt failed with
 `CONNECTION_IN_PROGRESS` (seen on a Watch3, 2026-12-11; unlike health it then accepted ours).
 So the phone leaves it to the watch: it opens the connection only when it has something to
-send, and within 20 s of a reconnect it first waits for the watch's open
+send, and within 30 s of a reconnect it first waits for the watch's open
 (`SapService.watchOpensMs`). If the watch refuses the phone's open (a session number clash,
 FINDINGS §70), the phone opens it again. `ECG_CONN_OK` in the simulated watch checks the watch's open
 every run.

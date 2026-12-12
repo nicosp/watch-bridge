@@ -115,11 +115,12 @@ public final class SapService {
         // Blood pressure (services/bp/BP.md, beta): the same app's other service. WatchService leaves it out unless BP is on.
         s.add(new SapService(componentId("/app/health/samd/bp", C, t), "/app/health/samd/bp", "health.samd.bp", C, 991, NOREL, L, PL, BIN, SapProtocol.aspVersion(2, 0), 0));
         for (SapService x : s) if (x.profile.equals("/system/watch_pedometer") || x.profile.startsWith("/app/health/samd/")) x.secure = true;   // health, ECG, BP: secureSend
-        // The Watch3 opens these itself within seconds of every reconnect (see watchOpensMs). Health
-        // collided with ours and reset; ECG/BP's failed with CONNECTION_IN_PROGRESS; contacts is opened
-        // by the phone only when a change waits for the watch.
+        // The Watch3 opens these itself after every reconnect (see watchOpensMs): within seconds when it
+        // was already on, but after a cold boot health came 22 s after the link (2026-12-12), so wait 30 s.
+        // Health collided with ours and reset; ECG/BP's failed with CONNECTION_IN_PROGRESS; contacts is
+        // opened by the phone only when a change waits for the watch.
         for (SapService x : s) if (x.profile.equals("/system/watch_pedometer") || x.profile.startsWith("/app/health/samd/")
-                || x.profile.equals("/system/b2contacts")) x.watchOpensMs = 20_000;
+                || x.profile.equals("/system/b2contacts")) x.watchOpensMs = 30_000;
         return s;
     }
 }

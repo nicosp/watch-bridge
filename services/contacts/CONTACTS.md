@@ -127,7 +127,7 @@ payload is binary, not UTF-8 text.
 Watch Bridge does the same (app/ContactsBridge.java):
 * It sends contact files only after the watch's resume or initial-sync request.
 * Until then it keeps them pending, and opens the connection itself if none is open (within
-  20 s of a reconnect it first waits for the watch to open it, `SapService.watchOpensMs`).
+  30 s of a reconnect it first waits for the watch to open it, `SapService.watchOpensMs`).
 * It sends the key again if no request follows within 2 s (up to 3 times).
 * Before this, a contact change pushed its file over SAFT straight away. The file woke the
   watch's contacts app, the key on the new connection was lost, and the change never arrived.
