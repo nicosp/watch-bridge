@@ -74,6 +74,9 @@ final class Features {
     static final String DND_SYNC = "dnd_sync";
     /** Do Not Disturb follows between phone and watch (DndSync); off by default. */
     static boolean dndSync(Context c) { return c != null && p(c).getBoolean(DND_SYNC, false); }
+    static final String MESSAGE_HISTORY = "message_history";
+    /** The phone's texts in the watch's Messages app (SmsHistory); off by default. */
+    static boolean messageHistory(Context c) { return c != null && p(c).getBoolean(MESSAGE_HISTORY, false); }
     static final String SMART_RELAY = "smart_relay";
     static boolean smartRelay(Context c) { return c != null && p(c).getBoolean(SMART_RELAY, false); }
     static boolean forwardQuiet(Context c) { return c != null && p(c).getBoolean(QUIET_NOTIFICATIONS, false); }

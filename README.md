@@ -118,7 +118,7 @@ need Android's call audio link (see [Known problems](#known-problems)).
 | Setup | Pair via Android's companion-device "watch" profile; optional first-time setup (OOBE) for a factory-reset watch; "Other watches" (⋮ menu) lists the other paired watches and forgets one (stops reconnecting, removes the companion association, and unpairs it on Android 16+, else in Bluetooth settings). The main screen shows the status and everyday actions; the feature switches are in Settings (the gear at the top) | Works, including setup of a factory-reset watch |
 | Notifications | Forwarding with icons, dismiss sync both ways, actions / quick replies | Forwarding, reply and dismiss sync both ways work; "Show on phone" opens the app on the phone |
 | Calls | Incoming call alerts, answer / reject, call log sync | Alert with the caller's name, call log and calling from the watch work; answering not testable on the emulator |
-| Messages | SMS list and reply | Replying to an SMS notification and sending a new SMS from the watch's Messages app work |
+| Messages | SMS list and reply | Replying to an SMS notification and sending a new SMS from the watch's Messages app work. "Message history on the watch" (off by default; not in the Google Play version) sends the phone's texts to the watch's Messages app: not tried on a watch yet |
 | Contacts | Encrypted contact sync | Works |
 | Calendar | Events, edits from the watch, alerts and reminders | Events and live changes work; edits from the watch and alerts not tried |
 | Weather | Open-Meteo forecast pushed to the watch's weather app; Celsius or Fahrenheit from Android's setting | Works |
@@ -549,8 +549,9 @@ example too little disk space; `./doctor.sh` shows how much is free).
   installed from a browser, messaging app or file manager that declares one of
   RECEIVE_SMS, READ_SMS, a notification listener or an accessibility service
   ([Google's guidance](https://developers.google.com/android/play-protect/warning-dev-guidance)).
-  Watch Bridge declares only the notification listener, which is how it
-  forwards notifications to the watch, so it can't avoid the block. Installs
+  Watch Bridge declares the notification listener, which is how it forwards
+  notifications to the watch, so it can't avoid the block; it also declares
+  READ_SMS, used only when "Message history on the watch" is switched on. Installs
   from the Play Store or over adb aren't covered by it. Two ways round it:
   - install from a computer with `adb install watchbridge-<version>.apk`
     (USB debugging on; on Samsung phones Auto Blocker off while you do it), or

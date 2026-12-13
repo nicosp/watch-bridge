@@ -1,5 +1,6 @@
 package io.github.nicosp.watchbridge.app;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DatePickerDialog;
@@ -18,9 +19,9 @@ import java.util.Map;
 
 /** Settings: which features run and how. The main screen keeps the status and the everyday actions. */
 public class SettingsActivity extends Activity {
-    private static final int REQ_TASKS = 14, REQ_CYCLE = 15;
+    private static final int REQ_TASKS = 14, REQ_CYCLE = 15, REQ_SMS = 16;
     private final Map<String, Ui.Setting> features = new HashMap<>();
-    private Ui.Setting quiet, smartRelay, healthFull, cycle, voiceAuto;
+    private Ui.Setting quiet, smartRelay, healthFull, cycle, voiceAuto, history;
 
     @Override protected void onCreate(Bundle b) {
         Ui.applyTheme(this);
@@ -40,6 +41,13 @@ public class SettingsActivity extends Activity {
             v -> startActivity(new Intent(this, NotificationAppsActivity.class)));
         feature(g, "/system/callhandler", R.string.feature_detail_callhandler);
         feature(g, "/app/minimessage", R.string.feature_detail_minimessage);
+        if (SmsHistory.declared(this))                                   // not in the Google Play build
+            history = Ui.setting(this, g, getString(R.string.main_message_history), getString(R.string.main_message_history_detail, SmsHistory.DAYS),
+                SmsHistory.on(this), true, on -> {
+                    if (on && !SmsHistory.permitted(this)) { history.sw.setChecked(false); requestPermissions(new String[]{ Manifest.permission.READ_SMS }, REQ_SMS); return; }
+                    Features.set(this, Features.MESSAGE_HISTORY, on);
+                    if (on) SmsHistory.turnedOn(this); else SmsHistory.turnedOff();
+                });
         feature(g, "/system/b2contacts", R.string.feature_detail_b2contacts);
 
         g = Ui.section(this, root, getString(R.string.settings_group_everyday));
@@ -104,6 +112,7 @@ public class SettingsActivity extends Activity {
     private void updateDependents() {
         quiet.setEnabled(Features.enabled(this, "/system/NotificationService"));
         smartRelay.setEnabled(Features.enabled(this, "/system/context"));
+        if (history != null) history.setEnabled(Features.enabled(this, "/app/minimessage"));
         boolean health = Features.enabled(this, Features.HEALTH) && HealthBridge.available(this);
         healthFull.setEnabled(health);
         cycle.setEnabled(health && Features.healthFull(this) && CycleBridge.available(this));
@@ -169,6 +178,9 @@ public class SettingsActivity extends Activity {
         if (req == REQ_CYCLE) {
             if (CycleBridge.permitted(this)) cycle.sw.setChecked(true);   // its listener turns it on and asks for a period
             else Ui.toast(this, getString(R.string.main_cycle_denied));
+        } else if (req == REQ_SMS) {
+            if (SmsHistory.permitted(this)) history.sw.setChecked(true);   // its listener turns it on
+            else Ui.toast(this, getString(R.string.main_message_history_denied));
         } else if (req == REQ_TASKS) {
             if (ReminderBridge.permitted(this)) features.get(ReminderBridge.PROFILE).sw.setChecked(true);
             else Ui.toast(this, getString(R.string.reminders_need_permission));

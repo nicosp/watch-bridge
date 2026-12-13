@@ -398,6 +398,7 @@ public class WatchService extends Service {
         SaftHub.linkLost();
         CameraBridge.linkLost();                                       // as Samsung: SAP lost -> close the camera
         ContactsBridge.disconnected();
+        SmsHistory.disconnected();
         CallLogBridge.disconnected();
         ReminderBridge.onDisconnected(this);
         if (webProxy != null) { webProxy.closeAll(); webProxy = null; }   // as Samsung: close every socket

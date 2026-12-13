@@ -91,6 +91,8 @@ public class WatchRouterTests extends Checks {
         MessagesCodec.Send sms; List<String> feats; long msgAck = -1; String shown;
         public void smsSend(MessagesCodec.Send m) { sms = m; }
         public void messagesAttached(List<String> f) { feats = f; }
+        int readyAfterReplies = -1;
+        public void messagesReady() { readyAfterReplies = replies.size(); }
         public boolean messagesFeature(String f) { return feats != null && feats.contains(f); }
         public long messagesInitialSyncTime() { return 1700000000000L; }
         public void messagesAcked(long id) { msgAck = id; }
@@ -444,6 +446,7 @@ public class WatchRouterTests extends Checks {
             && r.replies.get(m0).equals("/app/minimessage {\"features\":[],\"action\":\"support_features\"}")
             && r.replies.get(m0 + 1).equals("/app/minimessage {\"action\":\"InitialSyncTimeInd\",\"time\":1700000000000}")
             && r.feats.contains("GroupMessage"));
+        ok("peer_attached: messagesReady after both replies (texts follow the handshake)", r.readyAfterReplies == m0 + 2);
         w.route(WatchRouter.P_MESSAGES, u("{\"action\":\"send_message\",\"recipients\":\"+15551234;+15556789\",\"body\":\"On my way\",\"msgid\":12,\"sendId\":987654321}"));
         ok("send_message: immediate ack with type (watch supports it), then send", r.replies.get(r.replies.size() - 1).equals("/app/minimessage {\"action\":\"notification_ack_status\",\"sendId\":987654321,\"type\":\"send_message\"}")
             && r.sms != null && r.sms.recipients.size() == 2 && r.sms.recipients.get(1).equals("+15556789") && r.sms.body.equals("On my way") && r.sms.msgid == 12);

@@ -152,6 +152,8 @@ public final class WatchRouter {
         default void messagesAttached(List<String> features) {}
         default boolean messagesFeature(String f) { return false; }
         default long messagesInitialSyncTime() { return System.currentTimeMillis(); }
+        /** The handshake replies are queued: the phone may now send its texts. */
+        default void messagesReady() {}
         default void smsSend(MessagesCodec.Send s) {}
         default void smsRetry(int id) {}
         default void smsShowOnDevice(long msgid, String type, String number) {}
@@ -704,6 +706,7 @@ public final class WatchRouter {
                 actions.messagesAttached(f);
                 replier.reply(P_MESSAGES, MessagesCodec.supportFeatures());
                 replier.reply(P_MESSAGES, MessagesCodec.initialSyncTime(actions.messagesInitialSyncTime()));
+                actions.messagesReady();                                   // the phone's texts, if that's on
                 return;                                                    // default-app status / db sync: Samsung-only
             }
             case MessagesCodec.ACK: actions.messagesAcked(MessagesCodec.ackSendId(s)); return;

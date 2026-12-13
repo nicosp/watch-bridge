@@ -117,11 +117,15 @@ final class WatchActions implements WatchRouter.Actions {
     @Override public void calendarOpenEvent(long id, long start, long end) { CalendarBridge.open(ctx, id, start, end); }
     @Override public void messagesAttached(List<String> f) { SmsBridge.features.clear(); SmsBridge.features.addAll(f); handled("messages: watch features " + f); }
     @Override public boolean messagesFeature(String f) { return SmsBridge.features.contains(f); }
-    @Override public long messagesInitialSyncTime() { return SmsBridge.initialSyncTime(ctx); }
+    @Override public long messagesInitialSyncTime() {
+        long t = SmsBridge.initialSyncTime(ctx);
+        return SmsHistory.on(ctx) ? Math.min(t, SmsHistory.since()) : t;   // the watch may skip texts older than this
+    }
+    @Override public void messagesReady() { SmsHistory.ready(ctx); }
     @Override public void smsSend(MessagesCodec.Send m) { SmsBridge.send(ctx, m); }
     @Override public void smsRetry(int id) { SmsBridge.retry(ctx, id); }
     @Override public void smsShowOnDevice(long id, String type, String number) { SmsBridge.showOnPhone(ctx, number); }
-    @Override public void messagesAcked(long sendId) { SmsBridge.acked(sendId); }
+    @Override public void messagesAcked(long sendId) { SmsBridge.acked(sendId); SmsHistory.acked(ctx, sendId); }
     @Override public byte[] contactsKey() { return ContactsBridge.key(ctx); }
     @Override public void contactsCrypt(boolean c) { ContactsBridge.setCrypt(c); }
     @Override public void contactsConnected() { ContactsBridge.connected(ctx); }

@@ -662,6 +662,9 @@
     <string name="main_quiet_notifications_detail">Low-importance ones, which the phone shows without a sound</string>
     <string name="feature_detail_callhandler">See who\'s calling, answer or reject on the watch</string>
     <string name="feature_detail_minimessage">Answer text messages from the watch</string>
+    <string name="main_message_history">Message history on the watch</string>
+    <string name="main_message_history_detail">Your texts from the last %1$d days, and new ones, in the watch\'s Messages app. Needs access to your text messages.</string>
+    <string name="main_message_history_denied">Message history stays off: Watch Bridge needs permission to read text messages.</string>
     <string name="feature_detail_b2contacts">Your phone\'s contacts, for calls and messages</string>
     <string name="feature_detail_fmp">Ring the phone from the watch</string>
     <string name="feature_detail_alarm">Snooze or dismiss the phone\'s alarms on the watch</string>

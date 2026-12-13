@@ -85,6 +85,63 @@ public final class MessagesCodec {
 
     private static byte[] u(String s) { return s.getBytes(StandardCharsets.UTF_8); }
 
+    /** One SMS from the phone's store (Telephony.Sms columns), for AlertNotificationItemMessage. */
+    public static final class Sms {
+        public long id, threadId, date;
+        /** Telephony.Sms type: 1 inbox, 2 sent. */
+        public int type = 1, protocol;
+        public boolean read;
+        public String address, body, contactName;
+    }
+    /** sync_reason (SASyncMsg): 0 a new message, 2 the watch attached. */
+    public static final int REASON_DATA_CHANGED = 0, REASON_ATTACH = 2;
+    /** Texts per message and bytes per message when sending many (Samsung: up to 300 SMS in one). */
+    public static final int ITEMS_PER_MESSAGE = 50, BYTES_PER_MESSAGE = 32 * 1024;
+
+    /** AlertNotificationItemList for one SMS (SAMessageNotiSyncModel :316-426, SAEvent fields for SMS). */
+    static JSONObject item(Sms m) throws Exception {
+        JSONObject o = new JSONObject();
+        o.put("application", "sms").put("itemId", m.id).put("dateTime", m.date);
+        if (m.contactName != null && !m.contactName.isEmpty()) o.put("contactName", m.contactName);
+        o.put("textMessage", m.body == null ? "" : m.body).put("attachedNum", 0).put("ddmType", -1).put("ddmStatus", -1)
+         .put("retrieving_noti", false).put("protocol", m.protocol).put("service_category", 0).put("expires", 0L)
+         .put("folderType", m.type).put("read", m.read).put("threadId", m.threadId).put("ThreadMute", false).put("dnStatus", 0)
+         .put("isGroupChat", false).put("sticker", "").put("group_id", -1L).put("hidden", false).put("action", "AlertNotificationItemList");
+        JSONObject n = new JSONObject().put("number", m.address == null ? "" : m.address).put("type", "number").put("action", "PhoneNumberList");
+        o.put("phoneNumber", new JSONArray().put(n));
+        return o;
+    }
+    /**
+     * AlertNotificationItemMessage (SAMessageNotiSyncModel :27-112). acquainted: the user already
+     * knows these texts; the watch then stores them without alerting (msg-consumer-service: alertType 3,
+     * else 1). notification_status 3 (sound and vibrate, a non-Samsung default app), noti_enable 2.
+     */
+    public static byte[] alert(List<Sms> list, boolean acquainted, int syncReason, long sendId) {
+        try {
+            JSONArray a = new JSONArray();
+            for (Sms m : list) a.put(item(m));
+            JSONObject o = new JSONObject();
+            o.put("msgId", "noti-received-ind").put("count", list.size()).put("acquainted", acquainted).put("sync_reason", syncReason)
+             .put("sendId", sendId).put("action", "AlertNotificationItemMessage").put("notification_status", 3).put("noti_enable", 2).put("list", a);
+            return u(o.toString());
+        } catch (Exception e) { throw new IllegalArgumentException(e); }
+    }
+    /** Many texts, oldest first, split into groups that each fit one AlertNotificationItemMessage. */
+    public static List<List<Sms>> split(List<Sms> list, boolean acquainted, int syncReason) {
+        List<List<Sms>> out = new ArrayList<>();
+        List<Sms> part = new ArrayList<>();
+        for (Sms m : list) {
+            part.add(m);
+            if (part.size() > 1 && (part.size() > ITEMS_PER_MESSAGE || alert(part, acquainted, syncReason, Long.MAX_VALUE).length > BYTES_PER_MESSAGE)) {
+                part.remove(part.size() - 1);
+                out.add(part);
+                part = new ArrayList<>(); part.add(m);
+            }
+        }
+        if (!part.isEmpty()) out.add(part);
+        return out;
+    }
+
     /** Samsung resends a status until acked only when the watch's Messaging app lists
      *  Messaging/ProtocolVer >= 2 (SAAccessoryConfig.isScsRetrySupported); without the watch's
      *  status it assumes yes. @param appFeatures the watch's per-app features, or null if unknown */

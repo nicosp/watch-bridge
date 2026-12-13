@@ -310,9 +310,42 @@ Being default SMS app (Android 17 `RoleManager.ROLE_SMS`) would unlock everythin
 `WatchRouter.messages()`, `app/.../SmsBridge`): Samsung's behaviour on a non-Samsung phone
 (`isSecDevice()==false`): `peer_attached` → `support_features` and `InitialSyncTimeInd`; sending
 SMS from the watch (`send_message` → ack → `respond_message_status`), retry, and "show on
-phone". It does not send `default_sms_application_response` or push SMS to the watch
-(`AlertNotificationItemMessage`): incoming SMS reach the watch as phone notifications. The plan
-below is the fuller Samsung-phone behaviour, kept for reference.
+phone". It does not send `default_sms_application_response`. Incoming SMS reach the watch as phone
+notifications.
+
+**Message history on the watch** (`app/.../SmsHistory`, off by default; needs READ_SMS, which the
+Google Play build leaves out of its manifest): after the handshake (`messagesReady`), the phone
+sends `AlertNotificationItemMessage` with the texts, received and sent, of the last 30 days (the
+latest 300), or only those newer than the last id the watch acked; while connected, new texts 3 s
+after the SMS store changes. Up to 50 texts and 32 KB per message (`MessagesCodec.split`). All go
+with `acquainted:true`: the watch's msg-consumer-service (R850XXU1DWK2, the function logging
+"isThreadMute:%d, _acquainted:%d, …, alertType:%d, isDBSyncDoneWaiting:%d") sets
+`alertType = (acquainted || isDBSyncDoneWaiting) ? 3 : 1`, so they're stored without alerting;
+the alert for a new text still comes from its notification. The watch skips a text it already
+has ("Duplicate message!! itemId"). With READ_SMS granted, `respond_message_status` carries the
+sent text's row id again, so the watch can match its own reply to the pushed sent text.
+`InitialSyncTimeInd` is then no later than the start of the 30 days. Not synced: read state and
+deletions. Not yet tried on a watch.
+
+Limits (checked 2026-12-13):
+* Samsung's phone sends nothing older than its `sms_date`: the time of the first attach after
+  install, recorded with the latest SMS id (`initPrefMsgId`); a watch that was just set up gets
+  "now" (`needResetAfterUpdateTime`, isInit). So Samsung never sent texts from before pairing.
+  After a reset it sends at most the latest 300 since then (`sendMesssageAfterReset`:
+  `int size = 300 > arrayList.size() ? arrayList.size() : 300`), and at most 300 per message
+  (`SAEvent.SMS_MAX_SYNC_LIMIT`).
+* The watch drops a text older than the `InitialSyncTimeInd` time ("This message is older than
+  the first sync time. displayTime[…], firstSyncTime[…]").
+* It also has an "x-days" guard: preference `msg_nms_x_days_range` in days, 7 days when unset
+  ("This message is older than x-days range! guardTime"). It sits behind two mode checks and is
+  next to `_deleteNmsOldMsg`/`_deleteCmcOldMsg`, so it most likely applies only to Samsung's
+  cloud message modes (NMS/CMC), not to texts over Bluetooth. Unconfirmed: a test would show it.
+* The watch's message store (Tizen msg-service, `libmsg_utils.so`) has per-folder count limits
+  (`MsgStoCheckMsgCntFull`, "MESSAGE_COUNT_FULL") and per-conversation limits
+  (`db/private/msg-service/general/sms_limit`, `mms_limit`). Their values are set on the watch at
+  run time, not in the firmware image.
+
+The plan below is the fuller Samsung-phone behaviour, kept for reference.
 
 Implement (phone side):
 1. Accept connection on 674; parse incoming JSON, dispatch by action (both top-level and nested, priority as §2.1).

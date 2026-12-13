@@ -2,6 +2,7 @@ import io.github.nicosp.watchbridge.testing.Checks;
 import org.junit.Test;
 import io.github.nicosp.watchbridge.services.MessagesCodec;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -145,5 +146,55 @@ public class MessagesTests extends Checks {
           pf.put("Messaging/ProtocolVer", "2"); boolean two = MessagesCodec.retrySupported(pf);
           pf.put("Messaging/ProtocolVer", "3"); boolean three = MessagesCodec.retrySupported(pf);
           ok("retry: ProtocolVer 1 no, 2 and 3 yes", !one && two && three); }
+
+        System.out.println("AlertNotificationItemMessage (§2.2, the phone's texts):");
+        MessagesCodec.Sms in1 = sms(11, 1, "+15551234", "Hello \"there\" \u00e9\ud83d\ude00", "Alex Example", false);
+        MessagesCodec.Sms out1 = sms(12, 2, "+15551234", "On my way", null, true);
+        JSONObject al = j(MessagesCodec.alert(Arrays.asList(in1, out1), true, MessagesCodec.REASON_ATTACH, 777));
+        ok("header: msgId, count, acquainted, sync_reason, sendId, action, notification_status 3, noti_enable 2", al != null
+            && al.getString("msgId").equals("noti-received-ind") && al.getInt("count") == 2 && al.getBoolean("acquainted") && al.getInt("sync_reason") == 2
+            && al.getLong("sendId") == 777 && al.getString("action").equals("AlertNotificationItemMessage") && al.getInt("notification_status") == 3 && al.getInt("noti_enable") == 2);
+        JSONObject i0 = al.getJSONArray("list").getJSONObject(0), i1 = al.getJSONArray("list").getJSONObject(1);
+        ok("item: watch's required fields (itemId, dateTime, attachedNum, ddmType/Status, retrieving_noti)", i0.getLong("itemId") == 11 && i0.getLong("dateTime") == 1700000011000L
+            && i0.getInt("attachedNum") == 0 && i0.getInt("ddmType") == -1 && i0.getInt("ddmStatus") == -1 && !i0.getBoolean("retrieving_noti"));
+        ok("item: sms, text, contact name, thread, inbox, unread", i0.getString("application").equals("sms") && i0.getString("textMessage").equals(in1.body)
+            && i0.getString("contactName").equals("Alex Example") && i0.getLong("threadId") == 5 && i0.getInt("folderType") == 1 && !i0.getBoolean("read")
+            && i0.getString("action").equals("AlertNotificationItemList"));
+        ok("item: number list", i0.getJSONArray("phoneNumber").getJSONObject(0).getString("number").equals("+15551234")
+            && i0.getJSONArray("phoneNumber").getJSONObject(0).getString("action").equals("PhoneNumberList"));
+        ok("sent item: folderType 2, read, no contact name when unknown", i1.getInt("folderType") == 2 && i1.getBoolean("read") && !i1.has("contactName"));
+        MessagesCodec.Sms bare = new MessagesCodec.Sms(); bare.id = 1;
+        JSONObject ib = j(MessagesCodec.alert(Arrays.asList(bare), false, MessagesCodec.REASON_DATA_CHANGED, 1)).getJSONArray("list").getJSONObject(0);
+        ok("null address and body -> empty strings, no throw", ib.getString("textMessage").equals("") && ib.getJSONArray("phoneNumber").getJSONObject(0).getString("number").equals(""));
+        ok("live: acquainted false, sync_reason 0", !j(MessagesCodec.alert(Arrays.asList(bare), false, MessagesCodec.REASON_DATA_CHANGED, 1)).getBoolean("acquainted"));
+        ok("our push is not mistaken for a watch request", MessagesCodec.action(s(MessagesCodec.alert(Arrays.asList(in1), true, 2, 1))) == null);
+
+        System.out.println("Splitting many texts:");
+        List<MessagesCodec.Sms> many = new ArrayList<>();
+        for (int k = 1; k <= 120; k++) many.add(sms(k, 1, "+1555000" + k, "text " + k, null, true));
+        List<List<MessagesCodec.Sms>> parts = MessagesCodec.split(many, true, 2);
+        int total = 0; boolean ordered = true, fits = true; long prev = 0;
+        for (List<MessagesCodec.Sms> p : parts) {
+            total += p.size();
+            if (p.size() > MessagesCodec.ITEMS_PER_MESSAGE || MessagesCodec.alert(p, true, 2, Long.MAX_VALUE).length > MessagesCodec.BYTES_PER_MESSAGE) fits = false;
+            for (MessagesCodec.Sms x : p) { if (x.id <= prev) ordered = false; prev = x.id; }
+        }
+        ok("120 short texts -> 3 messages of at most 50, all kept, in order", parts.size() == 3 && total == 120 && ordered && fits);
+        StringBuilder big = new StringBuilder(); for (int k = 0; k < 3000; k++) big.append("long text ");
+        List<MessagesCodec.Sms> large = new ArrayList<>();
+        for (int k = 1; k <= 5; k++) large.add(sms(k, 1, "+15551234", big.toString(), null, true));
+        List<List<MessagesCodec.Sms>> lp = MessagesCodec.split(large, true, 2);
+        boolean under = true; int n = 0;
+        for (List<MessagesCodec.Sms> p : lp) { n += p.size(); if (p.size() > 1 && MessagesCodec.alert(p, true, 2, Long.MAX_VALUE).length > MessagesCodec.BYTES_PER_MESSAGE) under = false; }
+        ok("30 KB texts -> one per message, all kept", lp.size() == 5 && n == 5 && under);
+        StringBuilder huge = new StringBuilder(); for (int k = 0; k < 5000; k++) huge.append("longer text ");
+        ok("one text over the limit still goes, alone", MessagesCodec.split(Arrays.asList(sms(1, 1, "+1", huge.toString(), null, true)), true, 2).size() == 1);
+        ok("no texts -> no messages", MessagesCodec.split(new ArrayList<>(), true, 2).isEmpty());
+    }
+
+    static MessagesCodec.Sms sms(long id, int type, String address, String body, String name, boolean read) {
+        MessagesCodec.Sms m = new MessagesCodec.Sms();
+        m.id = id; m.type = type; m.address = address; m.body = body; m.contactName = name; m.read = read; m.threadId = 5; m.date = 1700000000000L + id * 1000;
+        return m;
     }
 }
