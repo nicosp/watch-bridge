@@ -1212,3 +1212,16 @@ the user saw:
   The event's reminder fired on the phone and went to the watch as `calendar-action-ind` (acked);
   snoozing it on the watch sent `calendar-action-req` with `action` "snooze", answered with
   success and nothing else, as there is no phone-side snooze off Samsung phones.
+- **Reconnect speed** (reports to 0.0.6, 2026-12-13). Once the watch was reachable again, the phone
+  connected within 0.3–1.5 s; the long gaps in the connection history ("54/77/94 s after it went
+  down") were the watch being away, a re-pairing, or an app update. Two delays were Watch Bridge's:
+  after a drop with the watch still near, the reconnect loop noticed only at its next 15 s poll
+  (11–13 s lost); and a loop waiting out its backoff (up to 60 s) was not woken when the watch's
+  Bluetooth link came up or the companion-device presence reported it in range. Now a drop, the
+  link coming up and presence wake the loop at once (not the signals its own connect attempt
+  causes), and there are no periodic retries any more: a drop, the link coming up or presence
+  start a short burst (an attempt, then retries after 3, 6, 12, 24 and 48 s), the service
+  starting or the screen turning on one attempt, and between them the loop waits for the next
+  signal, so a phone away from its watch makes no connection attempts. The burst stays because
+  the 12:08 drop closed the watch's connection with its Bluetooth link still up: no further
+  signal came, and only a retry reconnected it.

@@ -22,6 +22,7 @@ import io.github.nicosp.watchbridge.services.FeatureExchange;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 
 import java.io.IOException;
@@ -61,21 +62,32 @@ import io.github.nicosp.watchbridge.transport.secure.WsmCrypto;
  * Foreground service that owns the watch connection and SILENTLY keeps a
  * remembered watch connected — no tapping after the first pair:
  *   - started on boot (BootReceiver) and on app launch;
- *   - keeps a per-watch reconnect loop with backoff;
- *   - a runtime ACL receiver kicks reconnect when the watch comes in range and
- *     drops the session when it disconnects;
+ *   - keeps a per-watch reconnect loop driven by signals, with no periodic retries: a drop, the
+ *     watch's Bluetooth link coming up (ACL) and the companion-device presence reporting it in
+ *     range each start a short burst (an attempt, then retries after 3, 6, 12, 24 and 48 s);
+ *     the service starting (app opened, boot, presence) and the screen turning on start one
+ *     attempt. Between bursts the loop waits for the next signal, so a phone away from its watch
+ *     makes no connection attempts. A burst is needed because a drop can leave the Bluetooth
+ *     link up, with no further signal to come (FINDINGS §72);
+ *   - the runtime ACL receiver also drops the session when the link goes down;
  *   - fast RE-AUTH from the stored session key (no re-pair) on each reconnect.
  */
 public class WatchService extends Service {
     private static final String TAG = "WatchSvc";
     private static final String FGS_CHANNEL = "watchbridge.fgs";
     private static final long BACKOFF_MIN_MS = 3_000, BACKOFF_MAX_MS = 60_000, POLL_MS = 15_000;
+    private static final int BURST = 5;                                  // retries after a likely-present signal
     private static final long UNSUPPORTED_RETRY_MS = 30 * 60_000;   // a permanent rejection: try again rarely
 
     private static WatchService sInstance;
     private final Set<String> workers = ConcurrentHashMap.newKeySet();   // addrs with a running loop
     private volatile String connectedAddr;
     private volatile boolean running = true;
+    private final Object wake = new Object();
+    private long kicks;                                                  // guarded by wake; each loop sees every kick
+    private int kickRetries;                                             // guarded by wake: retries the latest kicks asked for
+    private volatile boolean attempting;                                 // a connect is under way
+    private volatile long attemptEnded = -10_000;                        // uptime of the last failed attempt
 
     private SapConnection conn;
     private ServiceChannel notificationCh, callCh, fmpCh, alarmCh, musicCh, weatherCh, calendarCh, healthCh, lbsCh, messagesCh;
@@ -97,7 +109,7 @@ public class WatchService extends Service {
     static volatile Runnable watchSettingsUi;
     static volatile Consumer<Boolean> faceOrderUi;
     static HmFraming.Reader hostManagerReader() { return sInstance != null ? sInstance.hmReader : null; }
-    private BroadcastReceiver aclReceiver;
+    private BroadcastReceiver aclReceiver, screenReceiver;
     private final SapListener listener = new SapListener();
 
     @Override public void onCreate() {
@@ -118,6 +130,7 @@ public class WatchService extends Service {
         if (picked != null) WatchStore.remember(this, picked);
         // (re)start a connect loop for every remembered watch
         for (String addr : WatchStore.remembered(this)) startWorker(addr);
+        kick("service start", 0);                                    // one attempt (presence kicks a burst itself)
         return START_STICKY;   // revived by the OS if killed; BootReceiver also restarts it
     }
 
@@ -126,6 +139,7 @@ public class WatchService extends Service {
         if (!workers.add(addr)) return;   // already running
         new Thread(() -> {
             long backoff = BACKOFF_MIN_MS;
+            int retriesLeft = BURST;
             while (running) {
                 if (!WatchStore.remembered(this).contains(addr)) { Log.i(TAG, "watch " + addr + " was forgotten: not reconnecting"); break; }
                 if (!addr.equals(connectedAddr)) {
@@ -134,26 +148,38 @@ public class WatchService extends Service {
                     // Wait for the bond instead (bond changes wake this up).
                     if (!bonded(addr)) { waitForBond(); continue; }
                     try {
+                        attempting = true;
                         doConnect(addr);
+                        attempting = false;
                         connectedAddr = addr;
                         ExtraChecks.up(this, "phone connected");
                         WatchStore.setLastUsed(this, addr);
-                        backoff = BACKOFF_MIN_MS;
+                        backoff = BACKOFF_MIN_MS; retriesLeft = BURST;               // the next drop gets a full burst
                         Log.i(TAG, "silent-connected " + addr);
                     } catch (PeerHandshake.Rejected r) {
+                        attempting = false; attemptEnded = SystemClock.uptimeMillis();
                         Log.w(TAG, "watch " + addr + " handshake rejected (" + (r.permanent ? "permanent" : "transient") + "): " + r.getMessage());
                         if (r.permanent) { Notify.watchUnsupported(this, addr, r.getMessage()); sleep(UNSUPPORTED_RETRY_MS); }
                         else { sleep(backoff); backoff = Math.min(backoff * 2, BACKOFF_MAX_MS); }
                         continue;
                     } catch (Exception e) {
-                        Log.w(TAG, "connect " + addr + " failed, retry in " + backoff + "ms: " + e);
+                        attempting = false; attemptEnded = SystemClock.uptimeMillis();
                         ExtraChecks.failed(this, String.valueOf(e));
-                        sleep(backoff);
-                        backoff = Math.min(backoff * 2, BACKOFF_MAX_MS);
+                        boolean woken;
+                        if (retriesLeft > 0) {
+                            Log.w(TAG, "connect " + addr + " failed, retry in " + backoff + "ms: " + e);
+                            retriesLeft--;
+                            woken = nap(backoff);
+                            backoff = Math.min(backoff * 2, BACKOFF_MAX_MS);
+                        } else {
+                            Log.w(TAG, "connect " + addr + " failed, waiting for the watch to come back: " + e);
+                            woken = nap(-1);
+                        }
+                        if (woken) { backoff = BACKOFF_MIN_MS; retriesLeft = Math.max(retriesLeft, takeKickRetries()); }
                         continue;
                     }
                 }
-                sleep(POLL_MS);   // stay connected; ACL receiver flips connectedAddr on drop
+                if (nap(POLL_MS)) { backoff = BACKOFF_MIN_MS; retriesLeft = Math.max(retriesLeft, takeKickRetries()); }   // a drop wakes this at once
             }
             workers.remove(addr);
         }, "watch-" + addr).start();
@@ -406,6 +432,7 @@ public class WatchService extends Service {
             Log.i(TAG, "watch disconnected " + addr + " — will reconnect");
             connectedAddr = null;
             try { if (conn != null) conn.close(); } catch (Exception ignored) {}
+            kick("link dropped", BURST);
         }
     }
 
@@ -418,7 +445,7 @@ public class WatchService extends Service {
                 if (d == null || !WatchStore.remembered(c).contains(d.getAddress())) return;
                 if (BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(i.getAction()))
                     onBondChanged(d.getAddress(), i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, -1), i.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, -1));
-                else if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(i.getAction())) startWorker(d.getAddress());
+                else if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(i.getAction())) { startWorker(d.getAddress()); kick("watch's Bluetooth link up", BURST); }
                 else if (BluetoothDevice.ACTION_ACL_DISCONNECTED.equals(i.getAction())) onDisconnected(d.getAddress());
                 else if (BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED.equals(i.getAction()))
                     Diag.callAudioChanged(i.getIntExtra(BluetoothProfile.EXTRA_STATE, -1), i.getIntExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, -1));
@@ -430,6 +457,11 @@ public class WatchService extends Service {
         f.addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
         f.addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED);   // call audio: logged for the health check
         registerReceiver(aclReceiver, f);
+        // The screen turning on: one attempt if the watch isn't connected (the phone is awake anyway).
+        screenReceiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) { if (connectedAddr == null) kick("screen on", 0); }
+        };
+        registerReceiver(screenReceiver, new IntentFilter(Intent.ACTION_SCREEN_ON));
         Diag.callAudio(this);                                              // asks Android for the hands-free profile early
         // Phone time zone / time / locale changed while connected: tell the watch, as Samsung's HostManager does.
         settingsReceiver = new BroadcastReceiver() {
@@ -489,6 +521,29 @@ public class WatchService extends Service {
     }
 
     private static void sleep(long ms) { try { Thread.sleep(ms); } catch (InterruptedException ignored) {} }
+    /** Wait up to ms, or until a kick if ms < 0 (the clock stops while the phone sleeps, so a waiting
+     *  loop costs nothing then); true if kick() woke it. */
+    private boolean nap(long ms) {
+        synchronized (wake) {
+            long seen = kicks, end = SystemClock.uptimeMillis() + ms;
+            for (long left = ms; kicks == seen && running && (ms < 0 || left > 0); left = end - SystemClock.uptimeMillis()) {
+                try { wake.wait(ms < 0 ? 0 : left); } catch (InterruptedException ignored) { break; }
+            }
+            return kicks != seen;
+        }
+    }
+    /** The retries the kicks since the last take asked for (the most of them). */
+    private int takeKickRetries() { synchronized (wake) { int r = kickRetries; kickRetries = 0; return r; } }
+    /** Wake the reconnect loop now (link dropped, the watch's Bluetooth link came up, presence). A
+     *  connect attempt brings the Bluetooth link up itself (and with it presence): those signals are
+     *  ignored during an attempt and for 2 s after a failed one, so they can't spin the loop. */
+    void kick(String why, int retries) {
+        if (!"link dropped".equals(why) && (attempting || SystemClock.uptimeMillis() - attemptEnded < 2_000)) return;
+        synchronized (wake) { kicks++; kickRetries = Math.max(kickRetries, retries); wake.notifyAll(); }
+        if (connectedAddr == null) Log.i(TAG, "reconnect now: " + why);
+    }
+    /** The companion-device presence reported the watch in range. */
+    static void watchInRange() { WatchService w = sInstance; if (w != null) w.kick("watch in range", BURST); }
 
     public static ServiceChannel notificationChannel() { return sInstance != null ? sInstance.notificationCh : null; }
     public static ServiceChannel callChannel()         { return sInstance != null ? sInstance.callCh : null; }
@@ -634,10 +689,12 @@ public class WatchService extends Service {
 
     @Override public void onDestroy() {
         running = false;
+        synchronized (wake) { wake.notifyAll(); }
         listener.stop();
         router.shutdownNow();
         pushes.shutdown();
         try { if (aclReceiver != null) unregisterReceiver(aclReceiver); } catch (Exception ignored) {}
+        try { if (screenReceiver != null) unregisterReceiver(screenReceiver); } catch (Exception ignored) {}
         try { if (settingsReceiver != null) unregisterReceiver(settingsReceiver); } catch (Exception ignored) {}
         try { if (conn != null) conn.close(); } catch (Exception ignored) {}
         sInstance = null;

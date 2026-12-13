@@ -12,6 +12,7 @@ public class WatchPresenceService extends CompanionDeviceService {
     @Override public void onDeviceAppeared(AssociationInfo info) {
         String addr = info.getDeviceMacAddress() == null ? null : info.getDeviceMacAddress().toString().toUpperCase(Locale.ROOT);
         Log.i("WatchPresence", "watch in range: " + addr);
+        WatchService.watchInRange();
         Intent i = new Intent(this, WatchService.class);
         if (addr != null) i.putExtra("watch_addr", addr);
         try { startForegroundService(i); } catch (Exception e) { Log.w("WatchPresence", "start service: " + e); }
