@@ -120,6 +120,7 @@ need Android's call audio link (see [Known problems](#known-problems)).
 | Calls | Incoming call alerts, answer / reject, call log sync | Alert with the caller's name, call log and calling from the watch work; answering not testable on the emulator |
 | Messages | SMS list and reply | Replying to an SMS notification and sending a new SMS from the watch's Messages app work. "Message history on the watch" (off by default; not yet in the Google Play version) sends the phone's texts to the watch's Messages app: not tried on a watch yet |
 | Contacts | Encrypted contact sync | Works |
+| Outlook | Not supported. The watch's Outlook app gets your mail from Microsoft's Outlook app on the phone through Samsung's accessory software, which Watch Bridge replaces; Outlook's mail notifications still reach the watch | Shows "install Outlook on the phone" |
 | Calendar | Events, edits from the watch, alerts and reminders | Events and live changes work; edits from the watch and alerts not tried |
 | Weather | Open-Meteo forecast pushed to the watch's weather app; Celsius or Fahrenheit from Android's setting | Works |
 | Media | Music control, music / photo transfer to the watch (also from any app's Share menu), voice memos and photos from the watch | Music control, sending photos and music to the watch, and voice memos from the watch work; photos from the watch not tried (no send option found on the watch) |

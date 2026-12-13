@@ -70,6 +70,7 @@ Higher-bandwidth or streaming features have their own provider + wire format:
 | sacameracontrolprovider | remote shutter | JSON msgId (+ Wi-Fi Display preview) | implemented without the preview (camera/CameraRemote.java, CAMERA.md) |
 | ECG (Samsung Health Monitor's service, not the plugin's) | ECG recordings from the watch's ECG app | JSON envelope, gzip+Base64 body | **implemented**, off by default, behind consent (ecg/ECG.md) |
 | Blood pressure (the same app's other service) | calibration with a cuff, readings from the watch | ECG's envelope, its own ids | **beta, untested**: off by default, behind consent (bp/BP.md) |
+| Outlook (Microsoft's watch app; its phone side was Microsoft's Outlook app) | mail and calendar in the watch's Outlook app | JSON "command" | **not supported**: without a mailbox, Watch Bridge could only offer what Outlook's notifications show |
 | savrcontroller / sabuddy / sasticker | misc | JSON msgId | not planned |
 
 ## Adding a service
