@@ -13,8 +13,10 @@ interoperability. This project is not affiliated with or endorsed by Samsung.
 
 > **Status: experimental.** Everything is unit-tested and runs against a
 > simulated watch on the Android emulator. One real watch so far, a Galaxy
-> Watch3 on the emulator: setup and most everyday features work, some are
-> still untried (see the table below and [FINDINGS.md §71](FINDINGS.md)). Expect rough edges. Read
+> Watch3: first from the emulator, where setup and most everyday features
+> work (see the table below and [FINDINGS.md §71](FINDINGS.md)), and since
+> December 2026 from a real phone with the 0.0.1 pre-release, which brought up
+> the [known problems](#known-problems) below ([FINDINGS.md §72](FINDINGS.md)). Expect rough edges. Read
 > [Safety](#safety) before connecting a watch you care about. To install it, see
 > [Using it with a watch](#using-it-with-a-watch).
 
@@ -28,6 +30,13 @@ needs Android's own Health Connect (built into Android 14 and later). Where the
 phone doesn't have it, such as Android 13, health sync is off: Watch Bridge
 doesn't ask the watch for health data, its switches are greyed out, and the
 rest works as usual.
+
+Tried on one real phone so far: a Xiaomi phone on Android 17 (December 2026).
+It installs from the release APK once Play Protect lets it (see
+[Known problems](#known-problems)), sets up a reset watch, stays connected and
+reconnects by itself after the watch drops the link. Other phone makers'
+battery savers may need Watch Bridge allowed to run in the background
+(Developer options ▸ Health check shows it).
 
 ## Supported watches
 
@@ -59,7 +68,10 @@ Watch4 and later) use a different system and are not supported.
 
 ## Features
 
-The last column is what has been tried on a real Galaxy Watch3 (FINDINGS.md §71).
+The last column is what has been tried on a real Galaxy Watch3 (FINDINGS.md §71), from the
+emulator unless it says otherwise. On a real phone (FINDINGS.md §72) the watch is set up,
+connects, and its services exchange messages without errors; calls from the watch first
+need Android's call audio link (see [Known problems](#known-problems)).
 
 | Area | What works (in code + tests) | On a real Watch3 |
 |---|---|---|
