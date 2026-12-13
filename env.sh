@@ -38,13 +38,6 @@ WSM_ENGINE="${WSM_ENGINE:-$PRIVATE/libwsm2.so}"
 CI_TEST_KEYSTORE="$ROOT/app/ci-test.keystore" CI_TEST_KEY_ALIAS=ci-test CI_TEST_KEY_PASSWORD=watchbridge-ci-test
 CI_TEST_CERT_SHA256=c387cc7ebdc37ea0b4f51adbcb25f9e7c3f097a8074654c992a077f617a0b802
 
-# org.json for running the codec tests on a desktop JVM (android.jar only has stubs).
-# ./doctor.sh --fix downloads the pinned version into private/tools/.
-JSON_JAR_VERSION=20240303
-JSON_JAR_SHA256=3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed
-JSON_JAR="${JSON_JAR:-$(ls "$PRIVATE"/tools/json-*.jar 2>/dev/null | head -1 || true)}"
-[ -n "$JSON_JAR" ] || JSON_JAR="$(find ~/.m2 /usr/share/java -name 'json-20*.jar' 2>/dev/null | sort | tail -1 || true)"   # missing dirs: not an error
-
 need_samsung_apk() {
   [ -f "$SAMSUNG_ACCESSORY_APK" ] && return 0
   echo "Samsung Accessory Service APK not found at: $SAMSUNG_ACCESSORY_APK" >&2

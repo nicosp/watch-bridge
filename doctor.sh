@@ -1,15 +1,13 @@
 #!/usr/bin/env bash
 # Check what the build and tests need, and say how to get anything missing.
 #
-#   ./doctor.sh         # report only
-#   ./doctor.sh --fix   # also download the pinned org.json test dependency
+#   ./doctor.sh
 #
 # Required items are needed for the pure-Java tests; the rest unlock more steps.
 # Paths come from env.sh; override them there or in private/env.local.sh.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 . "$HERE/env.sh"
-FIX=0; [ "${1:-}" = --fix ] && FIX=1
 missing=0
 
 if [ -t 1 ]; then G=$'\033[32m' Y=$'\033[33m' R=$'\033[31m' N=$'\033[0m'; else G='' Y='' R='' N=''; fi
@@ -30,19 +28,6 @@ release_version() {
 }
 if [ -f "$JAR" ]; then release_version "android.jar" "$(dirname "$JAR")" "$PLATFORM_VERSION" "platforms;$PLATFORM_VERSION"
 else bad "android.jar" "sdkmanager \"platforms;$PLATFORM_VERSION\" (SDK at $SDK; set ANDROID_HOME if elsewhere)"; fi
-
-if [ -z "$JSON_JAR" ] && [ $FIX = 1 ]; then
-  mkdir -p "$PRIVATE/tools"; f="$PRIVATE/tools/json-$JSON_JAR_VERSION.jar"
-  echo "  fetching org.json $JSON_JAR_VERSION from Maven Central..."
-  # retries any error: Maven Central once answered 404 for a moment (CI, 2026-12-13); the checksum
-  # below still has to match
-  if curl -fsSL --retry 3 --retry-all-errors --retry-delay 5 -o "$f.part" "https://repo1.maven.org/maven2/org/json/json/$JSON_JAR_VERSION/json-$JSON_JAR_VERSION.jar" \
-     && echo "$JSON_JAR_SHA256  $f.part" | sha256sum -c --quiet; then
-    mv "$f.part" "$f"; JSON_JAR="$f"
-  else rm -f "$f.part"; echo "  download failed or checksum mismatch"; fi
-fi
-if [ -n "$JSON_JAR" ] && [ -f "$JSON_JAR" ]; then ok "org.json" "$JSON_JAR"
-else bad "org.json" "run ./doctor.sh --fix (downloads json-$JSON_JAR_VERSION.jar into private/tools/)"; fi
 
 echo
 echo "App build"

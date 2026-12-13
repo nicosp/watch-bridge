@@ -326,7 +326,7 @@ x86_64 emulators with ARM translation, which is how the tests run).
 ## Building
 
 Run `./doctor.sh` first: it checks everything below and says how to get what's
-missing (`./doctor.sh --fix` downloads the one test dependency, `org.json`).
+missing.
 
 Requirements: JDK 17+, the Android SDK (build-tools, a platform and the NDK)
 and `zip`/`unzip`. The versions releases use are pinned in `env.sh`
@@ -414,7 +414,7 @@ repository's code: no libraries from outside it.
 ## Testing
 
 ```sh
-./doctor.sh --fix          # once: checks prerequisites, fetches org.json
+./doctor.sh                # once: checks prerequisites
 ./gradlew test             # the unit tests only (JUnit; Gradle is downloaded on the first run)
 ./run-all-tests.sh         # everything: the unit tests, checks, APK builds, emulator tests
 ./run-all-tests.sh --list  # the steps, numbered

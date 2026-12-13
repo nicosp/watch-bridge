@@ -64,8 +64,8 @@ No keys or session secrets are ever included, and neither are ECG recordings (th
 log only says how many arrived).
 
 To see what a frame recording contains, decoded message by message, run
-`capture/decode-frames.sh watch-data/frames-<time>.txt` (needs a JDK and
-`./doctor.sh --fix`). It helps you check what you'd be sharing, and it's how
+`capture/decode-frames.sh watch-data/frames-<time>.txt` (needs a JDK; Gradle
+builds the decoder on the first run). It helps you check what you'd be sharing, and it's how
 maintainers read the recordings attached to reports. Under each message from
 the watch it shows what Watch Bridge did with it (or that nothing handles it
 yet, which is exactly what we want to hear about). Encrypted messages show as
@@ -178,7 +178,7 @@ Start with [ARCHITECTURE.md](ARCHITECTURE.md): a one-page map of the layers,
 how a message travels, and a glossary of the protocol terms.
 
 ```sh
-./doctor.sh --fix          # checks the JDK, Android SDK, NDK, test dependency, emulator
+./doctor.sh                # checks the JDK, Android SDK, NDK, emulator
 ./run-all-tests.sh         # pure-Java tests need no device and no Samsung files
 ./run-all-tests.sh --list  # the steps; ./run-all-tests.sh <name part or number>... runs some
 ```
@@ -187,7 +187,7 @@ What needs what:
 
 | To | You need |
 |---|---|
-| Work on the codecs and transport, and run their tests | A JDK and the Android SDK (`./doctor.sh --fix`) |
+| Work on the codecs and transport, and run their tests | A JDK and the Android SDK (`./doctor.sh`) |
 | Build the app | The Android NDK too. The APK has no Samsung code; it uses the open-source WSM, and `libwsm2.so` is added in the app only for WSM v1 watches ([GET-SAMSUNG-LIBRARY.md](GET-SAMSUNG-LIBRARY.md)). Without the NDK, `./gradlew :app:installPlayDebug` builds one that works with every watch but WSM v1 ones |
 | Run and debug the app from Android Studio | Open the repository as a Gradle project; Run uses the `githubDebug` variant (`playDebug` without the NDK). Releases are built only by `app/build-app.sh` |
 | Run the simulated watch and the app's screens | An emulator (README, "Test emulator"); the simulated watch uses the open-source WSM by default |

@@ -45,8 +45,8 @@ jobs:
           (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install $SDK_PACKAGES >/dev/null
           # the runner points these at its own NDK; use the pinned one
           { echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION"; echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$NDK_VERSION"; } >> "$GITHUB_ENV"
-      - name: Check prerequisites (fetches org.json)
-        run: ./doctor.sh --fix
+      - name: Check prerequisites
+        run: ./doctor.sh
       - name: The Gradle wrapper is Gradle's own (its published checksum)
         run: |
           v="$(sed -n 's#.*/gradle-\([0-9.]*\)-bin.zip$#\1#p' gradle/wrapper/gradle-wrapper.properties)"
@@ -106,8 +106,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Check prerequisites (fetches org.json)
-        run: ./doctor.sh --fix
+      - name: Check prerequisites
+        run: ./doctor.sh
       - name: Free disk space for the emulator
         # The Android 13 emulator wants ~7.4 GB free for its data partition (whatever disk-size
         # says); the runner has ~3.4 GB. Remove preinstalled toolchains this project doesn't use.

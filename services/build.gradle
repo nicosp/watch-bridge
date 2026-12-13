@@ -18,3 +18,14 @@ tasks.register('androidTestLibs', Copy) {
     from(configurations.testRuntimeClasspath.filter { it.name.startsWith('junit-') || it.name.startsWith('hamcrest-') })
     into(layout.buildDirectory.dir('android-test-libs'))
 }
+
+// The frame decoder (capture/decode-frames.sh): services and sap with org.json in one folder,
+// build/decoder, for `java -cp 'services/build/decoder/*' ...FrameDecoder`.
+configurations { decoder }
+dependencies { decoder 'org.json:json:20240303' }
+tasks.register('decoder', Sync) {
+    from(tasks.named('jar'))
+    from(configurations.runtimeClasspath)                  // sap
+    from(configurations.decoder)
+    into(layout.buildDirectory.dir('decoder'))
+}
