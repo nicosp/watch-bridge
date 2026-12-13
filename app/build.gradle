@@ -32,29 +32,29 @@ def debugKeystore = {
     ks
 }
 android {
-    namespace 'io.github.nicosp.watchbridge'
-    compileSdk 37                                   // as env.sh (PLATFORM_VERSION)
-    buildToolsVersion((env =~ /BUILD_TOOLS_VERSION=(\S+)/)[0][1])
+    namespace = 'io.github.nicosp.watchbridge'
+    compileSdk = 37                                  // as env.sh (PLATFORM_VERSION)
+    buildToolsVersion = (env =~ /BUILD_TOOLS_VERSION=(\S+)/)[0][1]
     defaultConfig {
-        applicationId 'io.github.nicosp.watchbridge'
-        minSdk rootProject.ext.minSdk               // as build-app.sh
-        targetSdk 34
-        versionCode 1
-        versionName 'dev'
+        applicationId = 'io.github.nicosp.watchbridge'
+        minSdk = rootProject.ext.minSdk             // as build-app.sh
+        targetSdk = 34
+        versionCode = 1
+        versionName = 'dev'
     }
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
-        encoding 'UTF-8'
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+        encoding = 'UTF-8'
     }
     flavorDimensions = ['wsm']
     productFlavors {
-        github { dimension 'wsm' }
-        play { dimension 'wsm' }                    // src/play: SamsungWsm without the library, manifest removals
+        github { dimension = 'wsm' }
+        play { dimension = 'wsm' }                 // src/play: SamsungWsm without the library, manifest removals
     }
     sourceSets {
         main {
-            manifest.srcFile gradleManifest
+            manifest.srcFile(gradleManifest)
             res.srcDirs = ['res']
             java.srcDirs = ['src/main/java']
         }
@@ -64,16 +64,16 @@ android {
         // the key build-app.sh signs local builds with (made as it does when missing; gitignored), so
         // the two install over each other
         local {
-            storeFile debugKeystore(); storePassword 'android'; keyAlias 'd'; keyPassword 'android'
+            storeFile = debugKeystore(); storePassword = 'android'; keyAlias = 'd'; keyPassword = 'android'
         }
     }
     buildTypes {
-        debug { signingConfig signingConfigs.local }
+        debug { signingConfig = signingConfigs.local }
     }
     packaging { jniLibs.useLegacyPackaging = true }  // extractNativeLibs="true", as the manifest
     // Lint here only checks that no API newer than minSdk is used without a version check
     // (./gradlew :app:lintGithubDebug); sap and services: Animal Sniffer (build.gradle)
-    lint { checkOnly 'NewApi'; abortOnError true; checkReleaseBuilds false }
+    lint { checkOnly += 'NewApi'; abortOnError = true; checkReleaseBuilds = false }
     testOptions { unitTests.all { it.maxHeapSize = '512m' } }
 }
 layout.buildDirectory = rootProject.layout.buildDirectory.dir('app')   // build-app.sh empties app/build

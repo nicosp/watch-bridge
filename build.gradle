@@ -52,6 +52,6 @@ subprojects {
         workingDir = rootDir                    // tests read fixtures and samples from the repository
         systemProperty 'repo.root', rootDir.absolutePath
         maxHeapSize = '512m'
-        testLogging { events 'failed'; exceptionFormat 'full'; showStandardStreams = false }
+        testLogging { events 'failed'; exceptionFormat = 'full'; showStandardStreams = false }
     }
 }

@@ -287,9 +287,11 @@ if step "Gradle debug APKs (Android Studio's Run; releases come only from build-
       PM="$("$BT/aapt2" dump xmltree --file AndroidManifest.xml "$PG" 2>&1)"
       if unzip -l "$PG" | grep -q ' lib/'; then fail "Gradle Play APK has native code"
       elif <<<"$PM" grep -q 'READ_SMS\|WsmService\|WsmLibraryActivity'; then fail "Gradle Play APK's manifest has READ_SMS or the WSM library"
-      elif unzip -l "$PG" | grep -q ' kotlin/'; then fail "Gradle APK contains Kotlin's library (android.builtInKotlin)"
+      elif unzip -l "$PG" | grep -q ' kotlin/' || "$BT/dexdump" "$PG" 2>/dev/null | grep -q "descriptor  : 'Lkotlin/"; then
+        fail "Gradle Play APK contains Kotlin's library (kotlin.stdlib.default.dependency in gradle.properties)"
       elif [ ${#VARIANTS[@]} = 2 ] && [ "$(unzip -l "$GG" | grep -cE ' lib/arm64-v8a/libwsm2_(jni|loader)\.so$')" != 2 ]; then fail "Gradle GitHub APK lacks our WSM bridge or loader"
-      elif [ ${#VARIANTS[@]} = 2 ] && unzip -l "$GG" | grep -qE ' kotlin/| lib/.*/libwsm2\.so$'; then fail "Gradle GitHub APK has Kotlin's library or Samsung's libwsm2.so"
+      elif [ ${#VARIANTS[@]} = 2 ] && { unzip -l "$GG" | grep -qE ' kotlin/| lib/.*/libwsm2\.so$' || "$BT/dexdump" "$GG" 2>/dev/null | grep -q "descriptor  : 'Lkotlin/"; }; then
+        fail "Gradle GitHub APK has Kotlin's library or Samsung's libwsm2.so"
       else echo "RESULT: Gradle debug APKs built OK ($([ ${#VARIANTS[@]} = 2 ] && echo "GitHub and Play" || echo "Play only: no NDK for the GitHub one"))"; fi
     else echo "$BUILDOUT" | tail -30; fail "Gradle debug APK build"; fi
   fi
