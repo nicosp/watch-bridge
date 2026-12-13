@@ -59,12 +59,11 @@ final class CallControl {
     }
 
     static void general(Context ctx, String cmd, String extra) {
-        TelecomManager tm = ctx.getSystemService(TelecomManager.class);
-        try {
-            if (SaCallCodec.GC_SILENCE_RINGER.equals(cmd)) { tm.silenceRinger(); Log.i(TAG, "ringer silenced from watch"); }
-            else if (SaCallCodec.GC_CLEAR_MISSED.equals(cmd)) tm.cancelMissedCallsNotification();
-            else Log.i(TAG, "call general command not handled yet: " + cmd);
-        } catch (SecurityException e) { Log.w(TAG, cmd + ": " + e.getMessage()); }
+        // Telecom's own silenceRinger/cancelMissedCallsNotification need MODIFY_PHONE_STATE (system apps
+        // and the dialer only): RingerMute does both another way
+        if (SaCallCodec.GC_SILENCE_RINGER.equals(cmd)) RingerMute.silence(ctx);
+        else if (SaCallCodec.GC_CLEAR_MISSED.equals(cmd)) RingerMute.clearMissedCalls(ctx);
+        else Log.i(TAG, "call general command not handled yet: " + cmd);
     }
 
     /** The contact's display name for a phone number (READ_CONTACTS), or null. */

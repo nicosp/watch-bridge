@@ -1126,3 +1126,10 @@ the user saw:
   than it. 0.0.5 sends `InitialSyncTimeInd` with the start of the 30 days before the texts when
   history is turned on mid-session; whether the watch takes it outside the handshake is not
   known yet. Reconnecting the watch sends it in the handshake anyway.
+- **Silence and missed calls from the watch** (found by Android Lint, 2026-12-13):
+  `TelecomManager.silenceRinger()` and `cancelMissedCallsNotification()` need
+  MODIFY_PHONE_STATE, which only system apps and the default dialer get, so both watch commands
+  (`SILENCE_RINGER`, `CLS_MISSED_NOTI_WITHOUT_DB`) failed with a SecurityException that was only
+  logged. Now (`RingerMute`): the ring stream is muted until the call is answered or ends (or the
+  phone restarts), and the dialer's missed-call notifications are dismissed through notification
+  access. Not tried on a real call yet.

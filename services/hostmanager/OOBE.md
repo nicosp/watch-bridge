@@ -48,9 +48,9 @@ Lock is OFF on the watch.**
   account sign-in plus a server-issued auth code has unlocked the watch. Offline, that is
   impossible. Watch Bridge must refuse to set up an RL-locked watch.
 
-The remaining risk is on the watch side. It is unknown whether the watch accepts EULA-finished
-from a phone whose `btMac` is `02:00:00:00:00:00`, or whose `hmVer` differs from what it
-expects (U-O1, U-O2). Only a test on a real reset watch with RL off will settle this, and that
+The remaining risk is on the watch side. It is unknown whether the watch's OOBE depends on
+`hmVer` differing from what it expects (U-O2). A `btMac` of `02:00:00:00:00:00` is accepted
+(U-O1, answered on a real watch). Only a test on a real reset watch with RL off will settle this, and that
 test costs a factory reset.
 
 ---
@@ -222,7 +222,7 @@ BroadcastHelper.sendBroadcast(mActivity, new Intent(GlobalConstants.ACTION_EULA_
 |---|---|
 | deviceid | watch BT MAC |
 | isOld | int `1`, always (a literal) |
-| btMac | phone BT MAC from `BluetoothAdapter.getAddress()`. On Android 6+ a normal app gets `02:00:00:00:00:00`. Use the real address if it is known (**U-O1**). |
+| btMac | phone BT MAC from `BluetoothAdapter.getAddress()`. On Android 6+ a normal app gets `02:00:00:00:00:00`, which the watch accepts (**U-O1**, answered). |
 
 **Which path sends it.** `checkNextStepAndLaunch()` (`TncEndManager.java:366-377`):
 
@@ -406,9 +406,11 @@ Implementation notes. Do not change the normal mode.
 
 ## 8. UNKNOWNs
 
-* **U-O1** Does the watch validate or store `btMac` from `mgr_setupwizard_eula_finished_req`,
-  and does `02:00:00:00:00:00` break anything? Samsung's own plugin gets the same dummy value on
-  non-Samsung Android 6+ phones, which suggests the watch tolerates it (INFERRED).
+* **U-O1** (answered 2026-12-13) Does the watch validate or store `btMac` from
+  `mgr_setupwizard_eula_finished_req`, and does `02:00:00:00:00:00` break anything? No: new-watch
+  setup finished on a real Galaxy Watch3 from a Xiaomi phone on Android 17 (FINDINGS §72), where
+  Watch Bridge, a normal app, can only get `02:00:00:00:00:00` from `BluetoothAdapter.getAddress()`.
+  Samsung's own plugin gets the same value on non-Samsung phones.
 * **U-O2** Does the watch gate OOBE on `hmVer`, or on HostStatus `vendor` / `support.*` values?
 * **U-O3** The `sync_required` value a factory watch reports, and what the watch expects when it is 0 or -1.
 * **U-O4** Does the watch need `mgr_apps_info_req` / `mgr_apps_icon_req` (or the full-resource

@@ -163,7 +163,7 @@ arrive. `HandleWatchInformation` only *prepares* the HostStatus file in advance
 | field | type | value / meaning |
 |---|---|---|
 | deviceid | string | watch BT MAC |
-| btMac | string | **phone** BT MAC. Android 6+ returns `02:00:00:00:00:00` to normal apps, so we should send the real address the watch is paired with if we can get it (**U5**). |
+| btMac | string | **phone** BT MAC. Android 6+ returns `02:00:00:00:00:00` to normal apps; the watch accepts it (new-watch setup on a real Watch3, OOBE.md U-O1), so sending the real address isn't needed (**U5**). |
 | hmVer | string | plugin `versionName` (`P:utils/CommonUtils.java:783-793`). It falls back to `"none"`. The gearoplugin BuildConfig has `"2.2.09.24012551"`. Exact value expected: **U6**. |
 | dp_lastapp | int | always `1` (literal in the call) |
 | locale | string | Java `Locale.toString()`, e.g. `en_US`, with zh/es remaps (`P:sharedlib/utils/SharedCommonUtils.java:179-195`) |

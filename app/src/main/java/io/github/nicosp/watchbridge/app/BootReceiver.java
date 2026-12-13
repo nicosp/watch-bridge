@@ -3,6 +3,7 @@ package io.github.nicosp.watchbridge.app;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.util.Log;
 
 /**
  * Starts WatchService on boot so a remembered watch reconnects silently without
@@ -16,6 +17,11 @@ public class BootReceiver extends BroadcastReceiver {
         if (Intent.ACTION_BOOT_COMPLETED.equals(a)
             || Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(a)
             || "android.intent.action.MY_PACKAGE_REPLACED".equals(a)) {
+            // the ring stays muted if the phone restarted while the watch had muted a call (RingerMute);
+            // its setting is in credential-protected storage, readable once the phone is unlocked
+            if (!Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(a)) {
+                try { RingerMute.restore(ctx); } catch (RuntimeException e) { Log.w("BootReceiver", "ring volume: " + e); }
+            }
             if (!WatchStore.hasRemembered(ctx)) return;
             ctx.startForegroundService(new Intent(ctx, WatchService.class));
         }

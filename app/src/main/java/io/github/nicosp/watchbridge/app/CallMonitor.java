@@ -30,6 +30,7 @@ public class CallMonitor extends BroadcastReceiver {
         else if (TelephonyManager.EXTRA_STATE_IDLE.equals(state)) wire = SaCallCodec.STATE_IDLE;
         else return;
         if (state != null) last = state;
+        if (!SaCallCodec.STATE_RINGING.equals(wire) && !SaCallCodec.STATE_WAITING.equals(wire)) RingerMute.restore(ctx);   // answered or ended
         ServiceChannel ch = WatchService.callChannel();
         if (ch == null) return;
         boolean acceptable = ctx.checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED;
