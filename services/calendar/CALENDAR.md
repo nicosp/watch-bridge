@@ -320,8 +320,8 @@ Handled **only on Samsung devices** (`if (CommonUtils.supportSamsungFeature())`,
 Impl:788-790). The phone replies `calendar-action-rsp` success and broadcasts
 `com.samsung.accessory.saproviders.sacalendar.DISMISS_SNOOZE` to package
 `com.samsung.android.calendar` with extras eventid, isEventAlert, notificationid,
-bDismiss, eventstart, eventend (utils/CommonUtils.java:102-122). The literal action
-strings ("dismiss", "snooze"?) are **UNKNOWN**; only the substring `"dis"` is tested.
+bDismiss, eventstart, eventend (utils/CommonUtils.java:102-122). The real Watch3
+sends `"snooze"` (0.0.6); the dismiss literal is not seen yet. Only the substring `"dis"` is tested.
 **Non-Samsung phone:** reply success. To dismiss, set the
 `CalendarContract.CalendarAlerts` row to `STATE_DISMISSED` and cancel our own
 notification.
@@ -492,8 +492,10 @@ must **reproduce this exactly**: format in `TimeZone.getDefault()` and append `Z
 * Watch→phone `DTSTART/DTEND` go through `android.text.format.Time.parse()` +
   `toMillis(false)` (utils/CommonUtils.java:81-85). A trailing `Z` there **is**
   treated as UTC, and a date-only `YYYYMMDD` is parsed as all-day. Whether the
-  watch sends true UTC or the same local-with-Z form is **UNKNOWN**. Verify it with
-  a capture before trusting watch-created times.
+  watch sends true UTC or the same local-with-Z form was unknown. **The real Watch3
+  (0.0.6) sends local time without `Z`** (`yyyyMMddTHHmmss`), and for an all-day
+  event the local time of UTC midnight with `ALLDAY:1`; parsed as local time, both
+  landed at the right time in Google Calendar (FINDINGS §72).
 
 ### 4.3 Text
 * Truncation `setTextMaxLength(str, maxTextSize)`: if `length >= max`, cut to `max`
@@ -685,10 +687,14 @@ including them is harmless but unnecessary.)
   the next diff. Watch ids for new events are kept in prefs `cal_uid` and emitted as `WATCHUID:` after
   `UID:`. No WRITE_CALENDAR → ignored after the success reply, as Samsung.
   **Verified on the emulator** (via DebugInject): new event + 15 min reminder created; an edit applied.
+  **On the real Watch3** (0.0.6): an event added, edited and deleted on the watch did the same in
+  Google Calendar on the phone, at the right times (§4.2).
 * **Alerts (§2.11)**: instead of Samsung Calendar's SEND_ALERTINFO_ACTION we receive the platform
   `android.intent.action.EVENT_REMINDER` (manifest receiver, data content://com.android.calendar),
   read the CalendarAlerts rows for that alarmTime, and send calendar-action-ind with
   notifyId = CalendarAlerts._id. **Verified on the emulator**: the broadcast reaches a non-calendar app.
+  **On the real Watch3** (0.0.6): the alert reached the watch and was acked; its snooze came back as
+  `action` "snooze" (so the literal is "snooze").
 * **action-req (§2.12)**: dismiss → CalendarAlerts row STATE_DISMISSED (verified); snooze → reply only.
 * **actionupdate-ind (§2.13)**: on a calendar change, any alert we sent that is now dismissed on the
   phone → one calendar-actionupdate-ind (not yet exercised on the emulator).

@@ -1201,3 +1201,14 @@ the user saw:
   logged. Now (`RingerMute`): the ring stream is muted until the call is answered or ends (or the
   phone restarts), and the dialer's missed-call notifications are dismissed through notification
   access. Not tried on a real call yet.
+- **Calendar edits from the watch** (0.0.6, 2026-12-13): an all-day event created in the watch's
+  Calendar app appeared in Google Calendar on the phone, then edited on the watch into a timed
+  event it showed at the right time, then deleted on the watch it went from the phone. Each was
+  one `calendar-gearchange-req` (the new event with `WATCHUID`, the edit and delete with the
+  phone's `UID`, the delete with `ISDELETED` 1), answered by `calendar-gearchange-rsp`, applied,
+  and followed by a `calendar-update-ind` the watch acked. The watch sends `DTSTART`/`DTEND` as
+  local time without `Z` (`yyyyMMddTHHmmss`); for the all-day event, the local time of UTC
+  midnight with `ALLDAY` 1, which Watch Bridge parses back to UTC midnight as Android wants.
+  The event's reminder fired on the phone and went to the watch as `calendar-action-ind` (acked);
+  snoozing it on the watch sent `calendar-action-req` with `action` "snooze", answered with
+  success and nothing else, as there is no phone-side snooze off Samsung phones.
