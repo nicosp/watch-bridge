@@ -50,7 +50,8 @@ mkdir -p "$B/gen"
 MANIFEST="$HERE/AndroidManifest.xml"
 if [ "$WSM_LIBS" = play ]; then                                      # the library's process and screen go with it
   MANIFEST="$B/AndroidManifest.xml"
-  # Google Play allows READ_SMS only for the default SMS app: no "Message history on the watch" there
+  # Google Play needs an approved SMS permissions declaration for READ_SMS (its "connected device
+  # companion" exception); until then no "Message history on the watch" there
   grep -v -e 'app.secure.WsmService"' -e 'app.WsmLibraryActivity"' -e "Samsung's WSM library runs only here" \
     -e 'permission.READ_SMS"' -e '"Message history on the watch" only' "$HERE/AndroidManifest.xml" > "$MANIFEST"
   [ "$(grep -c -e WsmService -e WsmLibraryActivity "$MANIFEST")" = 0 ] || { echo "play manifest still names the WSM library" >&2; exit 1; }

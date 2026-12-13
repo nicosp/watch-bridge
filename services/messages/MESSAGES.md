@@ -314,7 +314,10 @@ phone". It does not send `default_sms_application_response`. Incoming SMS reach 
 notifications.
 
 **Message history on the watch** (`app/.../SmsHistory`, off by default; needs READ_SMS, which the
-Google Play build leaves out of its manifest): after the handshake (`messagesReady`), the phone
+Google Play build leaves out of its manifest: Play allows it outside the default SMS app only with
+an approved Permissions Declaration Form, under the exception "Connected device companion apps
+that enable sending/receiving of SMS or calls", not filed yet; Samsung's watch plugins on Play
+declare READ_SMS, RECEIVE_SMS and SEND_SMS): after the handshake (`messagesReady`), the phone
 sends `AlertNotificationItemMessage` with the texts, received and sent, of the last 30 days (the
 latest 300), or only those newer than the last id the watch acked; while connected, new texts 3 s
 after the SMS store changes. Up to 50 texts and 32 KB per message (`MessagesCodec.split`). All go

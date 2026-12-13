@@ -23,7 +23,7 @@
     <!-- notification app names/icons and "open app" for any app (sideloaded companion app) -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
     <uses-permission android:name="android.permission.SEND_SMS"/>
-    <!-- "Message history on the watch" only, asked when it's switched on. Not in the Google Play build (build-app.sh). -->
+    <!-- "Message history on the watch" only, asked when it's switched on. Not in the Google Play build until Google approves its SMS permissions declaration (build-app.sh). -->
     <uses-permission android:name="android.permission.READ_SMS"/>
     <uses-permission android:name="android.permission.READ_CONTACTS"/>
     <uses-permission android:name="android.permission.READ_CALL_LOG"/>
