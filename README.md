@@ -38,6 +38,35 @@ reconnects by itself after the watch drops the link. Other phone makers'
 battery savers may need Watch Bridge allowed to run in the background
 (Developer options ▸ Health check shows it).
 
+### Samsung phones
+
+Not tried yet: Watch Bridge has only run on a Xiaomi phone and the emulator, so
+a report from a Samsung phone is welcome. What is known from Samsung's apps:
+
+- **Remove or disable Samsung's watch apps first.** Only one app can hold the
+  watch's connection, and Samsung's apps also send their own setup messages to
+  the watch, so they must not run next to Watch Bridge:
+  - Galaxy Wearable (`com.samsung.android.app.watchmanager`): uninstall or
+    disable it.
+  - The watch's plugin: uninstall it. Galaxy Watch3
+    `com.samsung.android.gearnplugin`, Galaxy Watch Active2 `…gearrplugin`,
+    Galaxy Watch Active `…gearpplugin`, Galaxy Watch `…geargplugin`, Gear S2,
+    S3 and Sport `…gearoplugin`.
+  - Samsung Accessory Service (`com.samsung.accessory`): disable it (Settings ▸
+    Apps ▸ Samsung Accessory Service ▸ Disable, or Turn off). Many Samsung phones have it
+    built in, so it can't be uninstalled there. On other phones, uninstall it.
+    Watch Bridge needs only its APK file, once, for older watches that use
+    Samsung's library ([Samsung libraries](#samsung-libraries-optional-not-included)).
+- **These can stay:** Samsung Health, Samsung Health Monitor and Galaxy Store.
+  Without Accessory Service they can't reach the watch. Galaxy Store helps: the
+  Store's "Show on phone" on the watch opens it.
+- **Auto Blocker** (Settings ▸ Security and privacy ▸ Auto Blocker) blocks apps from outside
+  Galaxy Store: turn it off while you install the APK, then back on.
+
+With adb, `capture/switch-to-watchbridge.sh` disables Galaxy Wearable, the
+Watch3 plugin and Accessory Service in one go and `capture/restore-samsung.sh`
+puts them back (both accept `--dry-run`).
+
 ## Supported watches
 
 Watch Bridge was built from the Galaxy Watch3 plugin. Samsung's plugins for the
@@ -76,7 +105,7 @@ need Android's call audio link (see [Known problems](#known-problems)).
 | Area | What works (in code + tests) | On a real Watch3 |
 |---|---|---|
 | Transport | SAP over RFCOMM, WSM mutual authentication, AppCipher encryption, multi-channel services | Works, with Samsung's library and with the open-source WSM |
-| Setup | Pair via Android's companion-device "watch" profile; optional first-time setup (OOBE) for a factory-reset watch; "Other watches" (⋮ menu) lists the other paired watches and forgets one (stops reconnecting, removes the companion association, and unpairs it on Android 16+, else in Bluetooth settings). The main screen shows the status and everyday actions; the feature switches are in Settings (⋮ menu) | Works, including setup of a factory-reset watch |
+| Setup | Pair via Android's companion-device "watch" profile; optional first-time setup (OOBE) for a factory-reset watch; "Other watches" (⋮ menu) lists the other paired watches and forgets one (stops reconnecting, removes the companion association, and unpairs it on Android 16+, else in Bluetooth settings). The main screen shows the status and everyday actions; the feature switches are in Settings (the gear at the top) | Works, including setup of a factory-reset watch |
 | Notifications | Forwarding with icons, dismiss sync both ways, actions / quick replies | Forwarding, reply and dismiss sync both ways work; "Show on phone" reaches the phone, opening an app not yet confirmed |
 | Calls | Incoming call alerts, answer / reject, call log sync | Alert with the caller's name, call log and calling from the watch work; answering not testable on the emulator |
 | Messages | SMS list and reply | Replying to an SMS notification and sending a new SMS from the watch's Messages app work |
@@ -470,7 +499,8 @@ example too little disk space; `./doctor.sh` shows how much is free).
 1. **Install.** Download `watchbridge-<version>.apk` from the
    [Releases](https://github.com/nicosp/watch-bridge/releases) page and open it
    on the phone (Android asks you to allow installing from your browser or file
-   manager). Optional: compare its SHA-256 with the `.sha256` file next to it,
+   manager; if Play Protect blocks it, see [Known problems](#known-problems)).
+   Optional: compare its SHA-256 with the `.sha256` file next to it,
    or rebuild it from this source with `re/verify-release.sh` to confirm they
    match (see [Building](#building), which also explains building it yourself).
 2. **Pair.** Open Watch Bridge and tap **Set up your watch**. Android's
@@ -482,10 +512,23 @@ example too little disk space; `./doctor.sh` shows how much is free).
    Setting up with a new phone resets the watch, so note your faces, apps and
    settings first. `capture/NEW-WATCH.md` covers the new-watch setup in detail.
 3. **Choose features.** The main screen shows the connection and a checklist
-   of what's left to allow; the feature switches are in **Settings** (⋮ menu).
+   of what's left to allow; the feature switches are in **Settings** (the gear
+   at the top).
    ECG, blood pressure, cycle tracking and reminders stay off until you turn
    them on.
-4. **Update.** Install a newer APK from Releases over the old one; the pairing
+4. **Keep it running.** Watch Bridge has to keep running in the background to
+   stay connected. Pairing exempts it from Android's own battery optimisation,
+   and Developer options ▸ Health check says if that or background use is
+   restricted. Phone makers add their own app killers on top, which apps can't
+   see, so check these once:
+   - Xiaomi: Settings ▸ Apps ▸ Manage apps ▸ Watch Bridge: turn **Autostart**
+     on and set **Battery saver** to **No restrictions**.
+   - Samsung: Settings ▸ Apps ▸ Watch Bridge ▸ Battery: **Unrestricted**; and
+     in Settings ▸ Battery ▸ Background usage limits, keep Watch Bridge out of
+     Sleeping and Deep sleeping apps (or add it to Never sleeping apps).
+   - Other makers: [dontkillmyapp.com](https://dontkillmyapp.com) lists the
+     settings per phone.
+5. **Update.** Install a newer APK from Releases over the old one; the pairing
    and your settings are kept.
 
 ### Known problems
@@ -508,6 +551,12 @@ example too little disk space; `./doctor.sh` shows how much is free).
   Android then greys out notification access for Watch Bridge ("Restricted
   setting"): open its App info, tap ⋮ ▸ **Allow restricted settings**, then turn
   notification access on.
+- **The watch disconnects and doesn't come back.** Watch Bridge reconnects by
+  itself whenever the watch is in range again, so a gap that lasts usually
+  means the phone stopped Watch Bridge in the background: check
+  [Keep it running](#using-it-with-a-watch) and the Health check. With Extra
+  checks on (Developer options), **⋮ ▸ Send a report…** includes a connection
+  history: each disconnect with its reason, and each reconnect.
 - **The watch won't make calls** and asks you to turn on call audio in the
   phone's Bluetooth settings, even though it is on. The watch makes calls over
   Android's Bluetooth hands-free link, which Watch Bridge can't connect itself,
@@ -516,9 +565,8 @@ example too little disk space; `./doctor.sh` shows how much is free).
   that doesn't help, turn Bluetooth off and on. Developer options ▸ Health check
   shows whether call audio to the watch is connected.
 
-If Samsung's apps are still installed, `capture/switch-to-watchbridge.sh` stops
-them so they don't compete for the watch, and `capture/restore-samsung.sh`
-undoes that. Both accept `--dry-run`. `capture/FIRST-SESSION.md` walks through
+If Samsung's watch apps are still on the phone, remove or disable them first
+([Samsung phones](#samsung-phones)). `capture/FIRST-SESSION.md` walks through
 a first connection in detail.
 
 **Help wanted:** reports from real watches are the most useful contribution.
