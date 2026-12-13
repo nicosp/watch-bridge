@@ -1091,6 +1091,11 @@ the user saw:
     service started 6 minutes later, when tapping the watch in Bluetooth settings brought the
     link up and Android reported the watch present. The main screen now starts the service when
     a watch is set up and it isn't running.
+  - `/system/bcmservice` refused once (status 1) at the 09:37 reconnect. The phone opens it (the
+    watch's `weconnd` provides it); the watch took 16 s to ask for the phone's services, and after
+    2 s without that question the phone opened its services anyway, naming a component the watch
+    didn't know yet (as §71). The retry after the question was accepted. The phone now waits up to
+    30 s for the question, and opens made on demand wait for it too.
 - **Calls.** The watch's call app refuses to call ("enable call audio") while Android's
   hands-free (HFP) link to the watch is down, before asking the phone anything; turning Calls off
   and on in the phone's Bluetooth settings is the workaround. The health check now shows that

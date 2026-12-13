@@ -516,7 +516,7 @@ public class SapConnection {
             Log.i(T, "answered capability query (" + nsvc + " services in " + providers.size() + " application records)"
                     + (asked.isEmpty() ? "" : " for " + asked));
             if (s.sessionId == SapProtocol.CAP_RESERVED_SESSION && !capQuerySent) sendCapQuery(s);   // Samsung: then asks in turn
-            if (s.sessionId == SapProtocol.CAP_RESERVED_SESSION) { capAnswered = true; openConsumersWhenReady(false); }
+            if (s.sessionId == SapProtocol.CAP_RESERVED_SESSION) { capAnswered = true; watchKnowsUs.countDown(); openConsumersWhenReady(false); }
         } else if (type == SapProtocol.CAP_RESPONSE) {
             for (CapProvider p : SapMessages.parseCapResponse(m))
                 for (CapService cs : p.services)
@@ -528,7 +528,7 @@ public class SapConnection {
             Log.i(T, "watch service versions: providers " + versions(remoteProviderVersions) + " consumers " + versions(remoteConsumerVersions));
             discoveredAtMs = System.currentTimeMillis();
             discovered.countDown();
-            if (s.sessionId != SapProtocol.CAP_RESERVED_SESSION) { connectConsumerServices(); return; }
+            if (s.sessionId != SapProtocol.CAP_RESERVED_SESSION) { watchKnowsUs.countDown(); connectConsumerServices(); return; }
             capLearned = true;
             openConsumersWhenReady(false);
             timers.schedule(() -> openConsumersWhenReady(true), CONSUMER_OPEN_WAIT_MS, TimeUnit.MILLISECONDS);
@@ -537,12 +537,16 @@ public class SapConnection {
 
     /** On the reserved session (version 771+) open our consumer services only once the watch has our
      *  answer too: a request that reaches it first names a component it doesn't know yet, and a real
-     *  Watch3 refuses it with status 1. If the watch never asks, open them after a short wait. */
+     *  Watch3 refuses it with status 1. The Watch3 always asks, but after a reconnect it once took
+     *  16 s, and a 2 s fallback opened /system/bcmservice too early (FINDINGS §72); if it never
+     *  asks, open them after 30 s. On-demand opens wait for the same moment (watchKnowsUs). */
     private volatile boolean capAnswered, capLearned, consumersOpened;
-    static final long CONSUMER_OPEN_WAIT_MS = 2000;
+    private final CountDownLatch watchKnowsUs = new CountDownLatch(1);
+    static final long CONSUMER_OPEN_WAIT_MS = 30_000;
     private synchronized void openConsumersWhenReady(boolean timedOut) {
         if (consumersOpened || !capLearned || !running || (!capAnswered && !timedOut)) return;
         consumersOpened = true;
+        watchKnowsUs.countDown();
         if (!capAnswered) Log.i(T, "the watch asked us nothing in " + CONSUMER_OPEN_WAIT_MS + " ms: opening our services anyway");
         try { connectConsumerServices(); } catch (Exception e) { Log.w(T, "opening consumer services: " + e); }
     }
@@ -649,6 +653,8 @@ public class SapConnection {
         if (!running) throw new IOException("link not running");
         if (!discovered.await(timeoutMs, TimeUnit.MILLISECONDS))
             throw new IOException("service discovery with the watch has not completed");
+        if (!watchKnowsUs.await(CONSUMER_OPEN_WAIT_MS, TimeUnit.MILLISECONDS))      // our open names a component it must know
+            Log.i(T, "the watch hasn't asked for our services: opening " + svc.profile + " anyway");
         have = awaitWatchOpen(svc);
         if (have != null) return have;
         Integer remote = (svc.role == SapProtocol.ROLE_PROVIDER ? remoteConsumers : remoteProviders).get(svc.profile);
