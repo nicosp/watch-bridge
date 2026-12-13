@@ -7,9 +7,11 @@
 # A recording holds message contents. Read the fixture before committing it, and remove or
 # replace anything personal (names, numbers, addresses, places, titles you don't want public).
 # This script flags the obvious ones, but can't know everything.
+# Replace text with text of the same length: some messages (notifications) carry length fields.
+# Leave out binary payloads that are the user's own data (file contents such as voice memos).
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-[ $# -eq 3 ] || { sed -n 2,10p "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ $# -eq 3 ] || { sed -n 2,11p "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 REC="$1" PROFILE="$2" OUT="$3"
 TMP="$(mktemp)"; trap 'rm -f "$TMP"' EXIT
 "$HERE/decode-frames.sh" "$REC" -n -p "$PROFILE" -e "$TMP" > /dev/null

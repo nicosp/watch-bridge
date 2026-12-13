@@ -1,0 +1,5 @@
+# Messages a Galaxy Watch3 (SM-R850) sent on /system/NotificationService, from a Watch Bridge recording,
+# replayed by FixtureReplayTests (services/src/test/java). Made with capture/make-fixture.sh; reviewed for personal data.
+# A quick reply to a messaging notification (reply text replaced).
+/system/NotificationService	f60000000000000000000000000300000000	
+/system/NotificationService	2a038002107f0001110000c8	{"window_id":"0|com.google.android.apps.messaging|2|com.google.android.apps.messaging:incoming_message:1|10158","action_id":1,"results":[{"key":"android.intent.extra.TEXT","value":"Test reply text"}]}

@@ -1,0 +1,7 @@
+# Messages a Galaxy Watch3 (SM-R850) sent on /system/b2contacts, from a Watch Bridge recording,
+# replayed by FixtureReplayTests (services/src/test/java). Made with capture/make-fixture.sh; reviewed for personal data.
+/system/b2contacts		{"msgId":"contacts-getfeature-req","requestId":1,"version":"1.35","feature":[{"msgMaxCount":500},{"callMaxCount":500}]}
+/system/b2contacts	63727970745f526571756573745f526573756d655f53796e635f436f6e74616374	
+/system/b2contacts		{"msgId":"logs-activatesync-req","value":"true", "requestId":1}
+/system/b2contacts	63727970745f526571756573745f6765745f616c6c5f6c6f675f696473	
+/system/b2contacts	63727970745f526571756573745f6765745f6c6f675f7265636f7264735f666f725f6964733a31342c31332c31322c31312c3130	

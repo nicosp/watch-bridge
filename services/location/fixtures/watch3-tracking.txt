@@ -1,0 +1,13 @@
+# Messages a Galaxy Watch3 (SM-R850) sent on /system/lbs-server, from a Watch Bridge recording,
+# replayed by FixtureReplayTests (services/src/test/java). Made with capture/make-fixture.sh; reviewed for personal data.
+# Location tracking started and stopped twice, GPS-plus and NTP time requests.
+/system/lbs-server		{"msgId": "lbs-tracking-location-req","cmd":1, "method":1, "interval":1, "batchingInterval":0}
+/system/lbs-server		{"msgId": "lbs-tracking-location-req","cmd":1, "method":2, "interval":1}
+/system/lbs-server		{"msgId": "lbs-gps-plus-req", "method":2}
+/system/lbs-server		{"msgId": "lbs-tracking-location-req","cmd":2, "method":1}
+/system/lbs-server		{"msgId": "lbs-tracking-location-req","cmd":2, "method":2}
+/system/lbs-server		{"msgId": "lbs-tracking-location-req","cmd":1, "method":1, "interval":1, "batchingInterval":0}
+/system/lbs-server		{"msgId": "lbs-tracking-location-req","cmd":1, "method":2, "interval":1}
+/system/lbs-server		{"msgId": "lbs-tracking-location-req","cmd":2, "method":1}
+/system/lbs-server		{"msgId": "lbs-tracking-location-req","cmd":2, "method":2}
+/system/lbs-server		{"msgId": "lbs-ntp-time-req","method":1,"timeout":10000}

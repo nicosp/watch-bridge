@@ -1,0 +1,9 @@
+# Messages a Galaxy Watch3 (SM-R850) sent on /app/minimessage, from a Watch Bridge recording,
+# replayed by FixtureReplayTests (services/src/test/java). Made with capture/make-fixture.sh; reviewed for personal data.
+# Attach, then two new texts from the watch's Messages app; text and number replaced with fake ones.
+/app/minimessage		{"action":"enabled_channel","channel_list":[{"action":"channel","BT":true},{"action":"channel","SCS":true}],"mdecSupported":"NOT_SUPPORTED"}
+/app/minimessage		{"action":"peer_attached","status":1,"feature":{"action":"support_features","features":["MessageSyncWONotification","DisableSingleChatSend","GroupMessage","supportDeleteSync","supportResetMsg","supportReadAndDeleteAck","supportRcsImage"]}}
+/app/minimessage		{"action":"send_message","body":"Test message","msgid":7821,"recipients":"+306941234567","simId":-1,"sendId":1796921917350}
+/app/minimessage		{"action":"notification_ack_status","sendId":40190576492632,"type":"respond_message_status"}
+/app/minimessage		{"action":"send_message","body":"Test","msgid":7822,"recipients":"+306941234567","simId":-1,"sendId":1796922355541}
+/app/minimessage		{"action":"notification_ack_status","sendId":40629584262850,"type":"respond_message_status"}

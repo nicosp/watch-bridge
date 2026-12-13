@@ -1,0 +1,21 @@
+# Messages a Galaxy Watch3 (SM-R850) sent on /system/calendar, from a Watch Bridge recording,
+# replayed by FixtureReplayTests (services/src/test/java). Made with capture/make-fixture.sh; reviewed for personal data.
+# One connection: sequence, change and the 14 month-by-month list requests, then an update ack.
+# The request times are shifted by a constant (the recording's time zone removed).
+/system/calendar		{"msgId":"calendar-sequence-req"}
+/system/calendar		{"msgId":"calendar-change-req","value":"on","supportSync":"on"}
+/system/calendar		{"msgId":"calendar-listwithoption-req","startTime":"1796860800000","endTime":"1796947199000","maxTextLength":101,"maxEventCnt":1500,"maxAlldayEventCnt":750,"reminder":"on"}
+/system/calendar		{"msgId":"calendar-listwithoption-req","startTime":"1796947200000","endTime":"1799539199000","maxTextLength":101,"maxEventCnt":1500,"maxAlldayEventCnt":750,"reminder":"on"}
+/system/calendar		{"msgId":"calendar-listwithoption-req","startTime":"1799539200000","endTime":"1802131199000","maxTextLength":101,"maxEventCnt":1500,"maxAlldayEventCnt":750,"reminder":"on"}
+/system/calendar		{"msgId":"calendar-listwithoption-req","startTime":"1802131200000","endTime":"1804723199000","maxTextLength":101,"maxEventCnt":1500,"maxAlldayEventCnt":750,"reminder":"on"}
+/system/calendar		{"msgId":"calendar-listwithoption-req","startTime":"1804723200000","endTime":"1807311599000","maxTextLength":101,"maxEventCnt":1500,"maxAlldayEventCnt":750,"reminder":"on"}
+/system/calendar		{"msgId":"calendar-listwithoption-req","startTime":"1807311600000","endTime":"1809903599000","maxTextLength":101,"maxEventCnt":1500,"maxAlldayEventCnt":750,"reminder":"on"}
+/system/calendar		{"msgId":"calendar-listwithoption-req","startTime":"1809903600000","endTime":"1812495599000","maxTextLength":101,"maxEventCnt":1500,"maxAlldayEventCnt":750,"reminder":"on"}
+/system/calendar		{"msgId":"calendar-listwithoption-req","startTime":"1812495600000","endTime":"1815087599000","maxTextLength":101,"maxEventCnt":1500,"maxAlldayEventCnt":750,"reminder":"on"}
+/system/calendar		{"msgId":"calendar-listwithoption-req","startTime":"1815087600000","endTime":"1817679599000","maxTextLength":101,"maxEventCnt":1500,"maxAlldayEventCnt":750,"reminder":"on"}
+/system/calendar		{"msgId":"calendar-listwithoption-req","startTime":"1817679600000","endTime":"1820271599000","maxTextLength":101,"maxEventCnt":1500,"maxAlldayEventCnt":750,"reminder":"on"}
+/system/calendar		{"msgId":"calendar-listwithoption-req","startTime":"1820271600000","endTime":"1822863599000","maxTextLength":101,"maxEventCnt":1500,"maxAlldayEventCnt":750,"reminder":"on"}
+/system/calendar		{"msgId":"calendar-listwithoption-req","startTime":"1822863600000","endTime":"1825459199000","maxTextLength":101,"maxEventCnt":1500,"maxAlldayEventCnt":750,"reminder":"on"}
+/system/calendar		{"msgId":"calendar-listwithoption-req","startTime":"1825459200000","endTime":"1828051199000","maxTextLength":101,"maxEventCnt":1500,"maxAlldayEventCnt":750,"reminder":"on"}
+/system/calendar		{"msgId":"calendar-listwithoption-req","startTime":"1828051200000","endTime":"1828483199000","maxTextLength":101,"maxEventCnt":1500,"maxAlldayEventCnt":750,"reminder":"on"}
+/system/calendar		{"msgId":"calendar-update-ack"}
