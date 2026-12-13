@@ -29,7 +29,9 @@ belong to their providers), so the formats stay known if a service disappears.
 - **Building and testing.** Only on a developer's machine or CI, never from the app: the Gradle
   wrapper (`./gradlew`) downloads Gradle from `services.gradle.org` (checked against the checksum in
   gradle/wrapper/gradle-wrapper.properties), and Gradle fetches the test libraries (JUnit, Hamcrest,
-  org.json) from Maven Central (`repo.maven.apache.org`); `./doctor.sh --fix` fetches org.json for
+  org.json) from Maven Central (`repo.maven.apache.org`) and, for the debug APKs, the Android Gradle
+  Plugin from Google's Maven repository (`dl.google.com`) and Maven Central; release builds
+  (`app/build-app.sh`) download nothing; `./doctor.sh --fix` fetches org.json for
   the frame decoder from `repo1.maven.org`. CI also checks the wrapper jar against Gradle's
   published checksum.
 - **Identifiers, not servers.** `loinc.org`, `unitsofmeasure.org` and `terminology.hl7.org` appear in

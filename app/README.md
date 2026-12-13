@@ -19,11 +19,15 @@ health data, diagnostics and keys out of backups.
 
 ## Build and test
 
-    app/build-app.sh                  # -> app/build/app.apk (README.md, "Building")
+    app/build-app.sh                  # -> app/build/app.apk (README.md, "Building"); releases
     adb install -r app/build/app.apk
+    ./gradlew :app:installGithubDebug # or Run in Android Studio: a debug APK (installPlayDebug: no NDK)
     app/test/ui-smoke.sh              # the app's screens on the emulator (also in run-all-tests.sh)
 
-`app/test/` also holds `HealthMappingTests` and `WsmLibraryTests` (desktop JVM).
+`src/test/java` holds `HealthMappingTests` and `WsmLibraryTests` (desktop JVM, `./gradlew :app:test`).
+`build.gradle` builds debug APKs only, into `build/app` at the top of the repository
+(`build-app.sh` empties `app/build`); `src/play/AndroidManifest.xml` removes there what
+`build-app.sh` leaves out of the Play build.
 The simulated watch (`../sim-test`) drives the real transport and codecs on the
 emulator.
 

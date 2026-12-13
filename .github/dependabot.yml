@@ -1,7 +1,8 @@
 # Keeps the GitHub Actions in .github/workflows up to date (third-party ones are
 # pinned to a commit; Dependabot updates the pin and its version comment): one
-# grouped pull request a month. The build itself has no package dependencies to update
-# (org.json and the Android SDK versions are pinned in env.sh).
+# grouped pull request a month. The release build has no package dependencies to update
+# (org.json and the Android SDK versions are pinned in env.sh); the Android Gradle Plugin, for
+# debug builds only, is pinned in build.gradle and updated by hand.
 version: 2
 updates:
   - package-ecosystem: github-actions

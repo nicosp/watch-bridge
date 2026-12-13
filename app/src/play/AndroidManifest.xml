@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gradle's Play variant only (./gradlew :app:assemblePlayDebug): removes what build-app.sh's
+     WSM_LIBS=play leaves out of AndroidManifest.xml. Keep the two in step. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+          xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.READ_SMS" tools:node="remove"/>
+    <application>
+        <service android:name=".app.secure.WsmService" tools:node="remove"/>
+        <activity android:name=".app.WsmLibraryActivity" tools:node="remove"/>
+    </application>
+</manifest>

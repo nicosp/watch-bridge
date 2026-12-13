@@ -394,8 +394,22 @@ Then the only closed-source code in the app is Samsung's WSM engine,
 `libwsm2.so`, and every line that interacts with Java or Android is ours. See
 [SAMSUNG-BLOB.md](SAMSUNG-BLOB.md#the-open-source-bridge).
 
-There is no Gradle build. The scripts call `javac`, `d8`, `aapt2` and
-`apksigner` directly, so the build has no third-party dependencies.
+Releases are built only by `app/build-app.sh`: it calls `javac`, `d8`, `aapt2`
+and `apksigner` directly, so a release can be rebuilt byte for byte
+(`re/verify-release.sh`) and is checked for what goes in. For development,
+Gradle (with the Android Gradle Plugin) builds debug APKs from the same sources,
+and Android Studio's Run uses them:
+
+```sh
+./gradlew :app:installGithubDebug   # as the GitHub release: our WSM bridge and loader (needs the NDK)
+./gradlew :app:installPlayDebug     # as the Google Play build: no native code, no NDK needed
+```
+
+The native code is needed only for WSM v1 watches, which use Samsung's
+`libwsm2.so`; newer watches work with either. A debug build is signed with
+`app/debug.keystore`, as local `build-app.sh` builds are, so the two install
+over each other but not over a release. Either way the APK contains only this
+repository's code: no libraries from outside it.
 
 ## Testing
 
@@ -412,7 +426,7 @@ There is no Gradle build. The scripts call `javac`, `d8`, `aapt2` and
   plain-Java parts. These need no device, only a JDK and `android.jar`; Gradle
   fetches JUnit and `org.json`. Reports: `<module>/build/reports/tests/test/index.html`.
   The project opens in Android Studio or IntelliJ as a Gradle project, where the
-  tests run one by one; the APK is still built by `app/build-app.sh` (below).
+  tests run one by one and Run builds and installs a debug APK (above).
 - **WSM crypto test and simulated watch**: these run only when the test
   emulator is attached (below) and Samsung's `libwsm2.so` is available: the
   same single file app users add, saved as `private/libwsm2.so`

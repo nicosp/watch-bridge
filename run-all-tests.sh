@@ -113,10 +113,11 @@ if step "Unit tests (./gradlew test: transport, services, decoder and real watch
   # JUnit, in sap/, services/ and app/ src/test/java. Gradle fetches JUnit and org.json on the first run.
   if need_jar; then
     if "$HERE/gradlew" --no-daemon --console=plain -q -p "$HERE" test; then
-      read -r classes tests < <(cat "$HERE"/{sap,services,app}/build/test-results/test/*.xml 2>/dev/null \
+      # the app's (Android Gradle Plugin) are in build/app: build-app.sh empties app/build
+      read -r classes tests < <(cat "$HERE"/{sap,services}/build/test-results/test/*.xml "$HERE"/build/app/test-results/*/*.xml 2>/dev/null \
         | grep -o '<testsuite [^>]*' | grep -oE ' tests="[0-9]+"' | awk -F'"' '{c++; t+=$2} END {print c+0, t+0}')
       echo "RESULT: $classes test classes, $tests tests pass"
-    else fail "unit tests (details above; reports in <module>/build/reports/tests/test/index.html)"; fi
+    else fail "unit tests (details above; reports in <module>/build/reports/tests/test/index.html, the app's in build/app/reports/tests)"; fi
   fi
 fi
 
@@ -269,6 +270,27 @@ if step "Google Play APK build (WSM_LIBS=play: no way to load Samsung's library)
     else echo "RESULT: Play APK built OK (app/build/app-play.apk): no native code, no Samsung classes, nothing that loads code"; fi
   else
     echo "$BUILDOUT" | tail -30; fail "Play APK build"
+  fi
+fi
+
+if step "Gradle debug APKs (Android Studio's Run; releases come only from build-app.sh)"; then
+  # ./gradlew :app:assemble{Github,Play}Debug must keep building, with what build-app.sh puts in:
+  # our bridge and loader in the GitHub one; no native code, READ_SMS or WSM library entries in the
+  # Play one; nothing from outside the repository in either (no Kotlin library).
+  if [ ! -x "$BT/aapt2" ]; then skip "Android build-tools not found (see README)" optional
+  else
+    VARIANTS=(:app:assemblePlayDebug)
+    [ -x "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang" ] && VARIANTS+=(:app:assembleGithubDebug)
+    if BUILDOUT="$("$HERE/gradlew" --no-daemon --console=plain -q -p "$HERE" "${VARIANTS[@]}" 2>&1)"; then
+      GD="$HERE/build/app/outputs/apk"; PG="$GD/play/debug/app-play-debug.apk"; GG="$GD/github/debug/app-github-debug.apk"
+      PM="$("$BT/aapt2" dump xmltree --file AndroidManifest.xml "$PG" 2>&1)"
+      if unzip -l "$PG" | grep -q ' lib/'; then fail "Gradle Play APK has native code"
+      elif <<<"$PM" grep -q 'READ_SMS\|WsmService\|WsmLibraryActivity'; then fail "Gradle Play APK's manifest has READ_SMS or the WSM library"
+      elif unzip -l "$PG" | grep -q ' kotlin/'; then fail "Gradle APK contains Kotlin's library (android.builtInKotlin)"
+      elif [ ${#VARIANTS[@]} = 2 ] && [ "$(unzip -l "$GG" | grep -cE ' lib/arm64-v8a/libwsm2_(jni|loader)\.so$')" != 2 ]; then fail "Gradle GitHub APK lacks our WSM bridge or loader"
+      elif [ ${#VARIANTS[@]} = 2 ] && unzip -l "$GG" | grep -qE ' kotlin/| lib/.*/libwsm2\.so$'; then fail "Gradle GitHub APK has Kotlin's library or Samsung's libwsm2.so"
+      else echo "RESULT: Gradle debug APKs built OK ($([ ${#VARIANTS[@]} = 2 ] && echo "GitHub and Play" || echo "Play only: no NDK for the GitHub one"))"; fi
+    else echo "$BUILDOUT" | tail -30; fail "Gradle debug APK build"; fi
   fi
 fi
 

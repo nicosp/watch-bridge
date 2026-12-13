@@ -1,22 +1,118 @@
-// The app's unit tests (./gradlew :app:test): the app classes they cover are plain Java.
-// The APK itself is built by app/build-app.sh (reproducible releases, Samsung's libraries optional,
-// the WSM bridge built with the NDK), from these same sources (src/main/java, res, AndroidManifest.xml).
-sourceSets {
-    main { java { include 'io/github/nicosp/watchbridge/app/health/HealthSample.java',
-                          'io/github/nicosp/watchbridge/app/health/HealthMapping.java',
-                          'io/github/nicosp/watchbridge/app/WsmLibrary.java'
-                  srcDir 'src/samsung/java' } }
+// The app, with the Android Gradle Plugin: debug APKs for development and the app's unit tests.
+//   ./gradlew :app:assembleGithubDebug   as the GitHub release (WSM_LIBS=none): our WSM bridge and
+//                                        loader built with the NDK, no Samsung code
+//   ./gradlew :app:assemblePlayDebug     as the Google Play build (WSM_LIBS=play): no native code
+//   ./gradlew :app:installGithubDebug    builds and installs it on the connected phone
+// Android Studio's Run uses the same variants. Gradle builds debug APKs only: releases are built by
+// app/build-app.sh, which makes them reproducible and checks what goes in (re/verify-release.sh).
+// Same sources as build-app.sh: src/main/java, res, AndroidManifest.xml, sap and services.
+import com.android.build.api.variant.HostTestBuilder
+
+import javax.inject.Inject
+
+apply plugin: 'com.android.application'
+
+// AndroidManifest.xml is also build-app.sh's, for aapt2, which needs the package and the SDK levels
+// in it; the plugin takes those, and extractNativeLibs (useLegacyPackaging), from below, so it gets
+// a copy without them.
+def gradleManifest = layout.buildDirectory.file('gradle-manifest/AndroidManifest.xml').get().asFile
+gradleManifest.parentFile.mkdirs()
+gradleManifest.text = file('AndroidManifest.xml').text
+    .replaceFirst(/\s+package="[^"]*"/, '')
+    .replaceFirst(/\s*<uses-sdk [^>]*\/>/, '')
+    .replaceFirst(/\s+android:extractNativeLibs="true"/, '')
+
+def env = file("$rootDir/env.sh").text
+def debugKeystore = {
+    def ks = file('debug.keystore')
+    if (!ks.exists()) providers.exec {
+        commandLine 'keytool', '-genkeypair', '-keystore', ks.absolutePath, '-storepass', 'android', '-keypass', 'android',
+            '-alias', 'd', '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000', '-dname', 'CN=watchbridge'
+    }.result.get().assertNormalExitValue()
+    ks
+}
+android {
+    namespace 'io.github.nicosp.watchbridge'
+    compileSdk 37                                   // as env.sh (PLATFORM_VERSION)
+    buildToolsVersion((env =~ /BUILD_TOOLS_VERSION=(\S+)/)[0][1])
+    defaultConfig {
+        applicationId 'io.github.nicosp.watchbridge'
+        minSdk 33                                   // as build-app.sh
+        targetSdk 34
+        versionCode 1
+        versionName 'dev'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+        encoding 'UTF-8'
+    }
+    flavorDimensions = ['wsm']
+    productFlavors {
+        github { dimension 'wsm' }
+        play { dimension 'wsm' }                    // src/play: SamsungWsm without the library, manifest removals
+    }
+    sourceSets {
+        main {
+            manifest.srcFile gradleManifest
+            res.srcDirs = ['res']
+            java.srcDirs = ['src/main/java']
+        }
+        github { java.srcDirs = ['wsm-min', 'src/samsung/java'] }
+    }
+    signingConfigs {
+        // the key build-app.sh signs local builds with (made as it does when missing; gitignored), so
+        // the two install over each other
+        local {
+            storeFile debugKeystore(); storePassword 'android'; keyAlias 'd'; keyPassword 'android'
+        }
+    }
+    buildTypes {
+        debug { signingConfig signingConfigs.local }
+    }
+    packaging { jniLibs.useLegacyPackaging = true }  // extractNativeLibs="true", as the manifest
+    lint { abortOnError false; checkReleaseBuilds false }
+    testOptions { unitTests.all { it.maxHeapSize = '512m' } }
+}
+layout.buildDirectory = rootProject.layout.buildDirectory.dir('app')   // build-app.sh empties app/build
+
+androidComponents {
+    // debug only; the app's unit tests once (they cover the GitHub build's classes)
+    beforeVariants(selector().all()) { v ->
+        if (v.buildType == 'release') v.enable = false
+        else if (v.flavorName != 'github') v.hostTests.get(HostTestBuilder.UNIT_TEST_TYPE).enable = false
+    }
+    onVariants(selector().withFlavor('wsm', 'github')) { v ->
+        def jni = tasks.register("wsmJni${v.name.capitalize()}", WsmJniTask) {
+            it.root.set(rootDir)
+            it.inputs.dir("$projectDir/wsm-jni")
+        }
+        v.sources.jniLibs.addGeneratedSourceDirectory(jni, { it.outputDir })
+    }
+}
+
+/** Our open-source WSM bridge and loader for arm64 (env.sh's wsm_open_bridge and wsm_loader, NDK). */
+abstract class WsmJniTask extends DefaultTask {
+    @Internal abstract DirectoryProperty getRoot()
+    @OutputDirectory abstract DirectoryProperty getOutputDir()
+    @Inject abstract ExecOperations getExec()
+    @TaskAction void build() {
+        def abi = outputDir.get().dir('arm64-v8a').asFile
+        abi.mkdirs()
+        exec.exec {
+            it.commandLine 'bash', '-c', '. "$1/env.sh" && wsm_open_bridge "$2" && wsm_loader "$2"', 'wsm-jni',
+                root.get().asFile.absolutePath, abi.absolutePath
+        }
+    }
 }
 
 dependencies {
     implementation project(':services')
-    compileOnly files(rootProject.ext.androidJar)
-    testRuntimeOnly files(rootProject.ext.androidJar)
     testImplementation 'junit:junit:4.13.2'
     testImplementation testFixtures(project(':sap'))
 }
 
-tasks.named('test') {
+tasks.withType(Test).configureEach {
     // the optional check against the real Samsung Accessory APK (as env.sh: SAMSUNG_ACCESSORY_APK)
     def apk = System.getenv('SAMSUNG_ACCESSORY_APK')
     if (apk) systemProperty 'wb.samsung.apk', apk
