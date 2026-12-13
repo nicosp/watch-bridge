@@ -30,6 +30,7 @@ import android.provider.MediaStore;
 import android.provider.Settings;
 import android.text.format.DateUtils;
 import android.text.format.Formatter;
+import android.util.Log;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
@@ -109,7 +110,20 @@ public class MainActivity extends Activity {
         }
     }
 
-    @Override protected void onResume() { super.onResume(); renderChecklist(); renderCycle(); ui.post(tick); }
+    @Override protected void onResume() { super.onResume(); ensureServiceRunning(); renderChecklist(); renderCycle(); ui.post(tick); }
+
+    /**
+     * Opening the app starts the connection service if a watch is set up and it isn't running.
+     * It normally restarts by itself (after an update, a reboot, or when the watch comes near),
+     * but some phones block that: on a Xiaomi phone without Autostart, nothing reconnected after
+     * an update until the watch was tapped in Bluetooth settings (FINDINGS §72).
+     */
+    private void ensureServiceRunning() {
+        if (WatchService.isRunning() || !WatchStore.hasRemembered(this)) return;
+        Log.i("MainActivity", "connection service not running: starting it");
+        try { startForegroundService(new Intent(this, WatchService.class)); }
+        catch (Exception e) { Log.w("MainActivity", "start connection service: " + e); }
+    }
     @Override protected void onPause() { super.onPause(); ui.removeCallbacks(tick); }
 
     @Override public boolean onCreateOptionsMenu(Menu m) {

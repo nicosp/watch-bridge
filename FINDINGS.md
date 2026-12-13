@@ -1086,6 +1086,11 @@ the user saw:
     the watch's GPS records each injection (`nLTO_LastDownloadTime` matched our accepted send to the
     second) and logs "LTO data valid for One day. Not allowing forceful injeciton" [sic] within a
     day of one, for its own Wi-Fi download.
+  - After updating to 0.0.2 nothing reconnected: the phone didn't deliver `MY_PACKAGE_REPLACED`
+    (Xiaomi blocks it without Autostart), opening the app started only its screens, and the
+    service started 6 minutes later, when tapping the watch in Bluetooth settings brought the
+    link up and Android reported the watch present. The main screen now starts the service when
+    a watch is set up and it isn't running.
 - **Calls.** The watch's call app refuses to call ("enable call audio") while Android's
   hands-free (HFP) link to the watch is down, before asking the phone anything; turning Calls off
   and on in the phone's Bluetooth settings is the workaround. The health check now shows that
