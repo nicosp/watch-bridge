@@ -20,8 +20,11 @@ import io.github.nicosp.watchbridge.services.MessagesCodec;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -38,7 +41,9 @@ import java.util.concurrent.Executors;
  * </ul>
  * All go as "already seen" (acquainted): the watch stores them without alerting, as a new text
  * already alerts through its notification. The watch ignores a text it already has (by itemId).
- * Read and delete status aren't synced.
+ * Read and deleted texts: the phone tells the watch which of the texts it has were read or deleted
+ * on the phone; a text read on the watch is marked read through the SMS app's notification
+ * (SmsReadMarker); one deleted on the watch stays on the phone.
  */
 final class SmsHistory {
     private static final String TAG = "SmsHistory", PREF = "messages", LAST = "history_last_id";
@@ -68,8 +73,9 @@ final class SmsHistory {
 
     /** Switched on: send the history again from the start, now if the watch is connected. */
     static void turnedOn(Context c) {
-        p(c).edit().remove(LAST).apply();
+        p(c).edit().remove(LAST).remove(SYNCED_PREF).apply();
         queuedUpTo = 0;
+        synchronized (SYNCED) { SYNCED.clear(); }
         if (attached) ready(c);
     }
     static void turnedOff() { stopObserver(); }
@@ -80,8 +86,9 @@ final class SmsHistory {
         attached = true;
         if (!on(c)) return;
         queuedUpTo = p(c).getLong(LAST, 0);
+        loadSynced(c);
         startObserver(c);
-        WORK.execute(() -> push(c, MessagesCodec.REASON_ATTACH));
+        WORK.execute(() -> { push(c, MessagesCodec.REASON_ATTACH); reconcile(c); });
     }
     static void disconnected() { attached = false; pending.clear(); stopObserver(); }
 
@@ -110,6 +117,86 @@ final class SmsHistory {
             pending.put(sendId, part.get(part.size() - 1).id);
             ch.send(MessagesCodec.alert(part, true, reason, sendId));
         }
+        synchronized (SYNCED) { for (MessagesCodec.Sms m : texts) SYNCED.put(m.id, m.read); saveSynced(c); }
+    }
+
+    // ------------------------------------------------------------------ read and deleted
+
+    /** The texts the watch was sent: id -> read. Kept to tell the watch when one is read or deleted on the phone. */
+    private static final TreeMap<Long, Boolean> SYNCED = new TreeMap<>();
+    private static final String SYNCED_PREF = "history_synced";
+    private static void loadSynced(Context c) {
+        synchronized (SYNCED) {
+            SYNCED.clear();
+            for (String e : p(c).getStringSet(SYNCED_PREF, Collections.emptySet())) {
+                int k = e.indexOf(':');
+                try { SYNCED.put(Long.parseLong(e.substring(0, k)), e.endsWith(":1")); } catch (Exception ignored) {}
+            }
+        }
+    }
+    /** Keeps the newest 2 x MAX (the oldest leave the watch's window anyway). Call holding SYNCED. */
+    private static void saveSynced(Context c) {
+        while (SYNCED.size() > 2 * MAX) SYNCED.remove(SYNCED.firstKey());
+        Set<String> out = new HashSet<>();
+        for (Map.Entry<Long, Boolean> e : SYNCED.entrySet()) out.add(e.getKey() + (e.getValue() ? ":1" : ":0"));
+        p(c).edit().putStringSet(SYNCED_PREF, out).apply();
+    }
+
+    /** Texts the watch has that were read or deleted on the phone since: tell the watch. */
+    private static void reconcile(Context c) {
+        if (!attached || !on(c)) return;
+        ServiceChannel ch = WatchService.messagesChannel();
+        if (ch == null) return;
+        Map<Long, Boolean> known;
+        synchronized (SYNCED) { known = new HashMap<>(SYNCED); }
+        if (known.isEmpty()) return;
+        Map<Long, Boolean> now = new HashMap<>();
+        StringBuilder in = new StringBuilder();
+        for (Long id : known.keySet()) in.append(in.length() == 0 ? "" : ",").append(id);
+        try (Cursor q = c.getContentResolver().query(Telephony.Sms.CONTENT_URI, new String[]{ Telephony.Sms._ID, Telephony.Sms.READ },
+                Telephony.Sms._ID + " IN (" + in + ")", null, null)) {
+            while (q != null && q.moveToNext()) now.put(q.getLong(0), q.getInt(1) == 1);
+        } catch (Exception e) { Log.w(TAG, "checking texts: " + e); return; }
+        List<Long> gone = new ArrayList<>(), read = new ArrayList<>();
+        for (Map.Entry<Long, Boolean> e : known.entrySet()) {
+            Boolean r = now.get(e.getKey());
+            if (r == null) gone.add(e.getKey());
+            else if (r && !e.getValue()) read.add(e.getKey());
+        }
+        if (!read.isEmpty()) {
+            Log.i(TAG, read.size() + " text(s) read on the phone: telling the watch");
+            ch.send(MessagesCodec.checked(read, SmsBridge.features.contains("supportReadAndDeleteAck") ? System.nanoTime() : -1));
+        }
+        if (!gone.isEmpty()) {
+            Log.i(TAG, gone.size() + " text(s) deleted on the phone: telling the watch");
+            ch.send(MessagesCodec.deleted(gone));
+        }
+        if (read.isEmpty() && gone.isEmpty()) return;
+        synchronized (SYNCED) { for (Long id : read) SYNCED.put(id, true); for (Long id : gone) SYNCED.remove(id); saveSynced(c); }
+    }
+
+    /** Read on the watch. Only the default SMS app may mark texts read, so press "Mark as read" on its notification. */
+    static void readOnWatch(Context ctx, List<Long> ids) {
+        Context c = ctx.getApplicationContext();
+        if (!on(c) || ids.isEmpty()) return;
+        WORK.execute(() -> {
+            synchronized (SYNCED) { for (Long id : ids) if (SYNCED.containsKey(id)) SYNCED.put(id, true); saveSynced(c); }
+            Set<String> addresses = new HashSet<>();
+            StringBuilder in = new StringBuilder();
+            for (Long id : ids) in.append(in.length() == 0 ? "" : ",").append(id);
+            try (Cursor q = c.getContentResolver().query(Telephony.Sms.CONTENT_URI, new String[]{ Telephony.Sms.ADDRESS },
+                    Telephony.Sms._ID + " IN (" + in + ") AND " + Telephony.Sms.READ + "=0", null, null)) {
+                while (q != null && q.moveToNext()) if (q.getString(0) != null) addresses.add(q.getString(0));
+            } catch (Exception e) { Log.w(TAG, "read on watch: " + e); return; }
+            for (String a : addresses) SmsReadMarker.markRead(c, a, contactName(c, a));
+        });
+    }
+    /** Deleted on the watch: the phone's copy stays (only the default SMS app may delete texts). */
+    static void deletedOnWatch(Context ctx, List<Long> ids) {
+        Context c = ctx.getApplicationContext();
+        if (ids.isEmpty()) return;
+        Log.i(TAG, ids.size() + " text(s) deleted on the watch; they stay on the phone (only the default SMS app can delete texts)");
+        synchronized (SYNCED) { for (Long id : ids) SYNCED.remove(id); saveSynced(c); }
     }
 
     /** Received and sent texts newer than afterId and within DAYS, the latest MAX, oldest first. */
@@ -145,7 +232,7 @@ final class SmsHistory {
     private static synchronized void startObserver(Context c) {
         if (observer != null) return;
         if (obsHandler == null) { obsThread = new HandlerThread("sms-obs"); obsThread.start(); obsHandler = new Handler(obsThread.getLooper()); }
-        Runnable run = () -> WORK.execute(() -> push(c, MessagesCodec.REASON_DATA_CHANGED));
+        Runnable run = () -> WORK.execute(() -> { push(c, MessagesCodec.REASON_DATA_CHANGED); reconcile(c); });
         observer = new ContentObserver(obsHandler) { @Override public void onChange(boolean self) { obsHandler.removeCallbacks(run); obsHandler.postDelayed(run, SETTLE_MS); } };
         try { c.getContentResolver().registerContentObserver(Telephony.Sms.CONTENT_URI, true, observer); obsCtx = c; }
         catch (SecurityException e) { Log.w(TAG, "observer: " + e.getMessage()); observer = null; }

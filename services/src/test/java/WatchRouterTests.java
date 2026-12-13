@@ -91,7 +91,9 @@ public class WatchRouterTests extends Checks {
         MessagesCodec.Send sms; List<String> feats; long msgAck = -1; String shown;
         public void smsSend(MessagesCodec.Send m) { sms = m; }
         public void messagesAttached(List<String> f) { feats = f; }
-        int readyAfterReplies = -1;
+        int readyAfterReplies = -1; List<Long> readOnWatch, deletedOnWatch;
+        public void smsReadOnWatch(List<Long> ids) { readOnWatch = ids; }
+        public void smsDeletedOnWatch(List<Long> ids) { deletedOnWatch = ids; }
         public void messagesReady() { readyAfterReplies = replies.size(); }
         public boolean messagesFeature(String f) { return feats != null && feats.contains(f); }
         public long messagesInitialSyncTime() { return 1700000000000L; }
@@ -447,6 +449,15 @@ public class WatchRouterTests extends Checks {
             && r.replies.get(m0 + 1).equals("/app/minimessage {\"action\":\"InitialSyncTimeInd\",\"time\":1700000000000}")
             && r.feats.contains("GroupMessage"));
         ok("peer_attached: messagesReady after both replies (texts follow the handshake)", r.readyAfterReplies == m0 + 2);
+        int rd0 = r.replies.size();
+        w.route(WatchRouter.P_MESSAGES, u("{\"msgId\":1,\"param\":{\"application\":\"sms\",\"itemId\":[3],\"action\":\"NotificationUpdateParam\"},\"action\":\"NotificationUpdateMessage\"}"));
+        ok("read on the watch (no sendId) -> phone told, no ack", r.readOnWatch != null && r.readOnWatch.equals(Arrays.asList(3L)) && r.replies.size() == rd0);
+        w.route(WatchRouter.P_MESSAGES, u("{\"count\":1,\"updatedList\":[{\"application\":\"sms\",\"itemId\":[4]}],\"sendId\":77,\"action\":\"NotificationUpdatedListMessageRequest\"}"));
+        ok("read list with sendId -> ack with its type (watch supports it), phone told", r.readOnWatch.equals(Arrays.asList(4L)) && r.replies.size() == rd0 + 1
+            && r.replies.get(rd0).equals("/app/minimessage {\"action\":\"notification_ack_status\",\"sendId\":77,\"type\":\"NotificationUpdatedListMessageRequest\"}"));
+        w.route(WatchRouter.P_MESSAGES, u("{\"deletedList\":[{\"application\":\"sms\",\"itemId\":[21]}],\"count\":1,\"sendId\":78,\"action\":\"DeletedMessageListInd\"}"));
+        ok("deleted on the watch -> ack, phone told", r.deletedOnWatch != null && r.deletedOnWatch.equals(Arrays.asList(21L)) && r.replies.size() == rd0 + 2
+            && r.replies.get(rd0 + 1).contains("\"sendId\":78"));
         w.route(WatchRouter.P_MESSAGES, u("{\"action\":\"send_message\",\"recipients\":\"+15551234;+15556789\",\"body\":\"On my way\",\"msgid\":12,\"sendId\":987654321}"));
         ok("send_message: immediate ack with type (watch supports it), then send", r.replies.get(r.replies.size() - 1).equals("/app/minimessage {\"action\":\"notification_ack_status\",\"sendId\":987654321,\"type\":\"send_message\"}")
             && r.sms != null && r.sms.recipients.size() == 2 && r.sms.recipients.get(1).equals("+15556789") && r.sms.body.equals("On my way") && r.sms.msgid == 12);
@@ -459,8 +470,10 @@ public class WatchRouterTests extends Checks {
         ok("send_message without recipients: dropped silently", r.sms == null && r.replies.size() == m1);
         w.route(WatchRouter.P_MESSAGES, u("{\"action\":\"notification_ack_status\",\"sendId\":555,\"type\":\"respond_message_status\"}"));
         ok("watch ack -> stop retry", r.msgAck == 555);
-        w.route(WatchRouter.P_MESSAGES, u("{\"msgId\":1,\"param\":{\"application\":\"sms\",\"itemId\":[3],\"action\":\"NotificationUpdateParam\"},\"action\":\"NotificationUpdateMessage\"}"));
-        ok("mark-read (nested action) recognised, ignored as on non-Samsung", r.ev.stream().anyMatch(x -> x.contains("NotificationUpdateParam")));
+        r.readOnWatch = null;
+        w.route(WatchRouter.P_MESSAGES, u("{\"msgId\":1,\"param\":{\"application\":\"sms\",\"itemId\":[9],\"action\":\"NotificationUpdateParam\"},\"action\":\"NotificationUpdateMessage\"}"));
+        ok("mark-read (nested action) recognised and passed to the phone", r.readOnWatch != null && r.readOnWatch.equals(Arrays.asList(9L))
+            && r.ev.stream().noneMatch(x -> x.contains("NotificationUpdateParam")));
         w.route(WatchRouter.P_MESSAGES, u("{\"action\":\"show_on_device_request\",\"msgid\":44,\"msgtype\":\"sms\",\"number\":\"+1555\"}"));
         ok("show on device", "44/sms/+1555".equals(r.shown));
         ok("respond_message_status json", new String(MessagesCodec.status(12, 77, 2, "On my way", 301, 1700000000123L), StandardCharsets.UTF_8)

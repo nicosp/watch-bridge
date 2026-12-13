@@ -190,6 +190,27 @@ public class MessagesTests extends Checks {
         StringBuilder huge = new StringBuilder(); for (int k = 0; k < 5000; k++) huge.append("longer text ");
         ok("one text over the limit still goes, alone", MessagesCodec.split(Arrays.asList(sms(1, 1, "+1", huge.toString(), null, true)), true, 2).size() == 1);
         ok("no texts -> no messages", MessagesCodec.split(new ArrayList<>(), true, 2).isEmpty());
+
+        System.out.println("Read and deleted (§2.2 NotificationCheckedMessage, noti_delete_update; §2.1 watch requests):");
+        JSONObject ck = j(MessagesCodec.checked(Arrays.asList(11L, 12L), 55));
+        ok("NotificationCheckedMessage: msgId, param (sms, ids, action), acquainted, sync_reason, sendId, action", ck != null
+            && ck.getString("msgId").equals("noti-checked-ind") && ck.getString("action").equals("NotificationCheckedMessage") && ck.getLong("sendId") == 55
+            && ck.getJSONObject("param").getString("application").equals("sms") && ck.getJSONObject("param").getString("action").equals("NotificationCheckedParam")
+            && ck.getJSONObject("param").getJSONArray("itemId").length() == 2 && ck.getJSONObject("param").getJSONArray("itemId").getLong(1) == 12
+            && ck.getBoolean("acquainted") && ck.getInt("sync_reason") == 0);
+        ok("NotificationCheckedMessage without ack support: no sendId", !j(MessagesCodec.checked(Arrays.asList(11L), -1)).has("sendId"));
+        JSONObject dl = j(MessagesCodec.deleted(Arrays.asList(7L)));
+        ok("noti_delete_update: action, sms, ids", dl.getString("action").equals("noti_delete_update") && dl.getString("application").equals("sms")
+            && dl.getJSONArray("itemId").getLong(0) == 7 && dl.getBoolean("acquainted"));
+        ok("our read/delete pushes are not mistaken for watch requests", MessagesCodec.action(s(MessagesCodec.deleted(Arrays.asList(7L)))) == null
+            && MessagesCodec.action(s(MessagesCodec.checked(Arrays.asList(7L), 1))) == null);
+        ok("smsIds: NotificationUpdateMessage param", MessagesCodec.smsIds("{\"msgId\":1,\"param\":{\"application\":\"sms\",\"itemId\":[3,4],\"action\":\"NotificationUpdateParam\"},\"action\":\"NotificationUpdateMessage\"}")
+            .equals(Arrays.asList(3L, 4L)));
+        ok("smsIds: updatedList, sms only, no duplicates", MessagesCodec.smsIds("{\"count\":2,\"updatedList\":[{\"application\":\"sms\",\"itemId\":[5,5,6]},{\"application\":\"mms\",\"itemId\":[9]}],\"sendId\":8,\"action\":\"NotificationUpdatedListMessageRequest\"}")
+            .equals(Arrays.asList(5L, 6L)));
+        ok("smsIds: deletedList", MessagesCodec.smsIds("{\"deletedList\":[{\"application\":\"sms\",\"itemId\":[21]}],\"count\":1,\"action\":\"DeletedMessageListInd\"}").equals(Arrays.asList(21L)));
+        ok("smsIds: bad input -> empty", MessagesCodec.smsIds("x").isEmpty() && MessagesCodec.smsIds("{}").isEmpty() && MessagesCodec.smsIds(null).isEmpty()
+            && MessagesCodec.smsIds("{\"param\":{\"application\":\"sms\",\"itemId\":[\"a\",-2,0]}}").isEmpty());
     }
 
     static MessagesCodec.Sms sms(long id, int type, String address, String body, String name, boolean read) {

@@ -327,8 +327,19 @@ with `acquainted:true`: the watch's msg-consumer-service (R850XXU1DWK2, the func
 the alert for a new text still comes from its notification. The watch skips a text it already
 has ("Duplicate message!! itemId"). With READ_SMS granted, `respond_message_status` carries the
 sent text's row id again, so the watch can match its own reply to the pushed sent text.
-`InitialSyncTimeInd` is then no later than the start of the 30 days. Not synced: read state and
-deletions. Not yet tried on a watch.
+`InitialSyncTimeInd` is then no later than the start of the 30 days. Not yet tried on a watch.
+
+Read and deleted (with message history on): the phone keeps the ids it sent and whether each was
+read (`SmsHistory`, newest 600). After a change in the SMS store, and on connecting, a text the
+watch has that is now read on the phone goes as `NotificationCheckedMessage` (with a `sendId` only
+if the watch announced `supportReadAndDeleteAck`), one that is gone as `noti_delete_update`.
+From the watch, `NotificationUpdateMessage` / `NotificationUpdatedListMessageRequest` (read) and
+`DeletedMessageListInd` are acked when they carry a `sendId` and the watch announced
+`supportReadAndDeleteAck`, as Samsung does. Only the default SMS app may write read status or
+delete texts, so a text read on the watch is marked read by pressing "Mark as read" on the SMS
+app's notification for that conversation (`SmsReadMarker`: matched by contact name or the last
+8 digits of the number; the button by its semantic action, else its English title), and a text
+deleted on the watch stays on the phone. `supportDeleteSync` is still not announced.
 
 Limits (checked 2026-12-13):
 * Samsung's phone sends nothing older than its `sms_date`: the time of the first attach after

@@ -18,7 +18,8 @@ import org.json.JSONObject;
 public final class MessagesCodec {
     public static final String SEND = "send_message", RETRY = "send_retry_message", ATTACHED = "peer_attached",
         SUPPORT = "support_features", ACK = "notification_ack_status", SHOW = "show_on_device_request",
-        STATUS = "respond_message_status", INITIAL_SYNC = "InitialSyncTimeInd", DEFAULT_REQ = "default_sms_application_request";
+        STATUS = "respond_message_status", INITIAL_SYNC = "InitialSyncTimeInd", DEFAULT_REQ = "default_sms_application_request",
+        UPDATE = "NotificationUpdateParam", UPDATED_LIST = "NotificationUpdatedListMessageRequest", DELETED_LIST = "DeletedMessageListInd";
     /** respond_message_status codes (SASmsReceiverService.handleSmsSent). */
     public static final int ST_SENT = 2, ST_FAILED = 5, ST_RADIO_OFF = 7, ST_NO_SERVICE = 8, ST_FDN = 9;
     /** Dispatch order of JX_SSM:855-967 (first match wins). */
@@ -126,6 +127,47 @@ public final class MessagesCodec {
             return u(o.toString());
         } catch (Exception e) { throw new IllegalArgumentException(e); }
     }
+    /** NotificationCheckedMessage: texts read on the phone (SAMessageNotiSyncModel :825-882); sendId only
+     *  when the watch announced supportReadAndDeleteAck (pass -1 otherwise). */
+    public static byte[] checked(List<Long> itemIds, long sendId) {
+        try {
+            JSONObject param = new JSONObject().put("application", "sms").put("itemId", new JSONArray(itemIds)).put("action", "NotificationCheckedParam");
+            JSONObject o = new JSONObject().put("msgId", "noti-checked-ind").put("param", param).put("acquainted", true).put("sync_reason", REASON_DATA_CHANGED);
+            if (sendId >= 0) o.put("sendId", sendId);
+            return u(o.put("action", "NotificationCheckedMessage").toString());
+        } catch (Exception e) { throw new IllegalArgumentException(e); }
+    }
+    /** noti_delete_update: texts deleted on the phone (SAMessageNotiSyncModel :1136-1176). */
+    public static byte[] deleted(List<Long> itemIds) {
+        try {
+            return u(new JSONObject().put("action", "noti_delete_update").put("application", "sms").put("acquainted", true)
+                .put("sync_reason", REASON_DATA_CHANGED).put("itemId", new JSONArray(itemIds)).toString());
+        } catch (Exception e) { throw new IllegalArgumentException(e); }
+    }
+    /**
+     * The SMS ids in a watch request: NotificationUpdateMessage (param), NotificationUpdatedListMessageRequest
+     * (updatedList) or DeletedMessageListInd (deletedList). Other applications (mms, chat ...) are left out.
+     */
+    public static List<Long> smsIds(String json) {
+        List<Long> ids = new ArrayList<>();
+        try {
+            JSONObject o = new JSONObject(json);
+            List<JSONObject> groups = new ArrayList<>();
+            JSONObject param = o.optJSONObject("param");
+            if (param != null) groups.add(param);
+            for (String k : new String[]{ "updatedList", "deletedList" }) {
+                JSONArray a = o.optJSONArray(k);
+                if (a != null) for (int i = 0; i < a.length(); i++) { JSONObject g = a.optJSONObject(i); if (g != null) groups.add(g); }
+            }
+            for (JSONObject g : groups) {
+                if (!"sms".equals(g.optString("application"))) continue;
+                JSONArray a = g.optJSONArray("itemId");
+                if (a != null) for (int i = 0; i < a.length(); i++) { long v = a.optLong(i, -1); if (v > 0 && !ids.contains(v)) ids.add(v); }
+            }
+        } catch (Exception ignored) {}
+        return ids;
+    }
+
     /** Many texts, oldest first, split into groups that each fit one AlertNotificationItemMessage. */
     public static List<List<Sms>> split(List<Sms> list, boolean acquainted, int syncReason) {
         List<List<Sms>> out = new ArrayList<>();

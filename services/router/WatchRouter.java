@@ -154,6 +154,9 @@ public final class WatchRouter {
         default long messagesInitialSyncTime() { return System.currentTimeMillis(); }
         /** The handshake replies are queued: the phone may now send its texts. */
         default void messagesReady() {}
+        /** Texts (phone SMS ids) read or deleted on the watch. */
+        default void smsReadOnWatch(List<Long> ids) {}
+        default void smsDeletedOnWatch(List<Long> ids) {}
         default void smsSend(MessagesCodec.Send s) {}
         default void smsRetry(int id) {}
         default void smsShowOnDevice(long msgid, String type, String number) {}
@@ -711,6 +714,13 @@ public final class WatchRouter {
             }
             case MessagesCodec.ACK: actions.messagesAcked(MessagesCodec.ackSendId(s)); return;
             case MessagesCodec.SHOW: actions.smsShowOnDevice(longField(s, "msgid"), strField(s, "msgtype"), strField(s, "number")); return;
+            case MessagesCodec.UPDATE: case MessagesCodec.UPDATED_LIST: case MessagesCodec.DELETED_LIST: {
+                long sendId = MessagesCodec.ackSendId(s);                  // Samsung acks these only with supportReadAndDeleteAck
+                if (sendId >= 0 && actions.messagesFeature("supportReadAndDeleteAck")) replier.reply(P_MESSAGES, MessagesCodec.ack(sendId, a));
+                List<Long> ids = MessagesCodec.smsIds(s);
+                if (a.equals(MessagesCodec.DELETED_LIST)) actions.smsDeletedOnWatch(ids); else actions.smsReadOnWatch(ids);
+                return;
+            }
             case "enabled_channel": case "noti_clear_update":
                 actions.ignored(P_MESSAGES, a + " (Samsung ignores it on a non-Samsung phone)"); return;
             default: actions.unhandled(P_MESSAGES, "not supported on a non-Samsung phone (as Samsung): " + a, s.getBytes(StandardCharsets.UTF_8));

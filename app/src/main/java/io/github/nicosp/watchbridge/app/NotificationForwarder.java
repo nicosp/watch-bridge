@@ -414,7 +414,7 @@ final class NotificationForwarder {
         ctx.getSharedPreferences("noti", Context.MODE_PRIVATE).edit().putStringSet("blocked", s).apply();
     }
     /** PendingIntent from the background: companion apps may start activities (opt in explicitly, API 34+). */
-    private static void sendIntent(PendingIntent pi, Intent fill) throws Exception {
+    static void sendIntent(PendingIntent pi, Intent fill) throws Exception {
         Context ctx = WatchService.appContext();
         Bundle opts = Build.VERSION.SDK_INT >= 34      // before 14 there is nothing to opt in to
             ? ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle() : null;

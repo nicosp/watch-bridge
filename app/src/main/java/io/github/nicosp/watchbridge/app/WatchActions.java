@@ -122,6 +122,8 @@ final class WatchActions implements WatchRouter.Actions {
         return SmsHistory.on(ctx) ? Math.min(t, SmsHistory.since()) : t;   // the watch may skip texts older than this
     }
     @Override public void messagesReady() { SmsHistory.ready(ctx); }
+    @Override public void smsReadOnWatch(List<Long> ids) { SmsHistory.readOnWatch(ctx, ids); }
+    @Override public void smsDeletedOnWatch(List<Long> ids) { SmsHistory.deletedOnWatch(ctx, ids); }
     @Override public void smsSend(MessagesCodec.Send m) { SmsBridge.send(ctx, m); }
     @Override public void smsRetry(int id) { SmsBridge.retry(ctx, id); }
     @Override public void smsShowOnDevice(long id, String type, String number) { SmsBridge.showOnPhone(ctx, number); }
