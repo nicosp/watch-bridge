@@ -54,6 +54,8 @@ Links you tap (Google Play, F-Droid, GitHub) open in your browser or store.
 - The health check: message and error counts per feature, the last error, and,
   with Extra checks on (Developer options), a connection history. No message
   contents.
+- Which apps have shown a notification, and when the last one came, for the
+  list in Settings ▸ Notifications ▸ Apps that notify the watch.
 - The watch's security keys, and Samsung's library if you added it.
 
 All of these are left out of Android's backups and phone-to-phone transfers

@@ -9,6 +9,8 @@
        text in the clear), crash logs, the lasting log (logs/, in the external files folder, or
        the internal one without it) and the health check's counts and connection history; they
        belong to this phone's troubleshooting.
+     - noti_apps.xml: which apps showed a notification, and when (Settings > Notifications > Apps);
+       the on/off choices themselves (noti.xml) are kept.
      - Samsung's WSM library the user added (wsm/): their own copy, easily added again. -->
 <data-extraction-rules>
     <cloud-backup>
@@ -25,6 +27,7 @@
         <exclude domain="external" path="logs/"/>
         <exclude domain="sharedpref" path="diag.xml"/>
         <exclude domain="sharedpref" path="extra_checks.xml"/>
+        <exclude domain="sharedpref" path="noti_apps.xml"/>
         <exclude domain="file" path="wsm/"/>
     </cloud-backup>
     <device-transfer>
@@ -41,6 +44,7 @@
         <exclude domain="external" path="logs/"/>
         <exclude domain="sharedpref" path="diag.xml"/>
         <exclude domain="sharedpref" path="extra_checks.xml"/>
+        <exclude domain="sharedpref" path="noti_apps.xml"/>
         <exclude domain="file" path="wsm/"/>
     </device-transfer>
 </data-extraction-rules>

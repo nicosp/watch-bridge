@@ -652,6 +652,13 @@
     <string name="settings_group_files">Files and media</string>
     <string name="settings_group_other">Other</string>
     <string name="feature_detail_notificationservice">Phone notifications show on the watch</string>
+    <string name="noti_apps_title">Apps that notify the watch</string>
+    <string name="noti_apps_detail">Choose which apps\' notifications reach the watch</string>
+    <string name="noti_apps_intro">Turn an app off to keep its notifications on the phone only. Apps appear here once they have shown a notification.</string>
+    <string name="noti_apps_none">No app has shown a notification yet.</string>
+    <string name="noti_apps_search">Search apps</string>
+    <string name="noti_apps_last">Last notification %1$s</string>
+    <string name="noti_apps_blocked_on_watch">Blocked on the watch: turning it on here sends its notifications again</string>
     <string name="main_quiet_notifications_detail">Low-importance ones, which the phone shows without a sound</string>
     <string name="feature_detail_callhandler">See who\'s calling, answer or reject on the watch</string>
     <string name="feature_detail_minimessage">Answer text messages from the watch</string>

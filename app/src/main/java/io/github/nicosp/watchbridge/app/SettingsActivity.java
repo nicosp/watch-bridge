@@ -36,6 +36,8 @@ public class SettingsActivity extends Activity {
         feature(g, "/system/NotificationService", R.string.feature_detail_notificationservice);
         quiet = Ui.setting(this, g, getString(R.string.main_quiet_notifications), getString(R.string.main_quiet_notifications_detail),
             Features.forwardQuiet(this), true, on -> { Features.set(this, Features.QUIET_NOTIFICATIONS, on); NotificationForwarder.optionsChanged(this); });
+        Ui.navRow(this, g, 0, getString(R.string.noti_apps_title), getString(R.string.noti_apps_detail),
+            v -> startActivity(new Intent(this, NotificationAppsActivity.class)));
         feature(g, "/system/callhandler", R.string.feature_detail_callhandler);
         feature(g, "/app/minimessage", R.string.feature_detail_minimessage);
         feature(g, "/system/b2contacts", R.string.feature_detail_b2contacts);

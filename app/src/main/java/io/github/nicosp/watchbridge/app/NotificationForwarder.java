@@ -61,6 +61,7 @@ final class NotificationForwarder {
     // ------------------------------------------------------------------ phone -> watch
     static void posted(NotificationListenerService l, StatusBarNotification sbn, NotificationListenerService.Ranking rk) {
         EX.execute(() -> {
+            if (forwardable(l, sbn)) noteSeen(l, sbn.getPackageName());    // Settings > Notifications > Apps, watch or not
             if (!initDone) return;                                       // the INIT re-sync will include it
             try { forward(l, sbn, rk, false, false); } catch (Exception e) { Log.w(TAG, "forward " + sbn.getKey() + ": " + e); }
         });
@@ -76,15 +77,18 @@ final class NotificationForwarder {
         });
     }
 
-    /** Samsung's NotificationListener filter (PackageUtil / NotificationListener:244-271), minus the per-app list. */
+    /** Samsung's NotificationListener filter (PackageUtil / NotificationListener:244-271), and the per-app choice. */
     private static boolean shouldForward(Context ctx, StatusBarNotification sbn) {
+        return forwardable(ctx, sbn) && !isBlocked(ctx, sbn.getPackageName());
+    }
+    /** Samsung's filter without the per-app choice: not ours, not media, not ongoing (except VoIP calls). */
+    private static boolean forwardable(Context ctx, StatusBarNotification sbn) {
         if (ctx.getPackageName().equals(sbn.getPackageName())) return false;
         Notification n = sbn.getNotification(); if (n == null) return false;
         String tpl = n.extras == null ? null : n.extras.getString(Notification.EXTRA_TEMPLATE);
         if (tpl != null && tpl.contains("MediaStyle")) return false;             // music: the music service shows it
         boolean ongoing = (n.flags & Notification.FLAG_ONGOING_EVENT) != 0 || (n.flags & Notification.FLAG_FOREGROUND_SERVICE) != 0;
         if (ongoing && !isVoipIncoming(ctx, sbn)) return false;
-        if (blocked(ctx).contains(appId(sbn.getPackageName()))) return false;
         return true;
     }
     /** The silent-notifications option changed: send or clear the low-importance ones now. */
@@ -240,6 +244,7 @@ final class NotificationForwarder {
             case NotificationCodec.T_ACTION_REQUEST: action(l, in); return;
             case NotificationCodec.T_BLOCK_APP: {
                 setBlocked(in.appId, true);                                     // we don't also clear the phone's copies
+                String bp = appIdPkg.get(in.appId); if (bp != null && l != null) editSet(l, ALLOWED, bp, false);   // the watch's new choice wins
                 send(NotificationCodec.blockAck(in.seq, in.appId));
                 Log.i(TAG, "watch blocked app " + appIdPkg.getOrDefault(in.appId, "#" + in.appId)); return;
             }
@@ -312,8 +317,8 @@ final class NotificationForwarder {
         try {
             JSONObject o = new JSONObject(json); String id = o.optString("msgId"), pkg = o.optString("package_name", null);
             if (pkg == null) return;
-            if (id.equals("mgr_notification_gear_app_block_req")) setBlocked(appId(pkg), true);
-            else if (id.equals("mgr_notification_gear_app_unblock_req")) setBlocked(appId(pkg), false);
+            if (id.equals("mgr_notification_gear_app_block_req")) { setBlocked(appId(pkg), true); if (l != null) editSet(l, ALLOWED, pkg, false); }
+            else if (id.equals("mgr_notification_gear_app_unblock_req")) { setBlocked(appId(pkg), false); if (l != null) editSet(l, BLOCKED_PKGS, pkg, false); }
         } catch (Exception ignored) {}
     }
 
@@ -341,12 +346,62 @@ final class NotificationForwarder {
         else a = NotificationCodec.ALERT_VIBRATE | NotificationCodec.ALERT_SOUND;
         return a == 0 ? NotificationCodec.ALERT_MUTED : a;
     }
-    static int appId(String pkg) {
+    static synchronized int appId(String pkg) {
         Integer id = pkgAppId.get(pkg); if (id != null) return id;
         int a = NotificationCodec.appId(pkg);
         while (appIdPkg.containsKey(a) && !pkg.equals(appIdPkg.get(a))) a++;    // collision: +1 (Samsung)
         pkgAppId.put(pkg, a); appIdPkg.put(a, pkg); return a;
     }
+    // ---------------------------------------------------------------- per-app choice (NotificationAppsActivity)
+    // Three lists: the watch's blocks (appIds, "blocked": from the watch's INIT, which repeats them on
+    // every connection, and its block requests), apps turned off on the phone ("blocked_pkgs"), and
+    // apps turned back on on the phone although the watch blocks them ("allowed_pkgs": the phone's
+    // choice wins over the watch's repeated INIT list until the watch blocks the app again).
+    private static final String BLOCKED_PKGS = "blocked_pkgs", ALLOWED = "allowed_pkgs", SEEN_PREFS = "noti_apps";
+    private static final long SEEN_REFRESH_MS = 60_000L;                  // "last notification" stays right to the minute
+
+    /** Whether this app's notifications stay on the phone. */
+    static boolean isBlocked(Context ctx, String pkg) {
+        SharedPreferences p = ctx.getSharedPreferences("noti", Context.MODE_PRIVATE);
+        if (p.getStringSet(BLOCKED_PKGS, Collections.emptySet()).contains(pkg)) return true;
+        return blockedOnWatch(ctx, pkg) && !p.getStringSet(ALLOWED, Collections.emptySet()).contains(pkg);
+    }
+    /** The watch has blocked this app (its own list, whatever the phone says). */
+    static boolean blockedOnWatch(Context ctx, String pkg) { return blocked(ctx).contains(appId(pkg)); }
+    /** The phone's choice for one app: on sends its notifications to the watch, off keeps them on the
+     *  phone. Its notifications showing now are sent or cleared on the watch at once. */
+    static void setForwarded(Context ctx, String pkg, boolean on) {
+        editSet(ctx, BLOCKED_PKGS, pkg, !on);
+        editSet(ctx, ALLOWED, pkg, on && blockedOnWatch(ctx, pkg));
+        EX.execute(() -> {
+            PhoneNotificationListener l = PhoneNotificationListener.instance();
+            if (!initDone || l == null) return;                              // the next INIT re-sync applies it
+            StatusBarNotification[] all; try { all = l.getActiveNotifications(); } catch (Exception e) { return; }
+            for (StatusBarNotification sbn : all) {
+                if (!pkg.equals(sbn.getPackageName())) continue;
+                try { forward(l, sbn, ranking(l, sbn), true, false); } catch (Exception e) { Log.w(TAG, "app choice: " + e); }
+            }
+        });
+    }
+    /** Apps that have posted a notification Watch Bridge could forward, newest first, with when. */
+    static LinkedHashMap<String, Long> seenApps(Context ctx) {
+        List<Map.Entry<String, ?>> e = new ArrayList<>(ctx.getSharedPreferences(SEEN_PREFS, Context.MODE_PRIVATE).getAll().entrySet());
+        e.sort((a, b) -> Long.compare(b.getValue() instanceof Long ? (Long) b.getValue() : 0L, a.getValue() instanceof Long ? (Long) a.getValue() : 0L));
+        LinkedHashMap<String, Long> out = new LinkedHashMap<>();
+        for (Map.Entry<String, ?> x : e) if (x.getValue() instanceof Long) out.put(x.getKey(), (Long) x.getValue());
+        return out;
+    }
+    private static void noteSeen(Context ctx, String pkg) {
+        SharedPreferences p = ctx.getSharedPreferences(SEEN_PREFS, Context.MODE_PRIVATE);
+        long now = System.currentTimeMillis();
+        if (now - p.getLong(pkg, 0) > SEEN_REFRESH_MS) p.edit().putLong(pkg, now).apply();   // not on every update
+    }
+    private static void editSet(Context ctx, String key, String pkg, boolean add) {
+        SharedPreferences p = ctx.getSharedPreferences("noti", Context.MODE_PRIVATE);
+        Set<String> s = new HashSet<>(p.getStringSet(key, Collections.emptySet()));
+        if (add ? s.add(pkg) : s.remove(pkg)) p.edit().putStringSet(key, s).apply();
+    }
+
     private static Set<Integer> blocked(Context ctx) {
         Set<Integer> out = new HashSet<>();
         for (String s : ctx.getSharedPreferences("noti", Context.MODE_PRIVATE).getStringSet("blocked", Collections.emptySet())) try { out.add(Integer.parseInt(s)); } catch (Exception ignored) {}
