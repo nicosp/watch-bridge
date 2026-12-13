@@ -65,8 +65,10 @@ final class LocationBridge {
     static synchronized void stop(Context ctx, int method) {
         Listener l = tracking(method) ? listeners[method] : null; if (l == null) return;
         ctx.getSystemService(LocationManager.class).removeUpdates(l); listeners[method] = null;
-        flushNow();
-        if (!tracking(1) && !tracking(2)) { setBatching(0); WatchService.locationInUse(false); }
+        // Send only fixes still waiting: the watch stops tracking and then closes the service, so an
+        // empty batch made the phone open it again and the watch refused (FINDINGS §72).
+        if (!batch.isEmpty()) flushNow();
+        if (!tracking(1) && !tracking(2)) { stopBatching(); WatchService.locationInUse(false); }
         Log.i(TAG, "stopped method " + method + " after " + l.fixes + " fix(es)");
     }
     static synchronized void stopAll(Context ctx) { stop(ctx, 1); stop(ctx, 2); }
@@ -82,6 +84,11 @@ final class LocationBridge {
         if (batchingS == 0 || h == null) { flush = null; return; }
         flush = new Runnable() { public void run() { flushNow(); if (flush == this) h.postDelayed(this, batchingS * 1000L); } };
         h.post(flush);
+    }
+    /** Batching off without a last flush (stop has sent what was waiting). */
+    private static synchronized void stopBatching() {
+        if (h != null && flush != null) h.removeCallbacks(flush);
+        flush = null; batchingS = 0;
     }
     private static synchronized void flushNow() {
         if (batchingS == 0 && batch.isEmpty()) return;

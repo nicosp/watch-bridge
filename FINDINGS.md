@@ -1057,8 +1057,18 @@ the user saw:
   worked. The main screen now offers Set up for such a watch instead of a dead end.
 - **Connection.** Up for hours with the open-source WSM v2. The watch dropped the link twice
   ("bt socket closed", after 8 and 12 minutes); Watch Bridge reconnected after 54 s and, the
-  second time, 31 minutes later when the watch came back. The services in use exchanged messages; the
-  only errors were the watch not answering a pedometer connection and refusing lbs-server once.
+  second time, 31 minutes later when the watch came back. The services in use exchanged messages.
+  The errors, all since fixed:
+  - Health (`/system/watch_pedometer`): the phone's open was accepted after 11 s, past the 8 s the
+    phone waited; it closed the late accept and the watch refused the retries (status 1). The
+    phone now waits 30 s for this service (`SapService.openTimeoutMs`). All services also shared
+    one sending thread, so every send, notifications included, waited behind that open; each
+    service now has its own.
+  - Location (`/system/lbs-server`): the watch stops tracking (`cmd` 2, once per method) and then
+    closes the service; stopping flushed an empty batch each time, so the phone opened the service
+    again and the watch refused it. Stopping now sends only fixes still waiting.
+  - Music: six "Broken pipe" sends while the watch was away. Sends are now skipped while the link
+    is down.
 - **Calls.** The watch's call app refuses to call ("enable call audio") while Android's
   hands-free (HFP) link to the watch is down, before asking the phone anything; turning Calls off
   and on in the phone's Bluetooth settings is the workaround. The health check now shows that

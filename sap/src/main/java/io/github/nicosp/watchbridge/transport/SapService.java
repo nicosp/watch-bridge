@@ -28,6 +28,8 @@ public final class SapService {
      * services/ADD-A-SERVICE.md). Samsung's phone opens these only when it has something to send.
      */
     public long watchOpensMs;
+    /** How long a send waits for the watch to accept the phone's open of this service. */
+    public long openTimeoutMs = SapConnection.OPEN_TIMEOUT_MS;
     public final String profile, name;
     public final int role, channelId, qosType, qosRate, qosPriority, payloadType, aspVersion, connTimeout;
 
@@ -121,6 +123,10 @@ public final class SapService {
         // opened by the phone only when a change waits for the watch.
         for (SapService x : s) if (x.profile.equals("/system/watch_pedometer") || x.profile.startsWith("/app/health/samd/")
                 || x.profile.equals("/system/b2contacts")) x.watchOpensMs = 30_000;
+        // The Watch3's health service took 11 s to accept the phone's open on a real phone
+        // (2026-12-12, FINDINGS §72): with 8 s the phone gave up, closed the late accept, and the
+        // watch refused the retries.
+        for (SapService x : s) if (x.profile.equals("/system/watch_pedometer")) x.openTimeoutMs = 30_000;
         return s;
     }
 }

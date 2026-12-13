@@ -6,6 +6,8 @@ import io.github.nicosp.watchbridge.transport.SapConnection;
 import io.github.nicosp.watchbridge.transport.SapProtocol;
 import io.github.nicosp.watchbridge.transport.SapService;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -15,8 +17,10 @@ import java.util.concurrent.Executors;
  * must never block the caller (often Android's main thread).
  */
 public class ServiceChannel {
-    private static final ExecutorService SENDER =
-        Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "watch-send"); t.setDaemon(true); return t; });
+    /** One sending thread per service: messages of one service keep their order, and a service
+     *  waiting for the watch to accept its connection (up to SapService.openTimeoutMs) doesn't hold
+     *  up the others, such as notifications. */
+    private static final Map<String, ExecutorService> SENDERS = new ConcurrentHashMap<>();
     private final SapConnection conn;
     private final SapService service;
     private final int channelId;
@@ -29,7 +33,9 @@ public class ServiceChannel {
             Log.e("ServiceChannel", "refused: host-manager traffic must go through the guarded router"); return;
         }
         if (!Features.enabled(WatchService.appContext(), service.profile)) return;   // feature switched off
-        SENDER.execute(() -> {
+        if (!conn.isRunning()) { Log.i("ServiceChannel", service.profile + ": not sent, the watch is disconnected"); return; }
+        SENDERS.computeIfAbsent(service.profile, p ->
+            Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "watch-send " + p); t.setDaemon(true); return t; })).execute(() -> {
             try { conn.send(service, channelId, payload); }
             catch (Exception e) { Log.w("ServiceChannel", service.profile + ": " + e.getMessage()); }
         });

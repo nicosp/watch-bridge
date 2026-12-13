@@ -628,6 +628,8 @@ public class SapConnection {
      * from capability discovery; for consumer services, its provider. Blocks until
      * the watch answers. Returns the existing session if one is already open.
      */
+    /** False once the link has closed: nothing more can be sent on this connection. */
+    public boolean isRunning() { return running; }
     public Session openService(SapService svc, long timeoutMs) throws Exception {
         // A refusal can be a session-number clash with a request the watch sent at the same moment
         // (FINDINGS §70): transient, so ask once more with new numbers before giving up.
@@ -702,7 +704,7 @@ public class SapConnection {
         Session s = activeSession(svc, channelId);
         if (s == null && svc.role == SapProtocol.ROLE_CONSUMER && !svc.initiate)       // e.g. SAFT receiver: only the watch opens it
             throw new IllegalStateException("the watch's connection to " + svc.profile + " is closed");
-        if (s == null) { openService(svc, OPEN_TIMEOUT_MS); s = activeSession(svc, channelId); }
+        if (s == null) { openService(svc, svc.openTimeoutMs); s = activeSession(svc, channelId); }
         if (s == null) throw new IllegalStateException("watch has not connected " + svc.profile + " yet");
         int ssdu = peer == null ? SapProtocol.PHONE_SSDU : peer.ssdu;
         List<byte[]> pieces = SapFragments.split(payload, SapFragments.pieceSize(ssdu, secure && s.cipher != null));
