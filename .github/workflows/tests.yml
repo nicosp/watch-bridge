@@ -23,7 +23,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle   # Gradle, the plugin and the test libraries; keyed on the Gradle files
+      - name: Cache Gradle and what it downloads
+        # Keyed on the Gradle files; when they change, the newest older cache is restored and only
+        # what's new is downloaded (all of it at once hit Maven Central's rate limit, 2026-12-13).
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle', 'gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
       - name: Which SDK versions releases use (env.sh)
         id: sdk
         run: |
@@ -100,7 +109,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle   # Gradle, the plugin and the test libraries; keyed on the Gradle files
+      - name: Cache Gradle and what it downloads
+        # Keyed on the Gradle files; when they change, the newest older cache is restored and only
+        # what's new is downloaded (all of it at once hit Maven Central's rate limit, 2026-12-13).
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle', 'gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
       - name: Enable KVM for the emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
