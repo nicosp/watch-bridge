@@ -624,6 +624,53 @@ against the audited library on the emulator.
   with 32-byte keys, and AppCipher v1 as AES-128-CBC with a zero key; its session key takes
   1000 iterations and 32 bytes, PBKDF2's parameters
   (re/WSM-PROTOCOL.md, "The watch's side"). The secret table `T` was not touched.
+- (2026-12-13) The Gear S is an older generation, not an older model of the supported family.
+  Galaxy Wearable's model table maps "Gear S" with "Gear", "Gear 2", "Gear 2 Neo" and "Gear 2
+  Lite" to `com.samsung.android.gear2plugin` with a second package,
+  `com.samsung.android.gear2smodule` ("Gear2SModule"); "Gear S2", "Gear S3" and "Gear Sport"
+  map to `gearoplugin`. Its entries carry `29, 2021` where `gearoplugin`'s carry `34, 2024`,
+  probably the last Android version and year supported (not confirmed). `gear2plugin`
+  2.2.02.16033141 (APKMirror, Samsung's certificate, the same as `gearoplugin`'s) is only the
+  settings app: no service declarations, no bundled modules, and `/system/version` the only
+  SAP profile name in its code. The services are in `gear2smodule` 2.2.02.16033141
+  (APKMirror, the same certificate), which bundles ten service apps like the newer plugins
+  (Accessory Service, HostManager, `ap_goproviders`, `ap_saproviders`, …). They declare 31
+  profiles; 22 are also the Watch3's (services/SAP-REGISTRY.md), with the same roles: host
+  manager, notifications, calls, messages, calendar, contacts, alarm, music and music
+  transfer, gallery (2.1 against 3), find my phone, location, web proxy (2 against 2.1), file
+  transfer, voice memo, firmware update, Bluetooth feature exchange, pedometer. Gear S only:
+  `/system/weather` (the Watch3 uses `weather2`), `/system/setting`, `/system/texttemplate`,
+  `/system/logs`, `/system/favorites`, `/app/camera`, `/system/bigdata`, `/system/ma`,
+  `/system/watch_pedometer11`. Watch3 only: ECG and blood pressure, reminders, `weather2`,
+  `/wearable/cameracontrol`, the capability-discovery session (from SAP 771; the Gear S
+  speaks 518), `skmsa`, `vrcontroller`.
+- (2026-12-13) The Gear S's messages compared with Watch Bridge's (the protocol names in our
+  codecs that the Watch3 plugin also has, looked up in the module's apps; `ap_goproviders` and
+  `ap_saproviders` decompiled for calendar, calls, contacts and gallery):
+  - Same: context, file transfer, web proxy, voice memo, Bluetooth exchange, notifications;
+    alarm, find my phone, music transfer and pedometer lack one newer message each.
+  - Same core, newer additions missing: messages (send, status, alerts, read and deleted; no
+    message-history start date or group chat), calendar (the same messages and vCalendar
+    event text, without our `WATCHUID:` and `ORIGINALSTART:`), music control (no app list or
+    queue), location (no NTP time or location-setting switch), host manager (the setup flow:
+    first connection, terms, settings sync, clocks, app order and install; about half our
+    messages are later additions; their fields were not compared).
+  - Different: calls (no call-state, answer or reject messages: the call screen ran over
+    Bluetooth hands-free; only general commands such as silence, voicemail and reject with a
+    text go over SAP), contacts (an older pull protocol: `contacts-fetch-req`,
+    `favorites-fetch-req`, `logs-fetch-req`, `lastcall-req`), weather (the older
+    `/system/weather`; about 60% of `weather2`'s field names), gallery (no sending photos to
+    the watch; camera to phone only, `sacamera-*`). `/system/setting` and `/system/texttemplate`
+    not looked at.
+  - Underneath: SAP 518, which our transport models but has never run, and WSM v1 through
+    Samsung's library.
+
+  This is why the supported range starts at the Gear S2: the Gear S (and the Gear 2 family on
+  the same companion) is an older generation, with a different companion app, protocol
+  version, WSM version and several older services, and nothing of it has run against
+  Watch Bridge. It is doable: most everyday features would need small changes, contacts and
+  weather new code, calls the hands-free link. It needs someone with a Gear S to test, as
+  every Watch3 step did on a real watch.
 
 ## 66. Version- and model-dependent messages across all Tizen watches (2026-11-23)
 

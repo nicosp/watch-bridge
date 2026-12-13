@@ -100,7 +100,8 @@ other Tizen watches were compared with it (`FINDINGS.md` §63–§64):
 | Gear S2, S2 classic | SM-R720, SM-R732; 3G SM-R730, SM-R735 | 2015 | Gear S Plugin (`gearoplugin`) | As Gear Sport | Not yet |
 
 Letters after the model number (SM-R850**F**, SM-R765**V**) mark the region or carrier and
-don't change support. Not covered: the Gear S (SM-R750, 2014), Gear Fit2 and Fit2 Pro
+don't change support. Not covered: the Gear S (SM-R750, 2014; an older generation, doable if
+someone with one can test, FINDINGS §65), Gear Fit2 and Fit2 Pro
 (SM-R360, SM-R365), and the Galaxy Watch4 (SM-R860 to SM-R890) and later, which run Wear OS.
 
 Only the Galaxy Watch3 has been tried on a real watch (one watch, FINDINGS.md §71);
