@@ -628,6 +628,8 @@ public class SapConnection {
      * from capability discovery; for consumer services, its provider. Blocks until
      * the watch answers. Returns the existing session if one is already open.
      */
+    /** A message the caller gave up on before send() (its service never opened): counted like a failed send. */
+    public void sendAbandoned(SapService svc, int bytes, String why) { tapMessage(svc.profile, true, bytes, why); }
     /** False once the link has closed: nothing more can be sent on this connection. */
     public boolean isRunning() { return running; }
     public Session openService(SapService svc, long timeoutMs) throws Exception {

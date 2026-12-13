@@ -83,8 +83,20 @@ final class GpsPlus {
         } finally { c.disconnect(); }
     }
 
+    /**
+     * The watch accepts gpsPlus.dat only once its location service has handled our
+     * lbs-gps-plus-rsp, which sets its "ready to receive" flag; until then it refuses the file
+     * with reason 9, and then drops the request. The answer and the file go to different services
+     * on the watch, so an offer 1-27 ms after the answer was refused on a real Watch3 and one 55 ms
+     * after was accepted (FINDINGS §72). Once the flag is set the watch has no deadline for the
+     * file, so wait before offering it. Samsung's phone offers it at once, but through the
+     * Samsung Accessory app, which adds a delay of its own.
+     */
+    static final long OFFER_DELAY_MS = 500;
+
     /** Send the downloaded file on /system/lbs-server, as Samsung's SAFileTransfer.send(peer, path). */
     static void send(Context ctx, int method) {
+        sleepQuietly(OFFER_DELAY_MS);
         File f = file(ctx, method);
         SaftHub.send(WatchRouter.P_LBS, f, f.getPath(), new Saft.SendListener() {
             public void done(boolean ok, int reason) {
@@ -92,5 +104,8 @@ final class GpsPlus {
                 else Log.w(TAG, "GPS assistance not sent: file transfer reason " + reason);
             }
         });
+    }
+    private static void sleepQuietly(long ms) {
+        try { Thread.sleep(ms); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
     }
 }

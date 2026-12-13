@@ -219,7 +219,8 @@ How often and when the watch starts tracking is UNKNOWN. It is presumably driven
   `gpsPlus.dat` by file transfer on `/system/lbs-server`. Differences from Samsung: HTTPS instead of
   HTTP, with Qualcomm's `xtrapathN.izatcloud.net` for the HTTP-only `xtraN.gpsonextra.net`, which serve
   the same files (REMOTE-SERVICES.md), the file is reused for 6 hours (the watch asks on many connects), and
-  one download at a time. The servers are Samsung's Watch3-plugin set: Broadcom **v5** LTO, since
+  one download at a time. The file is offered 500 ms after the answer: the watch accepts it only
+  after handling the answer (FINDINGS §72). The servers are Samsung's Watch3-plugin set: Broadcom **v5** LTO, since
   the Watch3 plugin is `gearnplugin` (other plugins fetch v4).
 - Skip: here-map (dead API), exercise and PDC (Samsung library).
 

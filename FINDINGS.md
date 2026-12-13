@@ -1062,13 +1062,30 @@ the user saw:
   - Health (`/system/watch_pedometer`): the phone's open was accepted after 11 s, past the 8 s the
     phone waited; it closed the late accept and the watch refused the retries (status 1). The
     phone now waits 30 s for this service (`SapService.openTimeoutMs`). All services also shared
-    one sending thread, so every send, notifications included, waited behind that open; each
-    service now has its own.
+    one sending thread that did the open itself, so every send, notifications included, waited
+    behind it. Samsung's accessory framework also sends everything for a watch through one queue,
+    in order (`SAMainQueue`, drained one message at a time by `SADispatchController`), but never
+    opens a service there: an app opens first, and `SASocket.send` fails if it isn't connected.
+    `ServiceChannel` now does the same: one queue, and a service that isn't open is opened on the
+    side, its messages joining the queue in order once the watch accepts.
   - Location (`/system/lbs-server`): the watch stops tracking (`cmd` 2, once per method) and then
     closes the service; stopping flushed an empty batch each time, so the phone opened the service
     again and the watch refused it. Stopping now sends only fixes still waiting.
   - Music: six "Broken pipe" sends while the watch was away. Sends are now skipped while the link
     is down.
+  - GPS assistance: the watch refused `gpsPlus.dat` twice with reason 9 and accepted it once. Its
+    location plugin (`libSLP-lbs-plugin-consumer`, read from the watch over sdb) accepts the file
+    only while a "ready to receive" flag is set, and sets it when it handles our
+    `lbs-gps-plus-rsp` with `result:1` ("gps_plus_rsp OK. ready to receive file"); it also needs
+    enough free storage. The file offer goes on `/system/filetransfer`, so it can overtake the answer:
+    offers 1 ms and 27 ms after the answer were refused, one 55 ms after was accepted. After a refusal
+    the watch drops the request (the same cleanup as a "no file" answer) and closed
+    `/system/lbs-server` within 200 ms both times. Once the flag is set it has no deadline for the
+    file. The phone now waits 500 ms after the answer (`GpsPlus.send`). Samsung's phone offers the
+    file at once (`SALbsServerProviderImpl.java:359-373`), but through the Samsung Accessory app. Separately,
+    the watch's GPS records each injection (`nLTO_LastDownloadTime` matched our accepted send to the
+    second) and logs "LTO data valid for One day. Not allowing forceful injeciton" [sic] within a
+    day of one, for its own Wi-Fi download.
 - **Calls.** The watch's call app refuses to call ("enable call audio") while Android's
   hands-free (HFP) link to the watch is down, before asking the phone anything; turning Calls off
   and on in the phone's Bluetooth settings is the workaround. The health check now shows that
