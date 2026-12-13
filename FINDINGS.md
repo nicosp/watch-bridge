@@ -1096,6 +1096,15 @@ the user saw:
     2 s without that question the phone opened its services anyway, naming a component the watch
     didn't know yet (as §71). The retry after the question was accepted. The phone now waits up to
     30 s for the question, and opens made on demand wait for it too.
+- **Health sync works with the real phone.** Every sync until 11:05 had empty tables (the watch
+  had counted no steps yet, its own log said 0 at 10:23). Once it had, steps, distance and
+  calories burned reached Health Connect. Heart rate, sleep and exercise are not checked on this
+  phone yet.
+- **Calls on the real phone.** Calling from the watch works once Android's call audio to the
+  watch is on (it had to be turned off and on again in the watch's Bluetooth settings). An
+  incoming call shows on the watch, and when the caller hangs up the watch's call screen closes at
+  once. Answering and rejecting on the watch are not tried yet.
+- **Watch faces on the real phone.** Switching and reordering work. Removing is not tried yet.
 - **Calls.** The watch's call app refuses to call ("enable call audio") while Android's
   hands-free (HFP) link to the watch is down, before asking the phone anything; turning Calls off
   and on in the phone's Bluetooth settings is the workaround. The health check now shows that

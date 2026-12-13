@@ -121,7 +121,7 @@ need Android's call audio link (see [Known problems](#known-problems)).
 | ECG | Off by default; turned on only after accepting the terms (and a date of birth, 22+). Receives each recording from the watch's ECG app, shows the waveform with the watch's own result, exports PDF/CSV, and on Android 16+ can save it to Health Connect medical records. Not a medical device; not yet tried with a real watch ([services/ecg/ECG.md](services/ecg/ECG.md)) | The Watch3's ECG app works with it after a factory reset set up through Watch Bridge (it switched itself off when an earlier setup reported a non-Samsung vendor); the watch connects and asks for the phone app, a first recording is still to come |
 | Blood pressure (beta) | Off by default, behind its own terms (22+). Calibration with your own upper-arm cuff (3 rounds, you type the cuff's numbers), readings from the watch's blood-pressure app, and Health Connect blood-pressure records if you turn that on. Not a medical device ([services/bp/BP.md](services/bp/BP.md)) | Beta, untested: written from Samsung's phone app; no calibration has been done through it yet |
 | Cycle tracking (beta) | Off by default. The watch's Women's Health with your periods kept in Health Connect (shared with cycle apps that use it); Watch Bridge estimates only the next periods (average of your recent cycles, 28 days to start), no fertile window or ovulation. Asks for your last period start when there is none ([services/health/CYCLE.md](services/health/CYCLE.md)) | Works on the Watch3: with one period start entered on the phone, Women's Health shows the next period, and "period started" on the watch reaches Health Connect. Logging flow or symptoms on the watch not tested yet |
-| Watch faces and apps | See the watch's faces, switch between them, reorder them and remove ones you installed; the last list stays visible while the watch is away ([services/hostmanager/WATCHFACES.md](services/hostmanager/WATCHFACES.md)). Experimental: install a `.tpk`/`.wgt` file you already have (main screen, or open or share the file with Watch Bridge); the watch accepts files with their original Galaxy Store signature ([services/packages/INSTALL.md](services/packages/INSTALL.md)) | Listing, switching, "Edit on phone" and installing work (a 2017 Galaxy Store face installed); reordering and removing not tried |
+| Watch faces and apps | See the watch's faces, switch between them, reorder them and remove ones you installed; the last list stays visible while the watch is away ([services/hostmanager/WATCHFACES.md](services/hostmanager/WATCHFACES.md)). Experimental: install a `.tpk`/`.wgt` file you already have (main screen, or open or share the file with Watch Bridge); the watch accepts files with their original Galaxy Store signature ([services/packages/INSTALL.md](services/packages/INSTALL.md)) | Listing, switching, reordering, "Edit on phone" and installing work (a 2017 Galaxy Store face installed); removing not tried |
 | Reminders | Off by default. Kept in [Tasks.org](https://tasks.org) 15.12 or later (offered for install when turned on; reminders kept in OpenTasks by earlier versions are copied over once): title, done, due time, repeat and check list both ways ([services/reminder/REMINDER.md](services/reminder/REMINDER.md)) | Works with the Watch3 now that Watch Bridge reports vendor "samsung" (the default): a reminder created on the watch arrived with its due time (in OpenTasks, before the move to Tasks.org). The other directions were tested on the emulator against OpenTasks; against Tasks.org only the copy is tested so far |
 | Other | Find my phone, alarms | Find my phone works; alarms show and dismiss from the watch, which offers no snooze |
 
@@ -614,6 +614,16 @@ What the app reads, where it goes and which servers it contacts:
 
 To report a security vulnerability, see [SECURITY.md](SECURITY.md). Please
 don't open a public issue for it.
+
+## AI use
+
+Watch Bridge was developed with heavy use of AI: most of the code, the protocol
+analysis and the documentation were written with Anthropic's Claude (Claude
+Code), under the maintainer's direction. The maintainer sets the goals and
+decisions and tests each build on a real Galaxy Watch3 and phone; reports from
+those tests drive the fixes. Commits Claude co-wrote are marked in the git
+history (`Co-Authored-By: Claude`). Everything is open source, so anyone can
+review it.
 
 ## License
 
