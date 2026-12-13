@@ -35,9 +35,37 @@ IPV4 = re.compile(r"\b(?!127\.|0\.)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\b"
 LOGCAT_PREFIX = re.compile(r"^(\d\d-\d\d \d\d:\d\d:\d\d\.\d+\s+\d+\s+\d+\s+[VDIWEF]\s)")
 
 
+# As Redactor.PROTOCOL_KEYS / IDENT: "key":"value" in a log line keeps only protocol identifiers.
+PROTOCOL_KEYS = {
+    "msgId", "identifier", "action", "message", "type", "result", "status", "reason", "cmd", "command",
+    "capability_type", "message_type", "sender", "receiver", "version", "message_version", "protocol_version",
+    "call_state_change", "call_control_command", "general_command", "transfer_state", "value", "data_type", "mode"}
+IDENT = re.compile(r"[A-Za-z][A-Za-z0-9_.\-]{0,63}")
+JSON_STRING = re.compile(r'"((?:[^"\\]|\\.)*)("(\s*:)?|$)')
+
+
+def _json_text(s: str) -> str:
+    if '{"' not in s:
+        return s
+    out, pos, key = [], 0, None
+    for g in JSON_STRING.finditer(s):
+        out.append(s[pos:g.start()])
+        pos = g.end()
+        if g.group(3) is not None:
+            key = g.group(1)
+            out.append(g.group(0))
+        elif key in PROTOCOL_KEYS and IDENT.fullmatch(g.group(1)):
+            out.append(g.group(0))
+        else:
+            out.append('"<text %d>' % len(g.group(1)) + g.group(2))
+    out.append(s[pos:])
+    return "".join(out)
+
+
 def redact_line(line: str) -> str:
     m = LOGCAT_PREFIX.match(line)
     head, rest = (m.group(1), line[m.end():]) if m else ("", line)
+    rest = _json_text(rest)
     rest = MAC.sub(lambda g: g.group(1) + ":xx:xx:xx", rest)
     rest = EMAIL.sub("<email>", rest)
     rest = WSM_ID.sub(lambda g: g.group(1) + ".identity.<id>", rest)

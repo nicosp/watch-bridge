@@ -19,6 +19,9 @@ import org.json.JSONObject;
  * Logs (redactLine): the same rules as capture/redact-diagnostics.py: Bluetooth/MAC addresses keep
  * their vendor half, e-mail addresses, phone numbers (7+ digits), IPv4 addresses (except 127.x and 0.x)
  * and Samsung WSM identity fingerprints are masked; logcat's own date/time/pid/tid columns are kept.
+ * On a line holding JSON, every quoted value (in lists too, and one cut short at the line's end) becomes
+ * <text N>, as in maskJson: the handled-message log quotes watch messages (event titles, song titles,
+ * quick replies).
  *
  * Watch messages (maskJson): only the structure survives. Field names, booleans and nulls are kept;
  * the values of a few protocol keys are kept when they look like protocol identifiers
@@ -39,6 +42,7 @@ public final class Redactor {
     public static String redactLine(String line) {
         Matcher m = LOGCAT_PREFIX.matcher(line);
         String head = m.find() ? m.group(1) : "", rest = line.substring(head.length());
+        rest = jsonText(rest);
         rest = MAC.matcher(rest).replaceAll("$1:xx:xx:xx");
         rest = EMAIL.matcher(rest).replaceAll("<email>");
         rest = WSM_ID.matcher(rest).replaceAll("$1.identity.<id>");
@@ -47,6 +51,21 @@ public final class Redactor {
         while (p.find()) p.appendReplacement(b, Matcher.quoteReplacement(p.group().replaceAll("\\D", "").length() < 7 ? p.group() : "<number>"));
         p.appendTail(b);
         return head + b;
+    }
+    static final Pattern JSON_STRING = Pattern.compile("\"((?:[^\"\\\\]|\\\\.)*)(\"(\\s*:)?|$)");
+    /** On a line holding JSON ({"), every quoted value (in lists too) becomes <text N>; keys stay, and so do
+     *  the values of protocol keys that look like identifiers. */
+    static String jsonText(String s) {
+        if (!s.contains("{\"")) return s;
+        Matcher m = JSON_STRING.matcher(s); StringBuffer b = new StringBuffer(); String key = null;
+        while (m.find()) {
+            String str = m.group(1);
+            if (m.group(3) != null) { key = str; continue; }                         // a key: kept as it is
+            boolean keep = key != null && PROTOCOL_KEYS.contains(key) && IDENT.matcher(str).matches();
+            if (!keep) m.appendReplacement(b, Matcher.quoteReplacement("\"<text " + str.length() + ">" + m.group(2)));
+        }
+        m.appendTail(b);
+        return b.toString();
     }
     /** A whole text (log or status), line by line. */
     public static String redactText(String text) {

@@ -324,7 +324,8 @@ bDismiss, eventstart, eventend (utils/CommonUtils.java:102-122). The real Watch3
 sends `"snooze"` (0.0.6); the dismiss literal is not seen yet. Only the substring `"dis"` is tested.
 **Non-Samsung phone:** reply success. To dismiss, set the
 `CalendarContract.CalendarAlerts` row to `STATE_DISMISSED` and cancel our own
-notification.
+notification. To snooze, send the same `calendar-action-ind` again later (Watch Bridge: 5
+minutes).
 
 ### 2.13 `calendar-actionupdate-ind` (P→W)
 Sent when Samsung Calendar broadcasts `com.android.calendar.NEED_UPDATE_ACTION`,
@@ -695,7 +696,10 @@ including them is harmless but unnecessary.)
   notifyId = CalendarAlerts._id. **Verified on the emulator**: the broadcast reaches a non-calendar app.
   **On the real Watch3** (0.0.6): the alert reached the watch and was acked; its snooze came back as
   `action` "snooze" (so the literal is "snooze").
-* **action-req (§2.12)**: dismiss → CalendarAlerts row STATE_DISMISSED (verified); snooze → reply only.
+* **action-req (§2.12)**: dismiss → CalendarAlerts row STATE_DISMISSED (verified); snooze → Watch Bridge's
+  own alarm (`SnoozeReceiver`, inexact, 1-minute window) sends the same calendar-action-ind again after
+  5 minutes (AOSP Calendar's default snooze), unless the CalendarAlerts row was dismissed meanwhile. The
+  watch gives no snooze length. The phone calendar app's own notification is not snoozed.
 * **actionupdate-ind (§2.13)**: on a calendar change, any alert we sent that is now dismissed on the
   phone → one calendar-actionupdate-ind (not yet exercised on the emulator).
 * WATCHUID inclusion rule (always when mapped) is INFERRED; Samsung's exact rule is in the UidMatching

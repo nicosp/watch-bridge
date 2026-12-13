@@ -153,6 +153,7 @@
 
         <receiver android:name=".app.FindPhoneRinger$FoundItReceiver" android:exported="false"/>
 
+        <receiver android:name=".app.CalendarBridge$SnoozeReceiver" android:exported="false"/>
         <receiver android:name=".app.CalendarBridge$ReminderReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.EVENT_REMINDER"/>

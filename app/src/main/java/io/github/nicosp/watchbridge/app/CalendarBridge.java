@@ -1,6 +1,8 @@
 package io.github.nicosp.watchbridge.app;
 
 import android.Manifest;
+import android.app.AlarmManager;
+import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.ContentProviderOperation;
 import android.content.ContentProviderResult;
@@ -250,22 +252,63 @@ final class CalendarBridge {
                 synchronized (CalendarBridge.class) {
                     Long last = recentAlert.get(eventId); long now = System.currentTimeMillis();
                     if (last != null && now - last < 1000) continue;         // Samsung drops repeats within 1 s
-                    recentAlert.put(eventId, now); sentAlerts.put(alertId, eventId);
+                    recentAlert.put(eventId, now);
                 }
-                CalendarCodec.Instance in = null;
-                for (CalendarCodec.Instance i : instances(ctx, begin, end)) if (i.eventId == eventId && i.begin == begin) { in = i; break; }
-                if (in == null) { Log.d(TAG, "reminder for hidden/unknown event " + eventId); continue; }
-                String vcs = CalendarCodec.vcs(in, false, TimeZone.getDefault());   // no VALARM in alerts
-                Log.i(TAG, "reminder fired: event " + eventId + " -> watch");
-                send(CalendarCodec.actionInd(eventId, (int) alertId, vcs));
+                sendAlert(ctx, alertId, eventId, begin, end, "reminder fired");
             }
         } catch (SecurityException e) { Log.w(TAG, "reminder: needs calendar permission"); }
     }
 
-    /** The watch dismissed (or snoozed) the alert: mark it dismissed so the phone stops alerting too. */
+    /** calendar-action-ind for one instance (vcs without VALARM), if the event is still there and visible. */
+    private static void sendAlert(Context ctx, long alertId, long eventId, long begin, long end, String why) {
+        CalendarCodec.Instance in = null;
+        for (CalendarCodec.Instance i : instances(ctx, begin, end)) if (i.eventId == eventId && i.begin == begin) { in = i; break; }
+        if (in == null) { Log.d(TAG, why + ": hidden/unknown event " + eventId); return; }
+        String vcs = CalendarCodec.vcs(in, false, TimeZone.getDefault());   // no VALARM in alerts
+        synchronized (CalendarBridge.class) { sentAlerts.put(alertId, eventId); }
+        Log.i(TAG, why + ": event " + eventId + " -> watch");
+        send(CalendarCodec.actionInd(eventId, (int) alertId, vcs));
+    }
+
+    /** Snooze from the watch. Samsung hands it to Samsung Calendar; elsewhere Watch Bridge alerts the watch
+     *  again itself after SNOOZE_MS (AOSP Calendar's default snooze). Inexact alarm (no exact-alarm
+     *  permission): it can come a little late. The phone's own calendar notification is left alone. */
+    static final long SNOOZE_MS = 5 * 60_000L;
+    private static final String EXTRA_ALERT = "alert", EXTRA_EVENT = "event", EXTRA_BEGIN = "begin", EXTRA_END = "end";
+
+    private static void snooze(Context ctx, long eventId, int notifyId) {
+        long begin, end;
+        try (Cursor c = ctx.getContentResolver().query(CalendarContract.CalendarAlerts.CONTENT_URI,
+                new String[]{ CalendarContract.CalendarAlerts.BEGIN, CalendarContract.CalendarAlerts.END },
+                CalendarContract.CalendarAlerts._ID + "=?", new String[]{ Integer.toString(notifyId) }, null)) {
+            if (c == null || !c.moveToFirst()) { Log.i(TAG, "watch snoozed event " + eventId + ": alert " + notifyId + " is gone"); return; }
+            begin = c.getLong(0); end = c.getLong(1);
+        } catch (Exception e) { Log.w(TAG, "snooze: " + e); return; }
+        Intent i = new Intent(ctx, SnoozeReceiver.class).putExtra(EXTRA_ALERT, (long) notifyId).putExtra(EXTRA_EVENT, eventId)
+            .putExtra(EXTRA_BEGIN, begin).putExtra(EXTRA_END, end);
+        PendingIntent pi = PendingIntent.getBroadcast(ctx, notifyId, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        AlarmManager am = ctx.getSystemService(AlarmManager.class);
+        if (am == null) return;
+        am.setWindow(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + SNOOZE_MS, 60_000L, pi);
+        Log.i(TAG, "watch snoozed event " + eventId + ": alerting the watch again in " + SNOOZE_MS / 60_000 + " min");
+    }
+
+    /** The snooze ran out: alert the watch again, unless the alert was dismissed on the phone meanwhile. */
+    static void onSnoozeOver(Context ctx, long alertId, long eventId, long begin, long end) {
+        if (!Features.enabled(ctx, WatchRouter.P_CALENDAR)) return;
+        try (Cursor c = ctx.getContentResolver().query(CalendarContract.CalendarAlerts.CONTENT_URI, new String[]{ CalendarContract.CalendarAlerts.STATE },
+                CalendarContract.CalendarAlerts._ID + "=?", new String[]{ Long.toString(alertId) }, null)) {
+            if (c != null && c.moveToFirst() && c.getInt(0) == CalendarContract.CalendarAlerts.STATE_DISMISSED) {
+                Log.i(TAG, "snooze over: event " + eventId + " was dismissed on the phone"); return;
+            }
+            sendAlert(ctx, alertId, eventId, begin, end, "snooze over");
+        } catch (SecurityException e) { Log.w(TAG, "snooze over: needs calendar permission"); }
+    }
+
+    /** The watch dismissed the alert: mark it dismissed so the phone stops alerting too. Or snoozed it. */
     static void alertAction(Context ctx, long eventId, int notifyId, boolean dismiss) {
         synchronized (CalendarBridge.class) { sentAlerts.remove((long) notifyId); }
-        if (!dismiss) { Log.i(TAG, "watch snoozed event " + eventId + " (no phone-side snooze on non-Samsung)"); return; }
+        if (!dismiss) { snooze(ctx, eventId, notifyId); return; }
         try {
             ContentValues v = new ContentValues();
             v.put(CalendarContract.CalendarAlerts.STATE, CalendarContract.CalendarAlerts.STATE_DISMISSED);
@@ -299,6 +342,17 @@ final class CalendarBridge {
             if (t < 0) return;
             final long at = t; PendingResult pr = goAsync();
             new Thread(() -> { try { onReminder(ctx.getApplicationContext(), at); } finally { pr.finish(); } }).start();
+        }
+    }
+
+    /** Our own alarm for a snoozed alert (not exported). */
+    public static final class SnoozeReceiver extends BroadcastReceiver {
+        @Override public void onReceive(Context ctx, Intent i) {
+            long alert = i.getLongExtra(EXTRA_ALERT, -1), event = i.getLongExtra(EXTRA_EVENT, -1);
+            long begin = i.getLongExtra(EXTRA_BEGIN, -1), end = i.getLongExtra(EXTRA_END, -1);
+            if (alert < 0 || event < 0) return;
+            PendingResult pr = goAsync();
+            new Thread(() -> { try { onSnoozeOver(ctx.getApplicationContext(), alert, event, begin, end); } finally { pr.finish(); } }).start();
         }
     }
 }

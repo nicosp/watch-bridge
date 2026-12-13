@@ -19,6 +19,16 @@ public class RedactorTests extends Checks {
         ok("logcat columns kept (date, time, pid, tid are not phone numbers)",
             Redactor.redactLine("11-23 18:34:53.891  4322  4341 I SAP     : to +306941234567")
                 .equals("11-23 18:34:53.891  4322  4341 I SAP     : to <number>"));
+        ok("JSON text values in a log line masked, protocol identifiers kept",
+            Redactor.redactLine("I WatchActions: watch calendar edit: {\"msgId\":\"calendar-gearchange-req\",\"count\":1,\"list\":[{\"SUMMARY\":\"Dentist\",\"ALLDAY\":\"0\"}]}")
+                .equals("I WatchActions: watch calendar edit: {\"msgId\":\"calendar-gearchange-req\",\"count\":1,\"list\":[{\"SUMMARY\":\"<text 7>\",\"ALLDAY\":\"<text 1>\"}]}"));
+        ok("JSON text cut short at the end of the line masked, escapes counted",
+            Redactor.redactLine("music {\"msgId\":\"music-mediachanged-req\",\"title\":\"A \\\"B\\\" C…")
+                .equals("music {\"msgId\":\"music-mediachanged-req\",\"title\":\"<text 10>"));
+        ok("JSON text values in lists masked too",
+            Redactor.redactLine("x {\"msgId\":\"mgr_text_template_update_req\",\"quick_response\":[\"On my way\",\"Call you later\"]}")
+                .equals("x {\"msgId\":\"mgr_text_template_update_req\",\"quick_response\":[\"<text 9>\",\"<text 14>\"]}"));
+        ok("quotes on a line without JSON kept", Redactor.redactLine("open \"settings\" failed").equals("open \"settings\" failed"));
         ok("text: every line", Redactor.redactText("a 34:14:5F:00:11:22\nb x@y.org").equals("a 34:14:5F:xx:xx:xx\nb <email>"));
 
         System.out.println("Watch messages (structure only):");
