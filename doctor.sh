@@ -34,7 +34,9 @@ else bad "android.jar" "sdkmanager \"platforms;$PLATFORM_VERSION\" (SDK at $SDK;
 if [ -z "$JSON_JAR" ] && [ $FIX = 1 ]; then
   mkdir -p "$PRIVATE/tools"; f="$PRIVATE/tools/json-$JSON_JAR_VERSION.jar"
   echo "  fetching org.json $JSON_JAR_VERSION from Maven Central..."
-  if curl -fsSL -o "$f.part" "https://repo1.maven.org/maven2/org/json/json/$JSON_JAR_VERSION/json-$JSON_JAR_VERSION.jar" \
+  # retries any error: Maven Central once answered 404 for a moment (CI, 2026-12-13); the checksum
+  # below still has to match
+  if curl -fsSL --retry 3 --retry-all-errors --retry-delay 5 -o "$f.part" "https://repo1.maven.org/maven2/org/json/json/$JSON_JAR_VERSION/json-$JSON_JAR_VERSION.jar" \
      && echo "$JSON_JAR_SHA256  $f.part" | sha256sum -c --quiet; then
     mv "$f.part" "$f"; JSON_JAR="$f"
   else rm -f "$f.part"; echo "  download failed or checksum mismatch"; fi
