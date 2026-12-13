@@ -149,6 +149,16 @@ public class HostManagerTests extends Checks {
             && Integer.valueOf(0).equals(fp.get("reason")) && MAC.equals(fp.get("deviceid")) && fp.length() == 3);
         ok("not secure (as the other host-manager settings)", !fw.findWatchStart(180).get(0).secure && !fw.findWatchStop().get(0).secure);
 
+        System.out.println("Store \"Show on phone\" (mgr_install_host_app_req):");
+        ok("GearApps://Watch -> Galaxy Store's watch faces", "samsungapps://GearMain/6".equals(HostManagerSession.storeLink("GearApps://Watch")));
+        ok("GearApps://App -> Galaxy Store's watch apps", "samsungapps://GearMain/0".equals(HostManagerSession.storeLink("GearApps://App")));
+        ok("market:// and samsungapps:// stay as they are", "market://details?id=com.example.app".equals(HostManagerSession.storeLink("market://details?id=com.example.app"))
+            && "samsungapps://ProductDetail/com.example.app".equals(HostManagerSession.storeLink("samsungapps://ProductDetail/com.example.app")));
+        ok("other links and none: nothing to open", HostManagerSession.storeLink("intent://x") == null && HostManagerSession.storeLink("http://example.com") == null && HostManagerSession.storeLink(null) == null);
+        Rec st = new Rec(); WatchRouter wst = new WatchRouter(st, st); wst.onServiceConnected(WatchRouter.P_HOSTMANAGER); int bst = st.sent.size();
+        wst.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_install_host_app_req\",\"pkg_name\":\"com.samsung.gearstore\",\"download_type\":\"gear\",\"deeplink_url\":\"GearApps://App\"}"));
+        ok("the watch gets mgr_install_host_app_res result true", st.sent.size() == bst + 1 && st.sent.get(bst).contains("\"mgr_install_host_app_res\"") && st.sent.get(bst).contains("\"result\":\"true\""));
+
         System.out.println("First-time setup of a new watch (OOBE.md §7):");
         String fresh = "{\"msgId\":\"mgr_watch_info_res\",\"model_name\":\"SM-R840\",\"android_version\":\"5.5.0.2\",\"is_initialed_watch\":true,\"sync_required\":1,\"isReactivationlocked\":false}";
         Rec n0 = new Rec(); WatchRouter wn0 = new WatchRouter(n0, n0); wn0.onServiceConnected(WatchRouter.P_HOSTMANAGER); int b0 = n0.sent.size();

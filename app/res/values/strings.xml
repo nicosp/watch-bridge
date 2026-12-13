@@ -59,6 +59,8 @@
     <string name="status_reset_watch_set_up">Set up</string>
     <string name="reset_watch_title">Set up this watch?</string>
     <string name="reset_watch_message">Watch Bridge runs the watch\'s first-time setup with this phone. You confirm once more at the end, where you accept the watch\'s terms of use.\n\nIf the watch was set up before, its watch faces, apps and settings from then are not brought back.\n\nA watch with Reactivation Lock on can\'t be set up (that needs Samsung\'s servers); Watch Bridge then stops without changing anything.</string>
+    <string name="store_not_available_title">The watch asked to open Galaxy Store</string>
+    <string name="store_not_available_text">Galaxy Store isn\'t available on this phone. Install apps from the Store on the watch itself.</string>
     <string name="status_new_watch_ready">The new watch is ready to finish setup</string>
     <string name="status_new_watch_setting_up">Setting up the new watch…</string>
     <string name="status_connected">Connected to %1$s</string>

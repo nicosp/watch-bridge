@@ -1,7 +1,10 @@
 package io.github.nicosp.watchbridge.app;
 
 import android.bluetooth.BluetoothAdapter;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
 import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
 import android.os.BatteryManager;
@@ -9,7 +12,9 @@ import android.os.Build;
 import android.provider.Settings;
 import android.text.format.DateFormat;
 import android.util.DisplayMetrics;
+import android.util.Log;
 
+import io.github.nicosp.watchbridge.R;
 import io.github.nicosp.watchbridge.services.EcgProtocol;
 import io.github.nicosp.watchbridge.services.HostManagerSession;
 
@@ -50,6 +55,20 @@ final class AndroidHost implements HostManagerSession.Host {
     @Override public int packageVersion(String pkg) {
         if (EcgProtocol.Phone.PACKAGE.equals(pkg) && (EcgConsent.active(ctx) || BpConsent.active(ctx))) return EcgProtocol.Phone.APP_VERSION_CODE;
         try { return (int) ctx.getPackageManager().getPackageInfo(pkg, 0).getLongVersionCode(); } catch (Exception e) { return -1; }
+    }
+    /** The watch's Store "Show on phone": open the link where the phone has an app for it (Galaxy Store
+     *  for its own links, any store or browser for market:// and https://); otherwise say why not. */
+    @Override public void openStore(String link) {
+        if (link != null) {
+            try {
+                ctx.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                Log.i("WatchStore", "watch store: opened " + link); return;
+            } catch (ActivityNotFoundException e) { /* no app for it: say so below */ }
+            catch (Exception e) { Log.w("WatchStore", "watch store: " + e.getMessage()); }
+        }
+        Log.i("WatchStore", "watch store: nothing on the phone opens " + link);
+        Notify.post(ctx, ctx.getString(R.string.store_not_available_title),
+            ctx.getString(R.string.store_not_available_text));
     }
     @Override public int autoTime() { return Settings.Global.getInt(ctx.getContentResolver(), Settings.Global.AUTO_TIME, 1); }
     @Override public int batteryPercent() { BatteryManager b = ctx.getSystemService(BatteryManager.class); return b == null ? 0 : b.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY); }

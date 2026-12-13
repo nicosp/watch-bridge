@@ -56,8 +56,14 @@ Phone (host manager)                                          Watch
 `mgr_wapps_uninstall_req` stays in `HostManagerSession.FORBIDDEN`: the only way it is sent is
 removing a watch face the user installed, from the Watch faces screen after a confirmation
 (`HostManagerSession.removeFace`, ../hostmanager/WATCHFACES.md). Apps are never uninstalled. Watch-initiated store
-requests (`mgr_install_host_app_req`, `mgr_companion_apk_download_req`,
-`mgr_master_app_deeplink_req`) are ignored. `mgr_watchface_install_req` is a different thing:
+requests `mgr_companion_apk_download_req` and `mgr_master_app_deeplink_req` are ignored.
+`mgr_install_host_app_req` is the Store's "Show on phone" (`CompanionAppManager.handleInstallHostAppRequest`):
+`GearApps://Watch` and other `GearApps://` links open Galaxy Store's watch section
+(`samsungapps://GearMain/6` and `/0`, as Samsung's `openGalaxyAppStoreFromGearStore`),
+`samsungapps://`, `market://` and `https://` links open as they are, and when nothing on the phone
+opens the link (Galaxy Store comes only on Samsung phones) a notification says to use the Store on
+the watch. Samsung's web store for other phones lives inside Galaxy Wearable and isn't rebuilt.
+The watch always gets `mgr_install_host_app_res {result:"true"}`, as from Samsung. `mgr_watchface_install_req` is a different thing:
 it adds a configured instance of an already installed face (ClockDataJsonMessenger.java:767-777).
 
 ### Per model

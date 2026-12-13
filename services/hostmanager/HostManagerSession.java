@@ -44,6 +44,9 @@ public final class HostManagerSession {
         /** Smart relay ("open on phone" by picking the phone up, services/context/CONTEXT.md): offered, and turned on. */
         default boolean smartRelaySupported() { return false; }
         default boolean smartRelayOn() { return false; }
+        /** The watch's Store asked to show a store page on the phone (mgr_install_host_app_req): link is
+         *  storeLink's answer, null when there is nothing the phone could open. */
+        default void openStore(String link) {}
     }
     /** One outgoing message. */
     public static final class Out { public final String json; public final boolean secure;
@@ -258,6 +261,9 @@ public final class HostManagerSession {
                 String pkg = o.optString("packagename"); int v = pkg.isEmpty() ? -1 : host.packageVersion(pkg);
                 out.add(msg(false, "mgr_validate_hostpackage_res", "installed", v >= 0, "versioncode", v, "packagename", pkg)); break;
             }
+            case "mgr_install_host_app_req":                             // the watch's Store: "Show on phone"
+                host.openStore(storeLink(o.optString("deeplink_url", null)));
+                out.add(msg(false, "mgr_install_host_app_res", "result", "true")); break;   // as Samsung, whatever happened on the phone
             case "mgr_systemtime_req": { long now = System.currentTimeMillis(); out.add(msg(false, "mgr_systemtime_res", "t1", o.optLong("t1"), "t2", now, "t3", System.currentTimeMillis())); break; }
             case "mgr_time_req": {
                 long t2 = System.currentTimeMillis(); long[] ntp = host.ntp();
@@ -540,6 +546,22 @@ public final class HostManagerSession {
             out.add(new Out(o.toString(), false));
         } catch (Exception e) { throw new RuntimeException(e); }
         return out;
+    }
+
+    /**
+     * The phone link for a watch Store request (CompanionAppManager.handleInstallHostAppRequest):
+     * GearApps://Watch (watch faces) and other GearApps:// links become Galaxy Store's watch section,
+     * as Samsung's openGalaxyAppStoreFromGearStore does; samsungapps://, market:// and https:// links
+     * stay as they are. Anything else: null.
+     */
+    public static String storeLink(String deeplink) {
+        if (deeplink == null || deeplink.isEmpty()) return null;
+        String lower = deeplink.toLowerCase(Locale.ROOT);
+        if (lower.startsWith("gearapps://")) {
+            String[] parts = deeplink.split("/");
+            return "Watch".equalsIgnoreCase(parts[parts.length - 1]) ? "samsungapps://GearMain/6" : "samsungapps://GearMain/0";
+        }
+        return lower.startsWith("samsungapps://") || lower.startsWith("market://") || lower.startsWith("https://") ? deeplink : null;
     }
 
     private Out ready() { readySent = true; state = State.WAIT_READY; return msg(false, "mgr_wearable_ready_for_restore_req"); }
