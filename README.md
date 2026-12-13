@@ -204,7 +204,8 @@ Samsung's library, `libwsm2.so`, is needed only:
   model, and Samsung doesn't publish it per firmware. Watches on Tizen 5.5
   (Galaxy Watch, Watch Active, Active2, Watch3) very likely all speak 4.1. The
   Gear S2 (last Tizen 2.3.2), Gear S3 and Gear Sport (last Tizen 4.0) are
-  unknown (FINDINGS §65). The app asks for the library when such a watch
+  unknown. The Gear S (SM-R750, not supported) on its 2014 firmware speaks SAP
+  518, so v1 does occur on real watches (FINDINGS §65). The app asks for the library when such a watch
   connects.
 - if you turn off **Use the open-source WSM** in Developer options, to use
   Samsung's implementation instead. The switch applies from the next connection.
