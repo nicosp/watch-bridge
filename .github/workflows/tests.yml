@@ -37,12 +37,14 @@ jobs:
         id: sdk
         run: |
           . ./env.sh
-          { echo "key=sdk-${{ runner.os }}-build-tools-$BUILD_TOOLS_VERSION-$PLATFORM_VERSION-ndk-$NDK_VERSION"
+          # Only the NDK: the runner image ships the pinned build-tools and platform (owned by root,
+          # so restoring over them fails, and with them the whole cache)
+          { echo "key=ndk-${{ runner.os }}-$NDK_VERSION"
             echo "paths<<EOF"
-            echo "$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION"; echo "$ANDROID_HOME/platforms/$PLATFORM_VERSION"; echo "$ANDROID_HOME/ndk/$NDK_VERSION"
+            echo "$ANDROID_HOME/ndk/$NDK_VERSION"
             echo "EOF"
             echo "system_image=$ANDROID_HOME/system-images/android-33/google_apis/x86_64"; } >> "$GITHUB_OUTPUT"
-      - name: Cache those SDK packages
+      - name: Cache the pinned NDK
         uses: actions/cache@v6
         with:
           path: ${{ steps.sdk.outputs.paths }}
@@ -137,12 +139,14 @@ jobs:
         id: sdk
         run: |
           . ./env.sh
-          { echo "key=sdk-${{ runner.os }}-build-tools-$BUILD_TOOLS_VERSION-$PLATFORM_VERSION-ndk-$NDK_VERSION"
+          # Only the NDK: the runner image ships the pinned build-tools and platform (owned by root,
+          # so restoring over them fails, and with them the whole cache)
+          { echo "key=ndk-${{ runner.os }}-$NDK_VERSION"
             echo "paths<<EOF"
-            echo "$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION"; echo "$ANDROID_HOME/platforms/$PLATFORM_VERSION"; echo "$ANDROID_HOME/ndk/$NDK_VERSION"
+            echo "$ANDROID_HOME/ndk/$NDK_VERSION"
             echo "EOF"
             echo "system_image=$ANDROID_HOME/system-images/android-33/google_apis/x86_64"; } >> "$GITHUB_OUTPUT"
-      - name: Cache those SDK packages
+      - name: Cache the pinned NDK
         uses: actions/cache@v6
         with:
           path: ${{ steps.sdk.outputs.paths }}
