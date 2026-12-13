@@ -89,13 +89,19 @@ other Tizen watches were compared with it (`FINDINGS.md` §63–§64):
   plugins declare exactly the services and channels the Watch3 plugin declares,
   and every message Watch Bridge sends exists in them.
 
-| Watch | Year | Samsung plugin | Expected support | Confirmed on a real watch |
-|---|---|---|---|---|
-| Galaxy Watch3 | 2020 | Galaxy Watch3 Plugin (`gearnplugin`) | Reference model | SM-R850, firmware R850XXU1DWK2, December 2026 (Features below) |
-| Galaxy Watch Active2 | 2019 | Watch Active2 Plugin (`gearrplugin`) | Same as Watch3: same code, different package name | Not yet |
-| Galaxy Watch Active | 2019 | Watch Active Plugin (`gearpplugin`) | Same services and messages | Not yet |
-| Galaxy Watch | 2018 | Galaxy Watch Plugin (`geargplugin`) | Same services and messages | Not yet |
-| Gear S2, S3, Sport | 2015–2017 | Gear S Plugin (`gearoplugin`) | Very likely: lacks only Bixby and stickers, which Watch Bridge doesn't implement; older watch firmware is untested | Not yet |
+| Watch | Models | Year | Samsung plugin | Expected support | Confirmed on a real watch |
+|---|---|---|---|---|---|
+| Galaxy Watch3 | SM-R840, SM-R850; LTE SM-R845, SM-R855 | 2020 | Galaxy Watch3 Plugin (`gearnplugin`) | Reference model | SM-R850, firmware R850XXU1DWK2, December 2026 (Features below) |
+| Galaxy Watch Active2 | SM-R820, SM-R830; LTE SM-R825, SM-R835 | 2019 | Watch Active2 Plugin (`gearrplugin`) | Same as Watch3: same code, different package name | Not yet |
+| Galaxy Watch Active | SM-R500 | 2019 | Watch Active Plugin (`gearpplugin`) | Same services and messages | Not yet |
+| Galaxy Watch | SM-R800, SM-R810; LTE SM-R805, SM-R815 | 2018 | Galaxy Watch Plugin (`geargplugin`) | Same services and messages | Not yet |
+| Gear Sport | SM-R600 | 2017 | Gear S Plugin (`gearoplugin`) | Very likely: lacks only Bixby and stickers, which Watch Bridge doesn't implement; older watch firmware is untested | Not yet |
+| Gear S3 frontier, classic | SM-R760, SM-R770; LTE SM-R765, SM-R775 | 2016 | Gear S Plugin (`gearoplugin`) | As Gear Sport | Not yet |
+| Gear S2, S2 classic | SM-R720, SM-R732; 3G SM-R730, SM-R735 | 2015 | Gear S Plugin (`gearoplugin`) | As Gear Sport | Not yet |
+
+Letters after the model number (SM-R850**F**, SM-R765**V**) mark the region or carrier and
+don't change support. Not covered: the Gear S (SM-R750, 2014), Gear Fit2 and Fit2 Pro
+(SM-R360, SM-R365), and the Galaxy Watch4 (SM-R860 to SM-R890) and later, which run Wear OS.
 
 Only the Galaxy Watch3 has been tried on a real watch (one watch, FINDINGS.md §71);
 the others are expected from the code. **Have one of the others?** Even "it
