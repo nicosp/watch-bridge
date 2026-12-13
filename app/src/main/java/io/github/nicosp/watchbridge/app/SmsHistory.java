@@ -76,7 +76,22 @@ final class SmsHistory {
         p(c).edit().remove(LAST).remove(SYNCED_PREF).apply();
         queuedUpTo = 0;
         synchronized (SYNCED) { SYNCED.clear(); }
-        if (attached) ready(c);
+        if (!attached) return;
+        // The watch drops texts older than the InitialSyncTimeInd of the handshake, which was sent while
+        // history was off: move it back first (Samsung sends it only on attach; untested whether the watch
+        // takes it mid-session; reconnecting sends it anyway).
+        Context app = c.getApplicationContext();
+        WORK.execute(() -> {                                             // same worker as the texts, so it goes first
+            ServiceChannel ch = WatchService.messagesChannel();
+            if (ch != null) ch.send(MessagesCodec.initialSyncTime(initialSyncTime(app)));
+        });
+        ready(c);
+    }
+
+    /** The InitialSyncTimeInd to send: the first attach, or the start of the history window when on. */
+    static long initialSyncTime(Context c) {
+        long t = SmsBridge.initialSyncTime(c);
+        return on(c) ? Math.min(t, since()) : t;
     }
     static void turnedOff() { stopObserver(); }
 

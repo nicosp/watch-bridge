@@ -118,8 +118,7 @@ final class WatchActions implements WatchRouter.Actions {
     @Override public void messagesAttached(List<String> f) { SmsBridge.features.clear(); SmsBridge.features.addAll(f); handled("messages: watch features " + f); }
     @Override public boolean messagesFeature(String f) { return SmsBridge.features.contains(f); }
     @Override public long messagesInitialSyncTime() {
-        long t = SmsBridge.initialSyncTime(ctx);
-        return SmsHistory.on(ctx) ? Math.min(t, SmsHistory.since()) : t;   // the watch may skip texts older than this
+        return SmsHistory.initialSyncTime(ctx);                            // the watch skips texts older than this
     }
     @Override public void messagesReady() { SmsHistory.ready(ctx); }
     @Override public void smsReadOnWatch(List<Long> ids) { SmsHistory.readOnWatch(ctx, ids); }
