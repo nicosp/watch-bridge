@@ -20,6 +20,16 @@ interoperability. This project is not affiliated with or endorsed by Samsung.
 > [Safety](#safety) before connecting a watch you care about. To install it, see
 > [Using it with a watch](#using-it-with-a-watch).
 
+## AI use
+
+Watch Bridge was developed with heavy use of AI: most of the code, the protocol
+analysis and the documentation were written with Anthropic's Claude (Claude
+Code), under the maintainer's direction. The maintainer sets the goals and
+decisions and tests each build on a real Galaxy Watch3 and phone; reports from
+those tests drive the fixes. Commits Claude co-wrote are marked in the git
+history (`Co-Authored-By: Claude`). Everything is open source, so anyone can
+review it.
+
 ## Supported phones
 
 Android 13 or later. Nearly all watches log in with Watch Bridge's own
@@ -614,16 +624,6 @@ What the app reads, where it goes and which servers it contacts:
 
 To report a security vulnerability, see [SECURITY.md](SECURITY.md). Please
 don't open a public issue for it.
-
-## AI use
-
-Watch Bridge was developed with heavy use of AI: most of the code, the protocol
-analysis and the documentation were written with Anthropic's Claude (Claude
-Code), under the maintainer's direction. The maintainer sets the goals and
-decisions and tests each build on a real Galaxy Watch3 and phone; reports from
-those tests drive the fixes. Commits Claude co-wrote are marked in the git
-history (`Co-Authored-By: Claude`). Everything is open source, so anyone can
-review it.
 
 ## License
 
