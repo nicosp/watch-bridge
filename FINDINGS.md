@@ -172,7 +172,7 @@ codec guessed integer commands; corrected in §42. Registry: services/SAP-REGIST
 
 ## 16. Medium tier: SAFT file-transfer engine (2026-11-22)
 
-First file-transfer codec, built from Samsung's internal names (OpCode JSON 500–509). Wrong for
+First file-transfer codec, using Samsung's internal names (OpCode JSON 500–509). Wrong for
 the wire; replaced in §52 (services/filetransfer/SAFT-WIRE.md §0 lists what was wrong).
 
 ## 17. Medium tier complete: media transfer glue (2026-11-22)

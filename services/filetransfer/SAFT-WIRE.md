@@ -24,7 +24,7 @@ chunked data, both directions), `app/.../SaftHub.java` (the service connection, 
 101), tested by `SaftEngineTests` and the simulated watch (both directions, terminate). Music,
 gallery and voice memos use it (MUSIC-TRANSFER.md, GALLERY.md, VOICEMEMO.md).
 
-The first codec (`SaftCodec`, `MediaTransfer`, since deleted) was built from Samsung's internal
+The first codec (`SaftCodec`, `MediaTransfer`, since deleted) used Samsung's internal
 names, which differ from what goes on air. Its mistakes, kept because they show which of Samsung's
 names are internal:
 
