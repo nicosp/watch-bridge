@@ -605,6 +605,14 @@ against the audited library on the emulator.
   Gear S2 (every other profile ≥ 1025, i.e. v2). This is Samsung's protocol; nothing to change, but
   worth knowing. (2026-12-10: a real Galaxy Watch3 reports SAP version 1025, so v2; §71. Other
   models are still unmeasured.)
+- (2026-12-13) The cut-off is Samsung's: Samsung Accessory Service's `SASecurityManager` sets
+  WSM protocol 1 below 773 and 2 otherwise. Its constants name the versions: 513 = SAP 2.1,
+  769/770/771 = 3.1/3.2/3.3, 773/774 = 3.5/3.6, 1025 = 4.1 (the highest it supports). On the
+  watch the version is in the firmware: Watch3 R850XXU1DWK2's `libsap.so` (package sap-1.14.1)
+  sets 0x401 in `protocol_handler_v2_new` and in the peer-description packets. So it goes with
+  the firmware, not the model; Samsung publishes no SAP version per firmware or Tizen version.
+  Reading the same place in the last firmware of a Tizen 4.0 watch (Gear S3, Sport) and of the
+  Gear S2 (Tizen 2.3.2) would settle which watches need Samsung's library; not done yet.
 
 ## 66. Version- and model-dependent messages across all Tizen watches (2026-11-23)
 

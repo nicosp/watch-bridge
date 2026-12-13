@@ -31,7 +31,7 @@ FINDINGS §67–§68), and it splits by version:
   v2 watches need no Samsung library. **Use the open-source WSM** in Developer
   options can be turned off to use Samsung's library instead; every connection
   is a fresh login, so the switch applies from the next one.
-- **WSM v1** (older watches) derives its keys through a table of 128 secret values
+- **WSM v1** (watches below SAP 3.5; which ones isn't known yet, see the README) derives its keys through a table of 128 secret values
   that the library decrypts with its white-box AES: a Samsung-wide secret. We
   have not extracted it and won't publish it, so v1 watches always need
   Samsung's library.

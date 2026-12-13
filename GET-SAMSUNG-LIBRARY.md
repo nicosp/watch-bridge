@@ -2,8 +2,9 @@
 
 **Most people don't need this.** Galaxy watches check the phone with Samsung's
 security protocol (WSM) before they connect, and Watch Bridge speaks it itself
-for watches that use WSM v2 (SAP version 773 or later), which is nearly all of
-them; a real Galaxy Watch3 logged in that way. Samsung's own library,
+for watches that use WSM v2 (SAP version 773 or later): a real Galaxy Watch3
+logged in that way, and very likely every watch on Tizen 5.5 does too. For the
+Gear S2, S3 and Sport it isn't known yet (README, "Samsung libraries"). Samsung's own library,
 `libwsm2.so`, is needed only for older watches that use WSM v1 (the app asks for
 it when one connects), or if you turn off **Use the open-source WSM** in
 Developer options. It is then used for that one step only.

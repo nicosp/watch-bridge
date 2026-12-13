@@ -118,7 +118,7 @@ need Android's call audio link (see [Known problems](#known-problems)).
 | Setup | Pair via Android's companion-device "watch" profile; optional first-time setup (OOBE) for a factory-reset watch; "Other watches" (⋮ menu) lists the other paired watches and forgets one (stops reconnecting, removes the companion association, and unpairs it on Android 16+, else in Bluetooth settings). The main screen shows the status and everyday actions; the feature switches are in Settings (the gear at the top) | Works, including setup of a factory-reset watch |
 | Notifications | Forwarding with icons, dismiss sync both ways, actions / quick replies | Forwarding, reply and dismiss sync both ways work; "Show on phone" opens the app on the phone |
 | Calls | Incoming call alerts, answer / reject, call log sync | Alert with the caller's name, call log and calling from the watch work; answering not testable on the emulator. Silencing the ringer and clearing missed calls from the watch work around a system-only permission (ring muted until the call is answered or ends; the dialer's missed-call notification dismissed): not tried yet |
-| Messages | SMS list and reply | Replying to an SMS notification and sending a new SMS from the watch's Messages app work. "Message history on the watch" (off by default; not yet in the Google Play version) sends the phone's texts to the watch's Messages app and keeps read and deleted in step (deleting on the watch leaves the phone's copy): not working yet on the real watch in 0.0.4 (the watch dropped the texts), fixed in 0.0.5, which is not tried yet |
+| Messages | SMS list and reply | Replying to an SMS notification and sending a new SMS from the watch's Messages app work. "Message history on the watch" (off by default; not yet in the Google Play version) sends the phone's texts to the watch's Messages app and keeps read and deleted in step (deleting on the watch leaves the phone's copy): works on the real watch since 0.0.5. Coming from 0.0.4, turn it off and on once (0.0.6) or update past 0.0.6, which sends the history again by itself |
 | Contacts | Encrypted contact sync | Works |
 | Outlook | Not supported. The watch's Outlook app gets your mail from Microsoft's Outlook app on the phone through Samsung's accessory software, which Watch Bridge replaces; Outlook's mail notifications still reach the watch | Shows "install Outlook on the phone" |
 | Calendar | Events, edits from the watch, alerts and reminders | Events and live changes work; edits from the watch and alerts not tried |
@@ -191,11 +191,15 @@ Samsung's own phone app.
 
 Samsung's library, `libwsm2.so`, is needed only:
 
-- for older watches that speak WSM v1 (below SAP version 773; the Watch3 reports
-  1025). v1 depends on a secret table inside Samsung's library, which we haven't
-  extracted and won't publish. Which models those are isn't known yet; probably
-  only the oldest, such as the Gear S2. The app asks for the library when such a
-  watch connects.
+- for older watches that speak WSM v1 (below SAP version 773, SAP 3.5: the same
+  cut-off as Samsung's own phone app; the Watch3 reports 1025, SAP 4.1). v1
+  depends on a secret table inside Samsung's library, which we haven't extracted
+  and won't publish. The SAP version comes with the watch's firmware, not its
+  model, and Samsung doesn't publish it per firmware. Watches on Tizen 5.5
+  (Galaxy Watch, Watch Active, Active2, Watch3) very likely all speak 4.1. The
+  Gear S2 (last Tizen 2.3.2), Gear S3 and Gear Sport (last Tizen 4.0) are
+  unknown (FINDINGS §65). The app asks for the library when such a watch
+  connects.
 - if you turn off **Use the open-source WSM** in Developer options, to use
   Samsung's implementation instead. The switch applies from the next connection.
 
