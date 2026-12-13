@@ -28,8 +28,9 @@ public final class SapService {
      * services/ADD-A-SERVICE.md). Samsung's phone opens these only when it has something to send.
      */
     public long watchOpensMs;
-    /** How long a send waits for the watch to accept the phone's open of this service. */
-    public long openTimeoutMs = SapConnection.OPEN_TIMEOUT_MS;
+    /** How long a send waits for the watch to accept the phone's open of this service (SapConnection.OPEN_TIMEOUT_MS;
+     *  a literal, as capture/decode-frames.sh compiles this file without SapConnection). */
+    public long openTimeoutMs = 8000;
     public final String profile, name;
     public final int role, channelId, qosType, qosRate, qosPriority, payloadType, aspVersion, connTimeout;
 
