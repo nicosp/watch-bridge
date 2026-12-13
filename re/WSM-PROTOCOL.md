@@ -144,6 +144,30 @@ the call sequence `wsmcli` produces (FINDINGS §68); it still needs confirming i
 flow (simulated watch). It matches what was measured before: deterministic, CBC, padding, no
 integrity (§65).
 
+### The watch's side (Gear S, 2014)
+
+Everything above comes from Samsung's phone library, run in both roles. A watch's own library
+was checked against it statically (2026-12-13): `usr/lib/libwsm.so` in the Gear S's October
+2014 firmware R750XXU1ANJ4 (package `samsung-wsm-0.1.0`; the watch announces SAP 518, so v1;
+FINDINGS §65). It is a separate, older build with the same API (`WSM_Server_*`, `WSM_Client_*`,
+`WSM_Reauth_*`, `WSM_encrypt`/`decrypt`, `WSM_createAppKey`, `WSM_getESAPKey`) and no
+`WSM_set_protocol_version`: it speaks v1 only. It calls the system's OpenSSL, so its parameters
+show at the calls:
+
+- **Key pairs:** `EC_KEY_new_by_curve_name(415)`, P-256, public keys written uncompressed
+  (65 bytes); used by the server, client and both re-authentication roles.
+- **Session key:** a derivation with 1000 iterations and a 32-byte output, the parameters of the
+  PBKDF2 above (the helper itself wasn't followed further).
+- **HMAC:** `HMAC(EVP_sha256(), key, 32, …)`, a 32-byte key, as for the handshake MACs.
+- **AppCipher v1:** `WSM_encrypt` zeroes a 32-byte buffer, decrypts the first 16 bytes (the IV)
+  out of the app key with the white-box (`cbc_wb_decrypt_nopadding`), and passes the other 16,
+  still zero, as the key to `AES_set_encrypt_key(…, 128)` and `AES_cbc_encrypt`. So the zero
+  AES key is confirmed in a real watch's code. The library keeps the app key white-box encrypted
+  in memory; that the IV is `AppCipher key[0:16]` is what the phone library's flow shows, not
+  re-measured here.
+
+`T` was not looked at in this library either.
+
 **Weakness:** with a zero AES key, the only secret is the IV. Anyone who knows or guesses one
 16-byte plaintext block of one message on a channel recovers the IV (`IV = D0(C1) ⊕ P1`), and
 can then read and forge every message on that channel. v1 is used only with older watch
@@ -190,5 +214,6 @@ re-auth implements the model that matched the library byte for byte (wsmcli).
   against the library as the watch. Not yet against the library: `JavaWsmCrypto` in the server
   role (implemented and tested Java-to-Java in `JavaWsmCryptoTests`), and re-authentication
   (the library's re-auth server role isn't wrapped for the test).
-- **Confirm AppCipher v1's zero key** in the app's own flow.
+- **AppCipher v1's zero key** is confirmed in a real watch's library (Gear S, 2014, above); still
+  not run in the app's own flow (simulated watch).
 - **A real watch**, per protocol version.

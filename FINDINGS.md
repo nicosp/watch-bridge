@@ -619,6 +619,11 @@ against the audited library on the emulator.
   `SapMessages` reads it; the packet carries the 36-byte unique id that 518 adds). So that
   watch speaks WSM v1 and would need Samsung's library. In that build
   `protocol_handler_v2_new` sets no version; the peer description is the place to read.
+- (2026-12-13) The same firmware's watch-side WSM library (`libwsm.so`, samsung-wsm-0.1.0,
+  v1 only) matches re/WSM-PROTOCOL.md's v1 where it calls OpenSSL: P-256 keys, HMAC-SHA-256
+  with 32-byte keys, and AppCipher v1 as AES-128-CBC with a zero key; its session key takes
+  1000 iterations and 32 bytes, PBKDF2's parameters
+  (re/WSM-PROTOCOL.md, "The watch's side"). The secret table `T` was not touched.
 
 ## 66. Version- and model-dependent messages across all Tizen watches (2026-11-23)
 
