@@ -327,7 +327,10 @@ with `acquainted:true`: the watch's msg-consumer-service (R850XXU1DWK2, the func
 the alert for a new text still comes from its notification. The watch skips a text it already
 has ("Duplicate message!! itemId"). With READ_SMS granted, `respond_message_status` carries the
 sent text's row id again, so the watch can match its own reply to the pushed sent text.
-`InitialSyncTimeInd` is then no later than the start of the 30 days. Not yet tried on a watch.
+`InitialSyncTimeInd` is then no later than the start of the 30 days; turned on while the watch
+is connected, the phone sends `InitialSyncTimeInd` again before the texts. On the real watch
+(0.0.4) texts sent after a handshake with the later time were acked and dropped (FINDINGS §72);
+whether the watch takes `InitialSyncTimeInd` outside the handshake is not known yet.
 
 Read and deleted (with message history on): the phone keeps the ids it sent and whether each was
 read (`SmsHistory`, newest 600). After a change in the SMS store, and on connecting, a text the

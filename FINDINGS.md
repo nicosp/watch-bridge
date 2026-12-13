@@ -1049,8 +1049,9 @@ the user saw:
   from browsers, messaging apps and file managers that declare RECEIVE_SMS, READ_SMS, a
   notification listener or an accessibility service
   ([Google's guidance](https://developers.google.com/android/play-protect/warning-dev-guidance)).
-  Pausing Play Protect or `adb install` gets round it. READ_SMS has since been dropped; the
-  notification listener alone still triggers it. Android then greys out notification access
+  Pausing Play Protect or `adb install` gets round it. READ_SMS was dropped after this and came
+  back in 0.0.4 for message history (GitHub build only); the notification listener alone
+  triggers it anyway. Android then greys out notification access
   ("Restricted setting") until App info ▸ Allow restricted settings.
 - **Moving the watch.** The watch, set up with the emulator, reported itself reset to the new
   phone, and normal mode stopped as designed. Setup through "Set up a new watch" and Finish
@@ -1116,3 +1117,12 @@ the user saw:
   the watch.
 - **Look.** Xiaomi's default theme draws switches the same colour on and off. The app keeps the
   phone's own theme.
+- **New text from the watch's Messages app** (0.0.4, 2026-12-13): `send_message` went out as an
+  SMS (`respond_message_status` status 2) and the watch acked each step.
+- **Message history** (0.0.4, 2026-12-13): turned on while the watch was connected, it read 64
+  texts and sent them in two `AlertNotificationItemMessage`s (31 KB and 8 KB, `acquainted:true`),
+  and the watch acked both, but none showed. The `InitialSyncTimeInd` of that connection's
+  handshake was still the first attach (history was off then), and the watch drops texts older
+  than it. 0.0.5 sends `InitialSyncTimeInd` with the start of the 30 days before the texts when
+  history is turned on mid-session; whether the watch takes it outside the handshake is not
+  known yet. Reconnecting the watch sends it in the handshake anyway.
