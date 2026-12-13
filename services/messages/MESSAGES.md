@@ -330,7 +330,8 @@ sent text's row id again, so the watch can match its own reply to the pushed sen
 `InitialSyncTimeInd` is then no later than the start of the 30 days; turned on while the watch
 is connected, the phone sends `InitialSyncTimeInd` again before the texts. On the real watch
 (0.0.4) texts sent after a handshake with the later time were acked and dropped (FINDINGS §72);
-whether the watch takes `InitialSyncTimeInd` outside the handshake is not known yet.
+the watch takes `InitialSyncTimeInd` outside the handshake too (0.0.6). Texts acked under the
+old start are sent once more on the first attach after updating (`history_resent_with_start`).
 
 Read and deleted (with message history on): the phone keeps the ids it sent and whether each was
 read (`SmsHistory`, newest 600). After a change in the SMS store, and on connecting, a text the

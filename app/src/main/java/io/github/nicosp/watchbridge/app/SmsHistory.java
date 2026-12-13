@@ -46,7 +46,8 @@ import java.util.concurrent.Executors;
  * (SmsReadMarker); one deleted on the watch stays on the phone.
  */
 final class SmsHistory {
-    private static final String TAG = "SmsHistory", PREF = "messages", LAST = "history_last_id";
+    private static final String TAG = "SmsHistory", PREF = "messages", LAST = "history_last_id",
+        RESENT = "history_resent_with_start";   // sent again with the history window's start (see ready)
     static final int DAYS = 30, MAX = 300;
     private static final long SETTLE_MS = 3000;                       // SATelephonyChangedService: let the SMS app store it
     private static final ExecutorService WORK = Executors.newSingleThreadExecutor(r -> new Thread(r, "sms-history"));
@@ -73,7 +74,7 @@ final class SmsHistory {
 
     /** Switched on: send the history again from the start, now if the watch is connected. */
     static void turnedOn(Context c) {
-        p(c).edit().remove(LAST).remove(SYNCED_PREF).apply();
+        p(c).edit().remove(LAST).remove(SYNCED_PREF).putBoolean(RESENT, true).apply();
         queuedUpTo = 0;
         synchronized (SYNCED) { SYNCED.clear(); }
         if (!attached) return;
@@ -100,6 +101,12 @@ final class SmsHistory {
         Context c = ctx.getApplicationContext();
         attached = true;
         if (!on(c)) return;
+        if (!p(c).getBoolean(RESENT, false)) {
+            // Up to 0.0.4 the handshake's InitialSyncTimeInd was the first attach, so the watch dropped
+            // older texts though it acknowledged them: send them all once more (it ignores those it has)
+            p(c).edit().remove(LAST).remove(SYNCED_PREF).putBoolean(RESENT, true).apply();
+            synchronized (SYNCED) { SYNCED.clear(); }
+        }
         queuedUpTo = p(c).getLong(LAST, 0);
         loadSynced(c);
         startObserver(c);

@@ -1124,8 +1124,10 @@ the user saw:
   and the watch acked both, but none showed. The `InitialSyncTimeInd` of that connection's
   handshake was still the first attach (history was off then), and the watch drops texts older
   than it. 0.0.5 sends `InitialSyncTimeInd` with the start of the 30 days before the texts when
-  history is turned on mid-session; whether the watch takes it outside the handshake is not
-  known yet. Reconnecting the watch sends it in the handshake anyway.
+  history is turned on mid-session, and the watch takes it outside the handshake: on 0.0.6,
+  turning history off and on while connected brought the old texts to the watch (2026-12-13).
+  Updating alone didn't, as the phone kept the acked texts as sent; the next version sends the
+  history once more after updating.
 - **Silence and missed calls from the watch** (found by Android Lint, 2026-12-13):
   `TelecomManager.silenceRinger()` and `cancelMissedCallsNotification()` need
   MODIFY_PHONE_STATE, which only system apps and the default dialer get, so both watch commands
