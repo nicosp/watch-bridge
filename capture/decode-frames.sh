@@ -13,9 +13,9 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
-D="$ROOT/services/build/decoder"   # ./gradlew :services:decoder: services, sap and org.json
+D="$ROOT/build/services/decoder"   # ./gradlew :services:decoder: services, sap and org.json
 # Rebuild when any transport or service source is newer than the decoder.
-if [ ! -f "$D/services.jar" ] || [ -n "$(find "$ROOT/sap/src/main" "$ROOT/services" -path "$ROOT/services/build" -prune -o -name '*.java' -newer "$D/services.jar" -print -quit)" ]; then
+if [ ! -f "$D/services.jar" ] || [ -n "$(find "$ROOT/sap/src/main" "$ROOT/services" -name '*.java' -newer "$D/services.jar" -print -quit)" ]; then
   "$ROOT/gradlew" --no-daemon --console=plain -q -p "$ROOT" :services:decoder >&2
 fi
 exec java -cp "$D/*" io.github.nicosp.watchbridge.services.FrameDecoder "$@"

@@ -9,6 +9,7 @@ pluginManagement {
     repositories {
         google { content { includeGroupByRegex 'com\\.android.*|com\\.google.*|androidx.*' } }
         mavenCentral()
+        gradlePluginPortal { content { includeGroupByRegex 'ru\\.vyarus.*' } }   // Animal Sniffer's plugin
     }
 }
 rootProject.name = 'watch-bridge'

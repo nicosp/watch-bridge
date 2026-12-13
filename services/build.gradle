@@ -3,6 +3,9 @@
 sourceSets {
     main { java { srcDirs = ['.']; include '*/*.java'; exclude '**/*Tests.java', 'src/**', 'out*/**' } }
 }
+// The sources are this folder itself, so the build output goes outside it (build/services at the
+// top), or tasks that look at the source folders (Animal Sniffer, Lint) see it as an input.
+layout.buildDirectory = rootProject.layout.buildDirectory.dir('services')
 
 dependencies {
     api project(':sap')
@@ -20,7 +23,7 @@ tasks.register('androidTestLibs', Copy) {
 }
 
 // The frame decoder (capture/decode-frames.sh): services and sap with org.json in one folder,
-// build/decoder, for `java -cp 'services/build/decoder/*' ...FrameDecoder`.
+// build/services/decoder at the top, for `java -cp 'build/services/decoder/*' ...FrameDecoder`.
 configurations { decoder }
 dependencies { decoder 'org.json:json:20240303' }
 tasks.register('decoder', Sync) {

@@ -1,5 +1,6 @@
 package io.github.nicosp.watchbridge.app.health;
 
+import android.annotation.TargetApi;
 import android.content.Context;
 import android.health.connect.HealthConnectException;
 import android.health.connect.HealthConnectManager;
@@ -25,6 +26,10 @@ import java.util.List;
  * Every record carries a client record id (watch row datauuid / summary day), so
  * re-sent rows UPDATE instead of duplicating (upsert by clientRecordId + version).
  */
+// Only used behind a version check, which Lint can't follow across methods:
+// Health Connect (Android 14): only reached through HealthBridge, which returns early
+// when the phone has no Health Connect system service (HealthBridge.available()).
+@TargetApi(34)
 public final class HealthWriter {
     private static final String TAG = "HealthWriter";
     private HealthWriter() {}

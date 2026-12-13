@@ -1,5 +1,6 @@
 package io.github.nicosp.watchbridge.app;
 
+import android.annotation.TargetApi;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
@@ -34,6 +35,10 @@ import java.util.function.Consumer;
  * Observation per recording (EcgProtocol.fhirObservation), under a data source "Watch Bridge ECG".
  * Health Connect has no ECG record type; this is the only place it can hold the waveform.
  */
+// Only used behind a version check, which Lint can't follow across methods:
+// Health Connect medical records (Android 16): every entry point returns early unless
+// permitted()/available(), which check SDK_INT >= 36 first.
+@TargetApi(36)
 final class EcgHealthConnect {
     private static final String TAG = "EcgHealthConnect";
     static final String PERMISSION = "android.permission.health.WRITE_MEDICAL_DATA";

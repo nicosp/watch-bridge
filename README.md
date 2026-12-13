@@ -424,7 +424,8 @@ repository's code: no libraries from outside it.
 - **Unit tests** (JUnit, `./gradlew test`) for the transport, every codec, the
   frame decoder, the real watch messages in `services/*/fixtures` and the app's
   plain-Java parts. These need no device, only a JDK and `android.jar`; Gradle
-  fetches JUnit and `org.json`. Reports: `<module>/build/reports/tests/test/index.html`.
+  fetches JUnit and `org.json`. Reports: `sap/build/reports/tests`, and
+  `build/services/reports/tests` and `build/app/reports/tests` at the top.
   The project opens in Android Studio or IntelliJ as a Gradle project, where the
   tests run one by one and Run builds and installs a debug APK (above).
 - **WSM crypto test and simulated watch**: these run only when the test
@@ -511,10 +512,12 @@ avdmanager create avd -n wb-api33 -d pixel_6 -k "system-images;android-33;google
 AVD=wb-api33 ./test-emulator.sh start
 ```
 
-`./run-all-tests.sh` also checks that the app calls no Android API newer than
-its minSdk without a version check (`re/api-check.py`, a stand-in for Android
-Lint's NewApi check); exceptions are listed with their reason in
-`re/api-check-allow.txt`.
+`./run-all-tests.sh` also checks that the app calls no Android or Java API newer
+than its minSdk without a version check: Android Lint's NewApi check for the app
+(`./gradlew :app:lintGithubDebug`), and Animal Sniffer against Android's API at
+minSdk for `sap` and `services` (`./gradlew animalsnifferMain`), which Lint
+doesn't check. A class only used behind a version check in another method says
+so with `@TargetApi` and the reason.
 
 `test-emulator.sh` reports the emulator's own error if it fails to start (for
 example too little disk space; `./doctor.sh` shows how much is free).

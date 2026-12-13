@@ -113,11 +113,12 @@ if step "Unit tests (./gradlew test: transport, services, decoder and real watch
   # JUnit, in sap/, services/ and app/ src/test/java. Gradle fetches JUnit and org.json on the first run.
   if need_jar; then
     if "$HERE/gradlew" --no-daemon --console=plain -q -p "$HERE" test; then
-      # the app's (Android Gradle Plugin) are in build/app: build-app.sh empties app/build
-      read -r classes tests < <(cat "$HERE"/{sap,services}/build/test-results/test/*.xml "$HERE"/build/app/test-results/*/*.xml 2>/dev/null \
+      # app and services build into build/ at the top (build-app.sh empties app/build; services'
+      # sources are its own folder)
+      read -r classes tests < <(cat "$HERE"/sap/build/test-results/test/*.xml "$HERE"/build/{services,app}/test-results/*/*.xml 2>/dev/null \
         | grep -o '<testsuite [^>]*' | grep -oE ' tests="[0-9]+"' | awk -F'"' '{c++; t+=$2} END {print c+0, t+0}')
       echo "RESULT: $classes test classes, $tests tests pass"
-    else fail "unit tests (details above; reports in <module>/build/reports/tests/test/index.html, the app's in build/app/reports/tests)"; fi
+    else fail "unit tests (details above; reports in sap/build/reports/tests, build/services/reports/tests and build/app/reports/tests)"; fi
   fi
 fi
 
@@ -136,9 +137,9 @@ if step "Codec tests on Android's runtime (emulator)"; then
   # (they differ from the desktop JVM in small ways). The decoder and fixture replays (desktop
   # tools reading the repository) run only on the desktop.
   if have_emulator; then
-    AO="$HERE/services/build/android-tests"; rm -rf "${AO:?}"; mkdir -p "$AO"
+    AO="$HERE/build/services/android-tests"; rm -rf "${AO:?}"; mkdir -p "$AO"
     if "$HERE/gradlew" --no-daemon --console=plain -q -p "$HERE" :services:testClasses :services:androidTestLibs; then
-      SB="$HERE/services/build"
+      SB="$HERE/build/services"
       mapfile -t CLS < <(find "$HERE/sap/build/classes/java/main" "$HERE/sap/build/classes/java/testFixtures" "$SB/classes/java/main" "$SB/classes/java/test" -name '*.class' | sort)
       if "$BT/d8" --min-api 26 --output "$AO/tests.zip" "${CLS[@]}" "$SB"/android-test-libs/*.jar --lib "$JAR" 2>"$AO/d8.log"; then
         "$ADB" push -q "$AO/tests.zip" /data/local/tmp/wbtest.zip </dev/null
@@ -294,16 +295,16 @@ if step "Gradle debug APKs (Android Studio's Run; releases come only from build-
   fi
 fi
 
-if step "Android versions: no API newer than minSdk without a version check (re/api-check.py)"; then
+if step "Android versions: no API newer than minSdk without a version check (Lint, Animal Sniffer)"; then
+  # The app: Lint's NewApi check, which follows version checks. sap and services (no version checks;
+  # Lint doesn't check plain Java modules): Animal Sniffer against Android's API at minSdk.
   MINSDK="$(sed -nE 's/.*<uses-sdk android:minSdkVersion="([0-9]+)".*/\1/p' "$HERE/app/AndroidManifest.xml")"
-  APIXML="$(dirname "$JAR")/data/api-versions.xml"
-  if [ ! -d "$HERE/app/build/classes" ]; then
-    skip "no app build to check (the release build step didn't run)" optional
-  elif [ ! -f "$APIXML" ] || ! command -v python3 >/dev/null; then
-    skip "needs python3 and the SDK platform's data/api-versions.xml" optional
-  else
-    python3 -I "$HERE/re/api-check.py" "$HERE/app/build/classes" "$APIXML" "$MINSDK" "$HERE/re/api-check-allow.txt" || fail "Android API levels"
-  fi
+  GMINSDK="$(sed -nE 's/^ext\.minSdk = ([0-9]+).*/\1/p' "$HERE/build.gradle")"
+  if [ "$MINSDK" != "$GMINSDK" ]; then fail "minSdk differs: $MINSDK in app/AndroidManifest.xml (build-app.sh), $GMINSDK in build.gradle"
+  elif [ ! -f "$JAR" ]; then skip "android.jar not found (see ./doctor.sh)" optional
+  elif "$HERE/gradlew" --no-daemon --console=plain -q -p "$HERE" :sap:animalsnifferMain :services:animalsnifferMain :app:lintGithubDebug; then
+    echo "RESULT: nothing newer than Android API $MINSDK without a version check (app: Lint; sap, services: Animal Sniffer)"
+  else fail "Android API levels (Lint: build/app/reports/lint-results-githubDebug.html; Animal Sniffer: above)"; fi
 fi
 
 if step "App text: translatable, translations keep their placeholders (re/strings-check.py)"; then

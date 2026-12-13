@@ -1,5 +1,6 @@
 package io.github.nicosp.watchbridge.app;
 
+import android.annotation.TargetApi;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.health.connect.HealthConnectException;
@@ -27,6 +28,10 @@ import java.util.function.Consumer;
  * Blood-pressure readings to Health Connect's standard BloodPressureRecord (the values exactly as
  * the watch sent them, measured at the wrist). Only when the user turned it on in BpActivity.
  */
+// Only used behind a version check, which Lint can't follow across methods:
+// Health Connect (Android 14): write returns early unless available(), which checks
+// SDK_INT >= 34 first; nothing else in it is called elsewhere.
+@TargetApi(34)
 final class BpHealthConnect {
     static final String PERMISSION = "android.permission.health.WRITE_BLOOD_PRESSURE";
     private static final String TAG = "BpHealthConnect";

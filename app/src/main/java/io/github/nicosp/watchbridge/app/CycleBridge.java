@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.nicosp.watchbridge.app;
 
+import android.annotation.TargetApi;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
@@ -55,6 +56,10 @@ import io.github.nicosp.watchbridge.services.WatchRouter;
  * periods (CycleSync.predict) and sends both to the watch; what is logged on the watch (flow,
  * spotting, sexual activity, "period started") is written to Health Connect. Off by default.
  */
+// Only used behind a version check, which Lint can't follow across methods:
+// Health Connect (Android 14): every entry point returns early unless active(), which
+// checks available() (SDK_INT >= 34) first.
+@TargetApi(34)
 final class CycleBridge {
     private static final String TAG = "CycleBridge";
     static final String[] PERMISSIONS = {

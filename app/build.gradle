@@ -37,7 +37,7 @@ android {
     buildToolsVersion((env =~ /BUILD_TOOLS_VERSION=(\S+)/)[0][1])
     defaultConfig {
         applicationId 'io.github.nicosp.watchbridge'
-        minSdk 33                                   // as build-app.sh
+        minSdk rootProject.ext.minSdk               // as build-app.sh
         targetSdk 34
         versionCode 1
         versionName 'dev'
@@ -71,7 +71,9 @@ android {
         debug { signingConfig signingConfigs.local }
     }
     packaging { jniLibs.useLegacyPackaging = true }  // extractNativeLibs="true", as the manifest
-    lint { abortOnError false; checkReleaseBuilds false }
+    // Lint here only checks that no API newer than minSdk is used without a version check
+    // (./gradlew :app:lintGithubDebug); sap and services: Animal Sniffer (build.gradle)
+    lint { checkOnly 'NewApi'; abortOnError true; checkReleaseBuilds false }
     testOptions { unitTests.all { it.maxHeapSize = '512m' } }
 }
 layout.buildDirectory = rootProject.layout.buildDirectory.dir('app')   // build-app.sh empties app/build

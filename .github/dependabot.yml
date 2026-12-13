@@ -2,8 +2,8 @@
 # pinned to a commit; Dependabot updates the pin and its version comment): one
 # grouped pull request a month. The release build has no package dependencies to update
 # (the Android SDK versions are pinned in env.sh); the Gradle builds' (the Android Gradle Plugin,
-# for debug builds only, and the tests' JUnit and org.json) are pinned in the build.gradle files
-# and updated by hand.
+# for debug builds and Lint, Animal Sniffer and its Gummy Bears API data, and the tests' JUnit and
+# org.json) are pinned in the build.gradle files and updated by hand.
 version: 2
 updates:
   - package-ecosystem: github-actions
