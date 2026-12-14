@@ -431,7 +431,11 @@ e.g. `messages`=101, Gmail=202). Otherwise it is
 
 ## 9. UNKNOWNs (not guessed)
 - Which attributes the **watch** requires, and whether it prefers TITLE/BODY or CONTENT_TITLE/CONTENT_TEXT.
+  (2026-12-14: still not read in the watch firmware. Informational: Watch Bridge sends both and the
+  real Watch3 shows its notifications correctly, FINDINGS §71.)
 - Whether the watch dedupes re-posts by WINDOW_ID (INFERRED) or needs a READ for the old seq first.
+  (Supported by the real Watch3: a notification re-sent after a restart under a new seq showed once,
+  FINDINGS §71. Not read in the watch firmware.)
 - Watch behaviour if THUMBNAIL/APPLICATION_NAME are always sent (INFERRED harmless: Samsung does it for
   ADDITIONAL_INFO resends and legacy sources).
 - Exact count-byte semantics when TITLE/BODY are dropped by the `maxByte` budget (jadx-garbled loop, `PacketConstructor.java:322-363`).

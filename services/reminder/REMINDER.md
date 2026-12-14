@@ -169,7 +169,9 @@ Helper‡ mapping (fallback decompile, VERIFIED): `mobile-notiaction-ind→5`,
   added **only if > 0**. It comes from the Reminder app's manifest meta-data
   `com.samsung.android.app.reminder.gearSpecVersion` (Impl:419-422, 464-475).
 * Watch requests may carry `specVersion` (int). The plugin forwards it to the Reminder
-  app (`optInt("specVersion", -1)`, Helper:35). Required: no.
+  app (`optInt("specVersion", -1)`, Helper:35). Required: no. A Watch3 always sends
+  `specVersion` 3 in `reminder-sync-supported-req` (answered 2026-12-14 from the
+  firmware R850XXU1DWK2, `w-reminder-consumer`, VERIFIED in the decompiled code).
 * Inside phone→watch payloads the plugin rewrites:
   * `list[i].app_card_info_2` = the phone number taken from `list[i].app_card_content_intent`
     with regex `(tel:|intent:).[0-9|\-|\+]*#`, when `app_card_type == 4` (a "call"
@@ -265,7 +267,12 @@ ch 103, to capture the watch-side schema in case we ever want option 2.
 * The whole reminder item schema (`list[]` items, `reminder-gear-update-ind` body,
   images, categories, sort options, sync time), and whether a sequence or version
   field is in the JSON. All of it is in the Samsung Reminder app.
-* The watch UI behaviour for `support:false` with each `reason`.
+* The watch UI behaviour for `support:false` with each `reason`. (Partly answered
+  2026-12-14 from the Watch3 firmware R850XXU1DWK2, `w-reminder-consumer`
+  `RmdWorker::__onReceiveSyncSupportedRsp`, VERIFIED in the decompiled code: any
+  `support:false` turns sync off, and if sync was on it first deletes every synced
+  reminder ("RmdDataClear"); the `reason` is only logged (`printUnsyncReason`). Before
+  that, the watch turns sync off by itself unless the host vendor is "samsung" (see the top of this file).
 * Whether the watch ever sends `reminder-mobile-sync-supported-ack`, or the phone sends
   `-ind` (there are constants but no code path in the plugin).
 * How images reach the watch (`reminder-image-rsp` content), probably inline Base64

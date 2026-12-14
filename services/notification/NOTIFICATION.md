@@ -81,6 +81,11 @@ Watch-originated actions arrive as type=ACTION_REQUEST(10) with an `action_id`.
 
 ## TODO(capture) — needs one real watch session (bridge.log)
 
+(Status 2026-12-14: all four are closed. 1 from the plugin's declarations (channel 104);
+2 and 3 superseded by the TLV v2 format in NOTIFICATION-WIRE.md, which the real Watch3 shows
+(FINDINGS §71); 4 is the INIT in NOTIFICATION-WIRE.md §6, which the real watch sends and
+Watch Bridge parses, including its clear lists (FINDINGS §71).)
+
 1. The SAP **service-connection profile id / channel** for this service (how the
    notification channel is opened) — not in the Java; read it from capability
    discovery in a capture.

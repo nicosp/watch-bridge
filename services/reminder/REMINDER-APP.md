@@ -84,7 +84,7 @@ changes what the phone sends (`tc.d.e()` = stored watch spec, tc/d.java:34-43):
   (GRB:570-593), and the rrule fields in notifications (M/GearNotificationBundle.java:102-112;
   CP:343-349).
 
-A Watch3 is INFERRED to send spec 3. That is UNKNOWN until a capture.
+A Watch3 sends spec 3: answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2 (`com.samsung.w-reminder/bin/w-reminder-consumer`, the builder of `reminder-sync-supported-req` adds `specVersion` as the constant 3, VERIFIED in the decompiled code). The watch stores the phone's `specVersion` from `reminder-sync-supported-rsp` and from each `reminder-mobile-update-ind` (preference `mobileSpecVersion`).
 
 ---
 
@@ -94,7 +94,7 @@ A Watch3 is INFERRED to send spec 3. That is UNKNOWN until a capture.
 
 | msgId | Direction | Built by | Fields (order) |
 |---|---|---|---|
-| `reminder-sync-supported-req` | W→P | watch | `msgId`, `specVersion`? (int, optional; Helper:35) — rest UNKNOWN |
+| `reminder-sync-supported-req` | W→P | watch | `msgId`, `specVersion` (int; 3 on a Watch3, firmware R850XXU1DWK2; Helper:35) |
 | `reminder-sync-supported-rsp` | P→W | **plugin**, never the Reminder app | `msgId`, `support` (bool), `reason` (int), `specVersion` (int, only if > 0) (Impl:413-422) |
 | `reminder-mobile-sync-supported-ind` | P→W | Reminder app | `msgId`, `support` (always `true`), `specVersion` (=3) (M/MobileSupportGearBundle.java:19-24 + qe/j:63) |
 | `reminder-mobile-sync-supported-ack` | W→P | watch | `msgId` only is read (RP:392-394, 448-455) |
@@ -275,7 +275,15 @@ All end with `"specVersion":3` (qe/j:63).
    (GRB:719-721; qe/b:544).
    * `sort` (int): sortingType mapped 2→0, 3→1, else unchanged, forced to 4 if not in
      {0,1,4,14,8,9,5,15,30} (GRB:726-735; oc/b.java:15). INFERRED meaning: Samsung
-     list-sort codes. UNKNOWN which code is which on the watch.
+     list-sort codes. Partly answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2:
+     `w-reminder-consumer` stores `sort`, `prev_sort` (only if present) and, for sort 5
+     only, `sorting_sequence` (`RmdUtil::setListSort` / `setPrevListSort` /
+     `setColorSort`); `libcommon.so` `RmdDBManager::getCompletedReminders` orders by
+     sort code: 0 and 1 `modTime`, 2 and 3 `displayTime`, 5 `colorOrder` (the colour
+     sequence), 8 `sortingTitle` (by name), 4 the default order with no `DESC` (INFERRED
+     from the UI's `_sortByAlarmTime`: by alarm time). VERIFIED in the decompiled code
+     for the completed list; the other codes (9, 14, 15, 30) were not traced. Watch
+     Bridge's `sort` 4, `prev_sort` 0 is the default view.
    * `sync_time` (long ms) = `connection_start_time`, the phone clock when the req
      arrived (Impl:237). If the list was cut, it is the max `modified_time` of the
      items that were sent (pe/c:436-459).
@@ -290,6 +298,11 @@ All end with `"specVersion":3` (qe/j:63).
    qe/b:338-341).
 6. **`reminder-mobile-update-ind`**: `msgId, sync_time, list, specVersion`. `sync_time`
    = phone `System.currentTimeMillis()` when composed (pe/a.java:70-73; qe/b:190-191).
+   **A `sync_time` of 0 or a missing one makes the watch delete all its reminders**
+   (Watch3 firmware R850XXU1DWK2, `w-reminder-consumer` `RmdWorker::__onReceiveUpdateInd`:
+   "RmdDataClear", `removeAllReminders`; VERIFIED in the decompiled code). Likewise a
+   `reminder-sync-supported-rsp` with `support:false` clears the synced reminders
+   (`__onReceiveSyncSupportedRsp`).
 7. **`reminder-notification-ind`** (an alert fired on the phone). Keys in order:
    * `msgId`, `uuid`;
    * `action` + (`item_status` only if action=="dismiss"), **or** `event_status`
@@ -746,7 +759,7 @@ watches).
   `list-req.list` contains (all of them, or the changed ones).
 * Whether the watch relies on `watch_uid` or `created_time` to match new items to
   uuids.
-* Exact `sort` code meanings; the `space_type`/`space_status` values.
+* Exact `sort` code meanings (partly answered, §2 item 4: 0/1 modified time, 2/3 display time, 4 default, 5 colour order, 8 name); the `space_type`/`space_status` values.
 * The compose branches lost in jadx: `reminder-mobile-notiaction-ind` and
   `reminder-space-category-req` (qe/b:101-108 comments). The bodies are INFERRED from
   the intents and the sibling branches.

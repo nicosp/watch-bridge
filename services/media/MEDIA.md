@@ -23,5 +23,6 @@ reassemble() rebuilds the file from the chunk frames.
 ## Status
 Flow + framing verified & unit-tested (MediaTests, 11 tests). TODO(capture): the
 exact metadata field set each provider expects, and whether music-transfer syncs
-whole playlists (its *_playlists_* msgIds suggest batch transfers). The underlying
+whole playlists (its *_playlists_* msgIds suggest batch transfers). (Answered by the specs above, 2026-12-14:
+music auto-sync sends whole playlists in `start-rsp`, MUSIC-TRANSFER.md A.3.3; this file stays superseded.) The underlying
 SAFT engine and control envelope are done.

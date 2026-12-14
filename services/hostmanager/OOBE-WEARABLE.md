@@ -584,10 +584,17 @@ In GW none of these is required for a new Tizen watch (§3).
   it accepts a bond started over `TRANSPORT_BREDR` from a non-Samsung stack without anything extra.
 * **U-W4** Whether the watch firmware checks anything at the bond / first-SAP step that GW would
   normally have prepared. Nothing in GW suggests it does, because GW sends nothing to the watch.
+  (Answered: FINDINGS §71 and §72. A real Galaxy Watch3 bonded through the companion-device dialog
+  only, then set up and connected normally, from the emulator and from a Xiaomi phone. The
+  watch's host manager keys its state on the `btMac` sent in the host-manager messages, not on the
+  bond: HOSTMANAGER.md U5.)
 * **U-W5** What happens when `createBond(1)` on API 37 reports no `PAIRING_REQUEST` within 10 s.
   GW cancels and removes the bond; a Just-Works bond with no request broadcast would be dropped.
 * **U-W6** Whether the plugin's OOBE (TnC, Samsung account / Reactivation Lock, restore) can be
   skipped offline. That is the other effort's scope; see `OOBE.md`.
+* U-W1, U-W2, U-W3 and U-W5 are Bluetooth-stack questions (advertising, transport, SSP model); the
+  host-manager firmware does not answer them, and bonding works in practice (FINDINGS §71, §72).
+  Not checked further (2026-12-14).
 * **U-W7** The exact server behaviour of N2 and N3 when the endpoints return errors instead of
   timing out. Both are wrapped in `try/catch` coroutines and are not awaited by the UI, so the
   risk is low.

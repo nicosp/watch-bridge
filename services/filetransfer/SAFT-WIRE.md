@@ -263,7 +263,8 @@ Sources: `FTConsumerImpl.java:398-450, 462-479`; `ST/core/SAFTManager.java:826-8
 | App-alive keepalive | Sender waits `getSPAliveTimeout` (BT 30 s, Wi-Fi 1000 s, mobile 50 s); receiver sends appalive-req every 7 s | **Only if the peer's SAP profile version is null, "0.1" or "1.0".** Otherwise: "AppAliveTimer disabled". | `CommandManager.java:134-153`; `FileTransferUtil.java:67-68, 70, 397-411` |
 
 Our phone advertises service version `"2"`, so with a v2 peer there is no keepalive (VERIFIED for the phone's
-logic). Whether the watch's SAFT profile version is 2 is UNKNOWN. Answer `appalive-req` anyway; it is cheap.
+logic). A Galaxy Watch3 announces `/system/filetransfer` as version 2.0 (Watch Bridge report logcat, "watch service
+versions", 2026-12-12), so no keepalive is expected from it (VERIFIED version; INFERRED effect). Answer `appalive-req` anyway; it is cheap.
 
 ### 3.4 Connection loss
 
@@ -329,7 +330,7 @@ logic). Whether the watch's SAFT profile version is 2 is UNKNOWN. Answer `appali
 ## 6. UNKNOWNs
 
 1. **Watch (Tizen) side:**
-   - its `/system/filetransfer` profile version, and so whether app-alive runs;
+   - ~~its `/system/filetransfer` profile version~~: 2.0 on a Galaxy Watch3 (§3.3), so app-alive should not run;
    - whether it validates `accId` or `containerId`;
    - how it routes `peerId` to the target Tizen app;
    - whether it needs `fileLastModified` or `fileAuthor`;

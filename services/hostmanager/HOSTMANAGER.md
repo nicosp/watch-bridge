@@ -88,7 +88,7 @@ WATCHFACES.md; package install: ../packages/INSTALL.md.
 * Most messages also carry `"deviceid"`. The phone fills in the watch's BT MAC, which is the key it uses internally for the device.
   * `JSONSender` reads it for routing: `str = jSONObject.getString("deviceid");` (`R:hm-JSONSender` `JSONSender.java:61`).
   * If the field is missing, it falls back to the connected device.
-  * We should always include `"deviceid": "<watch BT MAC, AA:BB:..>"` because the original phone always does. Whether the watch checks it is **UNKNOWN U5**.
+  * We should always include `"deviceid": "<watch BT MAC, AA:BB:..>"` because the original phone always does. The watch never reads it: the string `deviceid` does not occur in w-manager-service, the watch's host-manager (answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2, w-manager-service; **U5**).
 * A `null` field value is dropped (org.json `put(k, null)` removes the key), so optional fields can simply be left out.
 * **General-message tunnel.** Four msgIds are wrappers (`P:jsonmodel/JSONUtil.java:428-430`):
   * `mgr_app_message_delivery_req/res`
@@ -163,12 +163,12 @@ arrive. `HandleWatchInformation` only *prepares* the HostStatus file in advance
 | field | type | value / meaning |
 |---|---|---|
 | deviceid | string | watch BT MAC |
-| btMac | string | **phone** BT MAC. Android 6+ returns `02:00:00:00:00:00` to normal apps; the watch accepts it (new-watch setup on a real Watch3, OOBE.md U-O1), so sending the real address isn't needed (**U5**). |
-| hmVer | string | plugin `versionName` (`P:utils/CommonUtils.java:783-793`). It falls back to `"none"`. The gearoplugin BuildConfig has `"2.2.09.24012551"`. Exact value expected: **U6**. |
+| btMac | string | **phone** BT MAC. Android 6+ returns `02:00:00:00:00:00` to normal apps; the watch accepts it (new-watch setup on a real Watch3, OOBE.md U-O1), so sending the real address isn't needed (**U5**). The watch does not validate it, but it uses it as a key: `handle_mgr_watch_info_req` looks it up in `db/wms/eula_passed_devices` (written by EULA-finished) and reports `is_initialed_watch:true` when it is not there; with no `btMac` it sends no `mgr_watch_info_res` at all (answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2, w-manager-service). |
+| hmVer | string | plugin `versionName` (`P:utils/CommonUtils.java:783-793`). It falls back to `"none"`. The gearoplugin BuildConfig has `"2.2.09.24012551"`. Not checked against any value: the watch stores it in `db/wms/host_status/gm_version`; when it differs from the stored one it only starts a store update check for w-manager-service (`package_manager_stub_check_update`). No gating (**U6**, answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2, w-manager-service, `handle_mgr_watch_info_req`). |
 | dp_lastapp | int | always `1` (literal in the call) |
 | locale | string | Java `Locale.toString()`, e.g. `en_US`, with zh/es remaps (`P:sharedlib/utils/SharedCommonUtils.java:179-195`) |
 | fbe_mode | string | `"disable"` (user unlocked / no FBE) or `"enable"`. `return "disable"` is the default (`GetWatchInformation.java:126-141`). |
-| watchResourceTransferDone | bool | true if the phone already holds the watch-face preview resources. **Our app: `false`.** What the watch does with `false` (probably offers or pushes resources) is **U7**. |
+| watchResourceTransferDone | bool | true if the phone already holds the watch-face preview resources. **Our app: `false`.** With `false` the watch pushes nothing: it only stores the flag (`wms_event_handler_set_watch_resource_sent`; `true` also sets the preference `watch-full-resource-transfer-status`). While it is false, the watch holds back its watch-face preview-update results ("watch resource not sent yet") (**U7**, answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2, w-manager-service; the effect on previews is INFERRED). |
 
 * Reply: `mgr_watch_info_res`.
 * If no reply arrives, the phone has no timer: `resetReadyForRestoreTimer` is an empty stub (`P:service/ICHostManager.java:98-99`).
@@ -183,7 +183,7 @@ arrive. `HandleWatchInformation` only *prepares* the HostStatus file in advance
 |---|---|---|
 | model_number, model_name, software_version, android_version (Tizen ver), sales_code, serial, peer_id | string | identity. Keep them for our UI. |
 | bt_mac_address | string | the phone switches its deviceId to this when it is present (`HandleWatchInformation.java:97-100`) |
-| **is_initialed_watch** | bool | **true means the watch is in factory/OOBE state.** Our watch must report `false`. |
+| **is_initialed_watch** | bool | **true means the watch is in factory/OOBE state.** Our watch must report `false`. More exactly, on a Watch3 it is true when the `btMac` the phone sent is not in the watch's EULA-passed list (`db/wms/eula_passed_devices`): a reset watch, or one set up from a phone that sent another `btMac` (answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2, w-manager-service, `handle_mgr_watch_info_req`; U5). |
 | **sync_required** | int | -1 (absent), 0 = normal, 1 = full data sync, 2 = info only (`GetWearableStatus.java:14-17` constants). It picks the branch in step 8. |
 | isReactivationlocked, accountReactivationlock | bool/string | RL state. **Read only.** Stored at `HandleWatchInformation.java:157-159`. |
 | standalone_mode | int | 1 = LTE standalone. Samsung shows a dialog and sends no status request (`:238-248`); Watch Bridge stops the session (`STOPPED_STANDALONE`) and asks the user to switch the watch back to phone mode. |
@@ -215,7 +215,7 @@ arrive. `HandleWatchInformation` only *prepares* the HostStatus file in advance
     `sb.append((char) (replace.charAt(i) + '\n'));` (`:61`).
   * On reconnect the phone reuses its stored timestamp ("this is re-connection. keep this timestamp!").
   * **(inferred)** The watch probably compares it with the token it got last time and may omit or shorten the XML when the token matches.
-  * **Our app: send a fresh token every connect**, so the watch always sends the full status. Whether the watch requires the MAC suffix is **U8**.
+  * **Our app: send a fresh token every connect**, so the watch always sends the full status. The watch does not parse it: `handle_mgr_wearable_status_req` compares it as a plain string with `db/wms/internal/status_sync_timestamp` (saved after a good `mgr_host_status_res`). Equal, and EULA finished: it sends `mgr_status_exchange_done` at once and asks no host status. Otherwise it sends `mgr_host_status_req`. A request with no `type` or no `timestamp` is ignored silently (**U8**, answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2, w-manager-service).
 * Reply: `mgr_wearable_status_res`.
 
 ### 3.4 Step 4 — W→P `mgr_wearable_status_res`
@@ -273,8 +273,8 @@ The `data` XML has these values (`R:hm-HostDevice` `HostDevice.java` `requestGet
 
 The `apps` section lists only packages that the watch's own status names as `RequiredPackage` (`HostDevice.java:68-131`). An empty `<apps/>` is acceptable to the writer.
 
-* **(inferred)** If the watch never gets this answer, it probably never sends `mgr_status_exchange_done`, and the handshake stalls. Not verified: **U1**.
-* Watch Bridge sends `vendor` = manufacturer, `tablet` `"false"`, `support.samsungpay`/`support.push`/`support.esim.activation`/`support.callforward` `"false"`, and echoes `release.version` ("solis" or "unknown") (`HostManagerSession.hostStatusXml`). Whether the watch changes behaviour on these values is **U9**.
+* **(inferred)** If the watch never gets this answer, it never sends `mgr_status_exchange_done`, and the handshake stalls. **VERIFIED** in the firmware (Watch3 firmware R850XXU1DWK2, w-manager-service, `handle_mgr_host_status_res`): it needs `type` and `data`, and `data` must parse; otherwise it drops the message without an answer. It applies the host status only when `preinstalled` is missing or `"true"`. No timer was found around this step (**U1**).
+* Watch Bridge sends `vendor` = manufacturer, `tablet` `"false"`, `support.samsungpay`/`support.push`/`support.esim.activation`/`support.callforward` `"false"`, and echoes `release.version` ("solis" or "unknown") (`HostManagerSession.hostStatusXml`). The watch stores the values in `db/wms/host_status/*` (`wms_status_manager_sync_host_status`: telephony, messaging, autolock, smartrelay, support.callforward*, support.esim.activation, support.push, support.samsungpay, support.email.sync, ...; `"true"` means on), and enables or disables watch apps whose metadata names a required `vendor` or `requiredDeviceFeature` ("vendor[...] does not match - disable app"). `telephony` other than `"false"` turns on the host's phone features. Which app reads which key is per app (NOTES.md for vendor) (**U9**, answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2, w-manager-service).
 
 ### 3.6 Step 7 — W→P `mgr_status_exchange_done`
 
@@ -320,7 +320,7 @@ The `apps` section lists only packages that the watch's own status names as `Req
   The real restore is `mgr_restore_start` (§6).
 * When the phone receives `_res`, it declares the device connected:
   `if (JSONUtil.HMMessage.MGR_WEARABLE_READY_FOR_RESTORE_RES.getMsgId().equals(str)) { ... bundle.putInt("connectStatus", 2); ...` (`P:service/HMSAPProviderService.java:422-446`).
-  **(inferred)** The watch treats the same exchange as the end of its handshake (**U1**).
+  The watch's own "connected" point is `_wms_event_handler_signal_to_systemd` (`memory/wms/wmanager_connected` = true, `db/wms/startunit` = 1, consumer services launched). It runs after a good `mgr_host_status_res`, after a matching timestamp, or after EULA-finished, but only when the phone's `btMac` is in the EULA-passed list and `db/wms/full_sync_checker` is 0 (answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2, w-manager-service; **U1**).
 * The phone's other reactions to `_res`:
   * `handleReadyForRestore` (`ConnectionExchangeJSONReceiver.java:574-640`): with sync_required 0 and data sync complete (default `true`), `JSONControllerUtils.callInitialDoneInternally(deviceId)` (`:600`) starts the "initial done" bundle (3.9).
     With sync_required -1 it only requests watch-face resources (`:611`, optional).
@@ -341,7 +341,7 @@ The `apps` section lists only packages that the watch's own status names as `Req
 7. `syncAgreementSOSStatus`: SOS agreement messages over the delivery tunnel. Optional (`:670`).
 
 Items 1, 2 and 4 are requests whose answers feed the phone's app-order and watch-face UI.
-They are optional for staying connected (**(inferred)**, **U2**).
+They are optional for staying connected (**U2**, answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2, w-manager-service: the watch reaches its connected point at the host-status exchange, before these).
 
 ### 3.10 Time, date, timezone, 12/24 h, locale (P→W)
 
@@ -372,7 +372,7 @@ All are sent with `send`. Sources are in `P:jsoncontroller/TimeJSONReceiver.java
 | autotimesync | int | `Settings.System auto_time` (`:133`) |
 | isfrominitial | bool | `true` (from the initial-done path) |
 | locale | str | locale string |
-| tablet | str | literal `"true"` in Samsung's call (odd); Watch Bridge sends `"false"` (**U3**) |
+| tablet | str | literal `"true"` in Samsung's call; Watch Bridge sends `"false"`. The watch reads it as Smart Relay support: `"true"` sets `db/wms/smart_relay_support` to 1, anything else to 0 (**U3**, answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2, w-manager-service, `handle_mgr_sync_init_setting_req`) |
 | datetimeepoch | str | epoch ms |
 | safety, safety_cam, safety_voice, safety_declared | str | SOS settings (`"false"`, `"1"`, `"1"`, `"0"` are safe "off" values per `:139-162`). Condition polarity uncertain (bad code). |
 | incomingCall, usingCamera | str | `"false"`, `"false"` |
@@ -412,7 +412,7 @@ All are sent with `send`. Sources are in `P:jsoncontroller/TimeJSONReceiver.java
 
 * The phone side has **no** HM-level timeouts or retries. The ready-for-restore timer is an empty stub (`P:service/ICHostManager.java:98-99`).
 * The only retry is the transport-level `send_data` re-call on exception, `if (this.number_of_send < 10)` (`R:hm-sock` `HMSAPSASocket.java:317`).
-* What the **watch** does when the phone stays silent is not visible here (**U1**). Possibilities include showing "disconnected", retrying, or dropping the SAP link.
+* What the **watch** does when the phone stays silent: w-manager-service has no timer around the handshake; it just stays short of its connected point (no consumer services started). Its only timers are for call forwarding, location, logs, Wi-Fi Direct and watch-face previews (2 min) (**U1**, INFERRED 2026-12-14 from the Watch3 firmware R850XXU1DWK2, w-manager-service: no handshake alarm found). SAP-level timeouts live in sapd and are not covered.
 
 ### 3.14 MINIMUM SET for "connected and quiet" (proposal)
 
@@ -433,7 +433,7 @@ If `sync_required` is 1 or 2, also do `mgr_apps_info_req`, then `mgr_apps_icon_r
 
 Probably harmless and recommended: `mgr_apps_order_req`, `mgr_clocks_order_req`, `mgr_widgets_order_req`. Their responses give us the watch's app/face lists.
 
-Whether the watch needs all of these, or only steps 1–9, is **U1/U2**. Confirm on the device by logging the watch's messages after each step.
+The watch reaches its connected point at the host-status exchange (§3, U1); the later steps only apply settings (**U2**). Confirm on the device by logging the watch's messages after each step.
 
 ---
 
@@ -648,17 +648,15 @@ None of these are needed for the connect sequence in §3, as far as the phone co
 
 ## 8. UNKNOWNs (not guessed)
 
-* **U1** The watch's timeouts and retries, and what it shows when the phone does not answer a step. That includes whether it drops SAP, shows "disconnected", or nags.
-  We also do not know which exact message the watch treats as "connected". Ready_for_restore is inferred from the phone side.
-* **U2** Whether the watch needs the "initial done" bundle (apps/widgets/clocks order, `mgr_sync_init_setting_req`), or only up to ready_for_restore.
-* **U3** Which of the 41 `mgr_sync_init_setting_req` fields the watch requires. The SOS and 12/24 h polarities are uncertain in the bad-code decompile.
-  The literal `tablet:"true"` is suspicious.
+* **U1** (partly answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2, w-manager-service) The watch treats the host-status exchange as "connected" (`_wms_event_handler_signal_to_systemd`, §3), not ready_for_restore. No handshake timer was found in w-manager-service: a silent phone leaves the watch short of that point (INFERRED from the absence of any such alarm). Still open: what sapd does, and what the watch shows.
+* **U2** (answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2, w-manager-service) Not needed to connect. `mgr_sync_init_setting_req` applies time, locale, `safety` and Smart Relay, and saves the phone `btMac` in `db/wms/host_bt_mac`.
+* **U3** (answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2, w-manager-service, `handle_mgr_sync_init_setting_req`) None is required: each field is read only if present. `safety` `"true"` turns SOS on (`db/wms/safety_enable`), anything else off. `date1224` `"12"` is 12 h, anything else 24 h. `tablet` is Smart Relay support. Time, date and locale fields are applied only over Bluetooth (SAP conn_type 1 or 5), not remote.
 * **U4** Result string conventions for `mgr_*_list_res`, the `mgr_account_info_res` errorcode, (the `mgr_apps_order_res` XML schema is answered in §5.1 from the older plugins, where `sendAppsOrderFile` decompiled).
-* **U5** Whether the watch validates `deviceid`, or `btMac` in `mgr_watch_info_req`, against the bonded phone. That matters for an app that cannot read the real phone MAC.
-* **U6** The exact `hmVer` the watch expects, and whether it gates features on it.
-* **U7** What the watch does with `watchResourceTransferDone:false`. It might push large watch-face resources (`mgr_watch_face_resource_send_*`, file transfer).
-* **U8** Whether the watch validates the `timestamp` format of `mgr_wearable_status_req`, and what it sends back when the timestamp matches.
-* **U9** Whether any HostStatus `deviceFeature` value (vendor, `support.push`, `support.samsungpay`, `support.callforward`) changes watch behaviour.
-* **U10** `SetupManager.manageSetupInfo(int)` was not decompiled. It is assumed to be phone-local file parsing. It is called from `refreshSetupManagerAllData` and from the wearable-status handler.
+* **U5** (answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2, w-manager-service) No validation. `deviceid` is never read. `btMac` must be present, and it is the key of the watch's EULA-passed list: a phone whose `btMac` is not in that list gets `is_initialed_watch:true` and never reaches the connected point until EULA-finished. So Watch Bridge must send the same `btMac` every time; a watch set up from another phone (a Samsung phone with GW sends its real MAC) looks new to Watch Bridge (FINDINGS §72, the emulator move).
+* **U6** (answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2, w-manager-service) Any value; no gating. A change from the stored value only starts a store update check for w-manager-service.
+* **U7** (answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2, w-manager-service) It pushes nothing; it stores the flag and holds back watch-face preview updates until the full resource has been sent (that effect INFERRED).
+* **U8** (answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2, w-manager-service) Opaque string, compared for equality. On a match (EULA finished) the watch sends `mgr_status_exchange_done` directly.
+* **U9** (answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2, w-manager-service) Yes: they are stored in `db/wms/host_status/*` and read by watch apps, and apps whose metadata names a vendor or a required feature are disabled when it does not match (§3).
+* **U10** (informational, not checked) `SetupManager.manageSetupInfo(int)` was not decompiled. It is assumed to be phone-local file parsing. It is called from `refreshSetupManagerAllData` and from the wearable-status handler.
 
 Proposed verification: a capture on the real watch with logging only. Send each step in §3.14 and log every W→P msgId. Never send anything in §6.

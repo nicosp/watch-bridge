@@ -82,6 +82,10 @@ All files built after that message use these flags. So any JSON message (it cont
 `msgId`), or any bare token containing `crypt`, switches on **encrypted + zipped**
 files. A bare token such as `Request_Initial_Sync_Contact` switches them **off**,
 unless the watch appends something like `crypt` to it (**UNKNOWN**: whether it does).
+(Answered for the Watch3 from Watch Bridge reports of 2026-12-13/14: the real watch's messages on
+this service are all JSON with a `msgId`, first `contacts-getfeature-req`, then `contacts-getphoto-req`;
+no bare `Request_*` token was seen. So the encrypted + zipped mode applies, and the contacts and
+call-history files sent that way were listed on the watch, FINDINGS §71.)
 **Our implementation must copy this rule exactly**, because the watch decides how
 to decode a file only from what it sent last (INFERRED).
 
@@ -633,8 +637,8 @@ phone (`isHostSamsung == false`): emergency contacts, `calllog-markasread-req`,
 
 ## 7. UNKNOWN
 
-* What the Watch3 consumer actually sends first, and whether `Request_*` tokens are
-  bare or JSON-wrapped (this decides encryption per §1.2). **Capture needed.**
+* ~~What the Watch3 consumer actually sends first~~: answered (§1.2): JSON
+  `contacts-getfeature-req`; no bare `Request_*` token seen, so files are encrypted + zipped.
 * Whether the watch identifies files by name prefix, by extension, or by sniffing the
   ZIP magic. Whether it needs `meta_data.file_index` to finish a sync.
 * How the watch behaves when `delete` arrives for an ID it never had (presumably it

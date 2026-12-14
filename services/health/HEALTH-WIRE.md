@@ -30,7 +30,11 @@ output, except where marked **[fallback]**. Those were re-checked with
 * One more path is **parsed by the plugin itself and needs no Samsung Health**: the
   "tile viewer" `ActionMessage`. It carries **today's summary**: steps and goal,
   floors, last heart rate, sleep duration, calories, and that day's exercise list
-  (section 4.3). Whether a Watch3 emits it is UNKNOWN.
+  (section 4.3). Whether a Watch3 emits it is UNKNOWN. (Answered 2026-12-14 from the
+  watch's own log: the Watch3's `shealth-service` logs "UNKNOW MESSAGE!! :
+  com.samsung.health.REQ_ACTION_MESSAGE" for the phone's tile request and never answers it;
+  no Watch Bridge report shows a tile summary. Watch Bridge now sends it only to a watch that
+  has not sent the full-sync capability.)
 * Net: per-interval step/HR/sleep **history** is **not recoverable from the plugin**.
   It needs a capture of real ch-999 traffic between a Watch3 and a phone running real
   Samsung Health. The envelope, the capability handshake, the compression framing and
@@ -432,19 +436,28 @@ since last snapshot" by our own bookkeeping. It does not provide minute/hour bin
 
 1. The `type` values and `body` encoding/schema of WearableMessages for steps, HR,
    sleep, stress and exercise (the core question), including whether `body` is
-   gzip/base64 or chunked at `message_size` 10000.
+   gzip/base64 or chunked at `message_size` 10000. (Answered: SHEALTH-SIDE.md sections 2
+   and 4, confirmed on the real watch, FINDINGS §71-72; bodies are base64(gzip), the watch
+   log shows "isBodyDecompressNeeded[1]".)
 2. Which side sends the first health REQUEST, plus sync triggers, time-range
-   parameters, paging/chunk markers, the "sync done" signal, and timeouts.
+   parameters, paging/chunk markers, the "sync done" signal, and timeouts. (Answered:
+   SHEALTH-SIDE.md section 2.4; the time range is chosen by the watch from the phone's
+   `last_sync_time`, SHEALTH-SIDE.md section 2.5.)
 3. The content of Samsung Health's own capability JSON sent to the watch, and which
-   fields the watch requires before it syncs.
+   fields the watch requires before it syncs. (Content: SHEALTH-SIDE.md section 1.2.
+   Required fields: partly answered there; steps sync without profile or goal rows.)
 4. Whether a Watch3 (Tizen 5.5) still answers the legacy `Gear_SHealth_Sync` request
    or emits `Gear_Sync_Cmd`. The plugin never sends it to type 10050.
-5. Whether a Watch3 answers the `tileViewer` `REQUEST_DATA` ActionMessage.
+5. Whether a Watch3 answers the `tileViewer` `REQUEST_DATA` ActionMessage. (Answered
+   2026-12-14: no, see section 0.)
 6. For the legacy records: the epoch unit, UTC or local time, `pedoTimeSlot`/`sleepTimeSlot`
    units and the bin width, deltas versus totals, `mCRUD` codes, sleep `mLevel` codes,
    and distance/calorie units.
 7. The `COMP` `versionInfo` meaning, and whether the watch uses gzip or zlib.
 8. The values the watch puts in `sender`/`receiver`/`source_node`/`destination_node`.
+   (Partly answered from the watch log: its sync address is
+   `com.samsung.tizengear.app.shealth.wearable.syncmanager`, its sleep feature's
+   `com.samsung.tizengear.app.shealth.sleep`.)
 
 ## 8. Corrections to `HEALTH.md`
 

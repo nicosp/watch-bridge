@@ -10,6 +10,10 @@
 > and the flash/timer value strings (`CameraRemote` echoes them and reads them leniently).
 > The Galaxy Watch3 we test with has no Camera Controller app, and the Galaxy Store no longer
 > offers it (FINDINGS §71), so a test needs a watch that still has the app installed.
+> The Watch3 firmware R850XXU1DWK2 doesn't contain it either (checked 2026-12-14): no
+> camera package in `usr/apps` or in the CSC preload list, and the watch advertises no
+> `/wearable/cameracontrol` service. Only the watch's Gallery names its app id
+> (`com.samsung.cameracontroller`). So section 8 can't be answered from the firmware.
 
 Source: decompiled `gearnplugin.apk` (jadx). Paths are relative to
 `re/plugin-src/sources/com/samsung/accessory/saproviders/sacameracontrolprovider/`
@@ -381,6 +385,9 @@ There is **no** `isSecDevice()` gate in this package. The gates are items 1-3.
 6. On SAP loss: close the camera.
 
 ## 8. UNKNOWNs
+
+All still open: the watch app isn't in the Watch3 firmware R850XXU1DWK2 (see the status note).
+
 1. The flash, timer, mode and error string vocabularies, and the exact JSON of
    `on-set-current-states` / `on-set-special-states`, which come from Samsung Camera.
 2. The meaning of `closeReopenPopup`, `popupType`/`popupShown`,

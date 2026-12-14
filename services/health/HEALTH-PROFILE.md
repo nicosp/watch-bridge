@@ -335,6 +335,10 @@ Values that came from the watch are therefore not sent back.
 1. Which phone tables the Watch3 lists in `request_data_manifest` / `2way_data` /
    `device_feature` (capture its capability).
 2. The watch's behaviour without phone profile or goals (fallbacks, nag screens).
+   Partly answered 2026-12-14 from the real watch: with no phone profile or goal rows, steps,
+   floors and goals still sync (FINDINGS §72), and the watch keeps its own profile rows
+   (`ProfileDataJsonBuilder` logs "don't send profile item" for rows whose `update_time` is 0).
+   Its calorie fallbacks and any nag screens are still open.
 3. `gender_extended` values; `food_goal.goal_type` codes; the exact
    `step_calibration` / `dashboard_config` blob JSON.
 4. Whether the watch validates `pkg_name`, `deviceuuid` (or needs a

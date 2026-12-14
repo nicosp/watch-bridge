@@ -102,7 +102,7 @@ Note: the phone's own `toJSON()` for this model (`:50-62`) emits only `action, r
 
 Known watch feature strings (`SRC/sync/SASapServiceManager.java:953-979`, substring match):
 `MessageSyncWONotification`, `DisableSingleChatSend`, `GroupMessage`, `supportDeleteSync`, `supportResetMsg`, `supportReadAndDeleteAck`, `supportRcsImage`, `supportRcsBotMessage`.
-A bare `support_features` message is parsed by the same handler (the `feature` key is looked for with `str.contains("feature")`, `SAGearMessageSettingModel.java:98`); whether the watch ever sends it standalone is UNKNOWN.
+A bare `support_features` message is parsed by the same handler (the `feature` key is looked for with `str.contains("feature")`, `SAGearMessageSettingModel.java:98`); whether the watch ever sends it standalone is UNKNOWN (informational).
 
 **`NotificationUpdateMessage` / `NotificationUpdateParam`** (mark read) — `SRC/datamodel/SAMessageNotiSyncModel.java:884-966`
 `{ "msgId":?, "param": { "application":"sms", "itemId":[<int>...], "notificationId":<int opt>, "action":"NotificationUpdateParam" }, "action":"NotificationUpdateMessage" }`
@@ -126,7 +126,7 @@ Phone acks with `notification_ack_status{sendId, type:"NotificationUpdatedListMe
 
 **`StoreGearItemMessage`** — `SRC/datamodel/SAMessageStoreItemModel.java:13-150`: `{ "action", "type":"sms"|"mms", "sendId", "list":[ {"msgId","phoneNumber":[{number,type}],"text","subject","dateTime","read","m_type","contactName"} ] }` — the watch (LTE model) asking the phone to insert messages it sent/received itself. Not needed for a BT-only Watch3.
 
-**`enabled_channel`** — `SAGearMessageSettingModel.java:163-247`: `{ "action", "channel_list":[ {"BT":bool} | {"SCS":bool} ], "mdecSupported":string opt }` (exact BT/SCS key strings are `GlobalConstants.CONNECT_TYPE_BT_STRING/SCS_STRING` — values not resolved here, UNKNOWN).
+**`enabled_channel`** — `SAGearMessageSettingModel.java:163-247`: `{ "action", "channel_list":[ {"BT":bool} | {"SCS":bool} ], "mdecSupported":string opt }` (exact BT/SCS key strings are `GlobalConstants.CONNECT_TYPE_BT_STRING/SCS_STRING`). (answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2: `msg-consumer-service`, `SapTxEnableChannelMsgBuilder::build`, VERIFIED in watch code: the watch builds `{"action":"enabled_channel","channel_list":[{"action":"channel","BT":<bool>},{"action":"channel","SCS":<bool>}],"mdecSupported":<string>}`, so the keys are literally `"BT"` and `"SCS"`. It sends it when its channel state changes, and again when a message arrives "via invalid channel". The phone only stores it; Watch Bridge can ignore it.)
 
 **`notification_file_transfer_noti`** — `SRC/datamodel/SAFileTransferModel.java:10-54`: `{ "action", "ftType":<string e.g. "send_mms">, "msgId":[long...] }` → phone replies `notification_file_transfer_ready` with same fields and then accepts an SAP file transfer; a received `.json` with ftType `send_mms` is sent as MMS (`SRC/sync/SAMessageProviderImpl.java:83-95`).
 
@@ -147,12 +147,12 @@ All are emitted via `SASapServiceManager.sendData(model)` → `model.toJSON().to
 |---|---|---|
 | `msgId` | string | constant `"noti-received-ind"` (:69) |
 | `count` | int | `list` length (:70) |
-| `acquainted` | bool | `false` for live new-message sync (`dbSync(ctx,false,…)`), `true` for re-sync of already-known items (`dbReSync(ctx,true,…)`) (`SRC/SATelephonyChangedService.java:136-145`). Presumed meaning: "user already knows; don't alert" — **semantics on the watch UNKNOWN**. |
+| `acquainted` | bool | `false` for live new-message sync (`dbSync(ctx,false,…)`), `true` for re-sync of already-known items (`dbReSync(ctx,true,…)`) (`SRC/SATelephonyChangedService.java:136-145`). Presumed meaning: "user already knows; don't alert". (answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2: `msg-consumer-service`, `SapRxAlertNotiItemMessageMsg::_processForOthers`, VERIFIED in watch code: the watch stores the message with `alertType` 3 when `acquainted` is true, or while it waits for a DB sync, otherwise 1; INFERRED: 3 = stored without alerting.) |
 | `sync_reason` | int | `0` DATACHANGED, `1` SCREEN_OFF, `2` ATTACH, `5` MSSI_CHANNEL_CHANGED, `6` GEAR_WEAR_ON, `10` STOP_SERVICE (`SRC/SASyncMsg.java:42-47`) |
 | `sendId` | long | `System.nanoTime()` (:76); watch acks with `notification_ack_status{sendId,type:"AlertNotificationItemMessage"}` |
 | `notification_status` | int | `-1` notifications off, else bitmask `2`=sound, `1`=vibrate (`SRC/event/SAEvent.java:179-186`); non-Samsung default app ⇒ sound+vibrate (`:174-178`) ⇒ `3` |
 | `notification_status_sim2` | int | multi-SIM only (:98-100) |
-| `noti_enable` | int | default `2`; else `SASyncStateManager.getEnableMessageNotification()` (:60,82-84) — value set UNKNOWN |
+| `noti_enable` | int | default `2`; else `SASyncStateManager.getEnableMessageNotification()` (:60,82-84) — phone-side value set UNKNOWN. (Watch side, 2026-12-14 from the Watch3 firmware R850XXU1DWK2: `msg-consumer-service`, `SapRxAlertNotiItemMessageMsg::process`, VERIFIED in watch code: default -1 when absent. For `sms`/`mms`/`chat` it is only logged. When it is > 0 the watch detaches its notification observer (`WnotiObserver`) while it processes the message and re-attaches it after. For `ddm`/`mms_noti` (`_processForUnSavedType`) the watch adds the notification only when it is -1 or 0. Watch Bridge sends 2, as Samsung does, and texts show.) |
 | `group_message_enable` | bool | only if watch announced `GroupMessage` (:102-104) |
 | `list` | array | items below; SMS: all new SMS in one message, max 300 (`SRC/event/SAEvent.java:415-417`); MMS: ≤10 per message and ≤ max SAP data size, ≤10 messages per sync (`:276-301`, `:364-366`), 1 s sleep between (`:313`) |
 
@@ -215,6 +215,7 @@ The SMS sync also pushes **sent** SMS (type=2) so the watch shows the phone's ow
 
 **Handshake / settings replies** (`SRC/datamodel/SAGearMessageSettingModel.java`):
 - `{"features":["supportMMS","supportGroupMessage","supportDeleteSync","supportReadAndDeleteAck","supportRcsImage","supportRcsBotMessage"],"action":"support_features"}` — phone's capability list, built at `SRC/sync/SASapServiceManager.java:1005-1024` (`supportMMS` unless `getDisableMms()`).
+  What the watch does with it (answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2: `msg-consumer-service`, `SapRxSupportFeaturesMsg::process`, VERIFIED in watch code): for each listed name it sets a boolean preference to true: `supportMMS` → `consumer_preference_bool_support_sending_mms` (and turns on MMS sending and its message setting), `supportGroupMessage` → `..._support_companion_group_message`, `supportDeleteSync` → `..._support_delete_sync`, `supportReadAndDeleteAck` → `..._support_read_and_delete_ack`, `supportRcsImage` → `..._support_rcs_image`, `supportRcsBotMessage` → `..._support_rcs_bot_message`; `hideBadgeOnNotiCleared` is recognised and ignored. It never sets one back to false, so an empty list changes nothing (INFERRED: a watch last used with a Samsung phone keeps the old flags until its data is reset). Without `supportMMS` the watch refuses to build an MMS ("Not support MMS feature", `MsgFwMmsContentConverter::convertBodyAndAttachment`), and without `supportRcsBotMessage` it drops RCS bot messages.
 - `{"action":"InitialSyncTimeInd","time":<ms>}` — lower date bound of messages the phone will sync (:276-300; sent from `needResetAfterUpdateTime`, `SRC/sync/SASapServiceManager.java:893-918`).
 - `{"action":"default_sms_application_response","status":<bool: Samsung/Google-Messages/VZW is default SMS app>,"androidMessageDefault":<bool>}` (:14-45; `SRC/utils/SAMessageDefaultChecker.java:119-131`, **only if `isSecDevice()`**).
 - `{"action":"change_sms_application_response","status":bool}`, `{"action":"ResponseGroupMessageEnable","status":bool}`.
@@ -357,7 +358,7 @@ Limits (checked 2026-12-13):
 * It also has an "x-days" guard: preference `msg_nms_x_days_range` in days, 7 days when unset
   ("This message is older than x-days range! guardTime"). It sits behind two mode checks and is
   next to `_deleteNmsOldMsg`/`_deleteCmcOldMsg`, so it most likely applies only to Samsung's
-  cloud message modes (NMS/CMC), not to texts over Bluetooth. Unconfirmed: a test would show it.
+  cloud message modes (NMS/CMC), not to texts over Bluetooth. (answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2: `msg-consumer-service`, `_isNmsSkipMsg` and `_isCmcSkipMsg`, VERIFIED in watch code: each returns "don't skip" unless the NMS or CMC mode is on, so the x-days guard does not apply to texts over Bluetooth. The first-sync-time check, `_isDemoSkipMsg`, always applies.)
 * The watch's message store (Tizen msg-service, `libmsg_utils.so`) has per-folder count limits
   (`MsgStoCheckMsgCntFull`, "MESSAGE_COUNT_FULL") and per-conversation limits
   (`db/private/msg-service/general/sms_limit`, `mms_limit`). Their values are set on the watch at
@@ -367,7 +368,7 @@ The plan below is the fuller Samsung-phone behaviour, kept for reference.
 
 Implement (phone side):
 1. Accept connection on 674; parse incoming JSON, dispatch by action (both top-level and nested, priority as §2.1).
-2. `peer_attached` → reply `support_features` with `features:[]` (no MMS/group/delete) — or `["supportReadAndDeleteAck"]` only if we implement acks — then `InitialSyncTimeInd{time:<first-pair time>}`, then `default_sms_application_response{status:true, androidMessageDefault:false}`; then push current unread SMS (`AlertNotificationItemMessage`, `sync_reason:2`, `acquainted:true`?—UNKNOWN which value avoids re-alerting; Samsung's resync path uses `true`).
+2. `peer_attached` → reply `support_features` with `features:[]` (no MMS/group/delete) — or `["supportReadAndDeleteAck"]` only if we implement acks — then `InitialSyncTimeInd{time:<first-pair time>}`, then `default_sms_application_response{status:true, androidMessageDefault:false}`; then push current unread SMS (`AlertNotificationItemMessage`, `sync_reason:2`, `acquainted:true`, which stores without alerting (§2.2; Samsung's resync path uses `true`).
 3. On new SMS: `AlertNotificationItemMessage{sync_reason:0, acquainted:false, notification_status:3, noti_enable:2, list:[{application:"sms", itemId, dateTime, contactName, textMessage, attachedNum:0, ddmType:-1, ddmStatus:-1, retrieving_noti:false, protocol:0, service_category:0, expires:0, folderType:1, read:false, mms_type:0, threadId, ThreadMute:false, dnStatus:0, isGroupChat:false, sticker:"", group_id:-1, hidden:false, action:"AlertNotificationItemList", slideList:[], phoneNumber:[{number, type:"number", action:"PhoneNumberList"}], attachmentList:[]}]}`. Retry until `notification_ack_status`.
    (Note the watch-side `fromJSON` mirror at `SAMessageNotiSyncModel.java:430-488` uses `getInt/getLong/getBoolean` — i.e. **required** — for `itemId,dateTime,attachedNum,ddmType,ddmStatus,retrieving_noti,protocol,service_category,expires,folderType,read,hidden,ThreadMute,dnStatus,group_id,phoneNumber,attachmentList`; if the Tizen side is equally strict, all must be present.)
 4. `send_message` → `notification_ack_status{sendId}` → SmsManager → `respond_message_status{id:msgid, status:2|5, body, itemId, application:"sms", dateTime}`.
@@ -387,12 +388,12 @@ Samsung/server dependencies (flag):
 
 UNKNOWNs (explicit):
 1. Exact JSON the **watch** emits (key order, whether outer or nested `action` is last, whether `threadId` is included in `send_message`) — only the phone's parser is known. Needs a capture.
-2. Watch behaviour for `default_sms_application_response.status=false` and when `support_features` lacks `supportMMS` / is never sent (non-SEC Samsung phones never send it).
-3. Meaning of `acquainted` on the watch, and which `sync_reason`/`acquainted` combo avoids duplicate alerts on reconnect.
-4. `noti_enable` value semantics (`SASyncStateManager.getEnableMessageNotification()` not traced).
+2. Watch behaviour for `default_sms_application_response.status=false` (still UNKNOWN; the watch parses `status` and `androidMessageDefault`, effect not traced; Watch Bridge sends true). ~~When `support_features` lacks `supportMMS`~~: answered (§2.2): the watch then does not send MMS; the flags are only ever set, never cleared.
+3. ~~Meaning of `acquainted` on the watch~~: answered (§2.2): `true` stores the message with alertType 3 (no alert, INFERRED) instead of 1. A message the watch already has (same item id, type and folder) is skipped as "Duplicate message!!" (`_processForOthers`); `sync_reason` is not used in that path.
+4. `noti_enable` value semantics: watch side answered (§2.2); the phone-side value set is still not traced.
 5. `send_retry_message.id` — which id space the watch uses.
 6. `dbSync`/`dbReSync` exact selection logic (not decompiled) — e.g. whether unread-only on attach.
 7. `FilePathReq`/`FilePathRsp` contents (`parseFilePathReq` not decompiled).
-8. `GlobalConstants.CONNECT_TYPE_BT_STRING`/`SCS_STRING` literal values for `enabled_channel`.
+8. ~~`GlobalConstants.CONNECT_TYPE_BT_STRING`/`SCS_STRING` literal values~~: answered (§2.1): `"BT"` and `"SCS"`, from the watch's builder.
 9. `ddmStatus` for ordinary SMS: −1 vs 0 (`JX_EV:552` vs `SRC/SASyncMsg.java:467`).
 10. Whether the Tizen watch requires `Messaging/ProtocolVer` to be advertised via the hostmanager capability exchange before it uses this service.

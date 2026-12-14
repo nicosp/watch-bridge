@@ -581,6 +581,8 @@ Exchange servers through Samsung Email. None of them blocks a replacement, becau
 don't need them.
 
 **UNKNOWN (needs a wire capture or the watch-side Tizen app):**
+(2026-12-14: Watch Bridge does not implement this service, so these were not looked into in the
+Watch3 firmware; they matter only if it is implemented.)
 1. The actual init-req the Watch3 sends: `full-sync-support` value, `support` string, `policySet` contents.
 2. Whether the watch acks only when `ack-support` was echoed true; how long it waits for init-res.
 3. The format the watch expects in `emailAddress` (raw `fromList`, probably `addr\u0002name`), and

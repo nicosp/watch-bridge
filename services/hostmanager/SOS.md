@@ -82,8 +82,21 @@ and call permissions).
 
 ## Unknown
 
-- Which path the real Watch3 uses: whether it reports `support.safety.solis`, and its
-  "safety assistance" version.
-- Whether the watch refuses SOS, or shows an error, when the phone answers nothing.
-- What the watch sends for a fall.
+- ~~Which path the real Watch3 uses~~ (answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2):
+  w-manager-service always reports `support.safety.solis` `"true"`
+  (`wms_status_manager_write_wearable_status_xml_file`), and `support.safetyassistance.version` from
+  its own `db/private/sos-requests/version` (value set at run time, not in the image). So the
+  plugin's SMS path above is never used with a Watch3. `mgr_setting_safety_message_req` does not
+  occur anywhere in the Watch3 firmware: the watch never sends it. Its SOS settings come through the
+  `sosrequests-*` messages, handled by `com.samsung.emergency-message.companion`.
+- SOS on/off on the watch is `db/wms/safety_enable`, which w-manager-service sets from `safety` in
+  `mgr_sync_init_setting_req` (`"true"` on, anything else off). The companion and the settings view
+  read it (`emg_msg_util_is_safety_enable`). Watch Bridge sends `"false"`.
+- When SOS runs, the watch app `com.samsung.emergency-message` sends the texts itself, through the
+  watch's messaging app (`com.samsung.msg-send`, a reply callback per message, "all sending failed"
+  check), and makes the call through the call manager (`http://samsung.com/appcontrol/operation/call.sos`).
+  On a Bluetooth watch both go through the phone, so with SOS on, the texts would reach Watch
+  Bridge as ordinary watch-composed SMS (INFERRED from the strings; not decompiled).
+- Still open: what the watch shows when no phone answers (no decompile of the send path), and
+  what it sends for a fall (the Watch3 firmware has fall-detection code in emergency-message-start).
 - No SOS message has been seen from the real Watch3: Watch Bridge tells it SOS is off.

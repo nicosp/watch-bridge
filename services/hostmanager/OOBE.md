@@ -48,8 +48,8 @@ Lock is OFF on the watch.**
   account sign-in plus a server-issued auth code has unlocked the watch. Offline, that is
   impossible. Watch Bridge must refuse to set up an RL-locked watch.
 
-The remaining risk is on the watch side. It is unknown whether the watch's OOBE depends on
-`hmVer` differing from what it expects (U-O2). A `btMac` of `02:00:00:00:00:00` is accepted
+The remaining risk is on the watch side. The watch's OOBE does not depend on
+`hmVer` (U-O2, answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2). A `btMac` of `02:00:00:00:00:00` is accepted
 (U-O1, answered on a real watch). Only a test on a real reset watch with RL off will settle this, and that
 test costs a factory reset.
 
@@ -180,7 +180,7 @@ The resources arrive over the SAP **file-transfer** service. That broadcast then
 
 **For Watch Bridge:** the full-resource transfer only fills the phone's own UI caches (watch-face
 previews). It is optional for the watch (INFERRED). Send `mgr_apps_icon_req {sync:"all"}`, or
-skip icons entirely. Whether the watch refuses that request in OOBE is **U-O4**. On timeout,
+skip icons entirely. The watch's EULA-finished handler does not depend on it (**U-O4**, answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2). On timeout,
 move on.
 
 ### 2.3 Steps 16–17: the end-of-terms messages
@@ -340,7 +340,7 @@ if (z && SamsungAccountUtils.isSignedIn(mActivity)) { launchNextActivity(); } el
 * The watch also defines `mgr_first_connection_res {deviceid, data:boolean}`, which the phone
   uses to set the initialed flag (`ConnectionExchangeJSONReceiver.java:987-997`). No phone code
   sends a `_req` for it, so it is presumably unsolicited from the watch. Handle it like
-  `is_initialed_watch` (**U-O8**).
+  `is_initialed_watch` (**U-O8**: the Watch3 never sends it; the name does not occur in its firmware, answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2).
 
 ---
 
@@ -387,7 +387,7 @@ Implementation notes. Do not change the normal mode.
   `mgr_app_user_agreement_req`.
 * Setup is refused when the watch reports Reactivation Lock on, and also when it doesn't report
   the lock state at all (unless `allowUnknownLock`), state `STOPPED_LOCKED`.
-* `mgr_first_connection_res {data:true}` (the watch's own "I was reset" flag, U-O8) is treated
+* `mgr_first_connection_res {data:true}` (U-O8: never sent by a Watch3) is treated
   like `is_initialed_watch`.
 * Below Tizen 3.0 (or when the version is unknown) the agreement goes out in the legacy flat
   form `{S-Voice, FMD&FMG, ErrorLog}`; from 3.0 the nested `data` object without HERE.
@@ -411,16 +411,16 @@ Implementation notes. Do not change the normal mode.
   setup finished on a real Galaxy Watch3 from a Xiaomi phone on Android 17 (FINDINGS §72), where
   Watch Bridge, a normal app, can only get `02:00:00:00:00:00` from `BluetoothAdapter.getAddress()`.
   Samsung's own plugin gets the same value on non-Samsung phones.
-* **U-O2** Does the watch gate OOBE on `hmVer`, or on HostStatus `vendor` / `support.*` values?
-* **U-O3** The `sync_required` value a factory watch reports, and what the watch expects when it is 0 or -1.
-* **U-O4** Does the watch need `mgr_apps_info_req` / `mgr_apps_icon_req` (or the full-resource
-  transfer) before it accepts EULA-finished? The phone UI orders them first, but only for its own UI.
+* **U-O2** (answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2, w-manager-service) Does the watch gate OOBE on `hmVer`, or on HostStatus `vendor` / `support.*` values? No. `hmVer` is only stored (`db/wms/host_status/gm_version`); a change starts a store update check. The HostStatus values enable or disable single watch apps (HOSTMANAGER.md U9), not OOBE. The watch's setup wizard (b2-setup-wizard) waits only for `db/wms/gm_setupwizard_eula_finished` (from its strings, INFERRED).
+* **U-O3** The `sync_required` value a factory watch reports, and what the watch expects when it is 0 or -1. Partly answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2 (`handle_mgr_watch_info_req`): it is `db/wms/full_sync_checker`, forced to 2 when the phone's `locale` changed the watch language; EULA-finished sets it to 0, and 0 lets the watch reach its connected point. The factory default is not in the image (still open). -1 is not produced by the watch.
+* **U-O4** (answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2, `handle_mgr_setupwizard_eula_finished_req`) Does the watch need `mgr_apps_info_req` / `mgr_apps_icon_req` (or the full-resource
+  transfer) before it accepts EULA-finished? No. The handler needs only `isOld` (an int; 1 also sets `db/wms/motion_support`) and `btMac`; without either it drops the message silently. It then sets `gm_setupwizard_eula_finished`, sets `full_sync_checker` to 0, adds `btMac` to `db/wms/eula_passed_devices`, answers `mgr_setupwizard_eula_finished_res`, and marks itself connected.
 * **U-O5** What `samsung_account_login_info {userid:""}` does on the watch, and whether leaving it out makes the watch show its own SA screen and wait.
 * **U-O6** Whether the watch itself forces a firmware check, Wi-Fi, a watch-side Samsung-account or
-  terms screen, or a "continue on phone" timeout during OOBE.
+  terms screen, or a "continue on phone" timeout during OOBE. Partly answered 2026-12-14 from the strings of b2-setup-wizard (Watch3 firmware R850XXU1DWK2): its FOTA and Wi-Fi steps belong to the standalone (no-phone) path; with a phone it finishes when `db/wms/gm_setupwizard_eula_finished` turns true. Not decompiled.
 * ~~**U-O7**~~ Answered (2026-12-10, Galaxy Watch3): OOBE restarts after a lost link before EULA-finished.
-* **U-O8** When the watch sends `mgr_first_connection_res`.
-* **U-O9** What the watch does with the `mgr_app_user_agreement_req` flags (S-Voice, ErrorLog/diagnostics, HERE) and whether it is required.
+* **U-O8** (answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2) When the watch sends `mgr_first_connection_res`: never on a Watch3; the name is not in its firmware. Its "new" signal is `is_initialed_watch` in `mgr_watch_info_res`, which is true when the phone's `btMac` is not in `db/wms/eula_passed_devices`: a reset watch, or a watch set up from a phone that sent another `btMac` (FINDINGS §72).
+* **U-O9** What the watch does with the `mgr_app_user_agreement_req` flags (S-Voice, ErrorLog/diagnostics, HERE) and whether it is required. From the strings of w-manager-service (2026-12-14): they go to `db/wms/user_agreement/svoice`, `db/wms/user_agreement/errorlog` and `db/location/heremaps/UserConsent`. EULA-finished does not depend on it (U-O4). The handler itself was not decompiled.
 * **U-O10** Watch behaviour when RL is on and the phone sends EULA-finished anyway. Not to be tested: it risks locking the watch further.
 * **U-O11** The Galaxy Wearable hand-offs that the plugin assumes but that are not visible here:
   * the BT/CDM pairing;

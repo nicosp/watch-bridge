@@ -27,6 +27,8 @@ All citations are relative to the jadx output root
 
 The decompiled code for the plugin's `com.samsung.accessory.saweather.*` and `WXG*` classes covers only the **phone** side. The watch (Tizen) side is not available, so anything about how the watch parses or renders the data is inferred. Those points are marked UNKNOWN.
 
+Watch side (added 2026-12-14): the Watch3 firmware R850XXU1DWK2 parses this channel in `com.samsung.weather/bin/weather-consumer` (`SAPMessageParser` in `SamsungAppcessoryProtocol`, JSON via json-glib), and its own log over sdb shows the parse of Watch Bridge's data. Points answered from it say so in place and in §7.
+
 ---
 
 ## 1. Payload framing
@@ -55,7 +57,7 @@ The decompiled code for the plugin's `com.samsung.accessory.saweather.*` and `WX
 ```
 
 Fields (Cmd:5-7): `int REVISION; long WEATHER_ACK_SEQ; SAWeatherRequestGson WEATHER_REQUEST;`
-- `REVISION` is parsed but never read anywhere in the phone code. Its meaning is UNKNOWN.
+- `REVISION` is parsed but never read anywhere in the phone code. (Answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2 and its log, VERIFIED: a Watch3 always sends `"REVISION":1`; the request also carries `"PP_VERSION":2` and a fixed `"CP_LIST":["Accuweather","TWC","WeatherNews","cmaweather","Kweather","WCN","HUA"]` inside `WEATHER_REQUEST`, from one format string in `weather-consumer`. Neither changes what the phone must send.)
 - `WEATHER_REQUEST` flags are all `int` (Req:5-10). Mapper:19-35 checks them in this priority order; the first one equal to `1` wins:
 
 | Flag (`== 1`) | Internal action string (Act) | Phone behaviour | What we must do |
@@ -165,7 +167,7 @@ Also added: `"DAY_INFO_SIZE"` (int, the array length), and `"DAY_INFO_TEMP_SCALE
 | `HOUR_INFO_ICON_NUM` | int | External icon code |
 | `HOUR_INFO_ICON_NUM_CONVERTED` | int | Internal icon code |
 | `HOUR_INFO_RAIN_FORECAST` | int | Precipitation probability %, default 0 (index type 0) |
-| `HOUR_INFO_WIND_SPEED` | int | Wind speed, default 0 (index type 18). Unit UNKNOWN; provider APIs are called with metric units (`units=m` / `metric=true`), so it is probably km/h |
+| `HOUR_INFO_WIND_SPEED` | int | Wind speed, default 0 (index type 18). Unit UNKNOWN; provider APIs are called with metric units (`units=m` / `metric=true`), so it is probably km/h. **A Watch3 reads it and throws it away** (answered 2026-12-14 from the firmware R850XXU1DWK2: `weather-consumer`, `SAPMessageParser::ParseHourlyInfo`, VERIFIED in the decompiled code: the value is never stored) |
 | `HOUR_INFO_HIGH_TEMP` | double | **Raw, unconverted** `getMaxTemp()` (F/Hourly:37). Hourly conditions are not built with max/min temperatures (`AccuMapperImpl.java:98`), so this is likely `0` |
 | `HOUR_INFO_LOW_TEMP` | double | Same caveat as `HOUR_INFO_HIGH_TEMP` |
 | `HOUR_INFO_IS_DAY` | bool | `dayOrNight == 1` |
@@ -294,7 +296,7 @@ Each condition is sent twice:
 - `*_ICON_NUM` = the provider's native code ("external").
 - `*_ICON_NUM_CONVERTED` = Samsung's unified code ("internal"), from `WXIconNumConverter.getCode(cp, ext)`. Unmapped codes give `-1` (`persistence/source/remote/service/forecast/util/WXIconNumConverter.java:7-13`).
 
-Which of the two the watch uses is UNKNOWN. Probably `_CONVERTED`, with `SETTING_CP_TYPE` telling it how to read `ICON_NUM`. **Send both.**
+**A Watch3 uses `_CONVERTED` whenever it is present and not empty** (answered 2026-12-14 from the firmware R850XXU1DWK2: `weather-consumer`, `SAPMessageParser::ParseCurrentInfo`, VERIFIED in the decompiled code and in the watch's log). It maps the internal code to its own icon set (log: `CITY_TODAY_ICON_NUM_CONVERTED : [1]->[2]`) and sets the preference `is_weather_icon_converted_to_common_resource`. Only when `_CONVERTED` is missing does it fall back to `ICON_NUM` read through `SETTING_CP_TYPE` (`GetMappingIconNumForTWC` / `ForAccuWeather` / `ForCMAWeather`). So the internal-code mapping below is what matters; `ICON_NUM` is a fallback. **Send both.**
 
 **Internal code meaning.** This is inferred from the phone-side icon chain `internal → WXIconConvertMap [day, night] → WXGIcon drawable`:
 - `ui/common/content/resource/icon/WXIconConvertMap.java:12-35`
@@ -337,7 +339,7 @@ With `SETTING_CP_TYPE` = `"TWC"`, `ICON_NUM` should hold TWC codes. With `""`, A
 - `DAY`: the full daily list. The stock TWC request is `v2fcstdaily7s` (**7 days**); Accu is `daily/10day`.
 - `HOUR`: `v2fcsthourly24` / `hourly/24hour` (**24 hours**). Both from `persistence/source/remote/...` URL strings.
 - **The flat `CITY_ONEDAY..SIXDAY` fields need ≥ 6 days** (see 2.3.6).
-- How many entries the watch actually shows is UNKNOWN.
+- How many entries the watch actually shows is UNKNOWN. It parses all of them: the watch's log shows 7 `DAY` and 24 `HOUR` entries parsed from Watch Bridge's data (2026-12-11). It reads the flat fields too: the key names are built as `"CITY_"` + `ONE`..`SIX` + `DAY_HIGH_TEMP` / `DAY_LOW_TEMP` / `DAY_ICON_NUM` / `DAY_ICON_NUM_CONVERTED` (firmware R850XXU1DWK2, `weather-consumer`, `ParseForecastinfo`).
 
 ## 5. Minimum viable phone implementation
 
@@ -422,14 +424,15 @@ This reduced set is a guess and needs on-device testing.
 
 ## 7. UNKNOWN (not determinable from phone-side source)
 
-1. Watch-side parser: which keys are mandatory, and whether missing keys or extra whitespace break parsing.
-2. Whether the watch renders `*_ICON_NUM_CONVERTED` (internal 0-23) or `*_ICON_NUM` interpreted via `SETTING_CP_TYPE`.
-3. Meaning of `REVISION` in watch requests. It is never read on the phone.
-4. Whether the watch sends its own ack for phone DATA messages, and what it expects back. The phone ignores anything without a `WEATHER_REQUEST` flag.
-5. Whether the watch ever sends `WEATHER_REQUEST` with `FETCH_REQ` on connect, or relies only on phone pushes. Needs a capture.
+1. Watch-side parser: which keys are mandatory, and whether missing keys or extra whitespace break parsing. (Partly answered 2026-12-14 from the firmware R850XXU1DWK2, `weather-consumer`: these keys are **not read at all** by a Watch3, since the binary has no such strings: `CITY_TODAY_IS_DAY`, `HOUR_INFO_IS_DAY`, `DAY_INFO_SIZE`, `HOUR_INFO_SIZE`, `CITY_TEMP_SCALE`, `DAY_INFO_TEMP_SCALE`, `DAY_INFO_TEMP`, `CITY_ORDER_NUMBER`, `CITY_THEME_CODE`, `CITY_PRECIPITATION_TYPE`, `SETTING_AUTO_REF_NEXT_TIME`, `SETTING_CURRENT_LOCATION_ERROR`, `SETTING_LOCATION_ON`, `SETTING_AUTO_SCROLL`, `SETTING_REFRESH_ENTERIN`. It reads `SETTING_TWC_API_VERSION`, `SETTING_ACCUWEATHER_API_VERSION` and `SETTING_CMA_API_VERSION`, which the stock phone does not send; missing, they log as 9999 and matter only for the `ICON_NUM` fallback. A temperature of 9999 means "no value". Whether other missing keys break the parse is still UNKNOWN.)
+2. ~~Whether the watch renders `*_ICON_NUM_CONVERTED` or `*_ICON_NUM`.~~ Answered: `_CONVERTED` when present (§4.3).
+3. ~~Meaning of `REVISION`.~~ Answered: always 1 on a Watch3, next to `PP_VERSION` 2 and `CP_LIST` (§2.1); nothing for the phone to do.
+4. ~~Whether the watch sends its own ack for phone DATA messages.~~ Answered (watch log and Watch Bridge frame recordings, VERIFIED): after parsing DATA the watch sends `{ "WEATHER_ACK_SEQ": "<the phone's sequence>" }` (a string). The phone needs to send nothing back. The watch compares the phone's ack to its own request sequence as text (`mSendWeatherAck != mReceiveWeatherAck`); a mismatch only leaves its 1 s fetch timer running, so data still arrives.
+5. ~~Whether the watch sends `FETCH_REQ` on connect.~~ Answered (watch log, VERIFIED): yes. When the watch opens `/system/weather2` and gets no data within about a second, `FetchRequestTimeoutCb` sends `FETCH_REQ` (log: "we wait a second but send message type still remained as MESSAGE_FET_REQUEST").
 6. Units/enum of `SETTING_AUTO_REFRESH_TIME`, `SETTING_CURRENT_LOCATION_ERROR` semantics, and `CITY_PRECIPITATION_TYPE` values beyond "`index.getType()+1`".
-7. Wind speed unit (probably km/h, from `units=m` / `metric=true` provider queries).
-8. How many `DAY`/`HOUR` entries the watch displays, and whether it uses `DAY[]` or the flat `CITY_xDAY_*` fields.
-9. Whether `CITY_TODAY_IS_DAY=false` on stock (see the caveat in 2.3.6) affects the watch icon choice.
+7. Wind speed unit (probably km/h, from `units=m` / `metric=true` provider queries). (Partly answered 2026-12-14, firmware R850XXU1DWK2: `HOUR_INFO_WIND_SPEED` is ignored; `CITY_TODAY_WINDSPEED` goes into the watch's life-index data (log: `Windspeed:[12.2]`), and `LifeIndexData::GetWindSpeedString` in `weather-widget` prints the number as it is with a fixed " m/s" suffix. Whether a Watch3 fed by a non-China provider ever shows that string is UNKNOWN; if it does, a km/h value would show as m/s, as it would with the stock phone. Watch Bridge therefore sends m/s, one decimal, from 2026-12-14.)
+8. How many `DAY`/`HOUR` entries the watch displays (still UNKNOWN), and whether it uses `DAY[]` or the flat `CITY_xDAY_*` fields (answered: it reads both, §4.4).
+9. ~~Whether `CITY_TODAY_IS_DAY=false` on stock affects the watch icon choice.~~ Answered: a Watch3 never reads `CITY_TODAY_IS_DAY` or `HOUR_INFO_IS_DAY` (no such strings in `weather-consumer`); it works out day or night itself from the sunrise and sunset times (`ParseCityInfo`).
 10. `SETTING_GEAR_WEATHER_MODE` meaning (1 vs 3). Stock always sends 3 on Android ≥ 9.
 11. The byte-array converters under `.../converter/bytearray/` (`WXGMessageConverter`, `WXGLightMessageConverter`) are not wired to `SAWeatherAgent`, which uses `WXGJsonConverter` (Agent:72). They look like they are for other devices (Gear Fit) and are out of scope; not verified further.
+12. How a Watch3 reads `CITY_TIMEZONE`. Its `ParseCityInfo` passes the string through three substring replacements and a string-to-double conversion (firmware R850XXU1DWK2, `weather-consumer`; the replaced substrings were not recovered), and its log printed `GmtOffset : 0.0` for Watch Bridge's `"GMT+hh:mm"` while the phone was in a zone with a non-zero offset (2026-12-11). Watch Bridge sends the stock phone's format, so the stock phone would get the same. Whether the watch uses this offset for anything visible is UNKNOWN.

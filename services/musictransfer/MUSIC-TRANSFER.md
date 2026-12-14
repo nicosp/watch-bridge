@@ -68,7 +68,7 @@ Direction: P = phone, W = watch. "Handled" = phone registers a receiver for it
 | `musictransfer-send-stop-ind` | P→W | `reason:"complete", success:"<n>" (string), fail:0 (int)` | `SendStopMessage.java:26-32`, `FileTransferManager.java:222` |
 | `musictransfer-cancel-req` | both | `reason, success:"<n>", fail:"<n>"` (strings) | `CancelRequestMessage.java:39-45`, `CancelRequestReceiver.java:47-58` |
 | `musictransfer-launch-setting-req` | W→P | (none read) | `LaunchSettingReceiver.java:42-47` (wakes screen, opens phone UI) |
-| `musictransfer-bpm-ind` | ? | — | constant only; **never referenced** (grep) — UNKNOWN/unused |
+| `musictransfer-bpm-ind` | P→W | `bpm:<long>` | constant only; **never referenced** by the phone (grep). The watch's `music-transfer-service` reads `bpm` and stores it for the track (firmware R850XXU1DWK2, `_process_file_bpm_ind_msg`); not needed |
 
 **Track object** (`utils/MessageUtils.java:30-37`, keys `service/message/data/Track.java:7-10`), VERIFIED:
 ```json
@@ -143,7 +143,21 @@ Phone UI picks playlists (ids; Samsung-Music-less phones are forced to `{-14}` =
    Empty list (e.g. `exceedStorageLimit:"true"`) → nothing sent.
 3. File push (A.3.4) → `send-stop-ind`.
    **Deletion**: there is no delete message. Removal of tracks no longer in the mirrored playlists is
-   decided watch-side from the start-ind/rsp list (INFERRED; UNKNOWN exactly when the watch deletes).
+   decided watch-side from the start-ind/rsp list. Answered 2026-12-14 from the Watch3 firmware
+   R850XXU1DWK2 (`com.samsung.w-music-player`, `music-transfer-service`, `mpt-controller.c` /
+   `mpt-auto-transfer.c`), VERIFIED in watch code:
+   * On every `start-rsp` / `start-ind` the watch first checks its battery. If that fails it answers
+     `musictransfer-send-req {result:"disable"}` and waits for charging. Otherwise it **replaces** its
+     saved auto-sync playlist and track lists with the message's `playlist` and `list` (an empty or
+     missing one leaves them empty), whatever the `reason`.
+   * `reason` other than `"enable"` (so `"disable"`): it logs "AutoTransfer disabled" and stops there.
+     Nothing is deleted and nothing is requested.
+   * `reason:"enable"`: it builds the request list and, in `_mpt_auto_transfer_remove_excluded_files`,
+     **deletes the files in its auto-sync music folder** that are not in the new `list` (and not
+     marked duplicate), then sends `send-req` (`result:"success"`, or the no-space message).
+   * Only that auto-sync folder is touched. Tracks sent by hand go to the normal music folder and
+     are never deleted by sync (INFERRED: the folder strings `media/Music` and `AutoUpdate`); a hand-sent file of the same name removes the auto-sync copy
+     (`_remove_same_file_in_auto_folder`, on receive complete).
 
 #### A.3.4 File push via SAFT — VERIFIED (`service/FileTransferManager.java`)
 * SAFT object: `new SAft().initialize(ctx); new SAFileTransfer(this.mAgent /*TransferService*/, listener)`
@@ -206,9 +220,12 @@ Nothing is written to phone storage by this service (VERIFIED).
 * Samsung Music app (`com.sec.android.app.music`, `device/DeviceManager.java:30`) only gates playlist sources;
   absent → recently added only (VERIFIED).
 * Wi-Fi Direct needs Samsung HostManager AIDL (`IUHostManagerInterface`) — optional.
-* UNKNOWN: watch behaviour when `start-rsp` `reason:"disable"`; exact watch-side deletion policy; meaning of
-  `uniqueId`/`sendIndex`/`totalCount` beyond batching (phone parses but ignores them); `musictransfer-bpm-ind`;
-  whether the watch matches a received SAFT file to its Track by basename or by full `filename`.
+* Answered from the firmware (A.3.3, 2026-12-14): the watch's handling of `start-rsp` `reason:"disable"`
+  (saves the lists, does nothing else) and its deletion policy (auto-sync folder only, on `"enable"`);
+  `musictransfer-bpm-ind` (phone→watch BPM, unused by us).
+* UNKNOWN (informational, phone ignores them): meaning of `uniqueId`/`sendIndex`/`totalCount` beyond
+  batching; whether the watch matches a received SAFT file to its Track by basename or by full
+  `filename` (manual sends work on a real Watch3, FINDINGS §71).
 
 ---------------------------------------------------------------------------------------------------
 ## Part B — `/system/samsungmusic` (ch 1000) — what it is

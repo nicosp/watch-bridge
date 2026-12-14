@@ -219,8 +219,29 @@ list message, and `list` is mandatory unless `result=="disable"`.
    copies the file to the final folder and media-scans it (§3).
 4. The watch sends `sacamera-transfer-done {transfer_done_reason}` (1 = OK).
 * INFERRED from the `sacamera-*` naming: this path carries pictures from the watch: its camera (on older Gears), images
-  saved on the watch, and screenshots via "send to phone". Which watch3 UI actions trigger it is UNKNOWN.
-* `.zip` files on API≥30 go to `getExternalFilesDir(null)` instead of Pictures (RX:390-392). UNKNOWN what the watch sends as zip.
+  saved on the watch, and screenshots via "send to phone".
+* **On the Watch3** (answered 2026-12-14 from the firmware R850XXU1DWK2, `com.samsung.w-gallery`):
+  the Gallery's action is **"Copy to phone"** (`WDS_GALLERY_OPT_COPY_TO_PHONE`). It is in the photo
+  grid's more-options menu (with Delete), and as the send button after a long press on a picture
+  (selection mode, several pictures at once); the toast then says "Image(s) copied to phone".
+  VERIFIED in `w-gallery`: the option is on by default and hidden only when
+  `db/wms/host_status/vendor` is `"LO"` (an iPhone host) or the watch is in standalone mode
+  (`db/setup_wizard/standalone`); any other vendor, ours included, shows it. Pressing it needs the
+  host connected over Bluetooth (not remote): otherwise the watch first shows its connect popup.
+  In retail mode (`db/retailmode/enabled`) it only shows the toast. INFERRED: the exact gesture to
+  open the grid's menu (the Tizen more-options handle on the screen edge).
+  `w-gallery-consumer` then sends `gallerytransfer-gear-manual-start-ind` (`result:"success"`,
+  `sendDelay:3000`, `list`), reads only `list` (filename, size; at most 200) from the phone's
+  `gallerytransfer-gear-manual-start-rsp` (`result`, `reason` and `version` are ignored), asks to
+  replace same-name pictures if the list is not empty (INFERRED from the
+  `REPLACE_PD_IMAGE_WITH_THE_SAME_NAME_ON_YOUR_PHONE_Q` popup and `SendConfirmedDuplicate`), then `sacamera-transfer-cnt`, waits for
+  `sacamera-transfer-cnt-ack`, sends the files over SAFT and ends with `sacamera-transfer-done`.
+  The consumer also handles `sacamera-version` and `sacamera-terminate-indication` from the phone
+  (neither needed). The "Add images from your phone" button on the empty Gallery sends
+  `gallerytransfer-cmd-req {key:"open-dialog-send-media"}`.
+* `.zip` files on API≥30 go to `getExternalFilesDir(null)` instead of Pictures (RX:390-392). INFERRED from
+  the firmware: the zip is the watch's test-mode log dump, which `w-gallery-consumer` also sends
+  through this service (`com.samsung.testmode`, "send Log Dump"); not a user path.
 
 ---------------------------------------------------------------------------------------------------
 ## 3. Phone storage and the Android 17 equivalent
@@ -277,9 +298,11 @@ the chosen albums → `send-req` → send. Also honour `cancel-req`.
   - Exactly what the watch checks in `gallerytransfer-send-face-data` (whether empty strings are acceptable; INFERRED yes, since non-Samsung phones produce them).
   - The watch's selection rule behind `gallerytransfer-send-req`.
   - Whether the watch needs `version:3` or the `_<size>` filename suffix.
-  - What triggers `sacamera-*` on Watch3.
-  - What the watch sends as `.zip`.
-  - Whether the watch sends `gallerytransfer-start-req` only on charging.
+  - ~~What triggers `sacamera-*` on Watch3~~: "Copy to phone" in the watch's Gallery (§2.5; firmware, 2026-12-14).
+  - ~~What the watch sends as `.zip`~~: INFERRED test-mode log dumps (§2.5).
+  - Whether the watch sends `gallerytransfer-start-req` only on charging. INFERRED yes from the
+    firmware strings (`w-gallery-consumer`: "AutoSync : Gear is charging", "battery is low,cannot auto
+    transfer"); not decompiled, and it doesn't matter while we don't answer auto-sync.
   - Exact SAFT byte framing: SAFT-WIRE.md (implemented in `filetransfer/Saft.java`).
 
 ---------------------------------------------------------------------------------------------------

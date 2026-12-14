@@ -25,6 +25,8 @@ It is **not** an alarm-list sync service:
 
 The watch's own alarms are local to Tizen and do not go through this channel. Nothing in this code involves them.
 
+(Found 2026-12-14 in the Watch3 firmware R850XXU1DWK2, `bin/consumer`: the watch's consumer can also build three watch-to-phone messages that Samsung's phone plugin does not handle: `phone-add-alarm-req` (one alarm in Samsung Clock column names: `notitype`, `_id` -1, `active` 1, `createtime`, `alerttime`, `alarmtime` HHMM, `repeattype`, `snzactive`, `snzduration`, `snzrepeat`, `snzcount`, `name` "", `alarmsound` 0 and fixed others), `phone-update-alarm-req`, and `phone-delete-alarm-req` with an `alarm-list` array. What makes the watch send them was not traced, and none was seen from the real watch. Watch Bridge logs them as an unknown alarm message.)
+
 ## 1. Payload framing
 
 - The payload is a bare JSON object as text. It has no prefix, header byte or length.
@@ -68,7 +70,7 @@ if (jSONObject.has("version")) { this.mConsumerVersion = jSONObject.getInt("vers
 | Field | Type | Req. | Meaning |
 |---|---|---|---|
 | msgId | string | yes | `"alarm-notification-req"` |
-| notiState | string | yes | Watch-side "alarm notification" on/off setting. The phone stores it in prefs `State_Noti_On_Off`/`OnOffState` (Impl:687-690) and never reads it back in this class. The exact value strings are UNKNOWN (probably `"on"`/`"off"`). |
+| notiState | string | yes | Watch-side "alarm notification" on/off setting. The phone stores it in prefs `State_Noti_On_Off`/`OnOffState` (Impl:687-690) and never reads it back in this class. The exact value strings are UNKNOWN (probably `"on"`/`"off"`). The watch's consumer (`bin/consumer`) builds the message as `{"msgId":"alarm-notification-req","notiState":"<string>","version": 100}`, so `version` is always 100 on the Watch3; the caller that picks the string was not traced (informational: Watch Bridge does not use it). |
 | version | int | optional | Consumer (watch) version. Stored as `consumer_version` (Impl:685,691). It defaults to 0 when the field is absent. |
 
 The phone handles it in `alarmNotiOnOffReceive` (Impl:676-765):
@@ -119,8 +121,8 @@ The phone handles it in `alarmNotiOnOffReceive` (Impl:676-765):
 | snzRepeat | int | col 9 `snzrepeat` | **Index** into `ALARM_SNOOZE_COUNT_TABLE = {1, 2, 3, 5, 10}` (ClkAlarm:24, used at ClkItem:255) |
 | snzCount | int | col 10 `snzcount` | In the bundled Clock copy, the number of snoozes done so far. **The Watch3 reads it as the snoozes left**: see "The watch's side" below |
 | currentTime | long | `Calendar.getInstance().getTimeInMillis()` (Impl:779) | Phone clock when the message was built. The phone also uses it for the 65 s staleness check. |
-| alarmSoundType | int | col 15 `alarmsound` | Raw Samsung Clock sound type. The value meaning is UNKNOWN. |
-| unlimitedSnooze | int | Clock broadcast extra `alarm_backupversion` | `-1` if `snz == 0`, otherwise `mUnlimitedSnoozeValue` (Json:261-266). That value defaults to -1 (Impl:534) and is set from `RESPONSE_ALARM_BACKUPVERSION` (Impl:362-363). The semantics are UNKNOWN. |
+| alarmSoundType | int | col 15 `alarmsound` | Raw Samsung Clock sound type. The value meaning is UNKNOWN. (answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2: the consumer passes it to the alert app as `soundType`; the alert app only stores it with the alarm data and logs it. The sound it plays is fixed: `Digital_Beep.ogg` from the watch's own ringtones, as sound, vibration or both from the watch's sound settings and at the watch's volume, only a short system feedback during a call, and no sound in theater mode or DND (from its log messages). VERIFIED in watch code: `AlarmMobileAlertApp` `_initAlarmValue` and the sound start function. So any value works.) |
+| unlimitedSnooze | int | Clock broadcast extra `alarm_backupversion` | `-1` if `snz == 0`, otherwise `mUnlimitedSnoozeValue` (Json:261-266). That value defaults to -1 (Impl:534) and is set from `RESPONSE_ALARM_BACKUPVERSION` (Impl:362-363). The semantics are UNKNOWN. (answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2: the consumer passes it to the alert app as `snzLimit`, and the alert app never reads `snzLimit`, VERIFIED (its only extras are `id`, `alarmTime`, `alarmName`, `snz`, `snzCount`, `snzRepeat`, `soundType`). It has no effect on the Watch3; FINDINGS §71 saw the same.) |
 
 Note: if the Clock row is not found, `getAlarmData` returns null. The constructor then hits a NullPointerException after it has set `mValue` and `mAlarmId`, and swallows it (Json:247-270). The message then goes out with `value:"on"`, the `id`, all ints 0, `unlimitedSnooze` 0, and **no `alarmName` key**, because `JSONObject.put(k, null)` removes the key. So the watch apparently tolerates a minimal message. The decompiled row-search loop at Impl:775-778 is mangled by jadx. It is meant to scan rows until `_id == id`.
 
@@ -178,7 +180,7 @@ The phone sends it when either of these happens while an alert is active:
 - Samsung motion recognition reports motion 10 (Impl:125-128, 158-161).
 - The broadcast `com.samsung.android.motion.PALM_DOWN` arrives while `START_Flag` is set (Impl:1022-1024).
 
-Presumably the watch then mutes its own alert. The watch-side effect is UNKNOWN.
+Presumably the watch then mutes its own alert. (answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2, VERIFIED in watch code: the consumer sets its preference `.alarmConsumerSapReq` to `mute`; the alert app's change callback then stops and frees its sound player, which silences the sound and vibration, and marks the alert as muted. The alert stays on screen with its buttons. The consumer acts on only two incoming messages, `alarm-alert-ind` and `mute-alarm-req`; `alarm-notification-rsp` and `alarm-action-rsp` are not read.)
 
 ## 3. Conversation flow
 
@@ -315,12 +317,12 @@ Dispatch by `msgId` after parsing. This is safer than Samsung's substring matchi
 
 ## 7. UNKNOWN
 
-- The `notiState` value strings sent by the watch, and what the watch does with `alarm-notification-rsp.result`/`version`.
-- Whether the watch requires all `alarm-alert-ind` fields. The Samsung null-row path sends ints 0 and no `alarmName`, which suggests it is lenient, but this is unverified.
-- The meaning of `alarmSoundType` values and of `unlimitedSnooze` (`alarm_backupversion`). Only the hint `mUnlimitedSnoozeValue <= 2` appears (Impl:244).
-- Whether the watch uses `snzDuration`/`snzRepeat` as table indices or as minutes. Modern Samsung Clock tables may differ from the bundled copy.
-- The extra fields, if any, of `watch-mute-alarm-req`, and how the watch reacts to `mute-alarm-req`.
-- The behaviour on the watch side after `alarm-action-rsp`: whether it waits for `alarm-alert-ind` `off` to close its UI.
+- The `notiState` value strings sent by the watch (informational). ~~What the watch does with `alarm-notification-rsp`~~: nothing, the Watch3 consumer ignores it (2.8).
+- Whether the watch requires all `alarm-alert-ind` fields. The Samsung null-row path sends ints 0 and no `alarmName`, which suggests it is lenient, but this is unverified. (2026-12-14, Watch3 firmware: the consumer copies whichever keys are present; the alert app uses only `id`, `alarmTime`, `alarmName`, `snz`, `snzCount`, `snzRepeat` and `soundType`, and without `snz` it logs "type is not passed from provider" and shows no Snooze.)
+- The meaning of `alarmSoundType` values and of `unlimitedSnooze` (`alarm_backupversion`) for Samsung Clock. Only the hint `mUnlimitedSnoozeValue <= 2` appears (Impl:244). For the Watch3 both are answered: neither changes anything (2.3).
+- ~~Whether the watch uses `snzDuration`/`snzRepeat` as table indices or as minutes.~~ Answered (Watch3 firmware): `snzRepeat` is an index into {1, 2, 3, 5, 10}; `snzDuration` is never read by the alert app (the phone does the snooze). Modern Samsung Clock tables may differ from the bundled copy.
+- The extra fields, if any, of `watch-mute-alarm-req`. ~~How the watch reacts to `mute-alarm-req`~~: answered (2.8): it silences its alert and keeps it on screen.
+- The behaviour on the watch side after `alarm-action-rsp`: whether it waits for `alarm-alert-ind` `off` to close its UI. (2026-12-14, Watch3 firmware: the rsp is ignored; `alarm-alert-ind` `off` sets `.alarmConsumerSapReq` to `off`, which makes the alert app exit if it is still open, or exit at launch if the off came first. Whether the app also closes itself right after Snooze/Dismiss was not traced.)
 - When or whether the watch ever sends `enable`/`disable`. The watch UI path is not visible from the phone code.
 - Whether the watch (consumer) itself initiates the connection on its own, or only after the phone connects. Both are supported by the phone code.
 - Whether onServiceConnectionResponse fires on the accept path in this SDK. I assumed it does (SAAgentV2.java:895 logs CONNECTION_SUCCESS in the shared handler) but did not trace it fully.

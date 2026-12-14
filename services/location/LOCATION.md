@@ -128,7 +128,7 @@ This gives `result: 2` (NOK), `reason: <code>`, `method: 1|2`, all numbers 0, an
 | 4 | `LOCATION_NO_SERVICE` | `getAllProviders()` is null or lacks `"gps"` / `"network"` |
 | 1 | `TIME_OUT` | Defined, but never produced by this code |
 
-**These are sent on every SAP connect (once for each method) and on every START or CHANGE_INTERVAL.** So after a START the watch typically receives `{result:2, reason:3, method:1}` first and then fixes with `result:1`. How the watch interprets `reason:3` is UNKNOWN. Samsung always sends it, so we should too.
+**These are sent on every SAP connect (once for each method) and on every START or CHANGE_INTERVAL.** So after a START the watch typically receives `{result:2, reason:3, method:1}` first and then fixes with `result:1`. How the watch interprets `reason:3` is UNKNOWN. Samsung always sends it, so we should too. (Answered 2026-12-14 from the real Watch3's log, firmware R850XXU1DWK2, `lbs-server` with its consumer plugin, VERIFIED: `result:2, reason:3` is read as `CONSUMER_ERR_LOCATION_SETTING_ON` and logged "Provider device's GPS setting is turned on" (or WPS for method 2); `reason:2` becomes `CONSUMER_ERR_LOCATION_SETTING_OFF`, "... setting is turned off".)
 
 **(b) Batch.** `flushLocationInfo` (`LIS:622-653`), then `Impl:288-302`, `LocRsp.batchingToJSON` (`JDM:282-294`):
 
@@ -187,7 +187,7 @@ This gives `result: 2` (NOK), `reason: <code>`, `method: 1|2`, all numbers 0, an
 
 There is **no one-shot "get fix" request**. A one-shot is START followed by STOP once the watch has a fix (watch-side behavior UNKNOWN). There is **no permission or consent exchange over SAP**. If the phone lacks the permission it stays silent apart from the status messages.
 
-How often and when the watch starts tracking is UNKNOWN. It is presumably driven by watch apps (maps, weather location, exercise) when the watch's own GPS is off or "use phone location" is selected.
+How often and when the watch starts tracking: answered 2026-12-14 from the real Watch3's log (firmware R850XXU1DWK2, `lbs-server`, tags `LBS_SERVER_COMPANION` / `LBS_CONSUMER_PLUGIN`, 2026-12-10 to 12-14, VERIFIED). On **every** SAP connection to the phone, about 2 s after the host manager connects, `lbs-server` takes one position on its own ("START COMPANION-GPS from [lbs-server/self updating]"): it sends `{"msgId": "lbs-tracking-location-req","cmd":1, "method":1, "interval":1, "batchingInterval":0}`, then the same with `"method":2, "interval":1` (no `batchingInterval`), and stops both (`cmd:2`) as soon as it has a fix or gives up, typically 5 to 20 s later (it arms a 31 s alarm). Every one of the 11 starts in the logs was this self-update; none came from a watch app. Tracking for apps (maps, exercise) presumably goes the same way when an app asks, but was not seen.
 
 ---
 
@@ -232,13 +232,13 @@ How often and when the watch starts tracking is UNKNOWN. It is presumably driven
 
 ## 7. UNKNOWNs
 
-- When the watch starts and stops tracking, and its typical `interval` / `batchingInterval` values.
-- How the watch treats `result:2, reason:3` ("enabled" status sent as NOK), and whether it needs the connect-time status messages.
+- ~~When the watch starts and stops tracking, and its typical `interval` / `batchingInterval` values.~~ Answered 2026-12-14 (§3): on each connection, a one-shot self-update with `interval` 1 and `batchingInterval` 0 (GPS) and `interval` 1 (WPS), stopped after the first fix. App-driven tracking not seen.
+- How the watch treats `result:2, reason:3` ("enabled" status sent as NOK), and whether it needs the connect-time status messages. (First half answered 2026-12-14: it means "the phone's location setting is on" to the watch, §2.2. Whether it needs them is still UNKNOWN.)
 - Whether the watch tolerates `speed` / `bearing` = 0.0 for "unknown" (Samsung sends raw getters) versus -1.0 (the model default).
 - ~~Which `gps-plus` method the Watch3 requests.~~ Answered: `{"msgId": "lbs-gps-plus-req", "method":2}` (Broadcom), with no `timeout` (so 60 s). A Galaxy Watch3 sent it 38 times on 2026-12-10 between 09:25 and 15:33, mostly right after opening `/system/lbs-server`, then stopped asking. The watch's own log explains it: its Broadcom GPS plugin (`gps_plugin_brcm.c`) recorded a fresh LTO download at 15:38 that day (`nLTO_LastDownloadTime`; probably over its own Wi-Fi, as the phone's proxy was refusing connections then) and afterwards logs `LTO data valid for One day. Not allowing forceful injeciton` [sic]. So the watch asks the phone only while its LTO data is missing or older than a day. Its GPS
 daemon can also fetch the file itself: `/etc/gps-manager/brcm/gpsd.xml` has `HttpSyncLto="true"`,
 `LtoDir="/opt/gnss/data/"`, `LtoFileName="lto2.dat"`, `LbsSyncLtoThresholdDays="1"` and
 `LbsServer="BCMLS2.glpals.com"` (`/opt/gnss` is not readable over sdb), which is the likely source of
 the 15:38 download over the watch's Wi-Fi.
-- Whether any watch app uses `lbs-ntp-time-req` in practice.
+- ~~Whether any watch app uses `lbs-ntp-time-req` in practice.~~ Answered 2026-12-14 (real Watch3 log, VERIFIED): yes, `lbs-server` sends `{"msgId": "lbs-ntp-time-req","method":1,"timeout":10000}` (a 10 s timeout, not Samsung's 3 s default), seen several times in the logs (two requests a few seconds apart). Which watch component asks for it is not in the log.
 - The exact JSON of `lbs-exercise-info-req`: its `toJSON` writes `"msgId", 7` (an int, `JDM:619`), while `fromJSON` expects a string. Exercise is out of scope.

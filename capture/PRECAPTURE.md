@@ -54,6 +54,11 @@ host manager, health, compression, fragmentation); the capture now CONFIRMS them
 answers the remaining open questions listed in FIRST-SESSION.md.
 
 ## What the capture yields (maps to the TODO(capture) items)
+Status 2026-12-14: the real Watch3 connection (FINDINGS §71, §72) and Watch Bridge's frame
+recordings already confirm the §1 and §3 rows (authentication required with SAP version
+1025; the profile ids and channels in use), so `CaptureConfig.CAPTURED` is now `true`: the
+defaults it holds are the ones in use.
+
 | DETAILS.md section | fills |
 |---|---|
 | §1 version+authMode | confirms `SapConnection.needsAuth()` (WSM skipped when 0); CaptureConfig.FORCE_AUTH_MODE |

@@ -485,6 +485,12 @@ Example frames (exact keys; values illustrative):
 
 ## 7. UNKNOWN / not determinable from the phone code
 
+The watch side is `music-control-service` in `com.samsung.w-music-player` (Watch3 firmware R850XXU1DWK2).
+Checked 2026-12-14 by strings only: its fixed requests are `capability-feature-ind {"distinct-state":"true"}`,
+`music-applist-req {"iconRequired":"true"}`, `music-appselect-req {appId}`, `music-queue-req` and
+`music-queueitemselected-req {queueID}`, all with string values. Not decompiled: music control works and the phone
+accepts both forms, so the points below stay open and don't change what Watch Bridge sends.
+
 * **What the watch sends, and in what order, on connect.** The phone code only shows what
   it accepts. It is not known which requests the Watch3 music controller issues (e.g.
   whether it sends `capability-feature-ind`, `music-getattribute-req` or `music-applist-req`

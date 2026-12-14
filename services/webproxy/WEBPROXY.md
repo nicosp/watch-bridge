@@ -22,6 +22,8 @@ All citations are relative to the jadx output root
 
 Only the **phone** side is decompiled. Anything about what the Tizen side sends is inferred from what the phone side accepts, and is marked UNKNOWN where it matters.
 
+Watch side (added 2026-12-14): on the Watch3 (firmware R850XXU1DWK2) the consumer is the daemon `/usr/sbin/web-proxyd` (log tag `WPROXY`, sources `w-proxy-consumer.c`, `http-server.c`, `protocol/sap.c`). It is a local HTTP proxy that the watch's apps connect to, and it relays each client connection as one transaction. Points answered from it say so in place.
+
 ---
 
 ## 1. Service description, channels, framing
@@ -156,13 +158,13 @@ On close, `shutDown(z2, z3)` (`Cli:494-521`) closes the channel and, if `z2`, se
   - On timeout or `onLost`, every pending mobile-data tid gets an M4 (`CM:72-79`, `CM:113-126`, `CM:151-157`).
 - The cellular network is released **1000 ms** after the last mobile-data transaction ends (`CM:32`, `CM:160-175`).
 - If the phone is already on cellular (not Wi-Fi), sub 2 is handled exactly like sub 1 (`CM:315` falls through to `connect(null)`).
-- When and why the watch chooses sub 2 is UNKNOWN. A plausible guess, unverified, is an app requesting cellular explicitly.
+- When and why the watch chooses sub 2: answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2 (`web-proxyd`, `http_server_init` and `_incoming_callback`, VERIFIED in the decompiled code). `web-proxyd` listens on two local proxy ports, 8080 and 8081; a client that connects to **8081 gets sub 2**, every other client sub 1. All 74 connections in the real watch's logs (2026-12-10 to 12-11) came in on 8080, so sub 1. Which watch apps use port 8081 is UNKNOWN. The watch's close notification is always sub 1 (see §7).
 
 ### 3.7 Special host
 
 `if (SAWebProxyConfig.PRE_HIPRI_REQUEST.equalsIgnoreCase(host)) { "Skip connecting to the requested url."; return; }` (`Cli:207-210`), where `PRE_HIPRI_REQUEST = "com.samsung.accessory.sawebproxy"` (`Cfg:23`).
 
-- A request whose host is this literal string opens nothing, and the transaction just sits there. Presumably the watch uses it to pre-warm the cellular request with sub 2 (UNKNOWN).
+- A request whose host is this literal string opens nothing, and the transaction just sits there. Presumably the watch uses it to pre-warm the cellular request with sub 2. (2026-12-14: the Watch3's `web-proxyd`, firmware R850XXU1DWK2, contains no such string, so the daemon itself never sends it; it would have to come from an app through the proxy. Not seen in any real watch log. INFERRED: a Watch3 does not use it.)
 - **Our implementation:** create no socket and send nothing, then wait for M2.
 
 ### 3.8 Concurrency, ordering, timeouts
@@ -254,9 +256,9 @@ through the proxy: Samsung's push server (`gld.push.samsungosp.com:443`), the we
 ## 7. UNKNOWNs
 
 - Which exact channel the watch sends on. 501 is inferred from sapd, and the Samsung phone ignores the channel (`Prov:70`).
-- Whether the watch ever splits a non-chunked request body across several M1s (which Samsung would drop, §3.2), or reuses a tid for keep-alive.
-- How the Tizen side reacts to type 3 (never sent by Samsung), to an HTTP error body before FIN, or to a FIN sent before the `200 Connection established`.
-- When the watch uses sub 2 (mobile data) and the special host `com.samsung.accessory.sawebproxy`.
+- Whether the watch ever splits a non-chunked request body across several M1s (which Samsung would drop, §3.2), or reuses a tid for keep-alive. (Partly answered 2026-12-14, firmware R850XXU1DWK2, `web-proxyd` `_socket_stream_read`, INFERRED from the decompiled code: for a plain HTTP request with a body it collects the body until `Content-Length` is reached and then sends header and body as one M1; a client read that contains " HTTP/" is sent at once. tids are slots 0..255 handed out round robin and freed on FIN.)
+- How the Tizen side reacts to type 3 (never sent by Samsung), to an HTTP error body before FIN, or to a FIN sent before the `200 Connection established`. (Partly answered 2026-12-14, firmware R850XXU1DWK2, `web-proxyd` `__w_proxy_util_process_apdu_data`, VERIFIED in the decompiled code: it accepts main 1 with sub 1 or 2 only; type 3 is logged "Invalid HTTP response" and closes the transaction; type 4 with first payload byte 1 is the FIN and closes it; type 2, and type 4 with any other byte, is passed to the client as data. Its own close is main 1, sub 1, type 4, payload `0x01`, matching Samsung's phone. The other two cases are still UNKNOWN.)
+- ~~When the watch uses sub 2 (mobile data) and the special host `com.samsung.accessory.sawebproxy`.~~ Answered 2026-12-14 (§3.6, §3.7): sub 2 for clients of the watch's proxy port 8081 (none seen in practice); the special host is not in the Watch3's `web-proxyd`.
 - Watch-side timeouts. Watch-side behavior when the SAP link drops mid-transaction is presumably that all of its tids die.
 - The semantics of the integers in `SAFrameworkServiceChannelDescription(…, 0, 0, 5, 0)` (`Def:24-25`).
 - The maximum M1 size the watch sends (bounded by SAP's max allowed data size, which is not in this code).

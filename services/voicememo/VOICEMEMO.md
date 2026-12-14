@@ -168,7 +168,8 @@ Skip: ch 3737 `send_convert_data` (dead), `version-check-req`, the `sttd` atom w
   - The `recordingtype` / `recording_mode` MediaStore columns.
   - The `sttd` m4a atom (`com.sec.android.app.voicenote.common.util.TextData`).
   - The `Gear1` version check.
-* UNKNOWN:
+* UNKNOWN (checked 2026-12-14: the watch's Voice Recorder is not in the Watch3 firmware R850XXU1DWK2, so these
+  need a frame recording; transfers already work, FINDINGS §71):
   - The exact format of `transfer_filepath`: full watch path or basename. This decides whether Samsung's STT lookup works. Capture it.
   - Channel use for 107/108/7373 and which channel the watch sends on.
   - The watch's timeout when the phone ignores `onTransferRequested`.

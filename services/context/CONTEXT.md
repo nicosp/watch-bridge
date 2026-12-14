@@ -92,3 +92,5 @@ posts a notification to tap instead. Web links are limited to http and https.
 - TODO(capture): which watch screens send `context-launchapplication-req` (the binary builds it
   from a notification's wear action: call log, favorites, calendar event or task, an app), and
   whether the watch shows the failure reason. Smart relay does not use it on the Watch3.
+  (Checked 2026-12-14: no `context-launchapplication-req` appears in the Watch Bridge reports of
+  2026-12-13/14 or in the saved watch logs; still open.)

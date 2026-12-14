@@ -137,9 +137,13 @@ Phone handling (Impl:443-483):
 * `mListWithOptionRspCount++`. When it reaches **3** the phone logs
   `"All data sync is completed."` and calls `syncCompleted()` (Impl:467-473). Until
   then, phone-initiated messages are delayed: `Thread.sleep((3 - mListWithOptionRspCount) * 1000)`
-  (Impl:375-385). **INFERRED:** the watch issues three list requests per sync,
-  probably three windows such as near-term and wider. The exact windows are
-  **UNKNOWN** (watch side).
+  (Impl:375-385). The Watch3 does not send three: it sends **14** requests per full
+  sync (FINDINGS §71). (answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2:
+  `w-calendar2-consumer`, `CalendarWorker::__getListWithOptionReqTime`, VERIFIED in watch code.)
+  The windows are in the watch's local days, each from 00:00 to the end of its last day
+  (`timelocal(day end) - 1` s): request 0 is today; requests 1 to 12 are 30-day blocks,
+  days 1-30, 31-60, ... 331-360 after today; request 13 is days 361-365. So the watch
+  covers today and the next 365 days, nothing in the past.
 
 ### 2.3 `calendar-listwithoption-rsp` (P→W)
 message/ListWithOptionRsp.java:24-38:
@@ -189,8 +193,17 @@ first change-req and `0` right after it (utils/GearInfo.java:16,101; Impl:398).
 After the rsp, if the first day of week that was last reported to the watch
 (SharedPref `preferences_week_start_day_in_gear`) differs from the current one, the
 phone also sends `calendar-firstdayofweek-rsp` (Impl:435-441).
-**INFERRED:** the watch compares this with its stored sequence and sends
-change-req to trigger a full resync on mismatch. The watch logic is **UNKNOWN**.
+(answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2: `w-calendar2-consumer`,
+`CalendarWorker::__onReceiveSequenceRsp` and `__onReceiveUpdateInd`, VERIFIED in watch code.)
+The watch keeps its own sequence number in a preference. On `sequence-rsp`, if the value
+differs from its stored one, it logs "Current sequenceNumber[..] is invalid", sets its
+stored number to 0 and starts its sync again (INFERRED: a full resync, which the phone sees as
+`change-req` plus the list requests). On
+`calendar-update-ind` it accepts the message only if `sequence` == stored + 1, then stores
+it; any other value is "invalid" and triggers the same reset and resync. During a
+running sync it drops update-ind ("During sync, discard update-ind"). So the phone must
+count update-inds by exactly 1, and a resent (retried) update-ind that the watch already
+applied causes a full resync rather than a duplicate.
 
 ### 2.8 First day of week
 `-req` has no fields. `-rsp` and `-ind` carry (message/StartDayOfWeekSendMessage.java:16-20):
@@ -217,6 +230,9 @@ enabled is true. The values are read from Samsung Calendar's preference provider
 `content://com.sec.android.calendar.preference/...` (utils/CalendarPrefsUtils.java:8-11).
 `-ind` uses retry type 8 (Impl:342-345). The meaning of `preferences_today_tz` is
 **UNKNOWN**; it is probably the zone that was current when the home tz was set.
+(Checked 2026-12-14 in the Watch3 firmware R850XXU1DWK2: `w-calendar2-consumer` only stores
+`preferences_home_tz_enabled`, `preferences_home_tz` and `preferences_today_tz` in its
+preferences; what reads them was not traced. Informational: Watch Bridge sends enabled false.)
 **Non-Samsung phone: always send `{"preferences_home_tz_enabled":false}`.**
 
 ### 2.10 `calendar-gearchange-req` / `calendar-reconnect-gearchange-req` (W→P)
@@ -414,9 +430,16 @@ isOrganizer, organizer, selfAttendeeStatus, guestsCanModify, calendarAccessLevel
 hasAlarm, the reminder string, and Samsung lat/long
 (model/EventBaseModel.java:69-88, model/GearEventModel.java:12-23).
 So an **edited instance appears once in `deleted_vcs` (old) and once in `vcs` (new)**
-with the same UID. **INFERRED:** the watch keys instances by (UID, ORIGINALSTART)
-or by the full DTSTART. Its exact matching rule is **UNKNOWN**. Sending the old
-copy verbatim as `deleted_vcs` is the safe choice.
+with the same UID. The watch's matching rule (answered 2026-12-14 from the Watch3
+firmware R850XXU1DWK2: `libconsumer-common.so` `CalendarJsonParser::getDeletedEvents` and
+`libcommon.so` `CalendarDBManager::deleteEvent`, VERIFIED in watch code): each `deleted_vcs`
+is parsed like a `vcs`, and the watch runs
+`DELETE FROM <event table> WHERE start = <DTSTART> AND end = <DTEND> AND uid = <UID>`,
+with DTSTART/DTEND converted to epoch seconds exactly as on insert (section 4.2,
+including the all-day shift), then deletes the reminders by (uid, ORIGINALSTART). It does
+not match on ORIGINALSTART or on the text. So a `deleted_vcs` must carry the same UID,
+DTSTART, DTEND and ALLDAY as the copy that was added, rendered in the same time zone;
+sending the old copy verbatim does this.
 
 ### 3.5 Day rollover
 The watch sends `calendar-datechanged-req {startTime,endTime}`. The phone replaces
@@ -485,11 +508,21 @@ zone wall-clock time followed by a literal `Z`**. It is not real UTC. Example:
 must **reproduce this exactly**: format in `TimeZone.getDefault()` and append `Z`.
 * All-day instances: `Instances.begin` is UTC midnight. Formatted as local time,
   it reads `T020000Z` in UTC+2, and in UTC−5 it lands on the previous day at
-  `T190000Z`. How the watch normalises all-day times (it probably uses `ALLDAY:1`
-  and only the date part, or TIMEZONE=UTC) is **UNKNOWN**. Reproduce the same
-  bytes.
+  `T190000Z`. Reproduce the same bytes. How the watch reads them (answered
+  2026-12-14 from the Watch3 firmware R850XXU1DWK2: `libconsumer-common.so`
+  `CalendarJsonParser::_getTime` and `_setStartEndTimeForAllday`, VERIFIED in watch code):
+  it reads `DTSTART`/`DTEND` with `sscanf("%4d%2d%2dT%2d%2d%2d")`, so the `Z` is
+  **ignored**, and converts the fields with `timelocal` in the **watch's own time zone**
+  (when the calendar's lock time zone differs, it switches to the device zone for the
+  conversion). For `ALLDAY:1`, read after DTSTART/DTEND, it then moves the start 12 h
+  later and the end 12 h earlier (11 h/13 h for UTC+12, 10 h/14 h for UTC+13), which lands
+  both inside the right date for any offset from UTC-12 to UTC+13. So the phone's
+  local-with-`Z` times are right as long as the phone and the watch are in the same time
+  zone, which they are when the watch takes its time from the phone. ALLDAY must come
+  after DTSTART/DTEND in the vcs, as in 4.1.
 * `ORIGINALSTART` is the raw epoch ms number (the instance begin). It is the
-  only unambiguous time on the wire.
+  only unambiguous time on the wire. The watch stores it and uses it for the
+  instance's reminders.
 * Watch→phone `DTSTART/DTEND` go through `android.text.format.Time.parse()` +
   `toMillis(false)` (utils/CommonUtils.java:81-85). A trailing `Z` there **is**
   treated as UTC, and a date-only `YYYYMMDD` is parsed as all-day. Whether the
@@ -652,22 +685,22 @@ including them is harmless but unnecessary.)
 
 ## 7. UNKNOWN / not determinable from phone code
 
-1. **The sync window sizes** (how many days before/after today) and the three
-   `listwithoption-req` windows. The watch decides them; the phone just honours
-   `startTime/endTime`. The 3-request expectation comes from Impl:469.
-2. **Watch interpretation of `...Z` times.** The phone sends local wall-clock time
-   with a fake `Z`. Whether the watch treats it as local (most likely, given
-   that it works) and how it handles all-day events across time zones is
-   unknown. Copy the bytes exactly.
-3. **The watch's time format in gearchange `DTSTART/DTEND`**: true UTC or local-with-Z.
-   The phone parses `Z` as UTC.
-4. **The watch's key for matching `deleted_vcs`** to its stored instances
-   (UID only? UID+ORIGINALSTART? the full text?).
-5. **The watch's reaction to `sequence-rsp`** (when it sends change-req), and
-   whether it sends `sequence-req` at every connect.
+1. ~~The sync window sizes.~~ Answered (2.2): 14 requests, today plus the next
+   365 days in 30-day blocks (Watch3 firmware, VERIFIED).
+2. ~~Watch interpretation of `...Z` times.~~ Answered (4.2): the `Z` is ignored and the
+   time is read in the watch's own zone; all-day events are shifted 12 h inwards
+   (Watch3 firmware, VERIFIED).
+3. ~~The watch's time format in gearchange `DTSTART/DTEND`.~~ Answered (4.2): local time
+   without `Z` (FINDINGS §72).
+4. ~~The watch's key for matching `deleted_vcs`.~~ Answered (3.4): UID + parsed DTSTART +
+   parsed DTEND (Watch3 firmware, VERIFIED).
+5. ~~The watch's reaction to `sequence-rsp`.~~ Answered (2.7): a mismatch resets its
+   number to 0 and starts a full resync; update-ind must be stored + 1 (Watch3 firmware,
+   VERIFIED). The real watch sent `sequence-req` on connecting (FINDINGS §71).
 6. The exact `action` strings in `calendar-action-req` (only `contains("dis")`
    is tested) and the semantics of `calendar-actionupdate-ind` (reason 100, no id).
-7. `preferences_today_tz` semantics, and the `GEO` integer scaling.
+7. `preferences_today_tz` semantics (the watch only stores it, 2.9), and the `GEO`
+   integer scaling (informational: always 0 on a non-Samsung phone).
 8. Whether `specVersion` other than 1 exists, or whether the watch checks it.
 9. Whether the watch tolerates a missing response to a malformed
    `listwithoption-req` (Samsung sends none, Impl:479).
@@ -704,3 +737,10 @@ including them is harmless but unnecessary.)
   phone → one calendar-actionupdate-ind (not yet exercised on the emulator).
 * WATCHUID inclusion rule (always when mapped) is INFERRED; Samsung's exact rule is in the UidMatching
   code path, not verified.
+  How the watch reads it (2026-12-14, Watch3 firmware R850XXU1DWK2, `libconsumer-common.so`
+  `CalendarJsonParser::_setEventInfo`, VERIFIED in watch code): the real watch's WATCHUID is
+  `<the watch's Bluetooth address>+<its local event id>`. On a `vcs` it splits at `+` and links the
+  event to its local id only when the address part is its own address. Watch Bridge echoes the
+  watch's string unchanged, so this holds. (A value without `+` reaches `std::stoi` on an empty
+  string, which throws unless something catches it (not checked); never send a WATCHUID the watch
+  did not give.)

@@ -140,7 +140,20 @@ decompiled", the `BAD/` or `FB/` file is cited instead.
   Several of these values were not resolved (they live in classes2-4).
 
 **Which of these fields the Tizen watch checks before it syncs is not visible in the
-phone APK (UNKNOWN U3).** The safe choice is to send the object above verbatim.
+phone APK (U3, partly answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2,
+`shealth-service`).** The safe choice is to send the object above verbatim, with one
+exception:
+* `tracker_feature.sleep_message` is read by `SleepFeatureController::OnHostTrackerFeatureCapabilityUpdated`.
+  It stores `sleep_message_version` and whether the key **`sleep_library_version` is present**
+  ("mobile has sleep library %d"). With the key, the watch switches to `SleepAnalyzerController`,
+  which keeps the raw sleep data for the phone's own sleep library (`com.samsung.shealth.sleep_raw_data`);
+  without it, the watch stages sleep itself (`SleepStageController`, `libsleepstageanalysis.so`) and
+  writes `com.samsung.shealth.sleep` + `com.samsung.health.sleep_stage`. **A phone without Samsung's
+  sleep library must leave `sleep_library_version` out** (VERIFIED in watch code; Watch Bridge does).
+  Without `sleep_message` the watch logs "can not found [sleep_message] capability" and does not
+  send its sleep start/stop notifications (section 2.4).
+* Steps, floors and goals sync without any phone `user_profile` or goal rows (VERIFIED on the real
+  watch, FINDINGS §72).
 
 ---
 
@@ -284,8 +297,19 @@ RESPONSE: {"SYNC_RESPONSE": [ {"device_info":[{...}]}, {"message_info":[{"action
   * Otherwise all tables start `sync_duration` (default 30) days back
     (`W/sync/e.java:29,105`).
   * A mark is committed only on a SUCCESS response (`W/sync/e.java:193-217`).
-* **How far back the watch sends on first sync is decided on the watch (UNKNOWN U2).**
-  The only phone input is `last_sync_time` and the advertised `sync_duration:30`.
+* **How far back the watch sends is decided on the watch, from the phone's `last_sync_time`
+  (U2, answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2, `shealth-service`
+  `CommonSyncController::CheckHostReset`, and the watch's own log).** On every phone
+  `REQUEST_DATA` or `SYNC_DATA` the watch reads `device_info.last_sync_time`. If it is 0 or
+  missing, it logs "Mobile SHealth was reset", recalculates all its per-table sync marks and
+  sends **everything from its sync-duration start, 30 days back** (table
+  `shealth_common_sync_duration`), in chunks, then one extra chunk with the most recent goal and
+  profile rows older than that ("sync time exception"). It clears the reset flag only after the
+  phone answers the last chunk. So a phone that always sends `last_sync_time:0` gets the full
+  30 days again on every sync (VERIFIED: watch log "hostLastSyncTime : 0.000000,
+  mIsMobileSHealthReset : 1", and the step-row count growing with each sync). A non-zero value
+  keeps the normal incremental marks (INFERRED). Samsung Health sends the time at which the watch
+  last accepted one of its `SYNC_DATA` (above).
 
 ---
 
@@ -407,6 +431,15 @@ This table `import`s `com.samsung.health.heart_rate` (`MF/...tracker.heart_rate.
   * child columns `tag_id` and `source`.
 * Health Connect: **`HeartRateRecord`**. Use one sample `(start_time, heart_rate)`,
   or expand `binning_data` into samples.
+* **What the watch puts in this table depends on its own heart-rate setting** (Watch3 firmware
+  R850XXU1DWK2, `shealth-service`). Manual measurements always land here (81 bpm, FINDINGS §71).
+  Continuous-HR rows are written only while `ContinuousHrFeatureController` is on; when it is off
+  the watch logs "cont hr is off" at each sync. The "every 10 minutes" mode drives the resting-HR
+  sensor (`AutoMeasuringHeartrateSensor` "set interval 10"). The watch's sync query for this table
+  filters only by the sync time window (`HeartRateDataJsonBuilder::MakeHeartRateJsonArray`), so an
+  empty table in a sync means the watch had no rows: on the real watch every sync of
+  2026-12-12..14 logged "HeartRate is empty" and "cont hr is off" (VERIFIED in the watch log).
+  Whether the 10-minute readings become rows here is still open.
 * The `binning_data` element schema is **not** in the APK for this table. The APK only
   ships the schema for `alerted_heart_rate.binning_data`
   (`assets/jsonschema/com.samsung.shealth.alerted_heart_rate.binning_data.json`):
@@ -428,6 +461,26 @@ This table `import`s `com.samsung.health.heart_rate` (`MF/...tracker.heart_rate.
     "**40001: awake, 40002: light, 40003: deep, 40004: REM**" (`:250`).
   * Health Connect: `SleepSessionRecord.Stage`
     (`STAGE_TYPE_AWAKE`/`LIGHT`/`DEEP`/`REM`), grouped by `sleep_id`.
+* **How the Watch3 makes sleep rows** (Watch3 firmware R850XXU1DWK2, `shealth-service`,
+  VERIFIED in watch code unless marked):
+  * Sleep detection runs in the sensor hub (`SleepDetectSensor`). It is registered only while
+    `SleepServiceEnabler::IsAvailable` holds: the health sensor privacy permission is allowed, golf
+    mode is off and no workout is running. Nothing the phone sends takes part.
+  * The detected start is kept in memory only. An end without a start (after a sensor-hub reset or
+    a restart of `shealth-service`) is dropped: "invalid sleep end without sleep start". The
+    controller can rebuild a session from its stored monitor samples (`Recover`), but only with at
+    least 60 of them.
+  * At the end, `IsAvailableSleepSession` accepts any session of 1 hour or more; shorter ones
+    need an extra check. Then the record is created ("Create sleep(by stage)").
+  * It also sends the phone a `sleep_request` `notify_status` (`start`/`stop`) REQUEST to receiver
+    `com.samsung.tizengear.app.shealth.sleep` (body e.g. `{"version":1000,"message":"sleep_request",
+    "action":"notify_status","status":"stop","has_sleep":1,...}`), if the phone advertised
+    `sleep_message`. This is not a sync message. Watch Bridge logs it ("watch sleep stop (has
+    sleep 1)") and doesn't answer it; until 2026-12-14 it answered it as a sync, with
+    `PARSING_ERROR`. It treats the other feature messages the same way (a body naming itself in
+    `message`, e.g. sound relay's `AskSoundRelayStatus`), without the log line.
+  * The sleep tables are always in the watch's `SYNC_DATA` (as empty arrays when there is nothing).
+    Rows are sent when they exist in the sync window ("send sleep data, <uuid>" in the watch log).
 * **`com.samsung.shealth.sleep_data`** (older or other watches):
   * Columns: `sleep_uuid`, a `sleep_status` blob ("Binning (10 or 20 min) data during
     sleep which is JSON formatted and ZIP compressed", `MF/...sleep_data.xml:78`), and
@@ -591,8 +644,10 @@ The examples show decoded bodies. Apply section 2.2: when the watch's
 5. **Loop** until a `SYNC_DATA` whose `device_info.is_last_chunk` is true has been
    answered. That ends the sync.
 6. **Bookkeeping.**
-   * Our `last_sync_time` stays 0 until the watch has accepted one phone `SYNC_DATA`.
-     Store the watch's reported `last_sync_time`.
+   * Our `last_sync_time` stays 0 until the watch has accepted one phone `SYNC_DATA`
+     (its RESPONSE with `message_info` `SYNC_DATA` / `SUCCESS`); then it is the time of that
+     answer, kept per watch and forgotten with the watch (Watch Bridge since 2026-12-14; before,
+     it always sent 0, section 2.5). Store the watch's reported `last_sync_time`.
    * Upsert by `datauuid`. The watch resends rows it considers unsynced.
 7. If our app has not finished its own setup, Samsung Health would answer `OOBE_ERROR`.
    We never need to send that.
@@ -620,22 +675,32 @@ The examples show decoded bodies. Apply section 2.2: when the watch's
 ---
 
 ## 8. UNKNOWNs (explicit)
-* **U1. Which tables the Watch3 actually sends.** Samsung Health accepts any manifest id
-  it knows. The tables in section 4 are the ones the phone code references for
-  wearables (`W/util/WearableLogManager.java:48-58`). A capture is needed.
-* **U2. History depth on first sync.** It is decided on the watch. Whether phone
-  `last_sync_time:0` or `sync_duration` (30 days) controls the watch's upload window is
-  not visible in this APK.
+* **U1. Which tables the Watch3 actually sends** (answered 2026-12-14 from real syncs). Every
+  `SYNC_DATA` lists the same 37 manifest ids, empty ones as `[]`: `user_profile`,
+  `tracker.heart_rate`, `alerted_heart_rate`, `tracker.pedometer_step_count`, `pedometer_event`,
+  `pedometer_recommendation`, `activity.daily_goal`, `active_calories.goal`, `water_intake`,
+  `food_goal`, `exercise`, `exercise.weather`, `sleep`, `sleep_stage`, `sleep_data`,
+  `sleep_raw_data`, `sleep_combined`, `floors_climbed`, `floor_goal`, `food_info`, `food_intake`,
+  `height`, `weight`, `stress`, `stress.histogram`, `breathing`, `preferences`,
+  `stand_day_summary`, `daily_activity.goal`, `device_profile`, `wearable_settings`, the four
+  `cycle.*` tables, `tracker.oxygen_saturation` and `insight.message_notification`. The last
+  chunk carries the 8 goal/profile tables only.
+* **U2. History depth on first sync** (answered 2026-12-14, section 2.5): 30 days whenever the
+  phone's `last_sync_time` is 0.
 * **U3. Which Samsung Health capability fields the watch requires** before syncing, and
-  whether it needs user-profile or goal rows first.
+  whether it needs user-profile or goal rows first. Partly answered (section 1.2): steps sync
+  without any profile or goal rows; `sleep_message` selects the sleep path. The rest is open.
 * **U4. Inner JSON of some blobs:** `tracker.heart_rate.binning_data` (assumed equal to
   the alerted-HR schema), `sleep_data.sleep_status`,
   `pedometer_day_summary.binning_data`, `exercise.additional`, the `*_internal` blobs
   and `custom`.
 * **U5. Whether the watch's capability has `message_compression:true`**, which decides
-  whether bodies are base64(gzip). Handle both.
+  whether bodies are base64(gzip). Handle both. (Answered: yes; the watch log shows
+  "isBodyDecompressNeeded[1]" for every sync message from the phone.)
 * **U6. Exact watch `sender` address and `sync_address.common_sync` value.** Echo what
-  arrives.
+  arrives. (Answered from the watch log: the watch's sync receiver is
+  `com.samsung.tizengear.app.shealth.wearable.syncmanager`; its sleep feature uses
+  `com.samsung.tizengear.app.shealth.sleep`.)
 * **U7. Step bin width in this path.** 1 min is inferred (section 4.2). Use each row's
   `end_time`.
 * **U8. The full `exercise_type` code table.** Only 1001, 1002, 11007 and 13001 are
@@ -645,7 +710,10 @@ The examples show decoded bodies. Apply section 2.2: when the watch's
 * **U10. Whether a Watch3 ever uses the "COMP" LocalSocket path.** It is only used when
   the plugin's `useSocket` flag is set.
 * **U11. The `type:"MESSAGE"` feature channels** (sleep_message, sport, social,
-  mindfulness) are not analysed. They are not needed for history.
+  mindfulness) are not analysed. They are not needed for history. Known so far: the sleep
+  feature's `sleep_request` `notify_status` REQUESTs (section 4.4); the watch only logs a
+  RESPONSE to them ("MessageString:RESPONSE"). What Samsung Health answers is not in the
+  decompiled classes.
 * **U12. Profile value conventions:** gender strings, height/weight units, and the
   `birth_date` format (probably `yyyyMMdd`; compare `W/data/provider/o.java:356-365`).
 * **U13. Decompiler caveats.**

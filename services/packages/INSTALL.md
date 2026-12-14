@@ -97,6 +97,32 @@ Certificate dates don't matter: `TizenPackage` ignores them, and so does the wat
 Watch3 installed a face whose `GEAR2 PROD Public Signer Class` certificate expired in December
 2020 (author certificate expired 2017; FINDINGS §71).
 
+**What the watch's installer checks** (answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2:
+`w-manager-service`, Tizen `app-installers` 1.31.5 and `cert-svc` 2.2.2 with Samsung's validator plugin and
+`usr/share/ca-certificates/fingerprint/fingerprint_list{,_ext}.xml`). VERIFIED in watch code and files:
+* The host manager does no signature check itself: it hands the file to `package_manager_request_install`
+  (pkgmgr → `tpk-backend` / `wgt-backend`).
+* An author signature and a distributor signature are both required ("Author or distribuor signature is
+  missing"); an update must have the same author certificate as the installed package.
+* The distributor chain's root decides the domain. `tizen-store`: only `GEAR2 PROD Public/Partner/Platform
+  Root Class`. `tizen-test` (developer): `Samsung Tizen DEVELOPER Public/Partner/Platform` and the gear test
+  roots. **`tizen-revoked`**: the Tizen Studio roots (`tizen-distributor-root-ca-*`, `tizen-developers-root`,
+  `tizen-developer-root-ca`, `tizen-*-class-developer-root`), which explains `REFUSED`. The public, partner
+  and platform domains (`Samsung Tizen Public/Partner/Platform Root Class`, `GEAR2 PROD`, the
+  `Tizen Store` roots) set the package's privilege level.
+* Device ids (DUIDs) are checked only for a `tizen-test` (developer) distributor in `signature1.xml`
+  (`PluginDeviceRegistration::handleDeviceRegistration`): the watch's DUID must be listed. Store and
+  partner chains skip it.
+* Privilege level: the level from the distributor's domain (public < partner < platform) must cover
+  every privilege in the manifest (`StepPrivilegeCompatibility`, `privilege_manager_verify_privilege`);
+  a public-signed package asking for a partner privilege fails (from the installer's strings and
+  Tizen's open-source `app-installers`; not decompiled).
+* The sideloading rule ("Do not allow side-loading" for store-signed packages) only applies when a
+  `pkgmgr/side_loading` flag file exists. It is not in the firmware image (INFERRED off; a store face
+  installed, FINDINGS §71).
+* A `.zip` is treated as a store download: the watch unzips it, takes `signature.zip` from it and
+  replaces `signature1.xml` in the package before installing (`_wms_event_handler_convert_signature`).
+
 Samsung's certificate service no longer issues certificates the watches accept [S4][S6], so
 self-made faces can't be signed for a watch any more. Packages from the store keep their
 store signature, and archives of them exist [S5][S12].
@@ -113,13 +139,21 @@ Seen on a Galaxy Watch3 (2026-12-10, `from_where` 1, file named `tizenapp_<time>
 (`returncode` 1) followed about 9 s later, then `mgr_clocks_order_res` with the new face first
 and `mgr_apps_order_res`. The watch shows nothing while installing. Still open:
 
-1. Whether the watch matches the file to the request by request id, by the `filePath` basename,
-   or takes the next file on the host-manager agent, and whether the name needs `tizenapp_`
-   (the working install used both).
-2. Other `mgr_wapps_install_data_req` `reason` values, and whether the watch can refuse there.
-3. Whether `from_where` matters to the watch (1 worked; 2 untried).
-4. What the watch's `errorcode` values mean, especially for signature refusals.
-5. Whether `.tpk` and `.wgt` behave the same; time limits between the steps.
+Answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2 (`w-manager-service`,
+`handle_mgr_wapps_install_req`, `onFTSendFile`, `wms_event_handler_install`), VERIFIED in watch code:
+
+1. **By the basename of `filePath`.** The request stores the basename as an "Install" entry; an
+   incoming SAFT file whose sender-side basename has no entry (or no extension) is rejected
+   ("file send request is not found"). The `tizenapp_` prefix is not checked.
+2. The request is refused before `mgr_wapps_install_data_req` if `appData`, `from_where` or
+   `filePath` is missing or empty (`appData` may be the string `"null"`); the refusal is a
+   `mgr_wapps_install_res`, not a `reason`. The handler always sends `reason` 0; other values not seen.
+3. `from_where` must be present; it is echoed in the result, not otherwise used (INFERRED: no other read found).
+4. Failure: `returncode` 2 with `errorcode` 7001 (the install failed, signature refusals included:
+   pkgmgr's reason isn't passed on), 7003 (a field missing in the request), 7006 (blocked by device
+   policy, MDM). The failure also carries `logdata`. Success is `returncode` 1.
+5. `.tpk` and `.wgt` take the same path (pkgmgr picks the backend); a `.zip` gets its signature
+   replaced first (§3). Time limits between the steps: still open.
 6. The SAFT `accId`/agent-id formats for the host-manager peer (SAFT-WIRE §6).
 
 A Watch report with a frame recording of an install (record frames in Developer options) settles most of these.
