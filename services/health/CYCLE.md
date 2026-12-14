@@ -29,9 +29,9 @@ The watch gets the capability when it connects, and keeps the answer (its Women'
 stored `host_support_cycle_tracking`, seen in the watch's log). Turning cycle tracking on while the
 watch was connected therefore sent the cycle data (the watch left its "turn on" state) but Women's
 Health still said "update Samsung Health" until the next connection (2026-12-14). Watch Bridge now
-sends the capability again, unasked, whenever the setting changes while the watch is connected;
-that the watch takes it unasked is INFERRED (its health service reads `capability_type` on every
-message).
+sends the capability again, unasked, whenever the setting changes while the watch is connected.
+The watch takes it unasked: with 0.0.18, switching cycle tracking off and on with the watch
+connected made Women's Health open (VERIFIED, 2026-12-14).
 
 ## 2. The data: ordinary health-sync tables on channel 999 (V)
 
