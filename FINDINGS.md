@@ -1332,3 +1332,26 @@ now marks what was answered there; the main results:
   position fix by itself. A reminder `mobile-update-ind` with `sync_time` 0, or `support:false`,
   makes the watch delete its reminders (Watch Bridge never sends either). Real sessions confirm
   the 10-bit SAP session id.
+
+## 74. Pictures from the watch waited a minute: Wi-Fi Direct (2026-12-14)
+
+"Copy to phone" in the Watch3's Gallery worked, but each picture reached the phone about a
+minute after the watch announced it. The watch's own log (sdb, `/dev/log_main`) showed why:
+
+- The exchange itself was fine: `gallerytransfer-gear-manual-start-ind`, the phone's empty
+  duplicate list, `sacamera-transfer-cnt` and the phone's `sacamera-transfer-cnt-ack` all
+  arrived and were read within 0.3 s ("Got Transfer Ack. Start Transfer.").
+- Then `w-gallery-consumer` asked weconn for Wi-Fi Direct ("open WFD connection"), because the
+  watch's Wi-Fi was on. weconn switched Wi-Fi Direct on and asked the phone over the
+  `/system/bcmservice` feature exchange: `6/17/1` (`SAP_PDU_WIFI_P2P_CMD_CONNECT`, request).
+- Watch Bridge logged that record and did not answer. After 60 s weconn gave up
+  (`__connecting_timeout`, result -110), the consumer logged "Failed to connect WFD" and sent
+  the picture over Bluetooth in about 4 s.
+
+Samsung's phone answers `6/17/1` by connecting Wi-Fi Direct, or with `6/17/3` (error) when it
+doesn't know the watch's Wi-Fi Direct address or is busy (`WifiP2pHandler.onConnectRequested`).
+The watch's `mod_p2p.so` (`__event_sap_consumer_recv_p2p_data_cb`) handles `6/17/3` by
+cancelling the connection and switching Wi-Fi Direct off (`__p2p_cancel_connection`,
+`__deactivate`, which also reports the Wi-Fi Direct bearer as off). VERIFIED in the firmware.
+Watch Bridge now answers `6/17/1` with `6/17/3`. INFERRED until tried on the watch: that the
+gallery then falls back to Bluetooth at once.

@@ -71,6 +71,7 @@ The phone answers every request record in one payload (`DB:937-943`):
 | 2/2 Bluetooth address | the adapter address as text | `DB:861-893` |
 | 2/4 class of device | `CC BB AA`, a fixed value | `DB:94-96` |
 | 2/5 supported services | bitmask: 1 BLE autoconnect, 2 auto-lock, 4 power save, 8 random LE address (Bluetooth 5 only) | `DB:895-905` |
+| 6/17 Wi-Fi Direct connect | Samsung connects Wi-Fi Direct, or answers `6/17/3` (error) without the watch's P2P address or when busy; Watch Bridge always answers `6/17/3` | `DB:598-608`, `WifiP2pHandler.onConnectRequested` |
 
 The Galaxy Watch3 keeps the manufacturer (weconnd `wc_device_set_manufacturer`, saved in
 `file/private/weconn/connected_manufacturer`). `wc_device_is_other_manufacturer_using_android`
@@ -84,6 +85,10 @@ regardless.
 Observed from the watch, in its first payload: requests `2/2 2/5 2/6 2/1 1/3 6/2` and a
 notification `2/35`. Its responses: Bluetooth version 4, supported services `0x0f`, network
 types `"bluetooth nfc wifi"`, random LE `00`, its Wi-Fi P2P MAC as text, and RSSI as text.
+
+The watch sends `6/17/1` later in the connection, not in its first payload: before it sends a
+picture or file while its Wi-Fi is on. Unanswered, it waits 60 s before using Bluetooth; on
+`6/17/3` it switches Wi-Fi Direct off (FINDINGS §74).
 
 ## Success
 

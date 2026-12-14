@@ -236,6 +236,10 @@ list message, and `list` is mandatory unless `result=="disable"`.
   replace same-name pictures if the list is not empty (INFERRED from the
   `REPLACE_PD_IMAGE_WITH_THE_SAME_NAME_ON_YOUR_PHONE_Q` popup and `SendConfirmedDuplicate`), then `sacamera-transfer-cnt`, waits for
   `sacamera-transfer-cnt-ack`, sends the files over SAFT and ends with `sacamera-transfer-done`.
+  VERIFIED on the Watch3 (2026-12-14): with the watch's Wi-Fi on, it first asks the phone for
+  Wi-Fi Direct (feature exchange `6/17/1`) and sends over Bluetooth only once that fails. Watch
+  Bridge answers `6/17/3` (error) so that happens at once; unanswered, the watch waited 60 s
+  (FINDINGS §74). Pictures are saved to Pictures/Watch, and the notice opens the picture.
   The consumer also handles `sacamera-version` and `sacamera-terminate-indication` from the phone
   (neither needed). The "Add images from your phone" button on the empty Gallery sends
   `gallerytransfer-cmd-req {key:"open-dialog-send-media"}`.

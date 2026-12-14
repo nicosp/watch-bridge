@@ -27,6 +27,8 @@ public class FeatureExchangeTests extends Checks {
             new Record(6, 2, 2, "02:00:00:00:00:01".getBytes()).toString().equals("6/2/2 <address, 17 bytes>")
             && new Record(2, 2, 2, "02:00:00:00:00:01".getBytes()).toString().equals("2/2/2 <address, 17 bytes>")
             && new Record(1, 3, 2, "samsung".getBytes()).toString().equals("1/3/2 73616d73756e67"));
+        ok("Wi-Fi Direct connect request -> error response, so the watch uses Bluetooth at once",
+            hex(FeatureExchange.replies(FeatureExchange.parse(h("04061101")), me)).equals("04061103"));
         ok("nothing to answer -> null", FeatureExchange.replies(FeatureExchange.parse(h("0502010206")), me) == null);
     }
 }

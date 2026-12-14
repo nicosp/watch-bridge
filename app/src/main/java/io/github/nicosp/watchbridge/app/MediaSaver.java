@@ -1,8 +1,10 @@
 package io.github.nicosp.watchbridge.app;
 
+import android.app.PendingIntent;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.Intent;
 import android.net.Uri;
 import android.provider.MediaStore;
 import android.util.Log;
@@ -63,14 +65,21 @@ final class MediaSaver {
                 tf.delete();
             } catch (Exception e) { Log.w(TAG, "transcript: " + e); }
         }
-        if (u != null) Notify.post(ctx, ctx.getString(R.string.voice_saved), t != null ? ctx.getString(R.string.voice_saved_transcript, name) : name);
+        if (u != null) Notify.post(ctx, ctx.getString(R.string.voice_saved), t != null ? ctx.getString(R.string.voice_saved_transcript, name) : name, view(ctx, u, emergency ? "audio/amr" : "audio/mp4"));
     }
     static void savePicture(Context ctx, File f) {
         String n = f.getName().toLowerCase(Locale.ROOT);
         String mime = n.endsWith(".png") ? "image/png" : n.endsWith(".gif") ? "image/gif" : n.endsWith(".mp4") ? "video/mp4" : n.endsWith(".webp") ? "image/webp" : "image/jpeg";
         Uri col = mime.startsWith("video") ? MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) : MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
         Uri u = insert(ctx, col, f, mime.startsWith("video") ? "Movies/Watch/" : "Pictures/Watch/", mime, false);
-        if (u != null) Notify.post(ctx, ctx.getString(R.string.picture_saved), f.getName());
+        if (u != null) Notify.post(ctx, ctx.getString(R.string.picture_saved), f.getName(), view(ctx, u, mime));
+    }
+
+    /** Tapping the notice opens the saved file in the phone's viewer (gallery, player). */
+    private static PendingIntent view(Context ctx, Uri u, String mime) {
+        Intent open = new Intent(Intent.ACTION_VIEW).setDataAndType(u, mime)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        return PendingIntent.getActivity(ctx, u.hashCode(), open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
     /** Insert pending, copy, publish; replace a previous copy of ours with the same name. */

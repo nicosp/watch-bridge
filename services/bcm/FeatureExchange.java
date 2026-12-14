@@ -27,7 +27,7 @@ public final class FeatureExchange {
     // MAIN_BLUETOOTH subs
     public static final int BT_VERSION = 1, BT_MAC = 2, BT_COD = 4, BT_SUPPORTED_SERVICES = 5, BT_RANDOM_LE = 6, BT_RSSI = 7;
     // MAIN_WIFIP2P subs
-    public static final int P2P_MAC = 2;
+    public static final int P2P_MAC = 2, P2P_CONNECT = 17;
 
     public static final class Record {
         public final int main, sub, type; public final byte[] data;
@@ -112,6 +112,11 @@ public final class FeatureExchange {
             case BT_SUPPORTED_SERVICES: return record(MAIN_BLUETOOTH, r.sub, TYPE_RESPONSE, new byte[]{ 7 });   // BLE autoconnect, auto-lock, power save; no random LE address
             default: return null;
         }
+        // The watch asks for Wi-Fi Direct before sending a picture or file when its Wi-Fi is on.
+        // Watch Bridge has none: answer "can't", as Samsung does without the watch's P2P address
+        // (WifiP2pHandler.onConnectRequested). Unanswered, the watch waits 60 s before using
+        // Bluetooth; on the error it switches Wi-Fi Direct off (weconn mod_p2p, FINDINGS §74).
+        if (r.main == MAIN_WIFIP2P && r.sub == P2P_CONNECT) return record(MAIN_WIFIP2P, r.sub, TYPE_RESPONSE_ERROR, new byte[0]);
         return null;
     }
 
