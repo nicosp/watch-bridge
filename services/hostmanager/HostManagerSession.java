@@ -418,6 +418,7 @@ public final class HostManagerSession {
                 break;
             }
             case "mgr-smartrelay-res": break;                            // the watch's ack of mgr-smartrelay-req
+            case "mgr_gps_changed_res": case "mgr_wps_changed_res": break;   // acks of the location switches
             default: break;                                              // unknown: ignored, as the plugin
         }
         return out;
@@ -614,6 +615,18 @@ public final class HostManagerSession {
     public List<Out> phoneLocaleChanged() {
         List<Out> out = new ArrayList<>();
         if (isUp()) out.add(msg(false, "mgr_only_sync_locale_req", "data", host.locale()));
+        return out;
+    }
+    /** The phone's GPS, or its network location (Wi-Fi positioning, "WPS"), was turned on or off while
+     *  connected: HostManager's PROVIDERS_CHANGED receiver sends only the one that changed, plain. */
+    public List<Out> phoneGpsChanged(boolean on) {
+        List<Out> out = new ArrayList<>();
+        if (isUp()) out.add(msg(false, "mgr_gps_changed_req", "gps", on));
+        return out;
+    }
+    public List<Out> phoneWpsChanged(boolean on) {
+        List<Out> out = new ArrayList<>();
+        if (isUp()) out.add(msg(false, "mgr_wps_changed_req", "wps", on));
         return out;
     }
     /** Smart relay on or off on the watch (db/wms/smart_relay), as Samsung's "Auto open apps on phone"

@@ -84,6 +84,14 @@ public class HostManagerTests extends Checks {
             public boolean smartRelaySupported() { return true; } public boolean smartRelayOn() { return true; } });
         ok("supported: device status says smartrelay true", relay.hostStatusXml().contains("<smartrelay>true</smartrelay>"));
         ok("not connected: nothing sent on a switch change", relay.smartRelayChanged().isEmpty());
+        List<HostManagerSession.Out> wps = x.hm.phoneWpsChanged(false), gps = x.hm.phoneGpsChanged(true);
+        org.json.JSONObject wj = new org.json.JSONObject(wps.get(0).json), gj = new org.json.JSONObject(gps.get(0).json);
+        ok("network location switched off -> mgr_wps_changed_req, plain, boolean wps", wps.size() == 1 && !wps.get(0).secure && wj.length() == 3
+            && "mgr_wps_changed_req".equals(wj.getString("msgId")) && MAC.equals(wj.getString("deviceid")) && Boolean.FALSE.equals(wj.get("wps")));
+        ok("GPS switched on -> mgr_gps_changed_req, plain, boolean gps", gps.size() == 1 && !gps.get(0).secure && gj.length() == 3
+            && "mgr_gps_changed_req".equals(gj.getString("msgId")) && MAC.equals(gj.getString("deviceid")) && Boolean.TRUE.equals(gj.get("gps")));
+        ok("not connected: no location switch messages", relay.phoneWpsChanged(true).isEmpty() && relay.phoneGpsChanged(true).isEmpty());
+        ok("the watch's acks are taken quietly", x.hm.onMessage("{\"msgId\":\"mgr_wps_changed_res\",\"deviceid\":\"" + MAC + "\",\"result\":\"success\"}").isEmpty());
         ok("then initial-done: apps, widgets (feature on), clocks order", x.idx("mgr_apps_order_req") > 0 && x.idx("mgr_widgets_order_req") > 0 && x.idx("mgr_clocks_order_req") > 0);
         int si = x.idx("mgr_sync_init_setting_req");
         ok("then sync_init_setting_req SECURE with timezone/locale/24h", si > 0 && x.secure.get(si) && x.sent.get(si).contains("\"isfrominitial\":true")

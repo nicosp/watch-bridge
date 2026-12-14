@@ -14,6 +14,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.location.LocationManager;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
@@ -558,6 +559,14 @@ public class WatchService extends Service {
                     case Intent.ACTION_TIMEZONE_CHANGED: outs = hm.phoneTimeZoneChanged(); break;
                     case Intent.ACTION_TIME_CHANGED: case Intent.ACTION_DATE_CHANGED: outs = hm.phoneDateTimeChanged(); break;
                     case Intent.ACTION_LOCALE_CHANGED: outs = hm.phoneLocaleChanged(); break;
+                    case LocationManager.PROVIDERS_CHANGED_ACTION: {              // as HostManager: only what changed
+                        LocationManager lm = getSystemService(LocationManager.class);
+                        boolean gps = lm.isProviderEnabled(LocationManager.GPS_PROVIDER), wps = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
+                        outs = new ArrayList<>();
+                        if (gps != lastGps) { lastGps = gps; outs.addAll(hm.phoneGpsChanged(gps)); }
+                        if (wps != lastWps) { lastWps = wps; outs.addAll(hm.phoneWpsChanged(wps)); }
+                        break;
+                    }
                     default: return;
                 }
                 if (!outs.isEmpty()) router.execute(() -> { try { routerFor(sc).hostManagerSend(outs); } catch (Exception e) { Log.w(TAG, "settings push: " + e); } });
@@ -566,9 +575,14 @@ public class WatchService extends Service {
         IntentFilter sf = new IntentFilter();
         sf.addAction(Intent.ACTION_TIMEZONE_CHANGED); sf.addAction(Intent.ACTION_TIME_CHANGED);
         sf.addAction(Intent.ACTION_DATE_CHANGED); sf.addAction(Intent.ACTION_LOCALE_CHANGED);
+        sf.addAction(LocationManager.PROVIDERS_CHANGED_ACTION);
+        LocationManager lm = getSystemService(LocationManager.class);
+        lastGps = lm.isProviderEnabled(LocationManager.GPS_PROVIDER); lastWps = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
         registerReceiver(settingsReceiver, sf);
     }
     private BroadcastReceiver settingsReceiver;
+    /** The phone's GPS and network location switches, as last seen (HostManager's isGPSEnabled / isWPSEnabled). */
+    private boolean lastGps, lastWps;
 
     /** The smart relay switch changed: tell a connected watch (mgr-smartrelay-req). */
     static void smartRelayChanged() {

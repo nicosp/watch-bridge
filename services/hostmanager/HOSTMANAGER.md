@@ -14,7 +14,8 @@ watch's requests, the never-send guard), `HmFraming.java` (header and fragments)
 Beyond the connect sequence it also answers `mgr_setting_mobile_network_state_req` (encrypted)
 and `mgr_update_appinfo_after_sync_locale_req`, pushes the phone's time zone, time and locale
 when they change while connected (`phoneTimeZoneChanged` / `phoneDateTimeChanged` /
-`phoneLocaleChanged`), and reads the watch's platform version and `deviceFeature` map
+`phoneLocaleChanged`), and the phone's GPS and network-location switches (`phoneGpsChanged` /
+`phoneWpsChanged`, §3.10), and reads the watch's platform version and `deviceFeature` map
 (`platformVersion`, `appFeatures`) for other services. First-time setup: OOBE.md; watch faces:
 WATCHFACES.md; package install: ../packages/INSTALL.md.
 
@@ -355,6 +356,8 @@ All are sent with `send`. Sources are in `P:jsoncontroller/TimeJSONReceiver.java
 | `mgr_setting_time_format_req` | deviceid, data (`:174`) | date format: `"MM-dd-yyyy"`, `"dd-MM-yyyy"` or `"yyyy-MM-dd"` (`:165-177`) | date-format setting change (`SettingsJSONReceiver.java:209`) |
 | `mgr_only_sync_locale_req` | deviceid, data (`:132`) | locale string (`fil_PH` becomes `tl_PH`) (`:110-115`) | LOCALE_CHANGED (`HostManager.java:392`) |
 | `mgr_autotimesync_ind` | deviceid, autotimesync int (`:235`) | Android `auto_time` 0/1 | when the auto-time setting changes (`P:jsoncontroller/SettingsJSONReceiver.java:262`) |
+| `mgr_gps_changed_req` | deviceid, gps boolean (`R:JSONUtil.java:227`) | `LocationManager.isProviderEnabled("gps")` | PROVIDERS_CHANGED, only when it differs from the last value (`R:service/HostManager.java:458-466`); not at connect. The watch answers `mgr_gps_changed_res` {result} |
+| `mgr_wps_changed_req` | deviceid, wps boolean (`R:JSONUtil.java:229`) | `isProviderEnabled("network")`: network location (Wi-Fi positioning) | as `mgr_gps_changed_req` (`HostManager.java:471-481`); Samsung skips watches with connected type 2. The watch answers `mgr_wps_changed_res` |
 
 ### 3.11 `mgr_sync_init_setting_req` (P→W, secureSend) and `mgr_sync_init_setting_res` (W→P)
 
