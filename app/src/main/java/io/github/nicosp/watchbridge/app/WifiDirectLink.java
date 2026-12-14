@@ -38,9 +38,12 @@ final class WifiDirectLink implements WatchLink {
             Socket s = new Socket();
             try {
                 s.setTcpNoDelay(true);
+                long t0 = System.currentTimeMillis();
                 s.connect(new InetSocketAddress(watchIp, PORT), CONNECT_TIMEOUT_MS);
-                Log.i(TAG, "TCP connected (try " + i + ")");
-                return new WifiDirectLink(s, opener.open(s.getInputStream(), s.getOutputStream(), onLost));
+                Log.i(TAG, "TCP connected to " + watchIp + ":" + PORT + " from " + s.getLocalAddress() + " (try " + i + ", " + (System.currentTimeMillis() - t0) + " ms)");
+                SapConnection sap = opener.open(s.getInputStream(), s.getOutputStream(), onLost);
+                Log.i(TAG, "SAP up on the link: protocol " + sap.negotiatedVersion() + ", WSM " + (sap.needsAuth() ? "used" : "not used") + " (" + (System.currentTimeMillis() - t0) + " ms)");
+                return new WifiDirectLink(s, sap);
             } catch (Exception e) {
                 last = e;
                 Log.w(TAG, "try " + i + ": " + e);

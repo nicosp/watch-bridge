@@ -445,6 +445,8 @@ public class WatchService extends Service {
         WifiDirect wd = wifiDirect();
         me.wifiDirect = wd.available();
         me.wifiDirectIdle = wd.idle();
+        if (FeatureExchange.p2p(in, FeatureExchange.P2P_CONNECT, FeatureExchange.TYPE_REQUEST) != null)
+            Log.i(TAG, "the watch asks for Wi-Fi Direct: " + (me.wifiDirect ? "yes" : "no, " + wd.unavailableReason()));
         byte[] rep = FeatureExchange.replies(in, me);
         if (rep != null) {
             try { c.send(svc, svc.channelId, rep, false); Log.i(TAG, "feature exchange: answered " + FeatureExchange.parse(rep)); }
@@ -763,6 +765,7 @@ public class WatchService extends Service {
         }
         ShealthSync sh = HealthBridge.SYNC;
         b.append("Health: ").append(sh.capabilityReceived ? "watch capability received, last watch sync " + sh.watchLastSyncTime : "no capability from the watch yet").append('\n');
+        b.append("Wi-Fi Direct: ").append(w.wifiDirect().describe()).append('\n');
         b.append("Remembered watches: ").append(WatchStore.remembered(ctx)).append('\n');
         return b.toString();
     }

@@ -35,7 +35,7 @@ public final class FeatureExchange {
         public String text() { return new String(data, StandardCharsets.UTF_8); }
         /** An address of the phone or the watch (Bluetooth, random LE, Wi-Fi P2P): kept out of logs. */
         public boolean isAddress() {
-            return (main == MAIN_BLUETOOTH && (sub == BT_MAC || sub == BT_RANDOM_LE)) || (main == MAIN_WIFIP2P && sub == P2P_MAC);
+            return (main == MAIN_BLUETOOTH && (sub == BT_MAC || sub == BT_RANDOM_LE)) || (main == MAIN_WIFIP2P && (sub == P2P_MAC || sub == P2P_IP || sub == P2P_IP_ASSIGNED));
         }
         @Override public String toString() {
             if (data.length == 0) return main + "/" + sub + "/" + type;

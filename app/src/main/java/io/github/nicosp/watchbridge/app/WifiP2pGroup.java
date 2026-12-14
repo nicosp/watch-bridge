@@ -69,7 +69,10 @@ final class WifiP2pGroup {
         try {
             manager.requestPeers(channel, peers -> {
                 if (closed || connecting || peers == null) return;
-                for (WifiP2pDevice d : peers.getDeviceList()) if (peerMac.equalsIgnoreCase(d.deviceAddress)) { connect(); return; }
+                for (WifiP2pDevice d : peers.getDeviceList()) if (peerMac.equalsIgnoreCase(d.deviceAddress)) {
+                    Log.i(TAG, "the watch is in the peer list (status " + d.status + ")"); connect(); return;
+                }
+                Log.i(TAG, peers.getDeviceList().size() + " peers, not the watch yet");
             });
         } catch (SecurityException e) { listener.failed("no permission for nearby Wi-Fi devices"); }
     }
@@ -86,10 +89,17 @@ final class WifiP2pGroup {
         catch (SecurityException e) { listener.failed("no permission for nearby Wi-Fi devices"); }
     }
 
+    @SuppressLint("MissingPermission")
     private void connectionChanged() {
         manager.requestConnectionInfo(channel, info -> {
             if (closed || info == null) return;
-            if (info.groupFormed && !formed) { formed = true; Log.i(TAG, "group formed (phone owner: " + info.isGroupOwner + ")"); listener.formed(); }
+            if (info.groupFormed && !formed) {
+                formed = true;
+                Log.i(TAG, "group formed: phone is " + (info.isGroupOwner ? "the owner" : "a client (unexpected)") + ", owner address " + info.groupOwnerAddress);
+                try { manager.requestGroupInfo(channel, g -> { if (g != null) Log.i(TAG, "group: interface " + g.getInterface() + ", " + g.getFrequency() + " MHz, " + g.getClientList().size() + " client(s)"); }); }
+                catch (SecurityException ignored) {}                          // only for the log
+                listener.formed();
+            }
             else if (!info.groupFormed && formed) { formed = false; Log.i(TAG, "group gone"); listener.lost(); }
         });
     }

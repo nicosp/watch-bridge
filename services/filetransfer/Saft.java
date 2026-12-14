@@ -134,7 +134,7 @@ public final class Saft {
     }
 
     // ---- receiver
-    private final class In { final Setup s; final OutputStream out; long got; int chunks; boolean completeSent, done; long lastData = System.currentTimeMillis(); In(Setup s, OutputStream o) { this.s = s; out = o; } }
+    private final class In { final Setup s; final OutputStream out; long got; int chunks; boolean completeSent, done; final long startMs = System.currentTimeMillis(); long lastData = startMs; In(Setup s, OutputStream o) { this.s = s; out = o; } }
     private volatile In receiving;
 
     private void onSetupReq(JSONObject o) throws Exception {
@@ -177,6 +177,7 @@ public final class Saft {
         if (r.done) return; r.done = true;
         if (receiving == r) receiving = null;
         try { r.out.close(); } catch (Exception ignored) {}
+        log.log("saft: " + (ok ? "received " : "failed (reason " + reason + ") ") + r.s.fileName + ": " + rate(r.got, r.startMs));
         if (receiver != null) receiver.onReceived(r.s, ok, reason);
     }
     private void startWatchdog(In r) {
@@ -219,6 +220,12 @@ public final class Saft {
         try { link.ctrl(cancelReq(R_USER_CANCEL, j.name)); } catch (Exception ignored) {}
         j.setupDone.countDown(); j.completed.countDown();
     }
+    /** "N bytes in T s (R KiB/s)", to compare links. */
+    static String rate(long bytes, long startMs) {
+        long ms = Math.max(1, System.currentTimeMillis() - startMs);
+        return bytes + " bytes in " + String.format(Locale.ROOT, "%.1f s (%d KiB/s)", ms / 1000.0, bytes * 1000 / ms / 1024);
+    }
+
     public boolean busy() { return sending != null || !queue.isEmpty() || receiving != null; }
 
     private void sendLoop() {
@@ -226,9 +233,10 @@ public final class Saft {
             Job j;
             try { j = queue.poll(60, TimeUnit.SECONDS); } catch (InterruptedException e) { return; }
             if (j == null) { synchronized (this) { if (queue.isEmpty()) { worker = null; return; } } continue; }
-            sending = j; int[] out = { R_NONE }; boolean ok = false;
+            sending = j; int[] out = { R_NONE }; boolean ok = false; long t0 = System.currentTimeMillis();
             try { ok = sendOne(j, out); } catch (Exception e) { log.log("saft send " + j.name + ": " + e); out[0] = R_CHANNEL_IO; }
             finally { sending = null; try { j.in.close(); } catch (Exception ignored) {} }
+            log.log("saft: " + (ok ? "sent " : "failed (reason " + out[0] + ") ") + j.name + ": " + (ok ? rate(j.size, t0) : "after " + (System.currentTimeMillis() - t0) + " ms"));
             j.listener.done(ok, ok ? R_NONE : out[0]);
         }
     }

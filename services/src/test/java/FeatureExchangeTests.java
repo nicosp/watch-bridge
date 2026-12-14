@@ -39,6 +39,7 @@ public class FeatureExchangeTests extends Checks {
         List<Record> ip = FeatureExchange.parse(h("0e06140431302e302e302e313233"));   // 6/20/4 "10.0.0.123"
         ok("watch's IP notice found by sub and type", "10.0.0.123".equals(FeatureExchange.p2p(ip, FeatureExchange.P2P_IP_ASSIGNED, 4).text())
             && FeatureExchange.p2p(ip, FeatureExchange.P2P_IP, 2) == null);
+        ok("the watch's IP is not logged", ip.get(0).toString().equals("6/20/4 <address, 10 bytes>"));
         ok("our requests: connect, IP, disconnect, cancel", hex(FeatureExchange.p2pRequest(17)).equals("04061101")
             && hex(FeatureExchange.p2pRequest(3)).equals("04060301") && hex(FeatureExchange.p2pRequest(18)).equals("04061201")
             && hex(FeatureExchange.p2pRequest(19)).equals("04061301"));

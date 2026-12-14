@@ -47,6 +47,8 @@ final class WifiDirect implements FeatureExchange.P2pListener {
     private WifiDirectLink link;
     private volatile int phoneUsers;               // read on the SAP reader thread (idle())
     private CompletableFuture<Boolean> ready = new CompletableFuture<>();
+    private long setupStartMs;
+    private String since() { return " (+" + (System.currentTimeMillis() - setupStartMs) + " ms)"; }
 
     WifiDirect(Context ctx, Control control) { this.ctx = ctx.getApplicationContext(); this.control = control; }
 
@@ -66,6 +68,12 @@ final class WifiDirect implements FeatureExchange.P2pListener {
         return null;
     }
     boolean available() { return unavailableReason() == null; }
+    /** For the status in reports: off, or on and usable now, or why not; the link if up. */
+    String describe() {
+        if (!enabled(ctx)) return "off";
+        String why = unavailableReason();
+        return "on, " + (why == null ? "usable" : "not usable: " + why) + (link != null ? "; link up" : group != null ? "; setting up" : "");
+    }
     /** Nothing on the phone uses the link: the watch may end it. */
     boolean idle() { return phoneUsers == 0; }
 
@@ -101,9 +109,9 @@ final class WifiDirect implements FeatureExchange.P2pListener {
 
     // ---- the watch's records (FeatureExchange.dispatchP2p, on the SAP reader thread)
 
-    @Override public void watchMac(String mac) { main.post(() -> watchMac = mac); }
+    @Override public void watchMac(String mac) { main.post(() -> { if (!mac.equals(watchMac)) Log.i(TAG, "the watch's Wi-Fi Direct address: " + mac); watchMac = mac; }); }
     @Override public void watchWantsLink() { main.post(this::begin); }
-    @Override public void watchIp(String ip) { main.post(() -> { watchIp = ip; openLink(); }); }
+    @Override public void watchIp(String ip) { main.post(() -> { Log.i(TAG, "the watch's IP: " + ip + since()); watchIp = ip; openLink(); }); }
     @Override public void connectAnswered(boolean accepted) { if (!accepted) main.post(() -> end("the watch can't use Wi-Fi Direct now", false)); }
     @Override public void watchEndsLink() { main.post(() -> end("the watch is done", false)); }
 
@@ -115,10 +123,11 @@ final class WifiDirect implements FeatureExchange.P2pListener {
     private void begin() {
         if (group != null || link != null) return;
         if (ready.isDone()) ready = new CompletableFuture<>();
-        Log.i(TAG, "setting up");
+        setupStartMs = System.currentTimeMillis();
+        Log.i(TAG, "setting up with the watch at " + watchMac + " (phone users " + phoneUsers + ")");
         groupFormed = false; watchIp = null;
         group = new WifiP2pGroup(ctx, watchMac, new WifiP2pGroup.Listener() {
-            @Override public void formed() { groupFormed = true; openLink(); main.postDelayed(askIp, ASK_IP_AFTER_MS); }
+            @Override public void formed() { groupFormed = true; Log.i(TAG, "group formed" + since()); openLink(); main.postDelayed(askIp, ASK_IP_AFTER_MS); }
             @Override public void failed(String why) { end(why, true); }
             @Override public void lost() { end("the Wi-Fi Direct group ended", false); }
         });
@@ -145,7 +154,7 @@ final class WifiDirect implements FeatureExchange.P2pListener {
                     link = l;
                     main.removeCallbacks(setupTimeout);
                     SaftHub.linkUp(l);
-                    Log.i(TAG, "up: files go over Wi-Fi Direct");
+                    Log.i(TAG, "up: files go over Wi-Fi Direct" + since());
                     ready.complete(true);
                     main.postDelayed(idleCheck, IDLE_CHECK_MS);
                 });
@@ -165,7 +174,7 @@ final class WifiDirect implements FeatureExchange.P2pListener {
     /** Tear everything down; tell the watch (6/18/1) when it may still be waiting on us. */
     private void end(String why, boolean tellWatch) {
         if (group == null && link == null) return;
-        Log.i(TAG, "ending: " + why);
+        Log.i(TAG, "ending: " + why + (setupStartMs > 0 ? since() : ""));
         main.removeCallbacks(setupTimeout); main.removeCallbacks(askIp); main.removeCallbacks(idleCheck);
         if (tellWatch) control.sendRecord(FeatureExchange.p2pRequest(FeatureExchange.P2P_DISCONNECT));
         if (link != null) { SaftHub.linkDown(link.sap()); link.close(); link = null; }

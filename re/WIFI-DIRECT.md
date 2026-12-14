@@ -178,8 +178,12 @@ All of it can be done with public Android API, INFERRED unless stated:
 - Answers to `6/17/1` (`6/17/2`), `6/18/1` and `6/19/1`, and its own `6/17/1` and `6/18/1` when it
   sends files.
 - The phone's Wi-Fi Direct MAC in `6/2/2` can't be read by an ordinary app (Android
-  gives it a fixed placeholder). The watch uses it only for cancel and disconnect, not to accept the
-  connection, so it should not matter. To be checked.
+  gives it a fixed placeholder). Samsung's app doesn't read it either: it works it out from the
+  phone's Wi-Fi MAC (`WifiManager.getConnectionInfo().getMacAddress()`, which only a privileged app
+  gets) by setting bit 0x02 of the first byte and flipping bit 0x80 of the fifth (DB:1030-1062), VERIFIED.
+  With Wi-Fi Direct MAC randomization on newer Android the guess may be wrong even there
+  (INFERRED). The watch uses it only for cancel and disconnect, not to accept the connection, so
+  it should not matter. To be checked.
 
 ## 9. Watch Bridge's implementation (not yet tried with a watch)
 
