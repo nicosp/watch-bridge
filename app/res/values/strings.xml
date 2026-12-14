@@ -439,6 +439,7 @@
     <string name="channel_transfers">Transfers with the watch</string>
     <string name="channel_compat">Watch compatibility</string>
     <string name="channel_connection">Watch connection</string>
+    <string name="channel_asks">Requests from the watch</string>
     <string name="unsupported_title">Watch not supported</string>
     <string name="unsupported_text">Watch %1$s: %2$s\nWatch Bridge will try again occasionally.</string>
     <string name="voice_none">No new voice memos on the watch</string>

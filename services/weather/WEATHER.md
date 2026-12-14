@@ -463,6 +463,11 @@ decompiled code:
 - `weather-consumer` logs `numberOfOldCities` when DATA arrives; that it replaces its list with
   the phone's is INFERRED.
 
-What the "Add location" button sends is INFERRED: `SHOW_SETTING_ON_DEVICE` (Samsung's phone opens
-its city search, §2.1). Watch Bridge opens its weather locations for that flag and for
-`SHOW_ON_PHONE`. Whether removing a city on the watch tells the phone is UNKNOWN.
+The "Add location" button sends `SHOW_SETTING_ON_DEVICE` (VERIFIED in the watch log, Watch3
+firmware): `MainView::Clicked` shows a toast for 2 s (`weather_toast_popup_show_on_device`, i.e.
+"continue on the phone"), closes it, and only then starts `weather-consumer` with
+`SHOW_ON_DEVICE`, which sends the request. The watch does not wait for the phone after that.
+Watch Bridge opens its weather locations for that flag and for `SHOW_ON_PHONE`. On a phone that
+stops the start from the background without an error (seen on Android 17), it posts a pop-up
+notification about a second later instead; a city added there reaches the watch with the next
+weather data. Whether removing a city on the watch tells the phone is UNKNOWN.
