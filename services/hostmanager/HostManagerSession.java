@@ -201,7 +201,7 @@ public final class HostManagerSession {
                 state = State.WAIT_STATUS_EXCHANGE;
                 out.add(msg(false, "mgr_wearable_status_req", "type", "connect", "timestamp", statusToken()));
                 break;
-            case "mgr_first_connection_res":                             // the watch's own "I was reset" flag (OOBE.md §7)
+            case "mgr_first_connection_res":                             // older watches' "I was reset" flag (OOBE.md §7); not in the Watch3's firmware (U-O8)
                 if (!o.optBoolean("data", false) || oobe) break;
                 if (state == State.WAIT_STATUS_EXCHANGE && setupMode) resetWatch(out);   // same checks as is_initialed_watch
                 else if (!setupMode) resetWatch(out);
@@ -572,14 +572,15 @@ public final class HostManagerSession {
         Object rl = reactivationLock;
         return Boolean.TRUE.equals(rl) || "true".equalsIgnoreCase(String.valueOf(rl)) || "1".equals(String.valueOf(rl));
     }
-    /** Normal mode stopped on a new or reset watch that hasn't reported Reactivation Lock on: the app may
+    /** Normal mode stopped on a watch that doesn't know this phone (is_initialed_watch: new, reset, or set up
+     *  with another phone or app; HOSTMANAGER.md U5) that hasn't reported Reactivation Lock on: the app may
      *  offer to set it up. Only the user's tap does that (setupMode on the next connection), and setup
      *  then runs every setup-mode check again, the lock state included, and waits for Finish. */
     public boolean canOfferSetup() { return state == State.STOPPED_RESET && !setupMode && !lockReported(); }
 
     private boolean resetWatch(List<Out> out) {
         if (!setupMode) {                                                 // normal mode: a reset watch is never touched
-            state = State.STOPPED_RESET; stopReason = "the watch reports it is new or has been reset. It is set up only if you choose to (Set up on the main screen).";
+            state = State.STOPPED_RESET; stopReason = "the watch doesn't know this phone yet: it is new, was reset, or was set up with another phone or app. It is set up only if you choose to (Set up on the main screen).";
             return false;
         }
         Object rl = reactivationLock;

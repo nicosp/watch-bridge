@@ -43,6 +43,10 @@ public class WatchRouterTests extends Checks {
         public String phoneModel() { return "Pixel"; }
         public void healthRecords(List<ShealthSync.Rec> r, ShealthSync.Sync raw) { recs.addAll(r); }
         public void healthSyncComplete() { syncDone = true; }
+        long phoneSync, phoneSynced; String sleepNotice;
+        public long healthPhoneLastSync() { return phoneSync; }
+        public void healthPhoneSynced(long t) { phoneSynced = t; }
+        public void healthSleepNotice(String what) { sleepNotice = what; }
         public void unhandled(String p, String why, byte[] b) { ev.add("unhandled:" + p + ":" + why); }
         AlarmCodec.Ringing ringing; String alarmAct;
         public AlarmCodec.Ringing currentAlarm() { return ringing; }
@@ -559,7 +563,7 @@ public class WatchRouterTests extends Checks {
         w.route(WatchRouter.P_PEDOMETER, u("{\"message\":\"REQUEST\",\"sender\":\"wearable\",\"receiver\":\"shealth\",\"version\":5.03,\"device\":\"10050\",\"sequence_num\":3,\"type\":\"DATA\",\"body\":\"{}\"}"));
         ok("WearableMessage envelope -> kept for Samsung Health decoding", "ENVELOPE".equals(r.healthKind));
         System.out.println("Samsung Health role (SHEALTH-SIDE):");
-        r.shOn = true; nr = r.replies.size();
+        r.shOn = true; r.phoneSync = 1795000000000L; nr = r.replies.size();
         w.route(WatchRouter.P_PEDOMETER, u("{\"capability_type\":\"com.samsung.wearable.app.shealth.REQUEST_CAPABILITY\",\"sender\":\"wearable\",\"receiver\":\"shealth\","
             + "\"protocol_version\":4.51,\"device_type\":10050,\"device_id\":\"abc\",\"wearable_message\":\"{\\\"message_version\\\":5.03,\\\"message_support\\\":true,\\\"message_compression\\\":true}\","
             + "\"sync_address\":{\"common_sync\":\"com.samsung.wearable.shealth.syncmanager\"}}"));
@@ -572,6 +576,7 @@ public class WatchRouterTests extends Checks {
         ok("then REQUEST_DATA to the watch's sync address, gzip+base64 body", te != null && te.message.equals("REQUEST") && te.type.equals("DATA")
             && te.receiver.equals("com.samsung.wearable.shealth.syncmanager") && !te.body.startsWith("{")
             && ShealthSync.decodeBody(te.body).contains("\"action\":\"REQUEST_DATA\""));
+        ok("... carrying the phone's last sync time for this watch (0 makes the watch resend 30 days)", ShealthSync.decodeBody(te.body).contains("\"last_sync_time\":1795000000000"));
         // "show on phone" (WearableLaunchManager): view + target_id + device_id
         String launch = "{\"message\":\"REQUEST\",\"type\":\"MESSAGE\",\"version\":5.03,\"sequence_num\":9,\"device\":\"10050\","
             + "\"sender\":\"com.samsung.wearable.app.shealth.launch\",\"receiver\":\"com.samsung.android.app.shealth.wearable.launch\",\"body\":\"%s\"}";
@@ -623,6 +628,23 @@ public class WatchRouterTests extends Checks {
             + "\"body\":\"{\\\"SYNC_REQUEST\\\":[{\\\"message_info\\\":[{\\\"action\\\":\\\"REQUEST_DATA\\\"}]}]}\"}"));
         ok("watch REQUEST_DATA -> SUCCESS + our (empty, last-chunk) SYNC_DATA", r.replies.size() == nr + 2
             && ShealthSync.decodeBody(ShealthSync.parseEnvelope(r.replies.get(nr + 1).substring(r.replies.get(nr + 1).indexOf(' ') + 1)).body).contains("\"is_last_chunk\":true"));
+        // The watch accepting our SYNC_DATA: remember the time (Samsung Health), sent as last_sync_time from then on.
+        String accepted = "{\"message\":\"RESPONSE\",\"sender\":\"w\",\"receiver\":\"" + ShealthSync.SYNC_MANAGER + "\",\"version\":5.03,\"device\":\"10050\",\"sequence_num\":9,\"type\":\"DATA\","
+            + "\"body\":\"{\\\"SYNC_RESPONSE\\\":[{\\\"message_info\\\":[{\\\"action\\\":\\\"SYNC_DATA\\\",\\\"result\\\":\\\"SUCCESS\\\"}]}]}\"}";
+        nr = r.replies.size(); r.phoneSynced = 0; long syncedAfter = System.currentTimeMillis();
+        w.route(WatchRouter.P_PEDOMETER, u(accepted));
+        ok("watch accepts our SYNC_DATA -> phone last sync time kept, no reply", r.phoneSynced >= syncedAfter && r.sh.phoneLastSyncTime == r.phoneSynced && r.replies.size() == nr);
+        ok("... and sent as last_sync_time next time", r.sh.requestDataBody("P").contains("\"last_sync_time\":" + r.phoneSynced));
+        r.phoneSynced = 0; w.route(WatchRouter.P_PEDOMETER, u(accepted.replace("SUCCESS", "FAIL")));
+        ok("a failed SYNC_DATA -> last sync time unchanged", r.phoneSynced == 0);
+        // The watch's feature messages (watch log): no sync reply (it used to get PARSING_ERROR).
+        String sleepMsg = "{\"message\":\"REQUEST\",\"sender\":\"com.samsung.tizengear.app.shealth.sleep\",\"receiver\":\"com.samsung.android.app.shealth.sleep\",\"version\":5.03,\"device\":\"10050\",\"sequence_num\":5,\"type\":\"DATA\","
+            + "\"body\":\"{\\\"version\\\":1000,\\\"message\\\":\\\"sleep_request\\\",\\\"action\\\":\\\"notify_status\\\",\\\"status\\\":\\\"stop\\\",\\\"has_sleep\\\":1}\"}";
+        nr = r.replies.size(); w.route(WatchRouter.P_PEDOMETER, u(sleepMsg));
+        ok("sleep stop notice -> logged, no reply", r.replies.size() == nr && "sleep stop (has sleep 1)".equals(r.sleepNotice));
+        nr = r.replies.size();
+        w.route(WatchRouter.P_PEDOMETER, u(sleepMsg.replace("sleep_request", "AskSoundRelayStatus")));
+        ok("sound relay question -> no reply, not a sleep notice", r.replies.size() == nr && "sleep stop (has sleep 1)".equals(r.sleepNotice));
         r.shOn = false;
 
         ok("tile request we send", HealthWireCodec.tileRequest().equals("{\"action_message_type\":\"com.samsung.health.REQ_ACTION_MESSAGE\",\"action_message_feature\":\"tileViewer\",\"data\":{\"message_info\":{\"action\":\"REQUEST_DATA\",\"version\":1000}},\"timeStamp\":0}"));

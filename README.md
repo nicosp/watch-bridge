@@ -189,7 +189,8 @@ how to get Samsung's APKs for research.
    match (see [DEVELOPMENT.md](DEVELOPMENT.md#building), which also explains building it yourself).
 2. **Pair.** Open Watch Bridge and tap **Set up your watch**. Android's
    companion-device dialog finds the watch and grants the needed permissions.
-   If the watch turns out to be new or reset (it says "Check your phone"), the
+   If the watch doesn't know this phone yet (it is new or reset and says "Check
+   your phone", or it was set up with another phone or app), the
    main screen says so and offers **Set up**: Watch Bridge never sets a watch up
    from scratch unless you tap it, and you confirm once more at the end. For a
    watch in pairing mode that isn't paired yet, use ⋮ ▸ **Set up a new watch…**.

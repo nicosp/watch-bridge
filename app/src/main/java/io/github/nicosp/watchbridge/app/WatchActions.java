@@ -197,6 +197,24 @@ final class WatchActions implements WatchRouter.Actions {
         handled("watch health sync complete");
         ctx.getSharedPreferences("health_sync", Context.MODE_PRIVATE).edit().putLong("last_complete", System.currentTimeMillis()).apply();
     }
+    /** Per watch, as Samsung Health keeps it: when the watch last accepted our SYNC_DATA. */
+    @Override public long healthPhoneLastSync() {
+        String w = healthWatch();
+        return w == null ? 0 : ctx.getSharedPreferences("health_sync", Context.MODE_PRIVATE).getLong(PHONE_SYNC + w, 0);
+    }
+    @Override public void healthPhoneSynced(long timeMs) {
+        String w = healthWatch();
+        if (w != null) ctx.getSharedPreferences("health_sync", Context.MODE_PRIVATE).edit().putLong(PHONE_SYNC + w, timeMs).apply();
+    }
+    @Override public void healthSleepNotice(String what) { Log.i(TAG, "watch " + what); }
+    private static final String PHONE_SYNC = "phone_last_sync_";
+    /** The watch the health sync is with: the connected one, else (health starts while the session is
+     *  still coming up) the last one used. */
+    private String healthWatch() { String w = WatchService.connectedAddress(); return w != null ? w : WatchStore.lastUsed(ctx); }
+    /** A forgotten watch starts from 0 again (the watch then sends its last 30 days). */
+    static void forgetHealthSync(Context c, String watch) {
+        c.getSharedPreferences("health_sync", Context.MODE_PRIVATE).edit().remove(PHONE_SYNC + watch).apply();
+    }
     /** When the watch last finished a health sync (0: never), for the main screen. */
     static long lastHealthSync(Context c) { return c.getSharedPreferences("health_sync", Context.MODE_PRIVATE).getLong("last_complete", 0); }
     /** Told to the watch in the capability answer; the cycle tables are read now for the sync that follows. */

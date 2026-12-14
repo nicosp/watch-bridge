@@ -117,7 +117,8 @@ public final class WeatherCodec {
         OpenMeteo.Day today = w.daily.get(0);
         c.put("TODAY_UV_INDEX", -999.0); c.put("TODAY_UV_INDEX_TEXT", "-999");
         c.put("CITY_PRECIPITATION_TYPE", 1); c.put("CITY_PROBABILITY_OF_PRECIPITATION", today.precipProb);
-        c.put("CITY_TODAY_WINDSPEED", w.windKmh);
+        // The watch shows this with " m/s" (weather-consumer LifeIndexData::GetWindSpeedString, WEATHER.md); Open-Meteo gives km/h.
+        c.put("CITY_TODAY_WINDSPEED", Math.round(w.windKmh / 3.6 * 10) / 10.0);
 
         int[] ci = icon(w.code);
         c.put("CITY_TIMEZONE", gmt(w.utcOffsetSec)); c.put("CITY_SUMMER_TIME", tz.inDaylightTime(new Date(nowMs)) ? 1 : 0);

@@ -38,8 +38,10 @@ final class PeriodicPushes {
         if (!healthOn) return;                                           // no Health Connect: no health sync at all
         health = timer.scheduleWithFixedDelay(() -> {
             if (healthCh == null || !connected.getAsBoolean()) return;
-            healthCh.send(HealthWireCodec.tileRequest().getBytes(StandardCharsets.UTF_8));
             ShealthSync sh = HealthBridge.SYNC;
+            // The summary request is for watches without the full sync: a Watch3 that sent its health
+            // capability doesn't know it ("UNKNOW MESSAGE", HEALTH-WIRE.md) and never answers.
+            if (!sh.capabilityReceived) healthCh.send(HealthWireCodec.tileRequest().getBytes(StandardCharsets.UTF_8));
             if (Features.healthFull(ctx) && sh.capabilityReceived)       // ask for history, as Samsung Health's periodic job
                 healthCh.send(sh.request(sh.requestDataBody(Build.MODEL)).getBytes(StandardCharsets.UTF_8));
         }, 1, 30, TimeUnit.MINUTES);

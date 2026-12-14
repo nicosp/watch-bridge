@@ -43,6 +43,7 @@ final class WatchStore {
         p(c, KEYS_PREF).edit().remove(addr).apply();
         FaceCache.forget(c, addr);
         AppIconCache.forget(c, addr);
+        WatchActions.forgetHealthSync(c, addr);
     }
 
     // ---- WSM session keys: no longer kept. Every login is fresh (WatchService), so a key stored by

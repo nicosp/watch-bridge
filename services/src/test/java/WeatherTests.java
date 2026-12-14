@@ -34,6 +34,8 @@ public class WeatherTests extends Checks {
         ok("HOUR[24] with HH", c.getJSONArray("HOUR").length() == 24 && c.getInt("HOUR_INFO_SIZE") == 24 && c.getJSONArray("HOUR").getJSONObject(0).getString("HOUR_INFO_HOUR").matches("\\d\\d"));
         boolean six = true; for (String n : new String[]{"ONE","TWO","THREE","FOUR","FIVE","SIX"}) six &= c.get("CITY_" + n + "DAY_HIGH_TEMP") instanceof String && c.has("CITY_" + n + "DAY_ICON_NUM_CONVERTED");
         ok("flat ONE..SIXDAY blocks, temps as strings", six);
+        ok("today's wind in m/s, one decimal (the watch labels it m/s): " + w.windKmh + " km/h", w.windKmh > 0
+            && Math.abs(c.getDouble("CITY_TODAY_WINDSPEED") - Math.round(w.windKmh / 3.6 * 10) / 10.0) < 1e-9);
         ok("16 precip/amount keys + -999 AQI extras + humidity", c.has("CITY_TODAY_NIGHT_HAIL_AMOUNT") && c.getInt("CITY_TODAY_AQI") == -999 && c.getDouble("CITY_TODAY_HUMIDITY") == 60.0);
         ok("ack seq present", o.getLong("WEATHER_ACK_SEQ") == now);
         JSONObject f = new JSONObject(new String(WeatherCodec.data(w, "Athens", "Attica", false, 36, now), "UTF-8")).getJSONArray("WEATHER_INFO").getJSONObject(0);

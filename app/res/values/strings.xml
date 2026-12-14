@@ -54,8 +54,8 @@
     <string name="status_needs_library">%1$s needs Samsung\'s security library</string>
     <string name="status_needs_library_detail">This watch uses an older version of Samsung\'s security protocol that only Samsung\'s library speaks, or Samsung\'s library is chosen in Developer options. Add the library once, from Samsung Accessory Service.</string>
     <string name="status_stopped">Stopped: not talking to %1$s</string>
-    <string name="status_reset_watch">%1$s is new or was reset</string>
-    <string name="status_reset_watch_detail">It needs its first-time setup before it works with this phone. Nothing is changed on the watch until you choose Set up.</string>
+    <string name="status_reset_watch">%1$s doesn\'t know this phone yet</string>
+    <string name="status_reset_watch_detail">It is new, was reset, or was set up with another phone or app, so it needs its first-time setup with this phone. Nothing is changed on the watch until you choose Set up.</string>
     <string name="status_reset_watch_set_up">Set up</string>
     <string name="reset_watch_title">Set up this watch?</string>
     <string name="reset_watch_message">Watch Bridge runs the watch\'s first-time setup with this phone. You confirm once more at the end, where you accept the watch\'s terms of use.\n\nIf the watch was set up before, its watch faces, apps and settings from then are not brought back.\n\nA watch with Reactivation Lock on can\'t be set up (that needs Samsung\'s servers); Watch Bridge then stops without changing anything.</string>

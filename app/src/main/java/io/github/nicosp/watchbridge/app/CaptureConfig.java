@@ -12,9 +12,9 @@ package io.github.nicosp.watchbridge.app;
 public final class CaptureConfig {
     private CaptureConfig() {}
 
-    /** CAPTURED? flip to true once the values below are confirmed from DETAILS.md.
-     *  Until then the app runs but logs that it is using unconfirmed defaults. */
-    public static final boolean CAPTURED = false;
+    /** The values below are confirmed: a real Galaxy Watch3 connected and worked with them (FINDINGS
+     *  §71, §72). While false, the app logs that it is using unconfirmed defaults. */
+    public static final boolean CAPTURED = true;
 
     // --- DETAILS.md §1: peer description / authMode -------------------------
     // Where to read version+authMode in the peer-description frame, and whether
@@ -43,7 +43,7 @@ public final class CaptureConfig {
 
     /** Human summary for logs. */
     public static String status() {
-        return CAPTURED ? "capture confirmed" :
+        return CAPTURED ? "confirmed with a real watch" :
             "USING UNCONFIRMED DEFAULTS — run capture/ and fill CaptureConfig (see out/DETAILS.md)";
     }
 

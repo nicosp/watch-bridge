@@ -292,6 +292,44 @@ public final class ShealthSync {
         if (!older && s != null && "REQUEST_DATA".equals(action)) h.followUpRequest = request(syncDataBody(phoneModel, now, phoneTables, null));   // Samsung follows with its SYNC_DATA
         return h;
     }
+    /** The watch's RESPONSE to one of our REQUESTs. When it accepts our SYNC_DATA, Samsung Health keeps
+     *  the time as its last sync time (W/sync/h.java:746-751) and sends it from then on; with 0 the
+     *  watch takes the phone for a reset one and resends 30 days every time (SHEALTH-SIDE.md 2.5).
+     *  Returns true when phoneLastSyncTime was set to now. */
+    public boolean onWatchResponse(Envelope res, long now) {
+        if (res == null) return false;
+        Sync s = parseSyncBody(decodeBody(res.body));
+        if (s == null || !"SYNC_DATA".equals(s.action) || !"SUCCESS".equals(s.result)) return false;
+        phoneLastSyncTime = now;
+        return true;
+    }
+
+    /** A watch feature's own message (sleep start/stop, cycle, sound relay): a JSON object naming
+     *  itself in "message", sent to Samsung Health's feature handlers, not to the sync. Its "message"
+     *  value, or null for anything else (sync bodies have no such key). */
+    public static String featureMessage(Envelope e) {
+        if (e == null) return null;
+        try {
+            String b = decodeBody(e.body).trim();
+            if (!b.startsWith("{")) return null;
+            JSONObject o = new JSONObject(b);
+            if (o.has("SYNC_REQUEST") || o.has("SYNC_RESPONSE")) return null;
+            String m = o.optString("message", null);
+            return m == null || m.isEmpty() ? null : m;
+        } catch (Exception ex) { return null; }
+    }
+    /** The watch's sleep notice: {"message":"sleep_request","action":"notify_status","status":"start|stop",
+     *  "has_sleep":0|1} (watch log, SleepFeatureController); "sleep start", "sleep stop (has sleep 1)"
+     *  for the log, or null for another message. */
+    public static String sleepNotice(Envelope e) {
+        if (!"sleep_request".equals(featureMessage(e))) return null;
+        try {
+            JSONObject o = new JSONObject(decodeBody(e.body).trim());
+            String st = o.optString("status", "?");
+            return "sleep " + st + (o.has("has_sleep") ? " (has sleep " + o.opt("has_sleep") + ")" : "");
+        } catch (Exception ex) { return null; }
+    }
+
     /** Protocol below 4.51: {"SYNC_RESPONSE":"<result>"}, or the bare string when wm_body_key is false. */
     String olderResponseBody(String result) {
         try { return wmBodyKey ? new JSONObject().put("SYNC_RESPONSE", result).toString() : result; }

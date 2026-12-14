@@ -74,6 +74,12 @@ public final class WatchRouter {
         /** Decoded watch history rows (+ the raw tables, for anything we don't map). */
         default void healthRecords(List<ShealthSync.Rec> recs, ShealthSync.Sync raw) {}
         default void healthSyncComplete() {}
+        /** The phone's last sync time for this watch (0: never), sent as last_sync_time. */
+        default long healthPhoneLastSync() { return 0; }
+        /** The watch accepted our SYNC_DATA at this time: keep it for this watch. */
+        default void healthPhoneSynced(long timeMs) {}
+        /** The watch says its sleep detection started or stopped ("sleep stop (has sleep 1)"): log only. */
+        default void healthSleepNotice(String what) {}
         /** Cycle tracking is on: announced to the watch (CycleSync). */
         default boolean cycleTracking() { return false; }
         /** "Show on phone" for the cycle survey: open the period picker; false when cycle tracking is off. */
@@ -449,6 +455,7 @@ public final class WatchRouter {
                 ShealthSync sh = actions.healthReportInstalled() ? actions.shealthSync() : null;
                 if (sh == null) { actions.healthMessage(k, json); break; }   // Samsung Health role off: keep it
                 sh.onCapability(json);                                      // we are Samsung Health: answer, then ask for data
+                sh.phoneLastSyncTime = actions.healthPhoneLastSync();       // 0 would make the watch resend 30 days
                 replier.reply(P_PEDOMETER, utf8b(ShealthSync.capabilityResponse(actions.healthVersionCode(), actions.sdkInt(), actions.countryIso(), actions.cycleTracking())));
                 if (sh.phoneRequestsSupported()) replier.reply(P_PEDOMETER, utf8b(sh.request(sh.requestDataBody(actions.phoneModel()))));
                 break;
@@ -471,6 +478,13 @@ public final class WatchRouter {
                     else actions.ignored(P_PEDOMETER, "cycle message with cycle tracking off");
                     break;
                 }
+                String feature = ShealthSync.featureMessage(e);
+                if (feature != null) {                                      // not a sync: no sync reply (that said PARSING_ERROR)
+                    String sleep = ShealthSync.sleepNotice(e);
+                    if (sleep != null) actions.healthSleepNotice(sleep);
+                    else actions.ignored(P_PEDOMETER, "health feature message " + feature + " (not supported)");
+                    break;
+                }
                 if ("REQUEST".equals(e.message) || "REQUEST_ONLY".equals(e.message)
                         || e.message.endsWith("REMOTE_REQUEST")) {
                     ShealthSync.Handled h = sh.onWatchRequest(e, actions.phoneModel(), System.currentTimeMillis());
@@ -479,7 +493,11 @@ public final class WatchRouter {
                     replier.reply(P_PEDOMETER, utf8b(h.responseEnvelope));  // every REQUEST answered, same sequence_num
                     if (h.followUpRequest != null) replier.reply(P_PEDOMETER, utf8b(h.followUpRequest));
                     if (h.syncComplete) actions.healthSyncComplete();
-                } else if ("RESPONSE".equals(e.message)) actions.ignored(P_PEDOMETER, "health RESPONSE (the watch confirming our SYNC_DATA)");
+                } else if ("RESPONSE".equals(e.message)) {
+                    long now = System.currentTimeMillis();
+                    if (sh.onWatchResponse(e, now)) actions.healthPhoneSynced(now);
+                    else actions.ignored(P_PEDOMETER, "health RESPONSE");
+                }
                 else actions.healthMessage(k, json);                       // ERROR to our requests: log
                 break;
             }

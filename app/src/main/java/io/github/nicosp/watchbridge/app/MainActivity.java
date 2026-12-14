@@ -311,7 +311,7 @@ public class MainActivity extends Activity {
             if (d.getBondState() != BluetoothDevice.BOND_BONDED && !d.createBond()) toast(getString(R.string.pair_could_not_start));
         } catch (SecurityException e) { toast(getString(R.string.bt_permission_missing)); }
     }
-    /** The connected watch reported it is new or reset: set it up in place (no new pairing). The next
+    /** The connected watch doesn't know this phone (new, reset, or set up elsewhere): set it up in place (no new pairing). The next
      *  connection runs in setup mode, which checks the lock state again and waits for Finish. */
     private void confirmSetUpResetWatch(String addr) {
         new AlertDialog.Builder(this).setTitle(R.string.reset_watch_title)
