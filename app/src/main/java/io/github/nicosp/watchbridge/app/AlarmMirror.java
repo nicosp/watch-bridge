@@ -11,10 +11,12 @@ import io.github.nicosp.watchbridge.services.AlarmCodec;
 import java.util.Locale;
 
 /**
- * Mirrors the phone's RINGING alarm to the watch (services/alarm/ALARM.md). Works
- * with any clock app: while an alarm rings it posts a CATEGORY_ALARM notification
- * (start), removed when it stops. Snooze/dismiss press that notification's own
- * buttons. Enable/disable from the watch can't be applied (no public Android API).
+ * Mirrors the phone's RINGING alarm to the watch (services/alarm/ALARM.md). While an alarm
+ * rings, the clock app shows a notification (start), removed when it stops. The clock apps we
+ * know have a rule each (see isAlarm): the Xiaomi and ColorOS clocks set no category, and
+ * Samsung's snoozed alarm has the alarm category too; any other app needs CATEGORY_ALARM.
+ * Snooze/dismiss press that notification's own buttons. Enable/disable from the watch can't be
+ * applied (no public Android API).
  */
 final class AlarmMirror {
     private static final String TAG = "AlarmMirror";
@@ -23,13 +25,59 @@ final class AlarmMirror {
     private static int savedAlarmVolume = -1;
     private AlarmMirror() {}
 
+    // The clock apps we know (services/alarm/ALARM.md has how each posts its notifications).
+    /** Google Clock (Pixel, Motorola, Nokia, ...; checked on Android 17 with the real Watch3, FINDINGS §71). */
+    static final String GOOGLE_CLOCK = "com.google.android.deskclock";
+    /** AOSP DeskClock, and the Xiaomi Clock, which has the same package name. */
+    static final String DESKCLOCK = "com.android.deskclock";
+    /** The Xiaomi Clock's channel for the ringing alarm (its "upcoming" one shares it; "snoozed" has its own). */
+    static final String XIAOMI_ALARM_CHANNEL = "channel_id_deskclock_alarm";
+    /** Samsung Clock (from its 12.6.50.51 APK). */
+    static final String SAMSUNG_CLOCK = "com.sec.android.app.clockpackage";
+    /** Samsung Clock's channel for the ringing alarm (a ringing timer uses it too, without a category). */
+    static final String SAMSUNG_ALARM_CHANNEL = "notification_channel_firing_alarm_and_timer_in_dex";
+    /** The ColorOS Clock (Oppo, Realme; from its 16.19.4 APK). */
+    static final String COLOROS_CLOCK = "com.coloros.alarmclock";
+    /** Its one channel: ringing, snoozed, live-update and other notifications all use it. */
+    static final String COLOROS_ALARM_CHANNEL = "com.oplus.alarmclock.channel";
+
+    /**
+     * Whether a notification is a phone alarm that is ringing now. Every rule needs the notification
+     * pinned: any of ONGOING_EVENT, NO_CLEAR and FOREGROUND_SERVICE (since Android 14 a
+     * foreground-service notification may lack ONGOING_EVENT; Google Clock on Android 17 posts
+     * NO_CLEAR|FOREGROUND_SERVICE only). Then, by package:
+     * <ul>
+     * <li>{@link #GOOGLE_CLOCK}: category CATEGORY_ALARM.</li>
+     * <li>{@link #DESKCLOCK}: AOSP's ringing alarm has CATEGORY_ALARM (its upcoming, snoozed and missed
+     *     ones have CATEGORY_EVENT). The Xiaomi Clock sets no category: its ringing alarm is on
+     *     {@link #XIAOMI_ALARM_CHANNEL} with a full-screen intent (buttons Stop, Snooze); its "upcoming
+     *     alarm" on that channel is neither pinned nor full-screen.</li>
+     * <li>{@link #SAMSUNG_CLOCK}: CATEGORY_ALARM on {@link #SAMSUNG_ALARM_CHANNEL}. The channel matters:
+     *     its snoozed alarm is pinned with CATEGORY_ALARM too, on its own channel, and so is a
+     *     notification during emergency callback mode.</li>
+     * <li>{@link #COLOROS_CLOCK}: no category and no full-screen intent (it opens its alarm screen
+     *     itself); on {@link #COLOROS_ALARM_CHANNEL}, posted by its alarm service in the foreground
+     *     (FLAG_FOREGROUND_SERVICE; buttons Snooze, Stop). Its other notifications on that channel, the
+     *     snoozed one and a "live update" copy of the ringing one included, are posted with notify(),
+     *     so they lack the flag.</li>
+     * <li>Any other app: CATEGORY_ALARM, which is how Android marks a ringing alarm.</li>
+     * </ul>
+     */
     static boolean isAlarm(StatusBarNotification sbn) {
         Notification n = sbn.getNotification();
-        // A ringing alarm's notification can't be swiped away. Since Android 14 the clock's
-        // foreground-service notification may lack FLAG_ONGOING_EVENT (Google Clock on Android 17
-        // posts NO_CLEAR|FOREGROUND_SERVICE), so any of the three counts.
         int pinned = Notification.FLAG_ONGOING_EVENT | Notification.FLAG_NO_CLEAR | Notification.FLAG_FOREGROUND_SERVICE;
-        return n != null && Notification.CATEGORY_ALARM.equals(n.category) && (n.flags & pinned) != 0;
+        if (n == null || (n.flags & pinned) == 0) return false;
+        boolean alarmCategory = Notification.CATEGORY_ALARM.equals(n.category);
+        String channel = n.getChannelId();
+        switch (sbn.getPackageName()) {
+            case GOOGLE_CLOCK: return alarmCategory;
+            case DESKCLOCK: return alarmCategory
+                    || (n.category == null && XIAOMI_ALARM_CHANNEL.equals(channel) && n.fullScreenIntent != null);
+            case SAMSUNG_CLOCK: return alarmCategory && SAMSUNG_ALARM_CHANNEL.equals(channel);
+            case COLOROS_CLOCK: return n.category == null && COLOROS_ALARM_CHANNEL.equals(channel)
+                    && (n.flags & Notification.FLAG_FOREGROUND_SERVICE) != 0;
+            default: return alarmCategory;
+        }
     }
 
     static synchronized void onPosted(StatusBarNotification sbn) {
@@ -85,7 +133,7 @@ final class AlarmMirror {
         savedAlarmVolume = -1;
     }
 
-    /** True for a clock app's notifications (Google, AOSP, Samsung, Xiaomi, ...): logged by {@link #describe}. */
+    /** Any clock-like app (package name contains "clock"): only for logging ({@link #describe}), not for detecting alarms. */
     static boolean fromClockApp(StatusBarNotification sbn) {
         return sbn.getPackageName().toLowerCase(Locale.ROOT).contains("clock");
     }
