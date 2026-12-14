@@ -25,6 +25,14 @@ With it, the watch says "Turn on Women's health in Samsung Health on your phone"
 (§3). Its log then shows `cycleMessageVersion [0]` (printed before the update, I); it does not
 matter. Watch Bridge sends the key only while cycle tracking is on.
 
+The watch gets the capability when it connects, and keeps the answer (its Women's Health reads a
+stored `host_support_cycle_tracking`, seen in the watch's log). Turning cycle tracking on while the
+watch was connected therefore sent the cycle data (the watch left its "turn on" state) but Women's
+Health still said "update Samsung Health" until the next connection (2026-12-14). Watch Bridge now
+sends the capability again, unasked, whenever the setting changes while the watch is connected;
+that the watch takes it unasked is INFERRED (its health service reads `capability_type` on every
+message).
+
 ## 2. The data: ordinary health-sync tables on channel 999 (V)
 
 Cycle data rides the normal SYNC_DATA (SHEALTH-SIDE.md §2); no other channel. The phone sends

@@ -31,6 +31,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -86,7 +87,28 @@ final class CycleBridge {
     static boolean on(Context c) { return c.getSharedPreferences("cycle", Context.MODE_PRIVATE).getBoolean("on", false); }
     static void set(Context c, boolean on) {
         c.getSharedPreferences("cycle", Context.MODE_PRIVATE).edit().putBoolean("on", on).apply();
-        if (!on) HealthBridge.SYNC.phoneTables = null; else refresh(c, false);
+        announce(c);
+        if (!on) HealthBridge.SYNC.phoneTables = null; else refresh(c, true);
+    }
+
+    /**
+     * Tell a connected watch at once whether cycle tracking is on: its Women's Health reads the
+     * capability (tracker_feature.cycle_message), which the watch otherwise gets only when it
+     * connects. Sent unasked, as the answer to its capability request is (INFERRED that the watch
+     * takes it unasked: its health service reads capability_type on every message).
+     */
+    private static void announce(Context ctx) {
+        Context c = ctx.getApplicationContext();
+        IO.execute(() -> {
+            ServiceChannel ch = WatchService.channelFor(WatchRouter.P_PEDOMETER);
+            if (ch == null || !HealthBridge.SYNC.capabilityReceived) return;
+            boolean on = active(c);
+            try {
+                ch.send(ShealthSync.capabilityResponse(WatchRouter.SHEALTH_VERSION_CODE, Build.VERSION.SDK_INT,
+                    Locale.getDefault().getCountry().toLowerCase(Locale.ROOT), on).getBytes(StandardCharsets.UTF_8));
+                Log.i(TAG, "told the watch cycle tracking is " + (on ? "on" : "off"));
+            } catch (Exception e) { Log.w(TAG, "capability to the watch: " + e); }
+        });
     }
     /** Whether Health Connect holds any period of the last year (answer on a background thread). */
     static void hasHistory(Context ctx, Consumer<Boolean> answer) {

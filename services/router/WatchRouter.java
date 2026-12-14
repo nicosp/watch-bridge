@@ -17,6 +17,8 @@ import org.json.JSONObject;
  * is unit-tested; the app supplies {@link Actions} for the phone-side effects.
  */
 public final class WatchRouter {
+    /** The Samsung Health version Watch Bridge reports to the watch (6.24.1.031). */
+    public static final int SHEALTH_VERSION_CODE = 6241031;
     public static final String P_NOTIFICATION = "/system/NotificationService", P_CALL = "/system/callhandler",
         P_FMP = "/system/fmp", P_HOSTMANAGER = "/system/hostmanager", P_MUSIC = "/system/musictransfer",
         P_PEDOMETER = "/system/watch_pedometer", P_ALARM = "/system/alarm", P_WEATHER = "/system/weather2",
@@ -61,7 +63,7 @@ public final class WatchRouter {
         void pedometer(byte[] raw);
         /** Health: report Samsung Health as installed in our capability answer (+ the versionCode to claim). */
         default boolean healthReportInstalled() { return false; }
-        default int healthVersionCode() { return 6241031; }
+        default int healthVersionCode() { return SHEALTH_VERSION_CODE; }
         /** Health: today's totals from the watch (tile viewer). */
         default void healthSummary(HealthWireCodec.Summary s) {}
         /** Health: a message meant for Samsung Health (envelope / capability / legacy) - kept for decoding. */
