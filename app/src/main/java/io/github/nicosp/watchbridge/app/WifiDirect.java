@@ -1,10 +1,12 @@
 package io.github.nicosp.watchbridge.app;
 
 import android.Manifest;
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.wifi.WifiManager;
+import android.net.wifi.p2p.WifiP2pManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -68,6 +70,25 @@ final class WifiDirect implements FeatureExchange.P2pListener {
         return null;
     }
     boolean available() { return unavailableReason() == null; }
+
+    /** The phone's Wi-Fi Direct MAC for the watch: the real one if Android tells us (it gives most
+     *  apps an anonymised value), else the placeholder; the watch only needs a fixed value. */
+    private volatile String phoneMac = FeatureExchange.P2P_MAC_PLACEHOLDER;
+    String phoneMac() { return phoneMac; }
+    @SuppressLint("MissingPermission")
+    private void learnPhoneMac() {
+        if (ctx.checkSelfPermission(permission()) != PackageManager.PERMISSION_GRANTED) return;
+        WifiP2pManager m = ctx.getSystemService(WifiP2pManager.class);
+        if (m == null) return;
+        WifiP2pManager.Channel ch = m.initialize(ctx, Looper.getMainLooper(), null);
+        try {
+            m.requestDeviceInfo(ch, d -> {
+                if (d != null && d.deviceAddress != null && d.deviceAddress.length() == 17 && !d.deviceAddress.equals(FeatureExchange.P2P_MAC_PLACEHOLDER)) phoneMac = d.deviceAddress;
+                Log.i(TAG, "the phone's Wi-Fi Direct address: " + (phoneMac.equals(FeatureExchange.P2P_MAC_PLACEHOLDER) ? "not given to apps, placeholder used" : phoneMac));
+                ch.close();
+            });
+        } catch (SecurityException e) { ch.close(); }
+    }
     /** For the status in reports: off, or on and usable now, or why not; the link if up. */
     String describe() {
         if (!enabled(ctx)) return "off";
@@ -89,7 +110,8 @@ final class WifiDirect implements FeatureExchange.P2pListener {
         if (why != null) { Log.i(TAG, "not used: " + why); return false; }
         CompletableFuture<Boolean> r = callOnMain(() -> {
             phoneUsers++;
-            if (link == null && group == null && !control.sendRecord(FeatureExchange.p2pRequest(FeatureExchange.P2P_CONNECT))) return null;
+            if (link == null && group == null && !(control.sendRecord(FeatureExchange.p2pMac(phoneMac()))      // first: see FeatureExchange.p2pMac
+                    && control.sendRecord(FeatureExchange.p2pRequest(FeatureExchange.P2P_CONNECT)))) return null;
             begin();
             return ready;
         });
@@ -109,7 +131,7 @@ final class WifiDirect implements FeatureExchange.P2pListener {
 
     // ---- the watch's records (FeatureExchange.dispatchP2p, on the SAP reader thread)
 
-    @Override public void watchMac(String mac) { main.post(() -> { if (!mac.equals(watchMac)) Log.i(TAG, "the watch's Wi-Fi Direct address: " + mac); watchMac = mac; }); }
+    @Override public void watchMac(String mac) { main.post(() -> { if (!mac.equals(watchMac)) { Log.i(TAG, "the watch's Wi-Fi Direct address: " + mac); learnPhoneMac(); } watchMac = mac; }); }
     @Override public void watchWantsLink() { main.post(this::begin); }
     @Override public void watchIp(String ip) { main.post(() -> { Log.i(TAG, "the watch's IP: " + ip + since()); watchIp = ip; openLink(); }); }
     @Override public void connectAnswered(boolean accepted) { if (!accepted) main.post(() -> end("the watch can't use Wi-Fi Direct now", false)); }

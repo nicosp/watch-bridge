@@ -182,8 +182,7 @@ All of it can be done with public Android API, INFERRED unless stated:
   phone's Wi-Fi MAC (`WifiManager.getConnectionInfo().getMacAddress()`, which only a privileged app
   gets) by setting bit 0x02 of the first byte and flipping bit 0x80 of the fifth (DB:1030-1062), VERIFIED.
   With Wi-Fi Direct MAC randomization on newer Android the guess may be wrong even there
-  (INFERRED). The watch uses it only for cancel and disconnect, not to accept the connection, so
-  it should not matter. To be checked.
+  (INFERRED). **The watch needs some value, though**: see §9, first test.
 
 ## 9. Watch Bridge's implementation (not yet tried with a watch)
 
@@ -210,8 +209,24 @@ nearby-devices permission (`NEARBY_WIFI_DEVICES`, declared `neverForLocation`).
 - Classes: `WifiDirect` (when, setup and teardown), `WifiP2pGroup` (Android's `WifiP2pManager`),
   `WifiDirectLink` (TCP to port 8230 and SAP on it), `FeatureExchange.P2pListener` (the watch's
   `6/x` records as events).
-- **Not done:** the phone's own MAC in `6/2/2` (Android doesn't give it to apps; the watch's
-  `6/2/1` stays unanswered, as before), `6/19/1` cancel.
+- **The phone's MAC.** Before saying yes to the watch's `6/17/1`, and before its own `6/17/1`,
+  the phone sends `6/2/2` unasked: its Wi-Fi Direct address if Android gives it
+  (`requestDeviceInfo`; most apps get an anonymised value), else that placeholder.
+- **Not done:** `6/19/1` cancel.
+
+**First test with a Galaxy Watch3 (0.0.11, "Copy to phone"), from the watch's log.** The watch
+asked, the phone said yes, found the watch in 5 s and formed the group in 15 s; the watch got its
+address from the phone and sent `6/20/4`; the TCP link, WSM and service discovery worked (the
+watch's gallery saw Watch Bridge's agents with connection type "TCPIP(WFD)"). But weconn could not
+tie the new link to the phone: `mod_p2p` `__is_device_matched_to` exited on
+`!(device && ip_address)` and the manager logged "can't found device", so the gallery never left
+its "waiting callback" state and sent over Bluetooth after its 60 s timeout. The value it was
+missing is the phone's identifier on the Wi-Fi Direct bearer
+(`wc_sap_consumer_get_device_remote_id(4)` → `wc_bearer_get_identifier`, VERIFIED). That this
+identifier is the MAC the phone sent in `6/2/2` is INFERRED: `mod_p2p` sets the phone's device MAC
+only there (`wc_device_set_mac_address`, VERIFIED), the matcher compares a device's MAC
+(`wc_device_get_mac_address`, VERIFIED), and Watch Bridge had never sent one. The fix above sends it; that the watch then accepts the link is not
+yet seen.
 
 ## Open questions
 

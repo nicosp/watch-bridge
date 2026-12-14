@@ -445,6 +445,7 @@ public class WatchService extends Service {
         WifiDirect wd = wifiDirect();
         me.wifiDirect = wd.available();
         me.wifiDirectIdle = wd.idle();
+        me.p2pMac = wd.phoneMac();
         if (FeatureExchange.p2p(in, FeatureExchange.P2P_CONNECT, FeatureExchange.TYPE_REQUEST) != null)
             Log.i(TAG, "the watch asks for Wi-Fi Direct: " + (me.wifiDirect ? "yes" : "no, " + wd.unavailableReason()));
         byte[] rep = FeatureExchange.replies(in, me);

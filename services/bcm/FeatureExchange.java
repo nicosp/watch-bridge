@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * The "feature exchange" on /system/bcmservice (channel 222): the phone is the consumer and
@@ -51,7 +52,22 @@ public final class FeatureExchange {
         public boolean wifiDirect;
         /** Whether nothing on the phone still uses the Wi-Fi Direct link: the answer to the watch's 6/18/1. */
         public boolean wifiDirectIdle = true;
+        /** The phone's Wi-Fi Direct MAC as the watch should know it (see p2pMac). */
+        public String p2pMac = P2P_MAC_PLACEHOLDER;
     }
+
+    /** What the phone tells the watch as its Wi-Fi Direct MAC when Android won't say (it gives apps
+     *  only this anonymised value). The watch needs some value: see p2pMac. */
+    public static final String P2P_MAC_PLACEHOLDER = "02:00:00:00:00:00";
+
+    /**
+     * The phone's Wi-Fi Direct MAC (6/2/2), sent unasked before each Wi-Fi Direct connect. The watch
+     * keeps it on the phone's device (mod_p2p `wc_device_set_mac_address`) and finds the phone by it
+     * when the TCP link comes up: without it weconn can't tie the link to the phone ("can't found
+     * device"), the watch's app never hears the link is up and falls back to Bluetooth after 60 s
+     * (re/WIFI-DIRECT.md §9). Otherwise only its cancel uses it, so a placeholder serves.
+     */
+    public static byte[] p2pMac(String mac) { return record(MAIN_WIFIP2P, P2P_MAC, TYPE_RESPONSE, utf8(mac.toLowerCase(Locale.ROOT))); }
 
     /** A Wi-Fi P2P record of ours (re/WIFI-DIRECT.md §1): connect 6/17/1, IP 6/3/1, disconnect 6/18/1, cancel 6/19/1. */
     public static byte[] p2pRequest(int sub) { return record(MAIN_WIFIP2P, sub, TYPE_REQUEST, new byte[0]); }
@@ -168,7 +184,13 @@ public final class FeatureExchange {
         // when the phone can do it now; otherwise "can't", as Samsung does without the watch's P2P
         // address (WifiP2pHandler.onConnectRequested). Unanswered, the watch waits 60 s before using
         // Bluetooth; on the error it switches Wi-Fi Direct off at once (weconn mod_p2p, FINDINGS §74).
-        if (r.main == MAIN_WIFIP2P && r.sub == P2P_CONNECT) return record(MAIN_WIFIP2P, r.sub, me.wifiDirect ? TYPE_RESPONSE : TYPE_RESPONSE_ERROR, new byte[0]);
+        if (r.main == MAIN_WIFIP2P && r.sub == P2P_CONNECT) {
+            if (!me.wifiDirect) return record(MAIN_WIFIP2P, r.sub, TYPE_RESPONSE_ERROR, new byte[0]);
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            o.writeBytes(p2pMac(me.p2pMac));                                   // first: the watch needs it to find the link
+            o.writeBytes(record(MAIN_WIFIP2P, r.sub, TYPE_RESPONSE, new byte[0]));
+            return o.toByteArray();
+        }
         // The watch wants to tear the link down: yes unless a transfer of ours still uses it (WPH:283-291).
         if (r.main == MAIN_WIFIP2P && r.sub == P2P_DISCONNECT) return record(MAIN_WIFIP2P, r.sub, me.wifiDirectIdle ? TYPE_RESPONSE : TYPE_RESPONSE_ERROR, new byte[0]);
         return null;

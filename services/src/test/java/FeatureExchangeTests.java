@@ -31,7 +31,7 @@ public class FeatureExchangeTests extends Checks {
             hex(FeatureExchange.replies(FeatureExchange.parse(h("04061101")), me)).equals("04061103"));
         me.wifiDirect = true;
         ok("Wi-Fi Direct connect request -> accepted when the phone can",
-            hex(FeatureExchange.replies(FeatureExchange.parse(h("04061101")), me)).equals("04061102"));
+            hex(FeatureExchange.replies(FeatureExchange.parse(h("04061101")), me)).equals("15060202" + "30323a30303a30303a30303a30303a3030" + "04061102"));
         ok("watch's disconnect request -> yes when idle, no while in use",
             hex(FeatureExchange.replies(FeatureExchange.parse(h("04061201")), me)).equals("04061202")
             && hex(FeatureExchange.replies(FeatureExchange.parse(h("04061201")), withBusy(me))).equals("04061203"));
@@ -40,6 +40,7 @@ public class FeatureExchangeTests extends Checks {
         ok("watch's IP notice found by sub and type", "10.0.0.123".equals(FeatureExchange.p2p(ip, FeatureExchange.P2P_IP_ASSIGNED, 4).text())
             && FeatureExchange.p2p(ip, FeatureExchange.P2P_IP, 2) == null);
         ok("the watch's IP is not logged", ip.get(0).toString().equals("6/20/4 <address, 10 bytes>"));
+        ok("our Wi-Fi Direct MAC, lower case", hex(FeatureExchange.p2pMac("AA:BB:CC:00:00:01")).equals("15060202" + "61613a62623a63633a30303a30303a3031"));
         ok("our requests: connect, IP, disconnect, cancel", hex(FeatureExchange.p2pRequest(17)).equals("04061101")
             && hex(FeatureExchange.p2pRequest(3)).equals("04060301") && hex(FeatureExchange.p2pRequest(18)).equals("04061201")
             && hex(FeatureExchange.p2pRequest(19)).equals("04061301"));
