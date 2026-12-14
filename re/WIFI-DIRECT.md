@@ -8,7 +8,9 @@ description, WSM login, service discovery and SAFT file transfer that Watch Brid
 over Bluetooth. Applications then see a second peer agent for the watch, with transport type
 Wi-Fi, and send files to it.
 
-Watch Bridge does not implement this yet. It answers the watch's Wi-Fi Direct request with
+Watch Bridge implements it, off by default (§9). With the setting on it works for pictures from
+the watch (0.0.13, about 10 s from the tap to the picture on the phone); sending photos and music
+to the watch over it is not tried yet. With the setting off it answers the watch's request with
 "can't" (`6/17/3`), so the watch uses Bluetooth at once (FINDINGS §74).
 
 Sources, read 2026-12-14:
@@ -182,9 +184,10 @@ All of it can be done with public Android API, INFERRED unless stated:
   phone's Wi-Fi MAC (`WifiManager.getConnectionInfo().getMacAddress()`, which only a privileged app
   gets) by setting bit 0x02 of the first byte and flipping bit 0x80 of the fifth (DB:1030-1062), VERIFIED.
   With Wi-Fi Direct MAC randomization on newer Android the guess may be wrong even there
-  (INFERRED). **The watch needs some value, though**: see §9, first test.
+  (INFERRED). **The watch needs some value, though**, and the fixed placeholder is enough: see
+  §9, first and second tests.
 
-## 9. Watch Bridge's implementation (not yet tried with a watch)
+## 9. Watch Bridge's implementation (works for pictures from the watch)
 
 Off by default: Settings, Files, "Use Wi-Fi Direct for big transfers", which asks for the
 nearby-devices permission (`NEARBY_WIFI_DEVICES`, declared `neverForLocation`).
@@ -213,6 +216,8 @@ nearby-devices permission (`NEARBY_WIFI_DEVICES`, declared `neverForLocation`).
   the phone sends `6/2/2` unasked: its Wi-Fi Direct address if Android gives it
   (`requestDeviceInfo`; most apps get an anonymised value), else that placeholder.
 - **Not done:** `6/19/1` cancel.
+- **Not tried yet with a watch:** the phone's own `6/17/1`, for photos and music of 2 MB or more
+  sent to the watch.
 
 **First test with a Galaxy Watch3 (0.0.11, "Copy to phone"), from the watch's log.** The watch
 asked, the phone said yes, found the watch in 5 s and formed the group in 15 s; the watch got its
@@ -241,10 +246,12 @@ to ask (§3), without telling the phone the size.
 
 1. Does the watch use Wi-Fi Direct with its Wi-Fi off or in "Auto" mode, and does its Wi-Fi
    Direct manager switch the radio on by itself?
-2. Does WSM run on the TCP link on the watch (the TCP call path was not traced), and what CRC and
-   acknowledgement settings come out of the peer description there?
-3. Does Android's group owner give the watch an address the watch accepts (DHCP), given that the
-   watch's EAPOL IP configuration failed?
-4. Does an Android app need to bind its socket to the Wi-Fi Direct network to reach the watch,
-   while the phone is also on ordinary Wi-Fi?
+2. Answered (0.0.11 and 0.0.13, phone log): WSM runs on the TCP link ("WSM auth complete"), and
+   the watch's peer description there gives protocol 1025 with CRC on and a 2-byte length, as on
+   Bluetooth; only `tl` differs (0 on TCP, 2 on Bluetooth). Its layout varied: one link used the
+   classic layout and a later one the 3.3 layout, and Watch Bridge read both.
+3. Answered (0.0.11, both logs): yes, Android's group owner gave the watch an address, and the
+   watch reported it in `6/20/4`.
+4. Answered (0.0.11 and 0.0.13, a Xiaomi phone on Android 17 with ordinary Wi-Fi on): no, a
+   plain socket reached the watch without binding to the Wi-Fi Direct network.
 5. App installs and other watch users of Wi-Fi Direct were not examined.
