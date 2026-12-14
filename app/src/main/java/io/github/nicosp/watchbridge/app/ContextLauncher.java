@@ -51,6 +51,20 @@ final class ContextLauncher {
         }
     }
 
+    /** Open one of Watch Bridge's own screens for the watch, the same way: directly with the watch
+     *  association, else as a notification to tap. */
+    static void openOwn(Context ctx, Intent i, int requestCode, String what) {
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+        if (!associated(ctx)) {
+            PendingIntent tap = PendingIntent.getActivity(ctx, requestCode, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            Notify.post(ctx, ctx.getString(R.string.context_open_title), ctx.getString(R.string.context_open_text), tap);
+            Log.i(TAG, "no watch association: offered " + what + " as a notification");
+            return;
+        }
+        try { ctx.startActivity(i); Log.i(TAG, "opened " + what); }
+        catch (ActivityNotFoundException | SecurityException e) { Log.w(TAG, "open " + what + ": " + e); }
+    }
+
     private static Intent intent(Context ctx, ContextCodec.Target t) {
         switch (t.kind) {
             case CALL_LOG:       return new Intent(Intent.ACTION_VIEW).setType(CallLog.Calls.CONTENT_TYPE);

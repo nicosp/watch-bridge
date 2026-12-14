@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,6 +21,8 @@ import java.util.Locale;
  */
 public final class OpenMeteo {
     public static final String HOST = "https://api.open-meteo.com/v1/forecast";
+    /** Place search by name (weather locations the user adds): only the typed name and language are sent. */
+    public static final String GEOCODING = "https://geocoding-api.open-meteo.com/v1/search";
 
     public static final class Day {
         public long dateMs; public int code; public double tMax, tMin; public int precipProb; public long sunriseMs, sunsetMs;
@@ -33,29 +36,92 @@ public final class OpenMeteo {
 
     private OpenMeteo() {}
 
+    /** A place found by name: what the user picks, and what is kept. */
+    public static final class Place {
+        public final String name, region, country; public final double lat, lon;
+        public Place(String name, String region, String country, double lat, double lon) {
+            this.name = name; this.region = region == null ? "" : region; this.country = country == null ? "" : country; this.lat = lat; this.lon = lon;
+        }
+        /** "London, England, United Kingdom": to tell places of the same name apart. */
+        public String label() {
+            StringBuilder b = new StringBuilder(name);
+            if (!region.isEmpty() && !region.equals(name)) b.append(", ").append(region);
+            if (!country.isEmpty()) b.append(", ").append(country);
+            return b.toString();
+        }
+    }
+
     /** Request URL (metric; the phone converts if the user prefers Fahrenheit). */
-    public static String url(double lat, double lon, int days) {
-        return String.format(Locale.ROOT, "%s?latitude=%.2f&longitude=%.2f&timezone=auto&timeformat=unixtime&forecast_days=%d"
+    public static String url(double lat, double lon, int days) { return url(new double[]{ lat }, new double[]{ lon }, days); }
+
+    /** One request for several places: coordinates rounded to 0.01 degree (about 1 km), comma-separated. */
+    public static String url(double[] lat, double[] lon, int days) {
+        StringBuilder la = new StringBuilder(), lo = new StringBuilder();
+        for (int i = 0; i < lat.length; i++) {
+            if (i > 0) { la.append(','); lo.append(','); }
+            la.append(String.format(Locale.ROOT, "%.2f", lat[i])); lo.append(String.format(Locale.ROOT, "%.2f", lon[i]));
+        }
+        return String.format(Locale.ROOT, "%s?latitude=%s&longitude=%s&timezone=auto&timeformat=unixtime&forecast_days=%d"
                 + "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,is_day"
                 + "&hourly=temperature_2m,weather_code,precipitation_probability,wind_speed_10m,is_day"
                 + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset",
-                HOST, lat, lon, Math.max(1, Math.min(16, days)));
+                HOST, la, lo, Math.max(1, Math.min(16, days)));
     }
 
     /** Blocking fetch (call off the main thread). */
     public static Weather fetch(double lat, double lon, int days) throws Exception {
-        HttpURLConnection c = (HttpURLConnection) new URL(url(lat, lon, days)).openConnection();
+        return fetch(new double[]{ lat }, new double[]{ lon }, days).get(0);
+    }
+
+    /** Blocking fetch of several places in one request, in the order given. */
+    public static List<Weather> fetch(double[] lat, double[] lon, int days) throws Exception {
+        return parseAll(get(url(lat, lon, days)), System.currentTimeMillis());
+    }
+
+    /** Places matching a name, best first (Open-Meteo's geocoding; empty if none). Blocking. */
+    public static List<Place> search(String name, String language) throws Exception {
+        return parsePlaces(get(searchUrl(name, language)));
+    }
+    public static String searchUrl(String name, String language) {
+        return GEOCODING + "?name=" + URLEncoder.encode(name.trim(), StandardCharsets.UTF_8) + "&count=10&format=json&language="
+            + URLEncoder.encode(language == null || language.isEmpty() ? "en" : language, StandardCharsets.UTF_8);
+    }
+    /** A geocoding answer: {"results":[{name, admin1, country, latitude, longitude, ...}]}; no "results" when nothing matched. */
+    public static List<Place> parsePlaces(String json) throws Exception {
+        List<Place> out = new ArrayList<>();
+        JSONArray r = new JSONObject(json).optJSONArray("results");
+        if (r == null) return out;
+        for (int i = 0; i < r.length(); i++) {
+            JSONObject p = r.getJSONObject(i);
+            if (!p.has("latitude") || !p.has("longitude") || p.optString("name").isEmpty()) continue;
+            out.add(new Place(p.getString("name"), p.optString("admin1", ""), p.optString("country", ""), p.getDouble("latitude"), p.getDouble("longitude")));
+        }
+        return out;
+    }
+
+    private static String get(String url) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(10_000); c.setReadTimeout(15_000);
         c.setRequestProperty("User-Agent", "WatchBridge");
         try {
             if (c.getResponseCode() != 200) throw new IOException("Open-Meteo HTTP " + c.getResponseCode());
-            try (InputStream in = c.getInputStream()) { return parse(new String(in.readAllBytes(), StandardCharsets.UTF_8), System.currentTimeMillis()); }
+            try (InputStream in = c.getInputStream()) { return new String(in.readAllBytes(), StandardCharsets.UTF_8); }
         } finally { c.disconnect(); }
     }
 
+    /** Parse an answer for one or several places: one object, or an array of them in request order. */
+    public static List<Weather> parseAll(String json, long nowMs) throws Exception {
+        List<Weather> out = new ArrayList<>();
+        String t = json.trim();
+        if (t.startsWith("[")) { JSONArray a = new JSONArray(t); for (int i = 0; i < a.length(); i++) out.add(parse(a.getJSONObject(i), nowMs)); }
+        else out.add(parse(new JSONObject(t), nowMs));
+        return out;
+    }
+
     /** Parse an Open-Meteo response (timeformat=unixtime). */
-    public static Weather parse(String json, long nowMs) throws Exception {
-        JSONObject o = new JSONObject(json);
+    public static Weather parse(String json, long nowMs) throws Exception { return parse(new JSONObject(json), nowMs); }
+
+    private static Weather parse(JSONObject o, long nowMs) throws Exception {
         Weather w = new Weather();
         w.lat = o.optDouble("latitude"); w.lon = o.optDouble("longitude"); w.timezone = o.optString("timezone", "UTC"); w.utcOffsetSec = o.optInt("utc_offset_seconds"); w.fetchedMs = nowMs;
         JSONObject cur = o.getJSONObject("current");

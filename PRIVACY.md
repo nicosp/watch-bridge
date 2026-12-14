@@ -34,7 +34,10 @@ Only these, listed with what each receives in
 [REMOTE-SERVICES.md](REMOTE-SERVICES.md):
 
 - **Open-Meteo** for the weather forecast: the phone's location rounded to 2
-  decimals (about 1 km). The place name comes from your phone's own geocoder.
+  decimals (about 1 km), and the cities you added as weather locations. The place
+  name comes from your phone's own geocoder. When you search for a city to add,
+  the name you type goes to your phone's geocoder, or to Open-Meteo's place search
+  if the phone has none.
 - **GPS assistance files** (Broadcom, Qualcomm or LSI, by watch model): a plain
   download of a public file; nothing about you or the watch is sent.
 - **pool.ntp.org** for the time: a standard time request.

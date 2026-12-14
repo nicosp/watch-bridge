@@ -11,26 +11,44 @@ import android.util.Log;
 import io.github.nicosp.watchbridge.services.OpenMeteo;
 import io.github.nicosp.watchbridge.services.WeatherCodec;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** Weather for the watch: coarse location -> Open-Meteo (no key/account) -> Samsung DATA message. */
+/** Weather for the watch: the coarse current location and the user's weather locations
+ *  (WeatherCities) -> Open-Meteo, one request (no key/account) -> Samsung DATA message. */
 final class WeatherSource {
     private static final String TAG = "WeatherSource";
     private static final long CACHE_MS = 30 * 60_000L;
-    private static OpenMeteo.Weather cached; private static String city, state;
+    private static List<WeatherCodec.City> cached; private static long cachedMs; private static String cachedFor;
+    private static String city, state;
     private WeatherSource() {}
 
-    /** Blocking; call off the main thread. null if there's no location / network. */
+    /** Blocking; call off the main thread. null if there's no location and no saved city, or no network. */
     static synchronized byte[] data(Context ctx, boolean refresh) {
         try {
             long now = System.currentTimeMillis();
-            if (refresh || cached == null || now - cached.fetchedMs > CACHE_MS) {
+            List<OpenMeteo.Place> saved = WeatherCities.list(ctx);
+            StringBuilder want = new StringBuilder();
+            for (OpenMeteo.Place pl : saved) want.append(WeatherCodec.key(pl.lat, pl.lon)).append(';');
+            if (refresh || cached == null || now - cachedMs > CACHE_MS || !want.toString().equals(cachedFor)) {
                 Location loc = lastLocation(ctx);
-                if (loc == null) { Log.w(TAG, "no location (grant location permission / turn location on)"); return cached == null ? null : build(now); }
-                cached = OpenMeteo.fetch(loc.getLatitude(), loc.getLongitude(), 7);
-                geocode(ctx, loc);
-                Log.i(TAG, "weather updated: " + OpenMeteo.describe(cached.code) + " " + cached.temp + "C in " + city);
+                if (loc == null) Log.w(TAG, "no location (grant location permission / turn location on)" + (saved.isEmpty() ? "" : ": saved cities only"));
+                if (loc == null && saved.isEmpty()) return cached == null ? null : build(now);
+                int n = saved.size() + (loc != null ? 1 : 0), i = 0;
+                double[] lat = new double[n], lon = new double[n];
+                if (loc != null) { lat[i] = loc.getLatitude(); lon[i++] = loc.getLongitude(); }
+                for (OpenMeteo.Place pl : saved) { lat[i] = pl.lat; lon[i++] = pl.lon; }
+                List<OpenMeteo.Weather> got = OpenMeteo.fetch(lat, lon, 7);
+                if (got.size() != n) throw new IllegalStateException("Open-Meteo answered " + got.size() + " places for " + n);
+                if (loc != null) geocode(ctx, loc);
+                List<WeatherCodec.City> cities = new ArrayList<>();
+                i = 0;
+                if (loc != null) cities.add(new WeatherCodec.City(got.get(i++), city, state, WeatherCodec.CURRENT));
+                for (OpenMeteo.Place pl : saved) cities.add(new WeatherCodec.City(got.get(i++), pl.name, pl.region, WeatherCodec.key(pl.lat, pl.lon)));
+                cached = cities; cachedMs = now; cachedFor = want.toString();
+                OpenMeteo.Weather first = got.get(0);
+                Log.i(TAG, "weather updated for " + n + " place(s)" + (loc != null ? ": " + OpenMeteo.describe(first.code) + " " + first.temp + "C in " + city : ""));
             }
             return build(now);
         } catch (Exception e) { Log.w(TAG, "weather: " + e); return null; }
@@ -38,8 +56,8 @@ final class WeatherSource {
 
     private static byte[] build(long now) throws Exception {
         boolean c = usesCelsius();
-        Log.i(TAG, "weather for the watch in " + (c ? "Celsius" : "Fahrenheit") + " (format locale " + Locale.getDefault(Locale.Category.FORMAT).toLanguageTag() + ")");
-        return WeatherCodec.data(cached, city, state, c, Build.VERSION.SDK_INT, now);
+        Log.i(TAG, "weather for the watch in " + (c ? "Celsius" : "Fahrenheit") + ", " + cached.size() + " cities (format locale " + Locale.getDefault(Locale.Category.FORMAT).toLanguageTag() + ")");
+        return WeatherCodec.data(cached, c, Build.VERSION.SDK_INT, now);
     }
 
     private static Location lastLocation(Context ctx) {

@@ -6,6 +6,7 @@ import org.json.JSONObject;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
 
@@ -64,29 +65,63 @@ public final class WeatherCodec {
         }
     }
 
+    /** The current location's key (Samsung's `WXLocation.isCurrentLocation`). */
+    public static final String CURRENT = "cityId:current";
+
+    /** One city for the watch: its weather, name, and key (CURRENT for the current location). */
+    public static final class City {
+        public final OpenMeteo.Weather w; public final String name, state, key;
+        public City(OpenMeteo.Weather w, String name, String state, String key) { this.w = w; this.name = name; this.state = state; this.key = key; }
+        boolean current() { return CURRENT.equals(key); }
+    }
+    /** The key of a city the user added: its rounded coordinates, which also identify it here. */
+    public static String key(double lat, double lon) { return String.format(Locale.ROOT, "%.2f,%.2f", lat, lon); }
+
     /** The full DATA message for one city (the current location). */
     public static byte[] data(OpenMeteo.Weather w, String city, String state, boolean celsius, int androidApi, long nowMs) throws Exception {
-        if (w.daily.size() < MIN_DAYS) throw new IllegalArgumentException("need at least " + MIN_DAYS + " forecast days, have " + w.daily.size());
+        return data(List.of(new City(w, city, state, CURRENT)), celsius, androidApi, nowMs);
+    }
+
+    /** The full DATA message for several cities, in the order the watch shows them (WEATHER.md 2.3):
+     *  the watch keeps them in its own city list, one page each. A city with too short a forecast is
+     *  left out; none left is an error. */
+    public static byte[] data(List<City> cities, boolean celsius, int androidApi, long nowMs) throws Exception {
+        JSONArray info = new JSONArray();
+        boolean anyCurrent = false; String first = null;
+        for (City city : cities) {
+            if (city.w.daily.size() < MIN_DAYS) continue;
+            info.put(city(city, info.length(), celsius, nowMs));
+            anyCurrent |= city.current();
+            if (first == null) first = city.key;
+        }
+        if (info.length() == 0) throw new IllegalArgumentException("need at least " + MIN_DAYS + " forecast days for a city");
         int scale = celsius ? 1 : 0;
-        TimeZone tz = TimeZone.getTimeZone(w.timezone == null ? "UTC" : w.timezone);
         JSONObject o = new JSONObject();
 
         JSONObject st = new JSONObject();
         st.put("SETTING_TEMP_SCALE", scale); st.put("SETTING_AUTO_REFRESH_TIME", 1); st.put("SETTING_AUTO_REF_NEXT_TIME", 0L);
-        st.put("SETTING_AUTO_SCROLL", 0); st.put("SETTING_REFRESH_ENTERIN", 0); st.put("SETTING_CHECK_CURRENT_CITY_LOCATION", 1);
-        st.put("SETTING_LAST_SEL_LOCATION", "cityId:current"); st.put("SETTING_CURRENT_LOCATION_ERROR", 1);
+        st.put("SETTING_AUTO_SCROLL", 0); st.put("SETTING_REFRESH_ENTERIN", 0); st.put("SETTING_CHECK_CURRENT_CITY_LOCATION", anyCurrent ? 1 : 0);
+        st.put("SETTING_LAST_SEL_LOCATION", first); st.put("SETTING_CURRENT_LOCATION_ERROR", 1);
         st.put("SETTING_CP_TYPE", "TWC"); st.put("SETTING_SHOW_USE_LOCATION_POPUP", 1); st.put("SETTING_NOTIFICATION", 1);
         st.put("SETTING_NOTIFICATION_SET_TIME", 0L); st.put("SETTING_NOTIFICATION_POPUP", 0); st.put("SETTING_LOCATION_ON", 1);
         st.put("SETTING_DAEMON_TYPE", "RI_DAEMON"); st.put("SETTING_GEAR_WEATHER_MODE", 3); st.put("IS_SUPPORT_BMANUAL_REFRESH", true);
         st.put("SETTING_WCN_API_VERSION", 1); st.put("SETTING_WNI_API_VERSION", 1); st.put("SETTING_WJP_API_VERSION", 1);
         st.put("SETTING_HUA_API_VERSION", 1); st.put("SETTING_ANDROID_API_LEVEL", androidApi);
         o.put("SETTING_INFO", st);
+        o.put("WEATHER_INFO", info);
+        o.put("WEATHER_ACK_SEQ", nowMs);
+        return o.toString().getBytes(StandardCharsets.UTF_8);
+    }
 
+    private static JSONObject city(City city, int order, boolean celsius, long nowMs) throws Exception {
+        OpenMeteo.Weather w = city.w;
+        int scale = celsius ? 1 : 0;
+        TimeZone tz = TimeZone.getTimeZone(w.timezone == null ? "UTC" : w.timezone);
         JSONObject c = new JSONObject();
-        String name = city == null || city.isEmpty() ? "Current location" : city, stt = state == null ? "" : state;
+        String name = city.name == null || city.name.isEmpty() ? (city.current() ? "Current location" : city.key) : city.name, stt = city.state == null ? "" : city.state;
         c.put("CITY_NAME", name); c.put("CITY_NAME_ENG", name); c.put("CITY_STATE", stt); c.put("CITY_STATE_ENG", stt);
-        c.put("CITY_LOC", "cityId:current"); c.put("CITY_REAL_LOCATION", String.format(Locale.ROOT, "%.2f,%.2f", w.lat, w.lon));
-        c.put("CITY_ORDER_NUMBER", 0); c.put("CITY_THEME_CODE", " "); c.put("SETTING_CHECK_CURRENT_CITY_LOCATION", true);
+        c.put("CITY_LOC", city.key); c.put("CITY_REAL_LOCATION", key(w.lat, w.lon));
+        c.put("CITY_ORDER_NUMBER", order); c.put("CITY_THEME_CODE", " "); c.put("SETTING_CHECK_CURRENT_CITY_LOCATION", city.current());
 
         JSONArray days = new JSONArray();
         for (OpenMeteo.Day d : w.daily) {
@@ -143,10 +178,7 @@ public final class WeatherCodec {
         }
         for (String k : new String[]{ "CITY_TODAY_PM10", "CITY_TODAY_PM10_LEVEL", "CITY_TODAY_PM25", "CITY_TODAY_PM25_LEVEL", "CITY_TODAY_AQI", "CITY_TODAY_AQI_LEVEL" }) c.put(k, -999);
         c.put("CITY_TODAY_HUMIDITY", (double) w.humidity);
-
-        o.put("WEATHER_INFO", new JSONArray().put(c));
-        o.put("WEATHER_ACK_SEQ", nowMs);
-        return o.toString().getBytes(StandardCharsets.UTF_8);
+        return c;
     }
 
     static int t(double c, boolean celsius) { return (int) Math.round(celsius ? c : c * 1.8 + 32.0); }

@@ -640,6 +640,13 @@ public class WatchService extends Service {
         WatchService w = sInstance; WebProxy p = w == null ? null : w.webProxy;
         if (p != null) WEBPROXY_RX.execute(() -> p.onMessage(frame));
     }
+    /** The weather locations changed: send the watch fresh weather now, not at the next hourly push. */
+    static void weatherChanged() {
+        WatchService w = sInstance; ServiceChannel ch = w == null ? null : w.weatherCh;
+        if (ch == null || w.connectedAddr == null || !Features.enabled(w, "/system/weather2")) return;
+        Context ctx = w.getApplicationContext();
+        w.router.execute(() -> { byte[] d = WeatherSource.data(ctx, true); if (d != null) ch.send(d); });
+    }
     /** Open the contacts connection from the phone, as Samsung's does before sending files (no-op if open). */
     static void openContacts() {
         WatchService w = sInstance; SapConnection c = w == null ? null : w.conn;

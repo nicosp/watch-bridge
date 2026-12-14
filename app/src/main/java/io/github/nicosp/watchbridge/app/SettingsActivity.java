@@ -57,6 +57,7 @@ public class SettingsActivity extends Activity {
         feature(g, "/system/alarm", R.string.feature_detail_alarm);
         feature(g, "/system/music", R.string.feature_detail_music);
         feature(g, "/system/weather2", R.string.feature_detail_weather2);
+        Ui.navRow(this, g, 0, getString(R.string.weather_cities_title), getString(R.string.weather_cities_settings_detail), v -> startActivity(new Intent(this, WeatherCitiesActivity.class)));
         feature(g, "/system/calendar", R.string.feature_detail_calendar);
         feature(g, ReminderBridge.PROFILE, R.string.feature_detail_reminder);
 

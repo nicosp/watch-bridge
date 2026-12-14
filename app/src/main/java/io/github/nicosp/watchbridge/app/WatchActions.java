@@ -104,7 +104,12 @@ final class WatchActions implements WatchRouter.Actions {
         return n != null ? n : Build.MODEL;
     }
     @Override public byte[] weatherData(boolean refresh) { return WeatherSource.data(ctx, refresh); }
-    @Override public void weatherShowOnPhone(String flag) { Log.i(TAG, "watch asked to show weather on the phone (" + flag + ")"); }
+    /** The watch's "Add location" (SHOW_SETTING_ON_DEVICE) or "show on phone": Watch Bridge has no
+     *  weather screen of its own, so both open the weather locations. */
+    @Override public void weatherShowOnPhone(String flag) {
+        Log.i(TAG, "watch asked to show weather on the phone (" + flag + ")");
+        ContextLauncher.openOwn(ctx, new Intent(ctx, WeatherCitiesActivity.class), 7301, "weather locations");
+    }
     @Override public CalendarCodec.Sync calendarSync() { CalendarBridge.start(ctx, this); return CalendarBridge.SYNC; }
     @Override public List<CalendarCodec.Instance> calendarInstances(long start, long end) { return CalendarBridge.instances(ctx, start, end); }
     @Override public void calendarUpdateAcked() { CalendarBridge.acked(); }

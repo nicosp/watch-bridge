@@ -436,3 +436,33 @@ This reduced set is a guess and needs on-device testing.
 10. `SETTING_GEAR_WEATHER_MODE` meaning (1 vs 3). Stock always sends 3 on Android ≥ 9.
 11. The byte-array converters under `.../converter/bytearray/` (`WXGMessageConverter`, `WXGLightMessageConverter`) are not wired to `SAWeatherAgent`, which uses `WXGJsonConverter` (Agent:72). They look like they are for other devices (Gear Fit) and are out of scope; not verified further.
 12. How a Watch3 reads `CITY_TIMEZONE`. Its `ParseCityInfo` passes the string through three substring replacements and a string-to-double conversion (firmware R850XXU1DWK2, `weather-consumer`; the replaced substrings were not recovered), and its log printed `GmtOffset : 0.0` for Watch Bridge's `"GMT+hh:mm"` while the phone was in a zone with a non-zero offset (2026-12-11). Watch Bridge sends the stock phone's format, so the stock phone would get the same. Whether the watch uses this offset for anything visible is UNKNOWN.
+
+## 8. Several cities (weather locations)
+
+The DATA message carries a list of cities (`WEATHER_INFO`, §2.3). Samsung's phone sends the
+current location and the cities added in its weather app. Watch Bridge sends the current location
+first (key `cityId:current`), then the cities the user added under Settings, Weather locations.
+Each added city's key (`CITY_LOC`) is its coordinates rounded to 2 decimals (`"51.51,-0.13"`); on
+Samsung's phone it is the provider's place id. `SETTING_LAST_SEL_LOCATION` names the first city,
+and `SETTING_CHECK_CURRENT_CITY_LOCATION` is 0 when the phone has no location and only added
+cities are sent. A Watch3 doesn't read `CITY_ORDER_NUMBER` (§7, item 1), so the list order is
+what counts. All cities come from one Open-Meteo request (comma-separated coordinates; the answer
+is an array in request order). City names are looked up with the phone's `Geocoder`, or with
+Open-Meteo's place search (`geocoding-api.open-meteo.com`, only the typed name and the language
+sent) when the phone has none or it fails.
+
+From the Watch3 firmware R850XXU1DWK2 (`com.samsung.weather`, binary `weather`), VERIFIED in the
+decompiled code:
+- The weather app keeps a city table (`CITY_TABLE`), shows one page per city
+  (`GetIndexOfDisplayCity`) and ends with an "Add location" page (`mLocationIdOfDisplayCity` ==
+  `"addCity"`, button `WDS_AW_BUTTON_ADD_LOCATION`).
+- `MainViewData::GetIsReachedMaxNumberOfCities` counts the list full only above 10 cities (and on
+  a further condition not identified). With WPC mode on (`IsWPCModeOn`, meaning not identified),
+  or a host vendor of `"LO"`, one city is the limit. Watch Bridge reports vendor `"samsung"` and
+  keeps the total at 10 (the current location and 9 more).
+- `weather-consumer` logs `numberOfOldCities` when DATA arrives; that it replaces its list with
+  the phone's is INFERRED.
+
+What the "Add location" button sends is INFERRED: `SHOW_SETTING_ON_DEVICE` (Samsung's phone opens
+its city search, §2.1). Watch Bridge opens its weather locations for that flag and for
+`SHOW_ON_PHONE`. Whether removing a city on the watch tells the phone is UNKNOWN.
