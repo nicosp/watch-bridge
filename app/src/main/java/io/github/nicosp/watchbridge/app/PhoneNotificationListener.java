@@ -16,18 +16,23 @@ public class PhoneNotificationListener extends NotificationListenerService {
     @Override public void onListenerConnected() {
         sInstance = this; MediaBridge.start(getApplicationContext());
         try {                                      // an alarm already ringing when we (re)start
-            for (StatusBarNotification sbn : getActiveNotifications()) if (AlarmMirror.isAlarm(sbn)) AlarmMirror.onPosted(sbn);
+            for (StatusBarNotification sbn : getActiveNotifications()) {
+                if (AlarmMirror.fromClockApp(sbn)) AlarmMirror.describe(sbn, "already showing");
+                if (AlarmMirror.isAlarm(sbn)) AlarmMirror.onPosted(sbn);
+            }
         } catch (RuntimeException e) { Log.w("AlarmMirror", "active notifications: " + e); }
     }
     @Override public void onListenerDisconnected() { sInstance = null; }
     @Override public void onInterruptionFilterChanged(int filter) { DndSync.phoneChanged(getApplicationContext()); }
 
     @Override public void onNotificationPosted(StatusBarNotification sbn, RankingMap map) {
+        if (AlarmMirror.fromClockApp(sbn)) AlarmMirror.describe(sbn, "posted");
         if (AlarmMirror.isAlarm(sbn)) { AlarmMirror.onPosted(sbn); NotificationForwarder.removed(sbn); return; }   // ringing alarm -> alarm service (clear any card)
         Ranking r = new Ranking();
         NotificationForwarder.posted(this, sbn, map != null && map.getRanking(sbn.getKey(), r) ? r : null);
     }
-    @Override public void onNotificationRemoved(StatusBarNotification sbn, RankingMap map) {
+    @Override public void onNotificationRemoved(StatusBarNotification sbn, RankingMap map, int reason) {
+        if (AlarmMirror.fromClockApp(sbn)) AlarmMirror.describe(sbn, "removed (reason " + reason + ")");
         AlarmMirror.onRemoved(sbn);
         NotificationForwarder.removed(sbn);
     }

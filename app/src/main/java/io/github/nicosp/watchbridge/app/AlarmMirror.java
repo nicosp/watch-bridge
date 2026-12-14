@@ -85,6 +85,27 @@ final class AlarmMirror {
         savedAlarmVolume = -1;
     }
 
+    /** True for a clock app's notifications (Google, AOSP, Samsung, Xiaomi, ...): logged by {@link #describe}. */
+    static boolean fromClockApp(StatusBarNotification sbn) {
+        return sbn.getPackageName().toLowerCase(Locale.ROOT).contains("clock");
+    }
+
+    /** Logs a clock app's notification without its text: category, flags, channel, full-screen
+     *  intent and button labels, so a report shows how a clock we don't recognise posts its alarm. */
+    static void describe(StatusBarNotification sbn, String event) {
+        Notification n = sbn.getNotification();
+        if (n == null) return;
+        StringBuilder b = new StringBuilder();
+        if (n.actions != null) for (Notification.Action a : n.actions) {
+            if (b.length() > 0) b.append(", ");
+            b.append(a.title == null ? "?" : a.title.toString().replaceAll("\\s+", " "));
+        }
+        Log.i(TAG, "clock notification " + event + ": " + sbn.getPackageName() + " id " + sbn.getId()
+                + " category " + n.category + " flags 0x" + Integer.toHexString(n.flags)
+                + " channel " + n.getChannelId() + " full-screen " + (n.fullScreenIntent != null)
+                + " ongoing " + sbn.isOngoing() + " alarm " + isAlarm(sbn) + " buttons [" + b + "]");
+    }
+
     private static Notification.Action find(Notification n, String word) {
         if (n.actions == null) return null;
         for (Notification.Action a : n.actions)
