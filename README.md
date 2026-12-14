@@ -63,6 +63,8 @@ It installs from the release APK once Play Protect lets it (see
 reconnects by itself after the watch drops the link. Other phone makers'
 battery savers may need Watch Bridge allowed to run in the background
 (Developer options ▸ Health check shows it).
+A user also reports it working with a Galaxy S20 FE on LineageOS 24 and a
+2018 Galaxy Watch ([#1](https://github.com/nicosp/watch-bridge/issues/1)).
 
 ### Samsung phones
 
@@ -111,7 +113,7 @@ compared with it (`FINDINGS.md` §63–§64):
 | Galaxy Watch3 | SM-R840, SM-R850; LTE SM-R845, SM-R855 | 2020 | Galaxy Watch3 Plugin (`gearnplugin`) | Reference model | SM-R850, firmware R850XXU1DWK2, December 2026 (Features below) |
 | Galaxy Watch Active2 | SM-R820, SM-R830; LTE SM-R825, SM-R835 | 2019 | Watch Active2 Plugin (`gearrplugin`) | Same as Watch3: same code, different package name | Not yet |
 | Galaxy Watch Active | SM-R500 | 2019 | Watch Active Plugin (`gearpplugin`) | Same services and messages | Not yet |
-| Galaxy Watch | SM-R800, SM-R810; LTE SM-R805, SM-R815 | 2018 | Galaxy Watch Plugin (`geargplugin`) | Same services and messages | Not yet |
+| Galaxy Watch | SM-R800, SM-R810; LTE SM-R805, SM-R815 | 2018 | Galaxy Watch Plugin (`geargplugin`) | Same services and messages | Reported working by a user: SM-R805F, firmware R805FXXU1HVG1, Watch Bridge 0.0.10, December 2026 ([#1](https://github.com/nicosp/watch-bridge/issues/1); features not listed one by one) |
 | Gear Sport | SM-R600 | 2017 | Gear S Plugin (`gearoplugin`) | Very likely: lacks only Bixby and stickers, which Watch Bridge doesn't implement; older watch firmware is untested | Not yet |
 | Gear S3 frontier, classic | SM-R760, SM-R770; LTE SM-R765, SM-R775 | 2016 | Gear S Plugin (`gearoplugin`) | Very likely: its last firmware speaks SAP 4.1 (no Samsung library needed) and has the Watch3's services and host-manager messages (FINDINGS §65) | Not yet |
 | Gear S2, S2 classic | SM-R720, SM-R732; 3G SM-R730, SM-R735 | 2015 | Gear S Plugin (`gearoplugin`) | As Gear Sport, but its 2015 firmware speaks SAP 3.2: Samsung's library needed there (later firmware unknown) | Not yet |
