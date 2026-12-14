@@ -1265,6 +1265,14 @@ now marks what was answered there; the main results:
   SOS on). HostStatus `deviceFeature` values enable or disable watch apps that name a `vendor`
   or `requiredDeviceFeature`. The Watch3 always takes the "solis" SOS path:
   `mgr_setting_safety_message_req` and `mgr_first_connection_res` are not in its firmware.
+- **SOS** (`com.samsung.emergency-message` and its companion; documentation only, Watch Bridge
+  keeps SOS off). The Home key starts SOS only when `db/wms/safety_enable` is 1. Contacts, at
+  most 4, come from `mgr_ns_primary_contactlist_req`, and the settings from `sosrequests-*`
+  messages to the companion. When SOS runs, the watch sends the texts itself through its
+  Messages app, with a Google Maps link to its position, and calls the chosen contact (not an
+  emergency number) with `call.sos`, probably over the hands-free link. With no phone it shows
+  "Couldn't send SOS" after waiting 130 s per text, and doesn't resend. What Watch Bridge would
+  need, and a safe test plan, are in services/hostmanager/SOS.md.
 - **Health** (`shealth-service`). Nothing the phone sends controls sleep recording; it needs the
   health sensor permission, golf mode off and no workout, and the night is lost if the sensor
   hub or the service restarts. The phone's capability only decides who works out sleep stages:
