@@ -220,8 +220,8 @@ Direction: W→P = watch→phone, P→W = phone→watch. The list is in **dispat
 | 16 | `contacts-getphoto-req` | W→P | core | high-resolution photo (§2.5) |
 | 17 | `contacts-getmyprofilephoto-req` | W→P | optional | same for the profile → `contacts-getmyprofilephoto-rsp` |
 | 18 | `contacts-getfeature-req` | W→P | **core** | version/feature exchange (§2.2) |
-| 19 | `contacts-getbuddy-req` | W→P | Samsung-ish | Samsung "buddy" share list → `contacts-getbuddy-rsp` (secureSend) |
-| 20 | `contacts-launchbuddy-req` | W→P | Samsung-ish | open BuddyListActivity → `{"msgId":"contacts-launchbuddy-rsp"}` |
+| 19 | `contacts-getbuddy-req` | W→P | optional | the watch's favourites ("buddies") → `contacts-getbuddy-rsp` (secureSend) (§2.10) |
+| 20 | `contacts-launchbuddy-req` | W→P | optional | open the favourites editor on the phone → `{"msgId":"contacts-launchbuddy-rsp"}` (§2.10) |
 | 21 | `contacts-getmessagelogssetting-req` | W→P | optional | → `contacts-getmessagelogssetting-rsp` (§2.7) |
 | 22 | `contacts-getgearcontacts-rsp`, or `contacts-addcontactsonoobe-req` (consumer ≥1.27) | W→P | optional | OOBE: import the watch's contacts into a phone account (§2.6) |
 | 23 | `contacts-addcontacts-req` | W→P | optional | **contact created on the watch** → insert it into the phone (§2.6) |
@@ -459,6 +459,36 @@ protocol. **Implement it only if a capture shows the Watch3 using it.**
 
 ---
 
+### 2.10 Buddy list: the watch's favourites (VERIFIED, Impl†:948-985, Impl:2271-2296; sabuddy/)
+
+The watch asks for a short list of favourite contacts ("buddies"):
+
+```
+W→P {"msgId":"contacts-getbuddy-req","requestId":<n>,"withRawContact":"true"}   (withRawContact optional)
+P→W {"msgId":"contacts-getbuddy-rsp","requestId":<n as a number>,
+     "buddyList":[{"contact_id":<id>},...],
+     "rawContacts":{"number_of_raw_contacts":<k>,"raw_contact_list":[<raw contact, §2.3>,...]}}   secureSend
+```
+
+* `requestId` is read with `getString` and sent back with `Integer.parseInt`: a number
+  (BuddyListModel). `rawContacts` is there only when `withRawContact` is the string
+  `"true"` (`optString`); it is the contacts file's raw-contact list (§2.3) for every raw
+  contact of the listed contacts (ChangeTypeDataGenerator.getJsonInRawContactList).
+* Which contacts (sabuddy/BuddyUpdateReceiver): on first use, Samsung's Edge "people"
+  then **starred contacts with a phone number**, at most **11**, sorted `pinned ASC`; saved
+  in its own preferences. The user edits and reorders them in `BuddyListActivity`, and
+  each edit is **pushed** as the same `contacts-getbuddy-rsp` with `requestId` 0 and no
+  raw contacts.
+* `contacts-launchbuddy-req` opens `BuddyListActivity` on the phone (waking it and
+  dismissing the keyguard) and answers `{"msgId":"contacts-launchbuddy-rsp"}`, plain.
+
+Watch Bridge (ContactsBridge.buddies): the phone's starred contacts with a phone number,
+at most 11, pinned ones first in their pinned order, then by name. Samsung's `pinned ASC`
+puts unpinned contacts (0) before pinned ones (1, 2, ...), which looks unintended. The
+contacts app is the editor (`launchbuddy` opens it), and a change to the list (a contact
+starred, unstarred, pinned or deleted) is pushed with `requestId` 0 once the watch has
+asked for the list on that connection. Not yet tried with a real watch.
+
 ## 3. Conversation flow
 
 ### 3.1 Connection (VERIFIED, Impl:301-309, 613-700)
@@ -632,8 +662,8 @@ phone (`isHostSamsung == false`): emergency contacts, `calllog-markasread-req`,
   `medical_information`, lunar birthdays, the Samsung-account profile provider,
   `vnd.sec.contact.phone` accounts. We should omit them.
 * `mimetype_id = 1` for email assumes Samsung's (and the usual AOSP) DB layout.
-* The buddy-list feature (`contacts-getbuddy-req`, `contacts-launchbuddy-req`) uses the
-  plugin's own `sabuddy` UI. Skip it.
+* The buddy list (§2.10) is edited in the plugin's own `sabuddy` screen. Watch Bridge uses
+  the phone's favourites (starred contacts) instead, so the contacts app is the editor.
 
 ## 7. UNKNOWN
 

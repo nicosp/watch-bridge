@@ -33,10 +33,13 @@ public final class ContactsCodec {
         GET_FEATURE = "contacts-getfeature-req", GET_PHOTO = "contacts-getphoto-req", GET_PROFILE_PHOTO = "contacts-getmyprofilephoto-req",
         ADD = "contacts-addcontacts-req", CREATE = "contacts-createcontact-req", MSG_LOGS = "contacts-getmessagelogssetting-req",
         LOGS_ACTIVATE = "logs-activatesync-req", MARK_READ = "calllog-markasread-req", EMERGENCY = "Request_Sync_Emergency_Contact",
-        LAUNCH_LOG = "calllog-launchapplication-req";
+        LAUNCH_LOG = "calllog-launchapplication-req",
+        GET_BUDDY = "contacts-getbuddy-req", LAUNCH_BUDDY = "contacts-launchbuddy-req", BUDDY_RSP = "contacts-getbuddy-rsp", LAUNCH_BUDDY_RSP = "contacts-launchbuddy-rsp";
+    /** Samsung's buddy list holds at most this many contacts (BuddyUpdateReceiver: 11 positions). */
+    public static final int BUDDY_MAX = 11;
     /** Samsung's dispatch order (Impl†:475-1091), first substring match wins (legacy fetch paths left out). */
     static final String[] ORDER = { INITIAL, LOGS_INITIAL, RESET, LOG_IDS, LOG_RECORDS, RESUME, MARK_READ, EMERGENCY, KEY_REQ, LAUNCH_LOG,
-        CREATE, GET_PHOTO, GET_PROFILE_PHOTO, GET_FEATURE, MSG_LOGS, ADD, LOGS_ACTIVATE };
+        CREATE, GET_PHOTO, GET_PROFILE_PHOTO, GET_FEATURE, GET_BUDDY, LAUNCH_BUDDY, MSG_LOGS, ADD, LOGS_ACTIVATE };
     public static final int CHUNK = 1001, PHOTO_BATCH = 200;
     private ContactsCodec() {}
 
@@ -58,6 +61,30 @@ public final class ContactsCodec {
     public static byte[] photoRsp(long contactId, String requestId, boolean ok) {
         return u("{\"msgId\":\"contacts-getphoto-rsp\",\"contactId\":" + contactId + ",\"requestId\":" + q(requestId) + ",\"result\":\"" + (ok ? "success" : "failure") + "\"}");
     }
+
+    // ------------------------------------------------------------------ buddy list
+    /** The watch's favourites ("buddies", CONTACTS.md §2.10): contact ids in order, and their raw contacts when asked for. */
+    public static final class Buddies {
+        public final List<Long> contactIds = new ArrayList<>();
+        /** The buddies' raw contacts (only when the watch asked withRawContact); null = none. */
+        public List<Raw> raws;
+    }
+    /** contacts-getbuddy-req asks for the raw contacts too ("withRawContact":"true"). */
+    public static boolean buddyWithRawContacts(String json) {
+        try { return "true".equals(String.valueOf(new JSONObject(json).opt("withRawContact"))); } catch (Exception e) { return false; }
+    }
+    /** contacts-getbuddy-rsp (Samsung's BuddyDataChange; sent secure): requestId as a number (0 for a change
+     *  the phone pushes), buddyList [{contact_id}], and rawContacts {number_of_raw_contacts, raw_contact_list}
+     *  when b.raws is set. */
+    public static byte[] buddyRsp(String requestId, Buddies b) {
+        long rid; try { rid = requestId == null ? 0 : Long.parseLong(requestId.trim()); } catch (NumberFormatException e) { rid = 0; }
+        StringBuilder s = new StringBuilder("{\"msgId\":\"" + BUDDY_RSP + "\",\"requestId\":").append(rid).append(",\"buddyList\":[");
+        for (int i = 0; i < b.contactIds.size(); i++) { if (i > 0) s.append(','); s.append("{\"contact_id\":").append(b.contactIds.get(i)).append('}'); }
+        s.append(']');
+        if (b.raws != null) s.append(",\"rawContacts\":{").append(section("x", b.raws).substring("\"x\":{".length()));
+        return u(s.append('}').toString());
+    }
+    public static byte[] launchBuddyRsp() { return u("{\"msgId\":\"" + LAUNCH_BUDDY_RSP + "\"}"); }
 
     // ------------------------------------------------------------------ file content
     /** One data row: type name/number/email/organization (+ photo for photo files). */

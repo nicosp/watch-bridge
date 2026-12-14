@@ -63,7 +63,7 @@ Higher-bandwidth or streaming features have their own provider + wire format:
 | saemail | email | JSON | spec only; Samsung disables it on non-Samsung phones (email/EMAIL.md) |
 | webproxy | internet for watch apps | 8-byte binary frame | **implemented**, hardened (webproxy/WEBPROXY.md) |
 | salbsserver | phone location for the watch | JSON | **implemented**, opt-in (location/LOCATION.md) |
-| sacontact | contacts | JSON/bare tokens + AES files over SAFT | **implemented** (contacts/CONTACTS.md) |
+| sacontact | contacts; also the favourites list ("buddies", the plugin's sabuddy) | JSON/bare tokens + AES files over SAFT | **implemented** (contacts/CONTACTS.md) |
 | sareminder | reminders | JSON msgId | **implemented**, off by default, kept in Tasks.org (reminder/REMINDER.md) |
 | SAFT | file transfer for all the above | JSON ch 100 + data ch 101 | **implemented** (filetransfer/SAFT-WIRE.md) |
 | sagallery / savoicerecorder | photos / voice memos | JSON + SAFT | **implemented** (gallery/, voicememo/) |
@@ -72,7 +72,7 @@ Higher-bandwidth or streaming features have their own provider + wire format:
 | ECG (Samsung Health Monitor's service, not the plugin's) | ECG recordings from the watch's ECG app | JSON envelope, gzip+Base64 body | **implemented**, off by default, behind consent (ecg/ECG.md) |
 | Blood pressure (the same app's other service) | calibration with a cuff, readings from the watch | ECG's envelope, its own ids | **beta, untested**: off by default, behind consent (bp/BP.md) |
 | Outlook (Microsoft's watch app; its phone side was Microsoft's Outlook app) | mail and calendar in the watch's Outlook app | JSON "command" | **not supported**: without a mailbox, Watch Bridge could only offer what Outlook's notifications show |
-| savrcontroller / sabuddy / sasticker | misc | JSON msgId | not planned |
+| savrcontroller / sasticker | Gear VR notifications / AR Emoji and Bitmoji stickers | JSON msgId | not planned |
 
 ## Adding a service
 

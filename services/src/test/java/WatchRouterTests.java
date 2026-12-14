@@ -80,6 +80,8 @@ public class WatchRouterTests extends Checks {
         public boolean contactsResume() { con += "resume;"; return true; }
         public boolean contactsPhoto(long id, int size) { con += "photo" + id + "/" + size + ";"; return true; }
         public boolean contactsAdd(List<List<Map<String, String>>> l) { con += "add" + l.size() + ";"; return true; }
+        public ContactsCodec.Buddies contactsBuddies(boolean raw) { con += "buddies" + raw + ";"; ContactsCodec.Buddies b = new ContactsCodec.Buddies(); b.contactIds.add(5L); return b; }
+        public void contactsEditBuddies() { con += "editbuddies;"; }
         String gal = "", push = "";
         public void galleryIncoming(int n) { gal += "in" + n + ";"; }
         public void galleryIncomingDone(int r) { gal += "done" + r + ";"; }
@@ -389,6 +391,17 @@ public class WatchRouterTests extends Checks {
         ok("emergency contacts (Samsung-only): ignored", r.replies.size() == c1);
         w.route(WatchRouter.P_CONTACTS, u("{\"msgId\":\"contacts-getfeature-req\"}"));
         ok("getfeature without requestId: no reply (Samsung throws)", r.replies.size() == c1);
+        int s1 = r.secureReplies.size();
+        w.route(WatchRouter.P_CONTACTS, u("{\"msgId\":\"contacts-getbuddy-req\",\"requestId\":\"6\",\"withRawContact\":\"true\"}"));
+        ok("buddy list: asked with raw contacts, answered SECURE with requestId as a number", r.con.endsWith("buddiestrue;") && r.secureReplies.size() == s1 + 1
+            && r.secureReplies.get(s1).equals("/system/b2contacts {\"msgId\":\"contacts-getbuddy-rsp\",\"requestId\":6,\"buddyList\":[{\"contact_id\":5}]}"));
+        w.route(WatchRouter.P_CONTACTS, u("{\"msgId\":\"contacts-getbuddy-req\",\"requestId\":7}"));
+        ok("buddy list: without raw contacts", r.con.endsWith("buddiesfalse;"));
+        w.route(WatchRouter.P_CONTACTS, u("{\"msgId\":\"contacts-launchbuddy-req\"}"));
+        ok("edit buddies: the phone shows its favourites, rsp plain", r.con.endsWith("editbuddies;") && r.replies.get(r.replies.size() - 1).equals("/system/b2contacts {\"msgId\":\"contacts-launchbuddy-rsp\"}"));
+        ContactsCodec.Buddies pushed = new ContactsCodec.Buddies(); pushed.contactIds.add(8L); pushed.contactIds.add(3L);
+        w.contactsBuddiesChanged(pushed);
+        ok("changed favourites pushed SECURE with requestId 0", r.secureReplies.get(r.secureReplies.size() - 1).equals("/system/b2contacts {\"msgId\":\"contacts-getbuddy-rsp\",\"requestId\":0,\"buddyList\":[{\"contact_id\":8},{\"contact_id\":3}]}"));
 
         // ---- reminders (no Samsung Reminder app)
         w.route(WatchRouter.P_REMINDER, u("{\"msgId\":\"reminder-sync-supported-req\",\"specVersion\":3}"));

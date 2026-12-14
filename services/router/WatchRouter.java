@@ -197,6 +197,10 @@ public final class WatchRouter {
         /** Insert contacts created on the watch; @return success. */
         default boolean contactsAdd(List<List<Map<String, String>>> contacts) { return false; }
         default void contactsCreateOnPhone(String number) {}
+        /** The watch's favourites (buddy list), at most ContactsCodec.BUDDY_MAX; raws filled only when asked. Null = none. */
+        default ContactsCodec.Buddies contactsBuddies(boolean withRawContacts) { return null; }
+        /** The watch's "edit favourites": show where the phone's favourites are chosen. */
+        default void contactsEditBuddies() {}
         /** Call logs (part of the contacts service). */
         default void contactsWatchFeatures(String json) {}
         default void logsInitialSync() {}
@@ -390,6 +394,12 @@ public final class WatchRouter {
     /** Send the contacts key again (the watch never asked for it in our tests: CONTACTS.md §1.3). */
     public void contactsKey() throws Exception {
         replier.reply(P_CONTACTS, ContactsCodec.keyMessage(actions.contactsKey()), true);
+    }
+
+    /** The phone's favourites changed: push the new buddy list (requestId 0, no raw contacts), as Samsung
+     *  does when its buddy list is edited. */
+    public void contactsBuddiesChanged(ContactsCodec.Buddies b) throws Exception {
+        replier.reply(P_CONTACTS, ContactsCodec.buddyRsp("0", b), true);
     }
 
     /** The watch opened a service on us. For the host manager the phone speaks first. */
@@ -613,6 +623,11 @@ public final class WatchRouter {
             case ContactsCodec.GET_PROFILE_PHOTO: replier.reply(P_CONTACTS, ContactsCodec.rsp("contacts-getmyprofilephoto-rsp", rid, "failure")); break;
             case ContactsCodec.ADD: replier.reply(P_CONTACTS, ContactsCodec.rsp("contacts-addcontacts-rsp", rid, actions.contactsAdd(ContactsCodec.parseAdd(s)) ? "success" : "failure")); break;
             case ContactsCodec.CREATE: actions.contactsCreateOnPhone(strField(s, "number")); replier.reply(P_CONTACTS, ContactsCodec.rsp("contacts-createcontact-rsp", rid, "success")); break;
+            case ContactsCodec.GET_BUDDY: {                               // Samsung answers with secureSend
+                ContactsCodec.Buddies b = actions.contactsBuddies(ContactsCodec.buddyWithRawContacts(s));
+                replier.reply(P_CONTACTS, ContactsCodec.buddyRsp(rid, b != null ? b : new ContactsCodec.Buddies()), true); break;
+            }
+            case ContactsCodec.LAUNCH_BUDDY: actions.contactsEditBuddies(); replier.reply(P_CONTACTS, ContactsCodec.launchBuddyRsp()); break;
             case ContactsCodec.MSG_LOGS: replier.reply(P_CONTACTS, ContactsCodec.rsp("contacts-getmessagelogssetting-rsp", rid, "true")); break;
             case ContactsCodec.LOGS_INITIAL: replier.reply(P_CONTACTS, ContactsCodec.bare(ContactsCodec.LOGS_INITIAL_RSP)); actions.logsInitialSync(); break;
             case ContactsCodec.LOG_IDS: replier.reply(P_CONTACTS, ContactsCodec.logIdsRsp(actions.logIds())); break;

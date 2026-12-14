@@ -18,6 +18,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import io.github.nicosp.watchbridge.services.BpProtocol;
+import io.github.nicosp.watchbridge.services.ContactsCodec;
 import io.github.nicosp.watchbridge.services.EcgProtocol;
 import io.github.nicosp.watchbridge.services.FeatureExchange;
 import android.os.Handler;
@@ -663,6 +664,12 @@ public class WatchService extends Service {
         WatchService w = sInstance; SapConnection c = w == null ? null : w.conn;
         if (c == null) return;
         w.router.execute(() -> { try { w.routerFor(c).contactsKey(); } catch (Exception e) { Log.w(TAG, "contacts key: " + e); } });
+    }
+    /** Push the watch's changed buddy list (favourites) on the open connection. */
+    static void contactsBuddiesChanged(ContactsCodec.Buddies b) {
+        WatchService w = sInstance; SapConnection c = w == null ? null : w.conn;
+        if (c == null) return;
+        w.router.execute(() -> { try { w.routerFor(c).contactsBuddiesChanged(b); } catch (Exception e) { Log.w(TAG, "buddy list: " + e); } });
     }
     /** A channel on any registered service (main channel), e.g. gallery transfer / music transfer. */
     static ServiceChannel channelFor(String profile) {

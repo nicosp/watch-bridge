@@ -18,6 +18,23 @@ public class ContactsTests extends Checks {
         ok("dispatch order: initial before others", ContactsCodec.kind("Request_Initial_Sync_Contact").equals(ContactsCodec.INITIAL)
             && ContactsCodec.kind("Request_Resume_Sync_Contact crypt").equals(ContactsCodec.RESUME) && ContactsCodec.kind("{\"msgId\":\"contacts-getfeature-req\"}").equals(ContactsCodec.GET_FEATURE)
             && ContactsCodec.kind("nothing") == null);
+        ok("dispatch: buddy list and its editor", ContactsCodec.GET_BUDDY.equals(ContactsCodec.kind("{\"msgId\":\"contacts-getbuddy-req\",\"requestId\":1}"))
+            && ContactsCodec.LAUNCH_BUDDY.equals(ContactsCodec.kind("{\"msgId\":\"contacts-launchbuddy-req\"}")));
+        ok("buddy list: withRawContact read as Samsung (string \"true\"; true too)", ContactsCodec.buddyWithRawContacts("{\"withRawContact\":\"true\"}")
+            && ContactsCodec.buddyWithRawContacts("{\"withRawContact\":true}") && !ContactsCodec.buddyWithRawContacts("{\"withRawContact\":\"false\"}") && !ContactsCodec.buddyWithRawContacts("{}"));
+        Buddies none = new Buddies();
+        ok("buddy list: empty, a requestId that isn't a number becomes 0", new String(ContactsCodec.buddyRsp("x", none), StandardCharsets.UTF_8)
+            .equals("{\"msgId\":\"contacts-getbuddy-rsp\",\"requestId\":0,\"buddyList\":[]}"));
+        Buddies bud = new Buddies(); bud.contactIds.add(12L); bud.raws = new ArrayList<>();
+        Raw br = new Raw(); br.id = 40; br.contactId = 12; br.displayName = "Ann"; br.favorite = true;
+        br.data.add(new Data(40, "number").put("number", "+357 99").put("type", 2)); bud.raws.add(br);
+        String bj = new String(ContactsCodec.buddyRsp("3", bud), StandardCharsets.UTF_8);
+        org.json.JSONObject bo = new org.json.JSONObject(bj);
+        ok("buddy list with raw contacts: the contacts file's raw contact layout", bo.getInt("requestId") == 3 && bo.getJSONArray("buddyList").getJSONObject(0).getLong("contact_id") == 12
+            && bo.getJSONObject("rawContacts").getInt("number_of_raw_contacts") == 1
+            && bo.getJSONObject("rawContacts").getJSONArray("raw_contact_list").getJSONObject(0).getJSONObject("raw_contact").getBoolean("is_favorite")
+            && "+357 99".equals(bo.getJSONObject("rawContacts").getJSONArray("raw_contact_list").getJSONObject(0).getJSONArray("data_list").getJSONObject(0).getJSONObject("data").getString("number")));
+        ok("launch buddy rsp", new String(ContactsCodec.launchBuddyRsp(), StandardCharsets.UTF_8).equals("{\"msgId\":\"contacts-launchbuddy-rsp\"}"));
         ok("crypt rule: 'crypt' or 'msgId'", ContactsCodec.cryptFlag("{\"msgId\":\"x\"}") && ContactsCodec.cryptFlag("Request_Initial_Sync_Contact_crypt") && !ContactsCodec.cryptFlag("Request_Initial_Sync_Contact"));
         byte[] key = new byte[32]; new Random(3).nextBytes(key);
         byte[] km = ContactsCodec.keyMessage(key);

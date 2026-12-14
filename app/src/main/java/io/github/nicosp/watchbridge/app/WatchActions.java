@@ -144,6 +144,8 @@ final class WatchActions implements WatchRouter.Actions {
     @Override public boolean contactsPhoto(long rawId, int size) { return ContactsBridge.photo(ctx, rawId, size); }
     @Override public boolean contactsAdd(List<List<Map<String, String>>> l) { return ContactsBridge.add(ctx, l); }
     @Override public void contactsCreateOnPhone(String number) { ContactsBridge.createOnPhone(ctx, number); }
+    @Override public ContactsCodec.Buddies contactsBuddies(boolean withRaw) { return ContactsBridge.buddies(ctx, withRaw); }
+    @Override public void contactsEditBuddies() { ContactsBridge.editBuddies(ctx); }
     @Override public void contactsWatchFeatures(String json) { CallLogBridge.setMaxCount(ContactsCodec.callMaxCount(json)); }
     @Override public void logsInitialSync() { CallLogBridge.initialSync(ctx); }
     @Override public List<Long> logIds() { return CallLogBridge.allIds(ctx); }

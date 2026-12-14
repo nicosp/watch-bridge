@@ -94,7 +94,7 @@ final class ContactsBridge {
     }
     static void closed() { keyRead = false; }
     private static void keyRead() { if (!keyRead) Log.i(TAG, "the watch read the key"); keyRead = true; }
-    static void disconnected() { synced = false; }
+    static void disconnected() { synced = false; lastBuddies = null; }
 
     // ------------------------------------------------------------------ sync entry points
     static void initialSync(Context ctx) {
@@ -126,10 +126,87 @@ final class ContactsBridge {
     private static synchronized void startObserver(Context ctx) {
         if (observer != null) return;
         if (obsHandler == null) { obsThread = new HandlerThread("contacts-obs"); obsThread.start(); obsHandler = new Handler(obsThread.getLooper()); }
-        Runnable run = () -> { if (synced && WatchService.connectedAddress() != null) WORK.execute(() -> { try { queue(ctx, delta(ctx, false)); } catch (Exception e) { Log.w(TAG, "delta: " + e); } }); };
+        Runnable run = () -> {
+            if (WatchService.connectedAddress() == null) return;
+            if (synced) WORK.execute(() -> { try { queue(ctx, delta(ctx, false)); } catch (Exception e) { Log.w(TAG, "delta: " + e); } });
+            WORK.execute(() -> buddiesChanged(ctx));
+        };
         observer = new ContentObserver(obsHandler) { @Override public void onChange(boolean self) { obsHandler.removeCallbacks(run); obsHandler.postDelayed(run, 2000); } };
         try { ctx.getContentResolver().registerContentObserver(ContactsContract.AUTHORITY_URI, true, observer); }
         catch (SecurityException e) { Log.w(TAG, "observer: " + e.getMessage()); observer = null; }   // retried next time: permission may come later
+    }
+
+    // ------------------------------------------------------------------ favourites ("buddies")
+    /** The list last given to the watch on this connection (ids, in order); null = the watch hasn't asked yet. */
+    private static volatile List<Long> lastBuddies;
+
+    /** The watch's favourites, as Samsung's BuddyUpdateReceiver picks them on first use: starred contacts
+     *  with a phone number, at most 11. Pinned ones first in their pinned order, then by name (Samsung
+     *  sorted by "pinned ASC", which puts unpinned contacts before pinned ones). Samsung also lets the
+     *  user reorder its list in its own screen; here the phone's favourites are the list. */
+    static ContactsCodec.Buddies buddies(Context ctx, boolean withRawContacts) {
+        ContactsCodec.Buddies b = new ContactsCodec.Buddies();
+        if (!allowed(ctx)) return b;
+        b.contactIds.addAll(buddyIds(ctx.getContentResolver()));
+        if (withRawContacts) b.raws = rawsOf(ctx.getContentResolver(), b.contactIds);
+        lastBuddies = new ArrayList<>(b.contactIds);
+        Log.i(TAG, "buddy list for the watch: " + b.contactIds.size() + " contact(s)" + (withRawContacts ? " with " + b.raws.size() + " raw contact(s)" : ""));
+        return b;
+    }
+    private static List<Long> buddyIds(ContentResolver cr) {
+        List<long[]> rows = new ArrayList<>(); Map<Long, String> names = new HashMap<>();
+        try (Cursor c = cr.query(ContactsContract.Contacts.CONTENT_URI, new String[]{ ContactsContract.Contacts._ID, ContactsContract.Contacts.PINNED, ContactsContract.Contacts.DISPLAY_NAME_PRIMARY },
+                ContactsContract.Contacts.STARRED + "=1 AND " + ContactsContract.Contacts.HAS_PHONE_NUMBER + "=1", null, null)) {
+            while (c != null && c.moveToNext()) { rows.add(new long[]{ c.getLong(0), c.getLong(1) }); names.put(c.getLong(0), c.getString(2) == null ? "" : c.getString(2)); }
+        }
+        rows.sort((x, y) -> {
+            boolean px = x[1] > 0, py = y[1] > 0;
+            if (px != py) return px ? -1 : 1;
+            if (px && x[1] != y[1]) return Long.compare(x[1], y[1]);
+            return names.get(x[0]).compareToIgnoreCase(names.get(y[0]));
+        });
+        List<Long> ids = new ArrayList<>();
+        for (int i = 0; i < rows.size() && i < ContactsCodec.BUDDY_MAX; i++) ids.add(rows.get(i)[0]);
+        return ids;
+    }
+    /** The raw contacts of these contacts, with their name / number / email / organization rows. */
+    private static List<ContactsCodec.Raw> rawsOf(ContentResolver cr, List<Long> contactIds) {
+        Map<Long, ContactsCodec.Raw> raws = new LinkedHashMap<>();
+        if (contactIds.isEmpty()) return new ArrayList<>();
+        StringBuilder in = new StringBuilder(); for (long id : contactIds) { if (in.length() > 0) in.append(','); in.append(id); }
+        Map<Long, Object[]> agg = new HashMap<>();
+        try (Cursor c = cr.query(ContactsContract.Contacts.CONTENT_URI, new String[]{ ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME_PRIMARY,
+                ContactsContract.Contacts.STARRED, ContactsContract.Contacts.NAME_RAW_CONTACT_ID, ContactsContract.Contacts.PHOTO_ID }, ContactsContract.Contacts._ID + " IN (" + in + ")", null, null)) {
+            while (c != null && c.moveToNext()) agg.put(c.getLong(0), new Object[]{ c.getString(1), c.getInt(2) > 0, c.getLong(3), c.getLong(4) });
+        }
+        try (Cursor c = cr.query(ContactsContract.RawContacts.CONTENT_URI, new String[]{ ContactsContract.RawContacts._ID, ContactsContract.RawContacts.CONTACT_ID },
+                ContactsContract.RawContacts.CONTACT_ID + " IN (" + in + ") AND " + ContactsContract.RawContacts.DELETED + "=0", null, null)) {
+            while (c != null && c.moveToNext()) {
+                Object[] a = agg.get(c.getLong(1)); if (a == null) continue;
+                ContactsCodec.Raw r = new ContactsCodec.Raw(); r.id = c.getLong(0); r.contactId = c.getLong(1); r.displayName = (String) a[0]; r.favorite = (Boolean) a[1];
+                r.nameRawId = (Long) a[2]; r.hasPhoto = (Long) a[3] > 0;
+                raws.put(r.id, r);
+            }
+        }
+        dataRows(cr, raws);
+        return new ArrayList<>(raws.values());
+    }
+    /** After a contacts change: if the watch has the buddy list and it changed (a contact starred, unstarred,
+     *  pinned or deleted), push the new one, as Samsung does when its list is edited. */
+    private static void buddiesChanged(Context ctx) {
+        List<Long> last = lastBuddies;
+        if (last == null || !allowed(ctx)) return;
+        List<Long> now = buddyIds(ctx.getContentResolver());
+        if (now.equals(last)) return;
+        ContactsCodec.Buddies b = new ContactsCodec.Buddies(); b.contactIds.addAll(now);
+        lastBuddies = now;
+        Log.i(TAG, "favourites changed: sending the watch's buddy list again (" + now.size() + ")");
+        WatchService.contactsBuddiesChanged(b);
+    }
+    /** The watch's "edit favourites": open the phone's contacts app, where starring a contact makes it a favourite. */
+    static void editBuddies(Context ctx) {
+        Intent i = new Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { ctx.startActivity(i); } catch (Exception e) { Log.w(TAG, "contacts app: " + e.getMessage()); }
     }
 
     // ------------------------------------------------------------------ reading contacts
