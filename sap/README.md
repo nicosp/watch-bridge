@@ -26,9 +26,14 @@ Samsung's own WSM library is reached through `WsmCrypto` from the app
 
 Code in `src/main/java`; tests (JUnit, `./gradlew :sap:test`) in `src/test/java`: `SapTests`,
 `SapMessagesTests`, `PeerHandshakeTests`, `SapReliabilityTests`,
-`SapFragmentsTests`, `SapVersionTests`, `JavaWsmCryptoTests`. `src/testFixtures` holds
+`SapFragmentsTests`, `SapVersionTests`, `JavaWsmCryptoTests`, and `SapConnectionTests`: the
+real `SapConnection` against a scripted watch over a loopback socket (handshake, WSM v2 with
+`JavaWsmCrypto`, capability discovery, connections either side opens, refusals and retries,
+encrypted, compressed and fragmented data, a lost and a duplicate frame, termination, the end of
+the link), with a test-only `android.util.Log` in `src/test/java`. `src/testFixtures` holds
 `testing.Checks`, the base every test in the project uses. The simulated watch (`sim-test/`)
-runs this transport against a scripted watch for every watch model.
+runs this transport and the app's services against a simulated watch for every watch model, on
+the emulator.
 
 Status: complete against Samsung's code and the simulated watch, and confirmed on a
 real Galaxy Watch3 (FINDINGS.md §71).
