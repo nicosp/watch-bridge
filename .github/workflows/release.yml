@@ -42,6 +42,20 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Gradle's downloads from the test runs on main (restore only)
+        # Without it a release depends on the Gradle Plugin Portal and Maven Central answering
+        # (2026-12-14: the plugin portal failed two release builds in a row). Restore only: this job
+        # never saves a cache. A tag's run can restore only caches made on main or by the tag, not a
+        # pull request's, and Gradle checks every plugin and library against
+        # gradle/verification-metadata.xml, from the cache or not. Paths and key as tests.yml, or
+        # nothing matches.
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle', 'gradle.properties', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
       - name: Install the SDK versions releases use (env.sh)
         run: |
           . ./env.sh

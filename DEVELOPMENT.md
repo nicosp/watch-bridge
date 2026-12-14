@@ -117,6 +117,19 @@ The native code is needed only for WSM v1 watches, which use Samsung's
 over each other but not over a release. Either way the APK contains only this
 repository's code: no libraries from outside it.
 
+Gradle checks every plugin and library it downloads (the Android Gradle Plugin,
+Lint, JUnit, Animal Sniffer and what they pull in) against the SHA-256 sums in
+`gradle/verification-metadata.xml`, and stops at one that differs or isn't
+listed. After changing a version in a `*.gradle` file, record the new sums with
+the tasks the tests and the release run, then check the changes in the file
+before committing them:
+
+```sh
+./gradlew --write-verification-metadata sha256 --rerun-tasks test :services:testClasses \
+  :services:androidTestLibs :app:assemblePlayDebug :app:assembleGithubDebug \
+  :sap:animalsnifferMain :services:animalsnifferMain :app:lintGithubDebug
+```
+
 ## Bundling Samsung's libraries in your own build
 
 Most watches need no Samsung code: when and why a watch needs Samsung's WSM
