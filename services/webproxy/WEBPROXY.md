@@ -291,6 +291,22 @@ VeriSign roots also have 1024-bit RSA keys. Watch Bridge can't block them: the p
 `CONNECT host:443` and the TLS tunnel, never the certificate, so it can't tell which CA signed a
 connection; only blocking known hosts would be possible.
 
+**The watch's proxy address and Wi-Fi** (Galaxy Watch3, firmware R850XXU1DWK2, 2026-12-14, with the
+watch's Wi-Fi on and the phone connected; read from the watch's `/proc/net/route` and
+`/proc/net/fib_trie`, VERIFIED):
+- `web-proxyd` keeps its `dummy0` interface up while Wi-Fi is on. `192.168.153.100` is one of the
+  watch's own local addresses, and the whole `192.168.153.0/24` range is routed to `dummy0`; Wi-Fi
+  carries the default route. So traffic for the proxy address `192.168.153.100:8080` stays on the
+  watch and can't leave over Wi-Fi, even if a device on the Wi-Fi network uses that address. A side
+  effect: on a Wi-Fi network that itself uses `192.168.153.x`, the watch can't reach those hosts.
+- `web-proxyd` listens on ports 8080 and 8081 on all addresses, and a TCP connection to both ports
+  from another computer on the same Wi-Fi network was accepted (connect only; nothing was sent).
+  INFERRED from that: a device on the same Wi-Fi network could send requests to the watch's proxy,
+  which would relay them to the phone; Watch Bridge would refuse local-network destinations but
+  can't tell these requests from the watch's own. This is the watch's design and can't be changed
+  from the phone. It needs the watch's Wi-Fi on; turning the watch's Wi-Fi off on untrusted
+  networks closes it, and the watch still gets internet through the phone.
+
 ## 7. UNKNOWNs
 
 - Which exact channel the watch sends on. 501 is inferred from sapd, and the Samsung phone ignores the channel (`Prov:70`).
