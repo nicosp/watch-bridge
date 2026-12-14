@@ -13,9 +13,12 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -30,8 +33,16 @@ final class SaftHub {
     private static final String TAG = "SaftHub", P_FT = "/system/filetransfer";
     /** accId: the phone's local accessory handle on Samsung; the watch's use of it is UNKNOWN. */
     static final long ACC_ID = 1;
-    private static volatile SapConnection conn;
-    private static volatile Saft sender, receiver;
+
+    /** A link to the watch and its two SAFT engines. */
+    private static final class Link {
+        final WatchLink w; Saft sender, receiver;
+        Link(WatchLink w) { this.w = w; }
+        SapConnection c() { return w.sap(); }
+        void lost() { if (sender != null) sender.linkLost(); if (receiver != null) receiver.linkLost(); sender = null; receiver = null; }
+    }
+    /** The links up now, most preferred first. */
+    private static final List<Link> links = new CopyOnWriteArrayList<>();
 
     /** Where incoming files go: one handler per app service. */
     interface Sink {
@@ -47,64 +58,83 @@ final class SaftHub {
     static void expectName(String profile, String basename) { expectedNames.put(basename, profile); }
     static void expectCount(String profile, int n) { if (n > 0) expectedCount.put(profile, n); else expectedCount.remove(profile); }
 
-    static synchronized void onConnected(SapConnection c) {
-        if (sender != null) sender.linkLost(); if (receiver != null) receiver.linkLost();
-        conn = c; sender = null; receiver = null;
+    /** A link to the watch is up: its files go through here until it is lost. */
+    static synchronized void linkUp(WatchLink w) {
+        linkDown(w.sap());
+        List<Link> l = new ArrayList<>(links); l.add(new Link(w));
+        l.sort((a, b) -> Integer.compare(b.w.preference(), a.w.preference()));
+        links.clear(); links.addAll(l);
     }
-    static synchronized void linkLost() {
-        if (sender != null) sender.linkLost(); if (receiver != null) receiver.linkLost();
-        sender = null; receiver = null; conn = null;
-        Context ctx = WatchService.appContext();                       // no progress left showing
-        Transfers.end(ctx, true); Transfers.end(ctx, false);
+    /** That link is gone: its transfers end. */
+    static synchronized void linkDown(SapConnection c) {
+        Link l = linkOf(c); if (l == null) return;
+        l.lost(); links.remove(l);
+        if (links.isEmpty()) {                                         // no progress left showing
+            Context ctx = WatchService.appContext();
+            Transfers.end(ctx, true); Transfers.end(ctx, false);
+        }
     }
+    /** Every link is gone (the watch disconnected). */
+    static synchronized void allDown() { for (Link l : new ArrayList<>(links)) linkDown(l.c()); }
+
+    private static Link linkOf(SapConnection c) { for (Link l : links) if (l.c() == c) return l; return null; }
 
     /** Off the SAP reader thread (SAFT sends can wait for acks only the reader processes), in order. */
     private static final ExecutorService RX = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "saft-rx"); t.setDaemon(true); return t; });
-    /** A message on one of our /system/filetransfer sessions. */
-    static void onData(SapService svc, byte[] payload) {
-        Saft e = svc.role == SapProtocol.ROLE_PROVIDER ? senderEngine() : receiverEngine();
-        if (e != null) RX.execute(() -> e.onMessage(payload));
+    /** A message on one of our /system/filetransfer sessions, on either link. */
+    static void onData(SapConnection c, SapService svc, byte[] payload) {
+        Link l = linkOf(c); if (l == null) return;
+        Saft e = svc.role == SapProtocol.ROLE_PROVIDER ? senderEngine(l) : receiverEngine(l);
+        RX.execute(() -> e.onMessage(payload));
     }
     /** The watch closed one SAFT connection: end that engine (a new one is made on next use). */
-    static synchronized void onServiceClosed(SapService svc) {
-        if (svc.role == SapProtocol.ROLE_PROVIDER) { if (sender != null) sender.linkLost(); sender = null; }
-        else { if (receiver != null) receiver.linkLost(); receiver = null; }
+    static synchronized void onServiceClosed(SapConnection c, SapService svc) {
+        Link l = linkOf(c); if (l == null) return;
+        if (svc.role == SapProtocol.ROLE_PROVIDER) { if (l.sender != null) l.sender.linkLost(); l.sender = null; }
+        else { if (l.receiver != null) l.receiver.linkLost(); l.receiver = null; }
     }
-    static void cancelSend() { Saft e = sender; if (e != null) e.cancelSend(); }
+    static void cancelSend() { for (Link l : links) { Saft e = l.sender; if (e != null) e.cancelSend(); } }
 
-    private static synchronized Saft senderEngine() {
-        SapConnection c = conn; if (c == null) return null;
-        if (sender == null) sender = engine(c, c.service(P_FT, SapProtocol.ROLE_PROVIDER), null);
-        return sender;
+    private static synchronized Saft senderEngine(Link l) {
+        if (l.sender == null) l.sender = engine(l, l.c().service(P_FT, SapProtocol.ROLE_PROVIDER), null);
+        return l.sender;
     }
-    private static synchronized Saft receiverEngine() {
-        SapConnection c = conn; if (c == null) return null;
-        if (receiver == null) receiver = engine(c, c.service(P_FT, SapProtocol.ROLE_CONSUMER), new Router());
-        return receiver;
+    private static synchronized Saft receiverEngine(Link l) {
+        if (l.receiver == null) l.receiver = engine(l, l.c().service(P_FT, SapProtocol.ROLE_CONSUMER), new Router(l.c()));
+        return l.receiver;
     }
-    private static Saft engine(SapConnection c, SapService svc, Saft.Receiver r) {
+    private static Saft engine(Link l, SapService svc, Saft.Receiver r) {
+        SapConnection c = l.c();
         return new Saft(new Saft.Link() {
             public void ctrl(byte[] j) throws Exception { c.send(svc, 100, j); }
             public void data(byte[] f) throws Exception { c.send(svc, 101, f); }          // direct + blocking: back-pressure
             public void data(byte[] f, boolean compress) throws Exception { c.send(svc, 101, f, svc.secure, compress); }
-        }, r, m -> Log.i(TAG, m));
+        }, r, m -> Log.i(TAG, "[" + l.w.name() + "] " + m)).with(l.w.saftSettings());
+    }
+
+    /** The most preferred link on which the watch offers this app service; the first link if none does. */
+    private static Link preferred(String appProfile) {
+        for (Link l : links) if (l.c().remoteConsumer(appProfile) != null) return l;
+        return links.isEmpty() ? null : links.get(0);
     }
 
     /**
-     * Send a file to the watch for an app service (gallery transfer / music transfer). Opens the
-     * SAFT connection (both channels) if needed. Blocks the caller only for the open.
+     * Send a file to the watch for an app service (gallery transfer / music transfer), on the
+     * preferred link. Opens the SAFT connection (both channels) if needed. Blocks the caller only
+     * for the open.
      */
     static void send(String appProfile, File f, String filePath, Saft.SendListener l) {
-        SapConnection c = conn;
-        if (c == null) { l.done(false, Saft.R_CONNECTION_LOST); return; }
+        Link link = preferred(appProfile);
+        if (link == null) { l.done(false, Saft.R_CONNECTION_LOST); return; }
+        SapConnection c = link.c();
         try {
             SapService ft = c.service(P_FT, SapProtocol.ROLE_PROVIDER), app = c.service(appProfile);
             Integer watchAgent = c.remoteConsumer(appProfile);
             if (ft == null || app == null) throw new IllegalStateException("not registered: " + appProfile);
             c.openService(ft, 15_000);
-            Saft e = senderEngine();
+            Saft e = senderEngine(link);
             // peerId = the watch's agent for the target app, containerId = ours (SAFT-WIRE §1.2)
-            Log.i(TAG, "send " + f.getName() + " (" + f.length() + " B) for " + appProfile + " as " + filePath + ": watch agent "
+            Log.i(TAG, "send " + f.getName() + " (" + f.length() + " B) for " + appProfile + " over " + link.w.name() + " as " + filePath + ": watch agent "
                     + (watchAgent == null ? "UNKNOWN" : watchAgent) + ", ours " + app.agentId);
             // Agent ids in decimal and accId 1, as a Galaxy Watch3 accepts (FINDINGS §71)
             e.send(f.getName(), filePath, new FileInputStream(f), f.length(), watchAgent == null ? "" : Integer.toString(watchAgent), Integer.toString(app.agentId), 1L, l);
@@ -113,6 +143,8 @@ final class SaftHub {
 
     /** Receiver: route by announcement, then by our agent id, then by file type. */
     private static final class Router implements Saft.Receiver {
+        private final SapConnection conn;
+        Router(SapConnection conn) { this.conn = conn; }
         private final Map<String, Object[]> open = new ConcurrentHashMap<>();   // fileName -> {profile, File}
         @Override public OutputStream onSetup(Saft.Setup s, int[] reject) {
             String profile = route(s);

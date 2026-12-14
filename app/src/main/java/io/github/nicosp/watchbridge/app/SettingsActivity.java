@@ -6,6 +6,7 @@ import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.MenuItem;
@@ -20,9 +21,9 @@ import java.util.Map;
 
 /** Settings: which features run and how. The main screen keeps the status and the everyday actions. */
 public class SettingsActivity extends Activity {
-    private static final int REQ_TASKS = 14, REQ_CYCLE = 15, REQ_SMS = 16;
+    private static final int REQ_TASKS = 14, REQ_CYCLE = 15, REQ_SMS = 16, REQ_WIFI_DIRECT = 17;
     private final Map<String, Ui.Setting> features = new HashMap<>();
-    private Ui.Setting quiet, smartRelay, healthFull, cycle, voiceAuto, history;
+    private Ui.Setting quiet, smartRelay, healthFull, cycle, voiceAuto, history, wifiDirect;
 
     @Override protected void onCreate(Bundle b) {
         Ui.applyTheme(this);
@@ -85,6 +86,12 @@ public class SettingsActivity extends Activity {
         feature(g, "/app/gallery/receiver", R.string.feature_detail_gallery_receiver);
         feature(g, "/app/gallery/transfer", R.string.feature_detail_gallery_transfer);
         feature(g, "/system/musictransfer", R.string.feature_detail_musictransfer);
+        wifiDirect = Ui.setting(this, g, getString(R.string.settings_wifi_direct), getString(R.string.settings_wifi_direct_detail), WifiDirect.enabled(this), false, on -> {
+            if (on && checkSelfPermission(WifiDirect.permission()) != PackageManager.PERMISSION_GRANTED) {
+                wifiDirect.sw.setChecked(false); requestPermissions(new String[]{ WifiDirect.permission() }, REQ_WIFI_DIRECT); return;
+            }
+            WifiDirect.setEnabled(this, on); });
+        if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_WIFI_DIRECT)) wifiDirect.setEnabled(false);
 
         // A feature added to Features.ALL but not placed above still gets its switch.
         LinearLayout other = null;
@@ -199,6 +206,9 @@ public class SettingsActivity extends Activity {
         } else if (req == REQ_SMS) {
             if (SmsHistory.permitted(this)) history.sw.setChecked(true);   // its listener turns it on
             else Ui.toast(this, getString(R.string.main_message_history_denied));
+        } else if (req == REQ_WIFI_DIRECT) {
+            if (checkSelfPermission(WifiDirect.permission()) == PackageManager.PERMISSION_GRANTED) wifiDirect.sw.setChecked(true);
+            else Ui.toast(this, getString(R.string.settings_wifi_direct_denied));
         } else if (req == REQ_TASKS) {
             if (ReminderBridge.permitted(this)) features.get(ReminderBridge.PROFILE).sw.setChecked(true);
             else Ui.toast(this, getString(R.string.reminders_need_permission));

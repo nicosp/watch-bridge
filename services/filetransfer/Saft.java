@@ -34,9 +34,21 @@ public final class Saft {
     /** FileTransferUtil reason codes. */
     public static final int R_NONE = -1, R_CHANNEL_IO = 1, R_FILE_IO = 2, R_INVALID = 3, R_TIMEOUT = 4, R_CONNECTION_LOST = 5,
         R_NOT_FOUND = 6, R_PROVIDER_BUSY = 7, R_PEER_BUSY = 8, R_USER_CANCEL = 9, R_SPACE = 11, R_USER_LOCKED = 14;
-    public static final int CHUNK_BT = 32767;
+    public static final int CHUNK_BT = 32767, CHUNK_WIFI = 61608;
 
     public int chunk = CHUNK_BT; public long pacingMs = 180, setupTimeoutMs = 10_000, completeTimeoutMs = 10_000, watchdogMs = 300_000;
+
+
+    /** A transport's sender settings, as Samsung's FileTransferUtil picks them by transport type. */
+    public static final class Settings {
+        public final int chunk; public final long pacingMs, answerTimeoutMs;
+        public Settings(int chunk, long pacingMs, long answerTimeoutMs) { this.chunk = chunk; this.pacingMs = pacingMs; this.answerTimeoutMs = answerTimeoutMs; }
+        /** Bluetooth: 32767-byte chunks every 180 ms, 10 s for the setup and completion answers. */
+        public static final Settings BLUETOOTH = new Settings(CHUNK_BT, 180, 10_000);
+        /** Wi-Fi Direct (transport 1): 61608-byte chunks every 20 ms, 30 s (re/WIFI-DIRECT.md §5). */
+        public static final Settings WIFI = new Settings(CHUNK_WIFI, 20, 30_000);
+    }
+    public Saft with(Settings s) { chunk = s.chunk; pacingMs = s.pacingMs; setupTimeoutMs = s.answerTimeoutMs; completeTimeoutMs = s.answerTimeoutMs; return this; }
 
     // ------------------------------------------------------------------ codec
     public static byte[] setupReq(int transId, String name, String path, long size, String peerId, String containerId, long accId) {

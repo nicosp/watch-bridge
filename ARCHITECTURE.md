@@ -106,6 +106,11 @@ switch is off, and then Samsung's library in the isolated process.
    reassembles them).
 3. The complete message goes to `WatchService`. File transfer goes to
    `SaftHub`; everything else to `WatchRouter.route(profile, payload)`.
+   During a big file transfer, with Wi-Fi Direct turned on, a second
+   `SapConnection` runs over TCP with only the file services; its messages take
+   the same path and are answered on that link. `SaftHub` sends files on the most
+   preferred `WatchLink` (`BluetoothLink`, `WifiDirectLink`): see
+   [re/WIFI-DIRECT.md §9](re/WIFI-DIRECT.md).
 4. The router parses it with the service's codec (`services/<name>/`) and
    calls `WatchActions`, which does the Android work: answer a call, send an
    SMS, write to Health Connect. Replies go back through the router's

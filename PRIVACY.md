@@ -21,6 +21,7 @@ project's maintainers unless you send it yourself.
 | Cycle tracking (beta, off by default) | Periods for the watch's Women's Health | Health Connect, and the watch |
 | ECG and blood pressure (off by default, behind their own terms) | Recordings, readings, calibration; date of birth and wrist for the terms | Stored in the app; the date of birth also to the watch (its apps check the age); Health Connect only if you turn that on; files only when you export them |
 | Camera (camera remote only) | Pictures taken from the watch | The phone's gallery; a thumbnail to the watch |
+| Nearby Wi-Fi devices (Wi-Fi Direct, off by default) | Finding and connecting to your watch directly over Wi-Fi during a big transfer; nothing else is looked at, and no location is worked out from it | Nowhere: the connection goes only to the watch |
 
 The watch's own apps also reach the internet through the phone while connected
 (web proxy). Watch Bridge forwards those connections to the servers the watch

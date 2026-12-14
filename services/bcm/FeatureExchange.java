@@ -26,8 +26,8 @@ public final class FeatureExchange {
     public static final int GEN_PLATFORM_NAME = 1, GEN_PLATFORM_VERSION = 2, GEN_MANUFACTURER = 3, GEN_PDU_VERSION = 4, GEN_NETWORK_TYPES = 5;
     // MAIN_BLUETOOTH subs
     public static final int BT_VERSION = 1, BT_MAC = 2, BT_COD = 4, BT_SUPPORTED_SERVICES = 5, BT_RANDOM_LE = 6, BT_RSSI = 7;
-    // MAIN_WIFIP2P subs
-    public static final int P2P_MAC = 2, P2P_CONNECT = 17;
+    // MAIN_WIFIP2P subs (re/WIFI-DIRECT.md §1)
+    public static final int P2P_MAC = 2, P2P_IP = 3, P2P_CONNECT = 17, P2P_DISCONNECT = 18, P2P_CANCEL = 19, P2P_IP_ASSIGNED = 20;
 
     public static final class Record {
         public final int main, sub, type; public final byte[] data;
@@ -47,6 +47,58 @@ public final class FeatureExchange {
     public static final class PhoneInfo {
         public String platformVersion = "0", manufacturer = "", btAddress = "";
         public int btVersion = 5;
+        /** Answer the watch's Wi-Fi Direct request with "yes" (6/17/2) rather than "can't" (6/17/3). */
+        public boolean wifiDirect;
+        /** Whether nothing on the phone still uses the Wi-Fi Direct link: the answer to the watch's 6/18/1. */
+        public boolean wifiDirectIdle = true;
+    }
+
+    /** A Wi-Fi P2P record of ours (re/WIFI-DIRECT.md §1): connect 6/17/1, IP 6/3/1, disconnect 6/18/1, cancel 6/19/1. */
+    public static byte[] p2pRequest(int sub) { return record(MAIN_WIFIP2P, sub, TYPE_REQUEST, new byte[0]); }
+
+    /** The watch's Wi-Fi P2P records (re/WIFI-DIRECT.md §1) as events, after replies() has answered them. */
+    public interface P2pListener {
+        /** 6/2/2: the watch's Wi-Fi Direct MAC, the address to connect to. */
+        default void watchMac(String mac) {}
+        /** 6/20/4 or 6/3/2: the watch's Wi-Fi Direct IP; it listens there on TCP. */
+        default void watchIp(String ip) {}
+        /** 6/17/1, answered "yes": the watch wants the link (to send pictures). */
+        default void watchWantsLink() {}
+        /** 6/17/2 or 6/17/3: the watch's answer to our connect request. */
+        default void connectAnswered(boolean accepted) {}
+        /** 6/18/1, answered "yes": the watch is done with the link. */
+        default void watchEndsLink() {}
+    }
+
+    /** Tell the listener what the watch's Wi-Fi P2P records in this payload mean. */
+    public static void dispatchP2p(List<Record> in, PhoneInfo me, P2pListener l) {
+        for (Record r : in) {
+            if (r.main != MAIN_WIFIP2P) continue;
+            switch (r.sub) {
+                case P2P_MAC:
+                    if (r.type == TYPE_RESPONSE && r.data.length > 0) l.watchMac(r.text().trim());
+                    break;
+                case P2P_IP:
+                case P2P_IP_ASSIGNED:
+                    if ((r.type == TYPE_RESPONSE || r.type == TYPE_NOTIFICATION) && r.data.length > 0) l.watchIp(r.text().trim());
+                    break;
+                case P2P_CONNECT:
+                    if (r.type == TYPE_REQUEST) { if (me.wifiDirect) l.watchWantsLink(); }
+                    else if (r.type == TYPE_RESPONSE || r.type == TYPE_RESPONSE_ERROR) l.connectAnswered(r.type == TYPE_RESPONSE);
+                    break;
+                case P2P_DISCONNECT:
+                    if (r.type == TYPE_REQUEST && me.wifiDirectIdle) l.watchEndsLink();
+                    break;
+                default:
+                    break;
+            }
+        }
+    }
+
+    /** The watch's Wi-Fi P2P record of this sub-command and type in a payload, or null. */
+    public static Record p2p(List<Record> in, int sub, int type) {
+        for (Record r : in) if (r.main == MAIN_WIFIP2P && r.sub == sub && r.type == type) return r;
+        return null;
     }
 
     static byte[] record(int main, int sub, int type, byte[] data) {
@@ -112,11 +164,13 @@ public final class FeatureExchange {
             case BT_SUPPORTED_SERVICES: return record(MAIN_BLUETOOTH, r.sub, TYPE_RESPONSE, new byte[]{ 7 });   // BLE autoconnect, auto-lock, power save; no random LE address
             default: return null;
         }
-        // The watch asks for Wi-Fi Direct before sending a picture or file when its Wi-Fi is on.
-        // Watch Bridge has none: answer "can't", as Samsung does without the watch's P2P address
-        // (WifiP2pHandler.onConnectRequested). Unanswered, the watch waits 60 s before using
-        // Bluetooth; on the error it switches Wi-Fi Direct off (weconn mod_p2p, FINDINGS §74).
-        if (r.main == MAIN_WIFIP2P && r.sub == P2P_CONNECT) return record(MAIN_WIFIP2P, r.sub, TYPE_RESPONSE_ERROR, new byte[0]);
+        // The watch asks for Wi-Fi Direct before sending pictures (re/WIFI-DIRECT.md §3). "Yes" only
+        // when the phone can do it now; otherwise "can't", as Samsung does without the watch's P2P
+        // address (WifiP2pHandler.onConnectRequested). Unanswered, the watch waits 60 s before using
+        // Bluetooth; on the error it switches Wi-Fi Direct off at once (weconn mod_p2p, FINDINGS §74).
+        if (r.main == MAIN_WIFIP2P && r.sub == P2P_CONNECT) return record(MAIN_WIFIP2P, r.sub, me.wifiDirect ? TYPE_RESPONSE : TYPE_RESPONSE_ERROR, new byte[0]);
+        // The watch wants to tear the link down: yes unless a transfer of ours still uses it (WPH:283-291).
+        if (r.main == MAIN_WIFIP2P && r.sub == P2P_DISCONNECT) return record(MAIN_WIFIP2P, r.sub, me.wifiDirectIdle ? TYPE_RESPONSE : TYPE_RESPONSE_ERROR, new byte[0]);
         return null;
     }
 

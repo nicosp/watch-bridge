@@ -647,6 +647,8 @@ public class SapConnection {
         }
     }
     private volatile long discoveredAtMs;
+    /** Wait until the watch has told us its services (capability discovery). */
+    public boolean awaitDiscovery(long timeoutMs) throws InterruptedException { return discovered.await(timeoutMs, TimeUnit.MILLISECONDS); }
     private Session openServiceOnce(SapService svc, long timeoutMs) throws Exception {
         Session have = activeSession(svc, -1);
         if (have != null) return have;

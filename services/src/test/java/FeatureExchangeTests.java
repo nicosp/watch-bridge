@@ -29,6 +29,40 @@ public class FeatureExchangeTests extends Checks {
             && new Record(1, 3, 2, "samsung".getBytes()).toString().equals("1/3/2 73616d73756e67"));
         ok("Wi-Fi Direct connect request -> error response, so the watch uses Bluetooth at once",
             hex(FeatureExchange.replies(FeatureExchange.parse(h("04061101")), me)).equals("04061103"));
+        me.wifiDirect = true;
+        ok("Wi-Fi Direct connect request -> accepted when the phone can",
+            hex(FeatureExchange.replies(FeatureExchange.parse(h("04061101")), me)).equals("04061102"));
+        ok("watch's disconnect request -> yes when idle, no while in use",
+            hex(FeatureExchange.replies(FeatureExchange.parse(h("04061201")), me)).equals("04061202")
+            && hex(FeatureExchange.replies(FeatureExchange.parse(h("04061201")), withBusy(me))).equals("04061203"));
+        me.wifiDirect = false;
+        List<Record> ip = FeatureExchange.parse(h("0e06140431302e302e302e313233"));   // 6/20/4 "10.0.0.123"
+        ok("watch's IP notice found by sub and type", "10.0.0.123".equals(FeatureExchange.p2p(ip, FeatureExchange.P2P_IP_ASSIGNED, 4).text())
+            && FeatureExchange.p2p(ip, FeatureExchange.P2P_IP, 2) == null);
+        ok("our requests: connect, IP, disconnect, cancel", hex(FeatureExchange.p2pRequest(17)).equals("04061101")
+            && hex(FeatureExchange.p2pRequest(3)).equals("04060301") && hex(FeatureExchange.p2pRequest(18)).equals("04061201")
+            && hex(FeatureExchange.p2pRequest(19)).equals("04061301"));
+        {
+            List<String> ev = new java.util.ArrayList<>();
+            FeatureExchange.P2pListener l = new FeatureExchange.P2pListener() {
+                @Override public void watchMac(String m) { ev.add("mac " + m); }
+                @Override public void watchIp(String i) { ev.add("ip " + i); }
+                @Override public void watchWantsLink() { ev.add("wants"); }
+                @Override public void connectAnswered(boolean a) { ev.add("answer " + a); }
+                @Override public void watchEndsLink() { ev.add("ends"); }
+            };
+            FeatureExchange.PhoneInfo yes = new FeatureExchange.PhoneInfo(); yes.wifiDirect = true;
+            // 6/2/2 "02:00:00:00:00:aa", 6/17/1, 6/20/4 "10.0.0.123", 6/17/3, 6/18/1
+            FeatureExchange.dispatchP2p(FeatureExchange.parse(h("15060202" + "30323a30303a30303a30303a30303a6161" + "04061101" + "0e06140431302e302e302e313233" + "04061103" + "04061201")), yes, l);
+            ok("Wi-Fi P2P records become events", ev.equals(List.of("mac 02:00:00:00:00:aa", "wants", "ip 10.0.0.123", "answer false", "ends")));
+            ev.clear();
+            FeatureExchange.dispatchP2p(FeatureExchange.parse(h("04061101" + "04061201")), withBusy(me), l);
+            ok("no link wanted when we said no; no end while we use it", ev.isEmpty());
+        }
         ok("nothing to answer -> null", FeatureExchange.replies(FeatureExchange.parse(h("0502010206")), me) == null);
+    }
+
+    private static FeatureExchange.PhoneInfo withBusy(FeatureExchange.PhoneInfo me) {
+        FeatureExchange.PhoneInfo b = new FeatureExchange.PhoneInfo(); b.wifiDirectIdle = false; return b;
     }
 }

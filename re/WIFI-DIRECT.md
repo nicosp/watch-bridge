@@ -181,6 +181,34 @@ All of it can be done with public Android API, INFERRED unless stated:
   gives it a fixed placeholder). The watch uses it only for cancel and disconnect, not to accept the
   connection, so it should not matter. To be checked.
 
+## 9. Watch Bridge's implementation (not yet tried with a watch)
+
+Off by default: Settings, Files, "Use Wi-Fi Direct for big transfers", which asks for the
+nearby-devices permission (`NEARBY_WIFI_DEVICES`, declared `neverForLocation`).
+
+- **When it says yes.** Watch Bridge answers the watch's `6/17/1` with `6/17/2` only when the
+  setting is on, the phone has Wi-Fi Direct, the permission is granted, the phone's Wi-Fi is on and
+  the watch has sent its Wi-Fi Direct MAC (`6/2/2`, asked in the opening requests). Otherwise
+  `6/17/3`, and the watch uses Bluetooth at once.
+- **Only around a transfer.** Nothing runs between transfers: no discovery, no group, no socket.
+  The phone opens no port (the watch listens; the phone is the TCP client). The link is set up
+  when the watch asks (`6/17/1`) or when the phone is about to send photos or music of 2 MB or
+  more, and torn down (`6/18/1`, close the socket, `removeGroup`, stop discovery) when the phone's
+  batch is done, when the watch sends `6/18/1`, when the Bluetooth link drops, when the group or
+  the TCP link fails, and after 30 to 60 s with no transfer running. The setup gives up after 40 s
+  (Samsung's limit) and the batch goes over Bluetooth.
+- **One transfer path.** The TCP link is a second `SapConnection` with only the file services
+  (`/system/filetransfer`, the gallery's two and music transfer), logged in with WSM like the
+  Bluetooth one. Messages on it go through the same handlers as on Bluetooth and are answered on
+  the link they came on. `SaftHub` keeps one pair of SAFT engines per link (`WatchLink`:
+  `BluetoothLink`, `WifiDirectLink`, each with its SAFT settings: §5) and sends on the most
+  preferred link that offers the service.
+- Classes: `WifiDirect` (when, setup and teardown), `WifiP2pGroup` (Android's `WifiP2pManager`),
+  `WifiDirectLink` (TCP to port 8230 and SAP on it), `FeatureExchange.P2pListener` (the watch's
+  `6/x` records as events).
+- **Not done:** the phone's own MAC in `6/2/2` (Android doesn't give it to apps; the watch's
+  `6/2/1` stays unanswered, as before), `6/19/1` cancel.
+
 ## Open questions
 
 1. Does the watch use Wi-Fi Direct with its Wi-Fi off or in "Auto" mode, and does its Wi-Fi

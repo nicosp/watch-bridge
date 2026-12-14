@@ -693,6 +693,9 @@
     <string name="feature_detail_gallery_receiver">Saved in Pictures/Watch</string>
     <string name="feature_detail_gallery_transfer">Choose photos on the main screen</string>
     <string name="feature_detail_musictransfer">Choose songs on the main screen</string>
+    <string name="settings_wifi_direct">Use Wi-Fi Direct for big transfers</string>
+    <string name="settings_wifi_direct_detail">Faster for pictures from the watch and for photos and music of 2 MB or more. Used only while the phone\'s Wi-Fi is on, and only during a transfer</string>
+    <string name="settings_wifi_direct_denied">Wi-Fi Direct needs permission to find nearby devices</string>
     <string name="ecg_row_detail">%1$s · %2$d bpm</string>
     <string name="bp_row_detail">%1$d/%2$d mmHg · %3$d bpm</string>
     <string name="bp_row_detail_no_pulse">%1$d/%2$d mmHg</string>

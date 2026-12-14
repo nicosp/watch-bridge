@@ -27,8 +27,12 @@ import android.os.SystemClock;
 import android.util.Log;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -266,18 +270,25 @@ public class WatchService extends Service {
     }
 
     private SapConnection newConnection(String watchAddr) {
-        String phoneAddr = BluetoothAdapter.getDefaultAdapter().getAddress();
         // The ECG service is advertised only while ECG is on (after consent): with it off the watch's
         // ECG app sees no phone app, as without Samsung Health Monitor (services/ecg/ECG.md).
         List<SapService> services = new ArrayList<>(SapService.defaults());
         if (!EcgConsent.active(this)) services.removeIf(sv -> sv.profile.equals(EcgProtocol.PROFILE));
         if (!BpConsent.active(this)) services.removeIf(sv -> sv.profile.equals(BpProtocol.PROFILE));   // likewise (services/bp/BP.md)
-        SapConnection c = new SapConnection(watchAddr, phoneAddr, services);
-        c.setManufacturer(Compat.hostVendor(this));                     // the same vendor as the host manager's (null: this phone's)
+        SapConnection c = sapConnection(watchAddr, services, cause -> { ExtraChecks.down(WatchService.this, cause); WatchService.this.onDisconnected(watchAddr); });
         if (Compat.frameCapture(this)) c.setFrameTap(FrameRecorder.start(this));   // before the first byte (handshake + auth)
-        c.setMessageTap(Diag::message);                                 // health check: counts and errors per feature, no contents
         c.setGated(CaptureConfig.FORCE_AUTH_MODE, CaptureConfig.PEER_VERSION_OFFSET, CaptureConfig.PEER_AUTHMODE_OFFSET);
         c.setLengthSizeOverride(CaptureConfig.LENGTH_SIZE_OVERRIDE);
+        return c;
+    }
+
+    /** A SAP connection to the watch with these services, on any link: what comes in is routed the
+     *  same way whichever link it arrived on, and replies go back on that link. */
+    private SapConnection sapConnection(String watchAddr, List<SapService> services, Consumer<Exception> onDown) {
+        String phoneAddr = BluetoothAdapter.getDefaultAdapter().getAddress();
+        SapConnection c = new SapConnection(watchAddr, phoneAddr, services);
+        c.setManufacturer(Compat.hostVendor(this));                     // the same vendor as the host manager's (null: this phone's)
+        c.setMessageTap(Diag::message);                                 // health check: counts and errors per feature, no contents
         c.setListener(new SapConnection.Listener() {
             @Override public void onServiceConnected(SapService svc, SapConnection.Session s) {
                 Log.i(TAG, "watch connected service " + svc.profile + " (session " + s.sessionId + ", ch " + s.channelId + ")");
@@ -288,7 +299,7 @@ public class WatchService extends Service {
                 });
             }
             @Override public void onData(SapService svc, SapConnection.Session s, byte[] payload) {
-                if (svc.profile.equals("/system/filetransfer")) { SaftHub.onData(svc, payload); return; }   // SAFT engines, not the router
+                if (svc.profile.equals("/system/filetransfer")) { SaftHub.onData(c, svc, payload); return; }   // SAFT engines, not the router
                 if (svc.profile.equals(FeatureExchange.PROFILE)) { onFeatureExchange(c, svc, payload); return; }
                 logFromWatch(svc.profile, payload);
                 if (!Features.enabled(WatchService.this, svc.profile)) { Log.d(TAG, "feature off, dropped " + svc.profile); return; }
@@ -300,10 +311,10 @@ public class WatchService extends Service {
                     catch (Exception | StackOverflowError e) { Log.w(TAG, "routing " + svc.profile + ": " + e); Diag.error(svc.profile, "routing: " + e); }
                 });
             }
-            @Override public void onDisconnected(Exception cause) { ExtraChecks.down(WatchService.this, cause); WatchService.this.onDisconnected(watchAddr); }
+            @Override public void onDisconnected(Exception cause) { onDown.accept(cause); }
             @Override public void onServiceDisconnected(SapService svc, SapConnection.Session s) {
                 Log.i(TAG, "watch closed " + svc.profile);
-                if (svc.profile.equals("/system/filetransfer")) SaftHub.onServiceClosed(svc);
+                if (svc.profile.equals("/system/filetransfer")) SaftHub.onServiceClosed(c, svc);
                 if (svc.profile.equals(WatchRouter.P_CONTACTS)) ContactsBridge.closed();
             }
         });
@@ -315,32 +326,7 @@ public class WatchService extends Service {
         String phoneAddr = BluetoothAdapter.getDefaultAdapter().getAddress();
         wsmUsed = null;
         c.exchangePeerDescription();
-        if (c.needsAuth()) {
-            int v = c.authProtocolVersion();
-            // Every login is fresh, as Samsung's phone does (SASecurityClientFsm sends its commitment on
-            // every connection and never resumes from a stored key; a real Watch3 never starts a
-            // re-authentication). So either implementation can serve any connection: the switch
-            // applies at the next one. Keys stored by older versions are not needed: delete them.
-            WatchStore.forgetSessionKey(this, watchAddr);
-            boolean useJava = Compat.wsmJava(this) && v >= 2;
-            if (!useJava && !SamsungWsm.available(this)) {               // not added yet, or a build without it (Play)
-                libraryMissing = true;
-                try { c.close(); } catch (Exception ignored) {}
-                throw new IOException("the watch needs Samsung's security library, which hasn't been added");
-            }
-            libraryMissing = false;
-            String remoteId = c.wsmRemoteIdentity();                    // watch peer id (v>=770), as Samsung
-            String localId = c.wsmLocalIdentity();                                          // our peer id (v>=770), as Samsung
-            Log.i(TAG, "WSM identities: remote=" + remoteId + " local=" + localId + (useJava ? " (open-source WSM)" : ""));
-            // Samsung's library (SamsungWsm) runs in an isolated process for this connection
-            // (secure/WsmService); c.close() at disconnect releases it. JavaWsmCrypto runs in-process.
-            WsmCrypto crypto = useJava
-                ? new JavaWsmCrypto(remoteId, localId, null)
-                : SamsungWsm.crypto(this, remoteId, localId, v);
-            try { c.authenticate(crypto); }
-            catch (Exception e) { crypto.close(); throw e; }
-            wsmUsed = "v" + c.authProtocolVersion() + " " + (useJava ? "open-source" : "Samsung's library");
-        }
+        if (c.needsAuth()) wsmUsed = login(c, watchAddr);
         boolean setup = watchAddr.equalsIgnoreCase(WatchStore.newWatchAddress(this));            // only the watch the user chose to set up
         hmSession = new HostManagerSession(watchAddr, new AndroidHost(this, phoneAddr), setup, Compat.oobeAllowUnknownLock(this));
         if (setup) { Log.i(TAG, "connecting " + watchAddr + " in NEW-WATCH SETUP mode"); scheduleOobeIconTimeout(); }
@@ -376,7 +362,7 @@ public class WatchService extends Service {
         c.start();
         conn = c;
         NotificationForwarder.onConnected();                           // nothing is sent before the watch's INIT
-        SaftHub.onConnected(c);
+        SaftHub.linkUp(new BluetoothLink(c));
         notificationCh = new ServiceChannel(c, service(CaptureConfig.NOTIFICATION_PROFILE_ID), CaptureConfig.NOTIFICATION_CHANNEL_ID);
         callCh         = new ServiceChannel(c, service(CaptureConfig.CALL_PROFILE_ID), SaCallCodec.CHANNEL_ID);
         fmpCh          = new ServiceChannel(c, service(CaptureConfig.FINDPHONE_PROFILE_ID), FmpCodec.CHANNEL_ID);
@@ -394,6 +380,34 @@ public class WatchService extends Service {
         healthCh       = new ServiceChannel(c, service("/system/watch_pedometer"), 999);
         ReminderBridge.onConnected(this, new ServiceChannel(c, service(ReminderBridge.PROFILE), 103));   // the phone opens reminders (REMINDER.md)
         pushes.start(weatherCh, healthCh, Features.available(this, Features.HEALTH));
+    }
+
+    /** WSM login on a link (Bluetooth, or Wi-Fi Direct for files): what it used, for the report. */
+    private String login(SapConnection c, String watchAddr) throws Exception {
+        int v = c.authProtocolVersion();
+        // Every login is fresh, as Samsung's phone does (SASecurityClientFsm sends its commitment on
+        // every connection and never resumes from a stored key; a real Watch3 never starts a
+        // re-authentication). So either implementation can serve any connection: the switch
+        // applies at the next one. Keys stored by older versions are not needed: delete them.
+        WatchStore.forgetSessionKey(this, watchAddr);
+        boolean useJava = Compat.wsmJava(this) && v >= 2;
+        if (!useJava && !SamsungWsm.available(this)) {               // not added yet, or a build without it (Play)
+            libraryMissing = true;
+            try { c.close(); } catch (Exception ignored) {}
+            throw new IOException("the watch needs Samsung's security library, which hasn't been added");
+        }
+        libraryMissing = false;
+        String remoteId = c.wsmRemoteIdentity();                    // watch peer id (v>=770), as Samsung
+        String localId = c.wsmLocalIdentity();                                          // our peer id (v>=770), as Samsung
+        Log.i(TAG, "WSM identities: remote=" + remoteId + " local=" + localId + (useJava ? " (open-source WSM)" : ""));
+        // Samsung's library (SamsungWsm) runs in an isolated process for this connection
+        // (secure/WsmService); c.close() at disconnect releases it. JavaWsmCrypto runs in-process.
+        WsmCrypto crypto = useJava
+            ? new JavaWsmCrypto(remoteId, localId, null)
+            : SamsungWsm.crypto(this, remoteId, localId, v);
+        try { c.authenticate(crypto); }
+        catch (Exception e) { crypto.close(); throw e; }
+        return "v" + c.authProtocolVersion() + " " + (useJava ? "open-source" : "Samsung's library");
     }
 
     private final ExecutorService router = Executors.newSingleThreadExecutor();
@@ -428,10 +442,50 @@ public class WatchService extends Service {
         me.platformVersion = String.valueOf(Build.VERSION.SDK_INT);
         String vendor = Compat.hostVendor(this);
         me.manufacturer = vendor != null ? vendor : Build.MANUFACTURER;   // the same vendor as the host manager's
+        WifiDirect wd = wifiDirect();
+        me.wifiDirect = wd.available();
+        me.wifiDirectIdle = wd.idle();
         byte[] rep = FeatureExchange.replies(in, me);
-        if (rep == null) return;
-        try { c.send(svc, svc.channelId, rep, false); Log.i(TAG, "feature exchange: answered " + FeatureExchange.parse(rep)); }
-        catch (Exception e) { Log.w(TAG, "feature exchange answer: " + e); }
+        if (rep != null) {
+            try { c.send(svc, svc.channelId, rep, false); Log.i(TAG, "feature exchange: answered " + FeatureExchange.parse(rep)); }
+            catch (Exception e) { Log.w(TAG, "feature exchange answer: " + e); }
+        }
+        FeatureExchange.dispatchP2p(in, me, wd);
+    }
+
+    // ---- Wi-Fi Direct for file transfers (re/WIFI-DIRECT.md): a second SAP link, only around a transfer
+    private WifiDirect wifiDirect;
+    synchronized WifiDirect wifiDirect() {
+        if (wifiDirect == null) wifiDirect = new WifiDirect(this, new WifiDirect.Control() {
+            @Override public boolean sendRecord(byte[] record) {
+                SapConnection c = conn; SapService svc = c == null ? null : c.service(FeatureExchange.PROFILE);
+                if (svc == null) return false;
+                try { c.send(svc, svc.channelId, record, false); Log.i(TAG, "feature exchange: sent " + FeatureExchange.parse(record)); return true; }
+                catch (Exception e) { Log.w(TAG, "feature exchange: " + e); return false; }
+            }
+            @Override public WifiDirectLink.SapOpener sapOpener() { return WatchService.this::openFileLink; }
+        });
+        return wifiDirect;
+    }
+    static WifiDirect wifiDirectOrNull() { WatchService w = sInstance; return w == null ? null : w.wifiDirect(); }
+
+    /** The services a file link offers: file transfer and the apps that send files, nothing else. */
+    private static final Set<String> FILE_LINK_PROFILES = new HashSet<>(Arrays.asList(
+        "/system/filetransfer", WatchRouter.P_GALLERY_TX, WatchRouter.P_GALLERY_RX, WatchRouter.P_MUSIC));
+
+    /** SAP on a new stream pair to the connected watch, for files: the phone speaks first. */
+    private SapConnection openFileLink(InputStream in, OutputStream out, Runnable onLost) throws Exception {
+        String watchAddr = connectedAddr;
+        if (watchAddr == null) throw new IOException("the watch is not connected");
+        List<SapService> services = new ArrayList<>();
+        for (SapService sv : SapService.defaults()) if (FILE_LINK_PROFILES.contains(sv.profile)) services.add(sv);
+        SapConnection c = sapConnection(watchAddr, services, cause -> onLost.run());
+        c.attachStreams(in, out, true);
+        c.exchangePeerDescription();
+        if (c.needsAuth()) login(c, watchAddr);
+        c.start();
+        if (!c.awaitDiscovery(15_000)) { c.close(); throw new IOException("no service discovery on the file link"); }
+        return c;
     }
 
     private static SapService service(String profile) {
@@ -445,7 +499,8 @@ public class WatchService extends Service {
         Diag.save(this);
         LocationBridge.stopAll(this);                                  // as Samsung: link lost -> stop tracking
         NotificationForwarder.onDisconnected();
-        SaftHub.linkLost();
+        SaftHub.allDown();
+        wifiDirect().watchDisconnected();
         CameraBridge.linkLost();                                       // as Samsung: SAP lost -> close the camera
         ContactsBridge.disconnected();
         SmsHistory.disconnected();

@@ -57,6 +57,7 @@ final class MediaPush {
             catch (Exception e) { Log.w(TAG, "send: " + e); Notify.post(ctx, ctx.getString(R.string.media_failed), String.valueOf(e.getMessage())); }
             finally {
                 running = false;
+                releaseFastLink();
                 Transfers.end(ctx.getApplicationContext(), true);
                 File[] left = new File(ctx.getCacheDir(), "push").listFiles();       // temp copies, also after errors
                 if (left != null) for (File f : left) f.delete();
@@ -89,6 +90,8 @@ final class MediaPush {
         List<String> dup;
         if (!dupCheck) dup = Collections.emptyList();
         else try { dup = duplicates.get(15, TimeUnit.SECONDS); } catch (Exception e) { dup = Collections.emptyList(); Log.i(TAG, "no duplicate list from the watch; sending all"); }
+        long total = 0; for (Item i : items) if (!dup.contains(i.filename)) total += i.file.length();
+        if (total >= WifiDirect.MIN_BATCH_BYTES) acquireFastLink();          // files then go over it (SaftHub's preferred link)
         int ok = 0, fail = 0, skipped = 0, index = 0;
         for (Item i : items) {
             index++;
@@ -117,10 +120,19 @@ final class MediaPush {
             try { ended.get(5, TimeUnit.SECONDS); } catch (Exception ignored) {}
         } else if (fail == 0 && cancelReason == null) ch.send(MusicTransferCodec.sendStopInd(ok));
         for (Item i : items) i.file.delete();
+        releaseFastLink();
         Transfers.end(ctx, true);
         Notify.post(ctx, ctx.getString(gallery ? R.string.media_photos_sent : R.string.media_music_sent), ctx.getString(R.string.media_result, ok)
             + (skipped > 0 ? ctx.getString(R.string.media_result_skipped, skipped) : "") + (fail > 0 ? ctx.getString(R.string.media_result_failed, fail) : ""));
     }
+
+    /** A faster link for a big batch (Wi-Fi Direct, when the user turned it on and it can be used). */
+    private static volatile WifiDirect fastLink;
+    private static void acquireFastLink() {
+        WifiDirect wd = WatchService.wifiDirectOrNull();
+        if (wd != null && wd.acquire()) fastLink = wd;
+    }
+    private static void releaseFastLink() { WifiDirect wd = fastLink; fastLink = null; if (wd != null) wd.release(); }
 
     /** Copy, then resize as Samsung: long side 720 when both sides > 730; panorama short side 360; GIF untouched; EXIF kept. */
     private static Item photo(Context ctx, Uri u, File dir, Set<String> names) throws Exception {
