@@ -17,10 +17,22 @@ public final class AlarmCodec {
         A_DISMISS = "dismiss-alarm", A_SNOOZE_SMART = "snooze-smart", A_DISMISS_SMART = "dismiss-smart";
     private AlarmCodec() {}
 
+    /** Samsung Clock's snooze counts: snzRepeat is an index into this (ALARM.md). */
+    public static final int[] SNOOZE_COUNTS = { 1, 2, 3, 5, 10 };
+
     /** A ringing alarm as the watch expects it (14 keys, Samsung field order). */
     public static final class Ringing {
         public int id; public String name; public int hhmm; public boolean snoozeAllowed = true;
-        public long alertTimeMs, nowMs; public int snzDurationIdx = 1, snzRepeatIdx = 2, snzCount;
+        public long alertTimeMs, nowMs; public int snzDurationIdx = 1, snzRepeatIdx = 2;
+        /** Sent as snzCount: the snoozes LEFT. The Watch3's alert app shows Snooze only when snz is 1
+         *  and snzCount > 0 (AlarmMobileAlertApp::_initAlarmValue; ALARM.md); -1 = all of them. */
+        public int snoozesLeft = -1;
+    }
+    /** snzCount for the watch: 0 without snooze, else the snoozes left (all of snzRepeat's by default). */
+    static int snzCount(Ringing r) {
+        if (!r.snoozeAllowed) return 0;
+        if (r.snoozesLeft >= 0) return r.snoozesLeft;
+        return SNOOZE_COUNTS[Math.max(0, Math.min(SNOOZE_COUNTS.length - 1, r.snzRepeatIdx))];
     }
 
     public static byte[] notificationResponse() {
@@ -31,7 +43,7 @@ public final class AlarmCodec {
         if (r.name != null) b.append(",\"alarmName\":").append(quote(r.name));
         b.append(",\"alarmTime\":").append(r.hhmm).append(",\"active\":1,\"snz\":").append(r.snoozeAllowed ? 1 : 0)
          .append(",\"alertTime\":").append(r.alertTimeMs).append(",\"snzDuration\":").append(r.snzDurationIdx)
-         .append(",\"snzRepeat\":").append(r.snzRepeatIdx).append(",\"snzCount\":").append(r.snzCount)
+         .append(",\"snzRepeat\":").append(r.snzRepeatIdx).append(",\"snzCount\":").append(snzCount(r))
          .append(",\"currentTime\":").append(r.nowMs).append(",\"alarmSoundType\":0,\"unlimitedSnooze\":")
          .append(r.snoozeAllowed ? -1 : -1).append('}');
         return u(b.toString());

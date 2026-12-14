@@ -43,11 +43,15 @@ public class AlarmTests extends Checks {
         // 2.3: alert on, spec example (ALARM.md:101-104), alarmSoundType 0 per ALARM.md:260
         AlarmCodec.Ringing r = new AlarmCodec.Ringing();
         r.id = 12; r.name = "Wake up"; r.hhmm = 730; r.snoozeAllowed = true; r.alertTimeMs = 1763795400000L; r.nowMs = 1763795401234L;
-        r.snzDurationIdx = 1; r.snzRepeatIdx = 2; r.snzCount = 0;
+        r.snzDurationIdx = 1; r.snzRepeatIdx = 2;
         String on = s(AlarmCodec.alertOn(r));
-        ok("alert-ind on exact (ALARM.md:102-104, sound 0)", on.equals("{\"msgId\":\"alarm-alert-ind\",\"value\":\"on\",\"id\":12,\"alarmName\":\"Wake up\",\"alarmTime\":730,"
-            + "\"active\":1,\"snz\":1,\"alertTime\":1763795400000,\"snzDuration\":1,\"snzRepeat\":2,\"snzCount\":0,"
+        ok("alert-ind on exact (ALARM.md:102-104, sound 0; snzCount = snoozes left)", on.equals("{\"msgId\":\"alarm-alert-ind\",\"value\":\"on\",\"id\":12,\"alarmName\":\"Wake up\",\"alarmTime\":730,"
+            + "\"active\":1,\"snz\":1,\"alertTime\":1763795400000,\"snzDuration\":1,\"snzRepeat\":2,\"snzCount\":3,"
             + "\"currentTime\":1763795401234,\"alarmSoundType\":0,\"unlimitedSnooze\":-1}"));
+        AlarmCodec.Ringing last = new AlarmCodec.Ringing(); last.snoozesLeft = 1;
+        ok("snoozes left is sent as snzCount", s(AlarmCodec.alertOn(last)).contains("\"snzCount\":1,"));
+        AlarmCodec.Ringing ten = new AlarmCodec.Ringing(); ten.snzRepeatIdx = 4;
+        ok("default snoozes left follow snzRepeat (index 4 -> 10)", s(AlarmCodec.alertOn(ten)).contains("\"snzCount\":10,"));
         JSONObject jo = j(u(on));
         ok("alert-ind on parses, 14 keys (ALARM.md:286)", jo != null && jo.length() == 14);
         ok("alert-ind on Samsung field order (Json:274-290)", inOrder(on, "msgId", "value", "id", "alarmName", "alarmTime", "active", "snz",
@@ -64,6 +68,7 @@ public class AlarmTests extends Checks {
         AlarmCodec.Ringing noSnz = new AlarmCodec.Ringing(); noSnz.id = 4; noSnz.name = "x"; noSnz.snoozeAllowed = false;
         JSONObject ns = j(AlarmCodec.alertOn(noSnz));
         ok("snooze off: snz 0, unlimitedSnooze -1 (ALARM.md:123)", ns != null && ns.optInt("snz") == 0 && ns.optInt("unlimitedSnooze") == -1);
+        ok("snooze off: snzCount 0 (the watch hides Snooze)", ns != null && ns.optInt("snzCount", 99) == 0);
 
         AlarmCodec.Ringing weird = new AlarmCodec.Ringing();
         weird.id = Integer.MIN_VALUE; weird.alertTimeMs = Long.MAX_VALUE; weird.nowMs = Long.MIN_VALUE;

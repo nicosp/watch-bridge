@@ -1231,3 +1231,17 @@ the user saw:
   Watch Bridge now holds a wake lock for at most 30 s (released on reconnecting), which covers
   the first attempt and the retries after 3 and 6 s (a failed attempt takes about 5 s); later
   retries happen when the phone next wakes.
+- **Phone alarms from the Xiaomi Clock** (0.0.7 and 0.0.8, 2026-12-14). On 0.0.7 a report logged
+  how the Xiaomi Clock (`com.android.deskclock`) posts its notifications: the ringing alarm has
+  no category, so `AlarmMirror` ignored it and the watch never rang. Its rule is now package,
+  channel `channel_id_deskclock_alarm` and a full-screen intent, and every known clock app has
+  a rule of its own (services/alarm/ALARM.md, which also has Samsung Clock and the ColorOS
+  Clock, read from their APKs). On 0.0.8 a Xiaomi Clock alarm showed on the watch, and
+  dismissing it on the watch stopped it on the phone. The watch offered no snooze, as with
+  Google Clock (§71), although the Clock has a Snooze button and Watch Bridge sends `snz` 1.
+- **Why the watch offered no snooze** (2026-12-14). The watch's log during an alarm (sdb) showed
+  its alert app read `snz = 1` and then had no snooze icon. Its code (firmware R850XXU1DWK2,
+  `alarm-mobile-alert-solis`, read with IDA) shows Snooze only when `snz` is set and `snzCount`
+  > 0: the watch reads `snzCount` as the snoozes left, where the Clock copy in Samsung's plugin
+  counts the snoozes done. Watch Bridge sent 0; it now sends the count `snzRepeat` stands for
+  (3). Not yet tried on the watch.
