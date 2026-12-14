@@ -88,7 +88,8 @@ types `"bluetooth nfc wifi"`, random LE `00`, its Wi-Fi P2P MAC as text, and RSS
 
 The watch sends `6/17/1` later in the connection, not in its first payload: before it sends a
 picture or file while its Wi-Fi is on. Unanswered, it waits 60 s before using Bluetooth; on
-`6/17/3` it switches Wi-Fi Direct off (FINDINGS §74).
+`6/17/3` it switches Wi-Fi Direct off (FINDINGS §74). All the Wi-Fi Direct records (main 6), and
+the SAP link over TCP that follows them, are in [re/WIFI-DIRECT.md](../../re/WIFI-DIRECT.md).
 
 ## Success
 

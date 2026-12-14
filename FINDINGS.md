@@ -1355,3 +1355,8 @@ cancelling the connection and switching Wi-Fi Direct off (`__p2p_cancel_connecti
 `__deactivate`, which also reports the Wi-Fi Direct bearer as off). VERIFIED in the firmware.
 Watch Bridge now answers `6/17/1` with `6/17/3`. INFERRED until tried on the watch: that the
 gallery then falls back to Bluetooth at once.
+
+The whole Wi-Fi Direct protocol, read the same day from both sides (Samsung's phone app and the
+Watch3 firmware), is in [re/WIFI-DIRECT.md](re/WIFI-DIRECT.md): the phone forms the group as owner,
+the watch listens on TCP port 8230 and the phone runs a second, complete SAP link over that
+socket, with SAFT unchanged apart from larger chunks.
