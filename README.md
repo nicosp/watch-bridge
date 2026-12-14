@@ -329,6 +329,12 @@ is enforced in `services/hostmanager/HostManagerSession.java` and covered by
 tests. First-time setup (OOBE) mode is only for a watch that is already reset;
 don't enable it for a watch that is set up and working.
 
+**Don't rely on Watch Bridge in an emergency.** The watch's SOS (pressing the
+Home key 3 times, fall detection) doesn't work: Watch Bridge tells the watch
+it is off ([SOS.md](services/hostmanager/SOS.md)). Android lets only the
+phone's own dialer call an emergency number such as 112, so dialling one on
+the watch opens it in the phone's dialer, where you press call.
+
 **Your data stays on the phone.** Health data (ECG recordings, blood-pressure
 readings, their consent and date of birth), diagnostics captures, crash logs, the WSM session keys and
 your copy of Samsung's library are left out of Android's backups and

@@ -499,7 +499,7 @@ Whether the watch needs all of these, or only steps 1–9, is **U1/U2**. Confirm
 | Find my watch (ring) | `mgr-startalert-rsq {alertTime, callstate, deviceid}` / `mgr-stopalert-rsq {reason, deviceid}` / `-res` (`:105-114`) | OK (ring only). Not the lock variant. Tried 2026-12-11 (Watch3, `--es findwatch`): the watch answers `mgr-startalert-res` and `mgr-startactivityalert-res` (success), opens its Find My Gear screen, and stops on `mgr-stopalert-rsq {reason:0}` (`mgr-stopalert-res` success). |
 | Watch location | `mgr_wearable_location_req {deviceid, reason}` / `_res {result, latitude, longitude, time}` (`:103-104`) | OK |
 | Network monitor | `mgr_datanetwork_*`, `mgr_wifi_network_monitor_*`, `mgr_wifi_networks_info_ind {WifiData}` (`:264-271,359-360`) | OK (Wi-Fi profile push: use care) |
-| SOS / safety | `mgr_setting_safety_req`, `sosrequests-*` (tunnel), `mgr_ns_primary_contactlist_req` (`:149-170,45`) | OK in principle, but fall detection / SOS is safety-critical, so leave it untouched |
+| SOS / safety | `mgr_setting_safety_req`, `sosrequests-*` (tunnel), `mgr_ns_primary_contactlist_req` (`:149-170,45`); see [SOS.md](SOS.md) | OK in principle, but fall detection / SOS is safety-critical, so leave it untouched |
 | Call forwarding / NumberSync | `mgr_setting_call_forward_*`, `mgr_callforwarding_set_primary_*`, `mgr_numbersync_*`, `auto_tac` (`:70-79,282-293`) | SRV/carrier (LTE models) |
 | eSIM | `mgr_esim2*`, `mgr_onenumberInfo*` (`:332-353,379-389`) | SRV, RISK (profile changes) |
 | Samsung account / tokens | `mgr_3g_connection_setting_req/res`, `mgr_gear_authcode_req/res`, `mgr_account_info_*`, `mgr_generic_apps_token_deliver_req`, `samsung_account_*`, `mgr_samsung_account_login_*` (`:191-197,324-329`) | SRV, RISK |
