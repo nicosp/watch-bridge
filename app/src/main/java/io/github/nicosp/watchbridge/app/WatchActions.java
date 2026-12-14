@@ -28,6 +28,7 @@ import io.github.nicosp.watchbridge.services.CycleSync;
 import io.github.nicosp.watchbridge.services.ShealthSync;
 import io.github.nicosp.watchbridge.services.VoiceMemoCodec;
 import io.github.nicosp.watchbridge.services.WatchRouter;
+import io.github.nicosp.watchbridge.services.WeatherCodec;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -105,11 +106,12 @@ final class WatchActions implements WatchRouter.Actions {
     }
     @Override public byte[] weatherData(boolean refresh) { return WeatherSource.data(ctx, refresh); }
     /** The watch's "Add location" (SHOW_SETTING_ON_DEVICE) or "show on phone": Watch Bridge has no
-     *  weather screen of its own, so both open the weather locations. */
+     *  weather screen of its own, so both open the weather locations; "Add location" opens the
+     *  "Add a city" box on it. */
     @Override public void weatherShowOnPhone(String flag) {
         Log.i(TAG, "watch asked to show weather on the phone (" + flag + ")");
         long asked = System.currentTimeMillis();
-        ContextLauncher.openOwn(ctx, new Intent(ctx, WeatherCitiesActivity.class), 7301, "weather locations", () -> WeatherCitiesActivity.resumedMs >= asked);
+        ContextLauncher.openOwn(ctx, new Intent(ctx, WeatherCitiesActivity.class).putExtra(WeatherCitiesActivity.EXTRA_ADD, WeatherCodec.SHOW_SETTING_ON_DEVICE.equals(flag)), 7301, "weather locations", () -> WeatherCitiesActivity.resumedMs >= asked);
     }
     @Override public CalendarCodec.Sync calendarSync() { CalendarBridge.start(ctx, this); return CalendarBridge.SYNC; }
     @Override public List<CalendarCodec.Instance> calendarInstances(long start, long end) { return CalendarBridge.instances(ctx, start, end); }

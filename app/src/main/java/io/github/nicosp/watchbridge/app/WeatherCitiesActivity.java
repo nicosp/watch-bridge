@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.View;
+import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -23,6 +24,8 @@ import java.util.List;
  * the watch fresh weather.
  */
 public final class WeatherCitiesActivity extends Activity {
+    /** Open the "Add a city" box at once: the watch's own "Add location" button. */
+    static final String EXTRA_ADD = "add";
     private LinearLayout list;
     private TextView status;
 
@@ -39,6 +42,7 @@ public final class WeatherCitiesActivity extends Activity {
         list = Ui.section(this, root, getString(R.string.weather_cities_title));
         setContentView(scroll);
         render();
+        if (b == null && getIntent().getBooleanExtra(EXTRA_ADD, false) && WeatherCities.list(this).size() < WeatherCities.MAX) ask();
     }
     @Override public boolean onNavigateUp() { finish(); return true; }
     /** When this screen was last shown: ContextLauncher.openOwn checks it opened. */
@@ -80,6 +84,7 @@ public final class WeatherCitiesActivity extends Activity {
             .setPositiveButton(R.string.weather_cities_search, (dlg, w) -> search(e.getText().toString().trim()))
             .create();
         e.setOnEditorActionListener((v, id, ev) -> { if (id != EditorInfo.IME_ACTION_SEARCH) return false; d.dismiss(); search(e.getText().toString().trim()); return true; });
+        if (d.getWindow() != null) d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
         d.show();
         e.requestFocus();
     }

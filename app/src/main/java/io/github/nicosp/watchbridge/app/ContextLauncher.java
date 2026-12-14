@@ -62,7 +62,8 @@ final class ContextLauncher {
      * (as the camera remote does).
      */
     static void openOwn(Context ctx, Intent i, int requestCode, String what, BooleanSupplier shown) {
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+        // No RESET_TASK_IF_NEEDED: with Watch Bridge already open, it only brings the open screen forward.
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         Runnable offer = () -> {
             PendingIntent tap = PendingIntent.getActivity(ctx, requestCode, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             Notify.postAsk(ctx, ctx.getString(R.string.context_open_title), ctx.getString(R.string.context_open_text), tap);
