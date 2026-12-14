@@ -22,6 +22,7 @@ import io.github.nicosp.watchbridge.services.FeatureExchange;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
 
@@ -78,6 +79,7 @@ public class WatchService extends Service {
     private static final long BACKOFF_MIN_MS = 3_000, BACKOFF_MAX_MS = 60_000, POLL_MS = 15_000;
     private static final int BURST = 5;                                  // retries after a likely-present signal
     private static final long UNSUPPORTED_RETRY_MS = 30 * 60_000;   // a permanent rejection: try again rarely
+    private static final long DROP_AWAKE_MS = 30_000;               // after a drop, keep the CPU up for the first retries
 
     private static WatchService sInstance;
     private final Set<String> workers = ConcurrentHashMap.newKeySet();   // addrs with a running loop
@@ -88,6 +90,26 @@ public class WatchService extends Service {
     private int kickRetries;                                             // guarded by wake: retries the latest kicks asked for
     private volatile boolean attempting;                                 // a connect is under way
     private volatile long attemptEnded = -10_000;                        // uptime of the last failed attempt
+    private PowerManager.WakeLock dropAwake;                             // guarded by wake
+
+    /** Keeps the CPU running for at most DROP_AWAKE_MS after the link drops. The retry waits use
+     *  a clock that stops while the phone sleeps, so without this "3 s" became minutes. */
+    private void stayAwakeAfterDrop() {
+        synchronized (wake) {
+            try {
+                if (dropAwake == null) {
+                    PowerManager pm = getSystemService(PowerManager.class);
+                    if (pm == null) return;
+                    dropAwake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "watchbridge:reconnect");
+                    dropAwake.setReferenceCounted(false);
+                }
+                dropAwake.acquire(DROP_AWAKE_MS);
+            } catch (RuntimeException e) { Log.w(TAG, "wake lock: " + e); }
+        }
+    }
+    private void letSleep() {
+        synchronized (wake) { if (dropAwake != null && dropAwake.isHeld()) dropAwake.release(); }
+    }
 
     private SapConnection conn;
     private ServiceChannel notificationCh, callCh, fmpCh, alarmCh, musicCh, weatherCh, calendarCh, healthCh, lbsCh, messagesCh;
@@ -155,6 +177,7 @@ public class WatchService extends Service {
                         ExtraChecks.up(this, "phone connected");
                         WatchStore.setLastUsed(this, addr);
                         backoff = BACKOFF_MIN_MS; retriesLeft = BURST;               // the next drop gets a full burst
+                        letSleep();
                         Log.i(TAG, "silent-connected " + addr);
                     } catch (PeerHandshake.Rejected r) {
                         attempting = false; attemptEnded = SystemClock.uptimeMillis();
@@ -173,6 +196,7 @@ public class WatchService extends Service {
                             backoff = Math.min(backoff * 2, BACKOFF_MAX_MS);
                         } else {
                             Log.w(TAG, "connect " + addr + " failed, waiting for the watch to come back: " + e);
+                            letSleep();
                             woken = nap(-1);
                         }
                         if (woken) { backoff = BACKOFF_MIN_MS; retriesLeft = Math.max(retriesLeft, takeKickRetries()); }
@@ -432,6 +456,7 @@ public class WatchService extends Service {
             Log.i(TAG, "watch disconnected " + addr + " — will reconnect");
             connectedAddr = null;
             try { if (conn != null) conn.close(); } catch (Exception ignored) {}
+            stayAwakeAfterDrop();
             kick("link dropped", BURST);
         }
     }
@@ -689,6 +714,7 @@ public class WatchService extends Service {
 
     @Override public void onDestroy() {
         running = false;
+        letSleep();
         synchronized (wake) { wake.notifyAll(); }
         listener.stop();
         router.shutdownNow();

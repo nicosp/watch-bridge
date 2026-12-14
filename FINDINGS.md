@@ -1225,3 +1225,9 @@ the user saw:
   signal, so a phone away from its watch makes no connection attempts. The burst stays because
   the 12:08 drop closed the watch's connection with its Bluetooth link still up: no further
   signal came, and only a retry reconnected it.
+  A report from 2026-12-14 (0.0.6) showed the retries themselves stretched while the phone slept:
+  after a 06:23 drop the attempts came at 06:27 and 06:31, because the waits run on a clock that
+  stops in deep sleep and nothing kept the phone awake once the link was gone. After a drop
+  Watch Bridge now holds a wake lock for at most 30 s (released on reconnecting), which covers
+  the first attempt and the retries after 3 and 6 s (a failed attempt takes about 5 s); later
+  retries happen when the phone next wakes.
