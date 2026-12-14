@@ -11,6 +11,14 @@ public class RedactorTests extends Checks {
     @Test public void run() {
         System.out.println("Logs (as capture/redact-diagnostics.py):");
         ok("MAC keeps the vendor half", Redactor.redactLine("watch 34:14:5F:AB:CD:EF connected").equals("watch 34:14:5F:xx:xx:xx connected"));
+        ok("MAC after a word character or a colon masked too",
+            Redactor.redactLine("id SAMSUNG_ACCESSARY__34:14:5F:AB:CD:EF, watch:34:14:5F:AB:CD:EF")
+                .equals("id SAMSUNG_ACCESSARY__34:14:5F:xx:xx:xx, watch:34:14:5F:xx:xx:xx"));
+        ok("Android's masked MAC loses its last bytes", Redactor.redactLine("close() this: XX:XX:XX:XX:CD:EF, channel: 1")
+            .equals("close() this: XX:XX:XX:XX:xx:xx, channel: 1"));
+        ok("WSM identities on connecting masked",
+            Redactor.redactLine("I WatchSvc: WSM identities: remote=SAMSUNG_ACCESSARY__34:14:5F:AB:CD:EF local=0f1e2d3c-1111-2222-3333-444455556666 (open-source WSM)")
+                .equals("I WatchSvc: WSM identities: remote=<id> local=<id> (open-source WSM)"));
         ok("e-mail masked", Redactor.redactLine("account ann.smith+x@example.co.uk").equals("account <email>"));
         ok("phone numbers masked, short numbers kept", Redactor.redactLine("SMS to +30 694 123 4567, retry 3 of 12345")
             .equals("SMS to <number>, retry 3 of 12345"));

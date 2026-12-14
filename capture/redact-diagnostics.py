@@ -7,7 +7,9 @@
     -> watch-dlog-public.txt
 
 Keeps only status.txt and logcat.txt, with these masked:
-  - Bluetooth/MAC addresses (the first 3 bytes, the vendor part, are kept)
+  - Bluetooth/MAC addresses (the first 3 bytes, the vendor part, are kept; Android's own
+    XX:XX:XX:XX:hh:hh form loses its last bytes too)
+  - the WSM identities Watch Bridge logs on connecting
   - e-mail addresses
   - phone numbers (runs of 7+ digits, with optional + and separators)
   - IPv4 addresses except 127.x / 0.x
@@ -25,7 +27,13 @@ import zipfile
 
 KEEP = ("status.txt", "logcat.txt")
 
-MAC = re.compile(r"\b([0-9A-Fa-f]{2}[:-][0-9A-Fa-f]{2}[:-][0-9A-Fa-f]{2})[:-][0-9A-Fa-f]{2}[:-][0-9A-Fa-f]{2}[:-][0-9A-Fa-f]{2}\b")
+# Not \b: "SAMSUNG_ACCESSARY__1C:..." has a word character right before the address; only
+# a longer run of hex bytes is left alone.
+MAC = re.compile(r"(?<![0-9A-Fa-f])(?<![0-9A-Fa-f][:-])([0-9A-Fa-f]{2}[:-][0-9A-Fa-f]{2}[:-][0-9A-Fa-f]{2})[:-][0-9A-Fa-f]{2}[:-][0-9A-Fa-f]{2}[:-][0-9A-Fa-f]{2}(?![0-9A-Fa-f])(?![:-][0-9A-Fa-f])")
+# Android's own logs keep an address's last two bytes (XX:XX:XX:XX:A7:71).
+MAC_TAIL = re.compile(r"(?i)\bXX:XX:XX:XX:[0-9A-F]{2}:[0-9A-F]{2}\b")
+# The WSM identities Watch Bridge logs on connecting (the watch's holds its address, ours is our own id).
+WSM_IDENTITIES = re.compile(r"\b(remote|local)=\S+")
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 PHONE = re.compile(r"(?<![\w.:])\+?\d[\d \-()]{5,}\d(?![\w.])")
 # Samsung WSM logs an 8-hex-digit fingerprint of each side's identity (from the BT address).
@@ -66,7 +74,10 @@ def redact_line(line: str) -> str:
     m = LOGCAT_PREFIX.match(line)
     head, rest = (m.group(1), line[m.end():]) if m else ("", line)
     rest = _json_text(rest)
+    if "WSM identities" in rest:
+        rest = WSM_IDENTITIES.sub(lambda g: g.group(1) + "=<id>", rest)
     rest = MAC.sub(lambda g: g.group(1) + ":xx:xx:xx", rest)
+    rest = MAC_TAIL.sub("XX:XX:XX:XX:xx:xx", rest)
     rest = EMAIL.sub("<email>", rest)
     rest = WSM_ID.sub(lambda g: g.group(1) + ".identity.<id>", rest)
     rest = IPV4.sub("<ip>", rest)

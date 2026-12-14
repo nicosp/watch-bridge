@@ -17,7 +17,8 @@ import org.json.JSONObject;
  * result before it is sent.
  *
  * Logs (redactLine): the same rules as capture/redact-diagnostics.py: Bluetooth/MAC addresses keep
- * their vendor half, e-mail addresses, phone numbers (7+ digits), IPv4 addresses (except 127.x and 0.x)
+ * their vendor half (Android's own masked form loses its last bytes too), the WSM identities logged on
+ * connecting, e-mail addresses, phone numbers (7+ digits), IPv4 addresses (except 127.x and 0.x)
  * and Samsung WSM identity fingerprints are masked; logcat's own date/time/pid/tid columns are kept.
  * On a line holding JSON, every quoted value (in lists too, and one cut short at the line's end) becomes
  * <text N>, as in maskJson: the handled-message log quotes watch messages (event titles, song titles,
@@ -31,7 +32,13 @@ import org.json.JSONObject;
 public final class Redactor {
     private Redactor() {}
 
-    static final Pattern MAC = Pattern.compile("\\b([0-9A-Fa-f]{2}[:-][0-9A-Fa-f]{2}[:-][0-9A-Fa-f]{2})[:-][0-9A-Fa-f]{2}[:-][0-9A-Fa-f]{2}[:-][0-9A-Fa-f]{2}\\b");
+    // Not \\b: "SAMSUNG_ACCESSARY__1C:..." has a word character right before the address; only
+    // a longer run of hex bytes is left alone.
+    static final Pattern MAC = Pattern.compile("(?<![0-9A-Fa-f])(?<![0-9A-Fa-f][:-])([0-9A-Fa-f]{2}[:-][0-9A-Fa-f]{2}[:-][0-9A-Fa-f]{2})[:-][0-9A-Fa-f]{2}[:-][0-9A-Fa-f]{2}[:-][0-9A-Fa-f]{2}(?![0-9A-Fa-f])(?![:-][0-9A-Fa-f])");
+    // Android's own logs keep an address's last two bytes (XX:XX:XX:XX:A7:71).
+    static final Pattern MAC_TAIL = Pattern.compile("(?i)\\bXX:XX:XX:XX:[0-9A-F]{2}:[0-9A-F]{2}\\b");
+    // The WSM identities Watch Bridge logs on connecting (the watch's holds its address, ours is our own id).
+    static final Pattern WSM_IDENTITIES = Pattern.compile("\\b(remote|local)=\\S+");
     static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
     static final Pattern PHONE = Pattern.compile("(?<![\\w.:])\\+?\\d[\\d \\-()]{5,}\\d(?![\\w.])");
     static final Pattern WSM_ID = Pattern.compile("\\b([cs])\\.identity\\.[0-9a-fA-F]{8}\\b");
@@ -43,7 +50,9 @@ public final class Redactor {
         Matcher m = LOGCAT_PREFIX.matcher(line);
         String head = m.find() ? m.group(1) : "", rest = line.substring(head.length());
         rest = jsonText(rest);
+        if (rest.contains("WSM identities")) rest = WSM_IDENTITIES.matcher(rest).replaceAll("$1=<id>");
         rest = MAC.matcher(rest).replaceAll("$1:xx:xx:xx");
+        rest = MAC_TAIL.matcher(rest).replaceAll("XX:XX:XX:XX:xx:xx");
         rest = EMAIL.matcher(rest).replaceAll("<email>");
         rest = WSM_ID.matcher(rest).replaceAll("$1.identity.<id>");
         rest = IPV4.matcher(rest).replaceAll("<ip>");
