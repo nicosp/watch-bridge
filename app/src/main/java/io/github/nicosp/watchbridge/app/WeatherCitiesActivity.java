@@ -41,6 +41,9 @@ public final class WeatherCitiesActivity extends Activity {
         render();
     }
     @Override public boolean onNavigateUp() { finish(); return true; }
+    /** When this screen was last shown: ContextLauncher.openOwn checks it opened. */
+    static volatile long resumedMs;
+    @Override protected void onResume() { super.onResume(); resumedMs = System.currentTimeMillis(); }
 
     private void render() {
         list.removeAllViews();

@@ -9,6 +9,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.CalendarContract;
 import android.provider.CallLog;
 import android.provider.ContactsContract;
@@ -16,6 +18,8 @@ import android.util.Log;
 
 import io.github.nicosp.watchbridge.R;
 import io.github.nicosp.watchbridge.services.ContextCodec;
+
+import java.util.function.BooleanSupplier;
 
 /**
  * "Open on phone" (/system/context, services/context/CONTEXT.md): opens what the watch asked for
@@ -51,18 +55,26 @@ final class ContextLauncher {
         }
     }
 
-    /** Open one of Watch Bridge's own screens for the watch, the same way: directly with the watch
-     *  association, else as a notification to tap. */
-    static void openOwn(Context ctx, Intent i, int requestCode, String what) {
+    /**
+     * Open one of Watch Bridge's own screens for the watch: directly with the watch association,
+     * else as a notification to tap. Android can block a start from the background without an
+     * error, so shown() is checked after a few seconds, and the notification offered if it's false
+     * (as the camera remote does).
+     */
+    static void openOwn(Context ctx, Intent i, int requestCode, String what, BooleanSupplier shown) {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-        if (!associated(ctx)) {
+        Runnable offer = () -> {
             PendingIntent tap = PendingIntent.getActivity(ctx, requestCode, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             Notify.post(ctx, ctx.getString(R.string.context_open_title), ctx.getString(R.string.context_open_text), tap);
-            Log.i(TAG, "no watch association: offered " + what + " as a notification");
-            return;
-        }
-        try { ctx.startActivity(i); Log.i(TAG, "opened " + what); }
+        };
+        if (!associated(ctx)) { offer.run(); Log.i(TAG, "no watch association: offered " + what + " as a notification"); return; }
+        try { ctx.startActivity(i); Log.i(TAG, "asked Android to open " + what); }
         catch (ActivityNotFoundException | SecurityException e) { Log.w(TAG, "open " + what + ": " + e); }
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (shown.getAsBoolean()) { Log.i(TAG, "opened " + what); return; }
+            Log.w(TAG, what + " didn't open (background start blocked?): offered as a notification");
+            offer.run();
+        }, 4000);
     }
 
     private static Intent intent(Context ctx, ContextCodec.Target t) {

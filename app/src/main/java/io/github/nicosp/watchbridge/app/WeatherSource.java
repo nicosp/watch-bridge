@@ -48,7 +48,7 @@ final class WeatherSource {
                 for (OpenMeteo.Place pl : saved) cities.add(new WeatherCodec.City(got.get(i++), pl.name, pl.region, WeatherCodec.key(pl.lat, pl.lon)));
                 cached = cities; cachedMs = now; cachedFor = want.toString();
                 OpenMeteo.Weather first = got.get(0);
-                Log.i(TAG, "weather updated for " + n + " place(s)" + (loc != null ? ": " + OpenMeteo.describe(first.code) + " " + first.temp + "C in " + city : ""));
+                Log.i(TAG, "weather updated for " + n + " place(s)" + (loc != null ? ": " + OpenMeteo.describe(first.code) + " " + first.temp + "C at the current location" : ""));   // no place name: reports are shared
             }
             return build(now);
         } catch (Exception e) { Log.w(TAG, "weather: " + e); return null; }

@@ -108,7 +108,8 @@ final class WatchActions implements WatchRouter.Actions {
      *  weather screen of its own, so both open the weather locations. */
     @Override public void weatherShowOnPhone(String flag) {
         Log.i(TAG, "watch asked to show weather on the phone (" + flag + ")");
-        ContextLauncher.openOwn(ctx, new Intent(ctx, WeatherCitiesActivity.class), 7301, "weather locations");
+        long asked = System.currentTimeMillis();
+        ContextLauncher.openOwn(ctx, new Intent(ctx, WeatherCitiesActivity.class), 7301, "weather locations", () -> WeatherCitiesActivity.resumedMs >= asked);
     }
     @Override public CalendarCodec.Sync calendarSync() { CalendarBridge.start(ctx, this); return CalendarBridge.SYNC; }
     @Override public List<CalendarCodec.Instance> calendarInstances(long start, long end) { return CalendarBridge.instances(ctx, start, end); }

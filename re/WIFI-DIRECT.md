@@ -225,8 +225,17 @@ missing is the phone's identifier on the Wi-Fi Direct bearer
 (`wc_sap_consumer_get_device_remote_id(4)` → `wc_bearer_get_identifier`, VERIFIED). That this
 identifier is the MAC the phone sent in `6/2/2` is INFERRED: `mod_p2p` sets the phone's device MAC
 only there (`wc_device_set_mac_address`, VERIFIED), the matcher compares a device's MAC
-(`wc_device_get_mac_address`, VERIFIED), and Watch Bridge had never sent one. The fix above sends it; that the watch then accepts the link is not
-yet seen.
+(`wc_device_get_mac_address`, VERIFIED), and Watch Bridge had never sent one.
+
+**Second test (0.0.13, "Copy to phone" of one picture), watch log: it works.** The phone sent
+`6/2/2` (the placeholder) with its `6/17/2`; the watch's `__is_device_matched_to` now got that
+value, its gallery saw the link (`bUsingWFD=1`, `SendFile ... Channel=WFD`) and sent the picture
+over it, then asked `6/18/1` and the phone agreed (`6/18/2`). Timings: request to the watch
+seeing the phone 5.3 s, group 6.3 s, link usable 8.0 s, file sent 0.8 s later; about 10 s in all,
+against 61 s before. A second try a few minutes later took 12 s (link usable at 9.8 s, file
+1.3 s). So the placeholder MAC is enough (VERIFIED). For one small picture Bluetooth
+is still quicker once it starts (3 s for 359 KB in the first test); the watch alone decides when
+to ask (§3), without telling the phone the size.
 
 ## Open questions
 
