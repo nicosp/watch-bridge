@@ -2,9 +2,9 @@
 //
 // Interface of Samsung's WSM engine, libwsm2.so (closed source, not included).
 //
-// Recovered for interoperability from the arm64 code of libwsm2.so and of
-// Samsung's own JNI bridge, libwsm2_jni.so (Samsung Accessory Service
-// 3.1.96.61123, WSM 2.2.13; hashes in env.sh). Samsung publishes no header;
+// Our own declarations, written for interoperability from a study of the
+// arm64 code of libwsm2.so and of Samsung's own JNI bridge, libwsm2_jni.so
+// (Samsung Accessory Service 3.1.96.61123, WSM 2.2.13; hashes in env.sh). Samsung publishes no header;
 // the function names are the library's exported symbols, everything else is our
 // reading of the code. Re-check against new library builds (FINDINGS.md §61).
 //

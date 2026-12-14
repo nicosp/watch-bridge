@@ -175,12 +175,17 @@ Per-feature protocol notes live next to the code in `services/*/*.md`;
 Samsung never documented these protocols. Their phone side was read from
 Samsung's own Android apps (the watch plugin, Samsung Accessory Service and
 Galaxy Wearable), decompiled for interoperability, and written down per service
-with every statement marked as verified in the code, inferred, or unknown. The
+with every statement marked as verified in the code, inferred, or unknown.
+Watch Bridge's code is then written from those notes; it does not copy or
+include decompiled code. The
 watch's security protocol (WSM), which lives in a closed native library, was
 reconstructed by tracing that library until an independent model reproduced it
 byte for byte. Each finding is then tested against a simulated watch on the
 emulator and, where possible, a real watch, using Watch Bridge's frame
-recordings and the watch's own log. No Samsung code is in this repository.
+recordings and the watch's own log. No Samsung code is in this repository: the
+only Samsung names in it are the ones a protocol or Samsung's library requires
+(message and field names, and the class and function names Samsung's WSM library
+binds to).
 [REVERSE-ENGINEERING.md](REVERSE-ENGINEERING.md) has the method, the tools and
 how to get Samsung's APKs for research.
 

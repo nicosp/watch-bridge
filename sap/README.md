@@ -1,7 +1,11 @@
 # SAP transport (phone side)
 
-Samsung Accessory Protocol, reconstructed from the decompiled Accessory Service and
-written in plain Java (no Android dependency, so it runs in desktop unit tests).
+Watch Bridge's own implementation of the Samsung Accessory Protocol (SAP). It is
+written from the protocol notes in this repository (FINDINGS.md and the specs),
+which were made by studying Samsung Accessory Service; no Samsung code is copied
+into it. It is plain Java, so it runs in desktop unit tests. The exceptions are
+`SapConnection` and `SapListener`, which use Android's Bluetooth and `Log` classes
+(compiled against `android.jar`, not run in the desktop tests).
 ARCHITECTURE.md shows where it sits; FINDINGS.md has the research history.
 
 | Piece | File |

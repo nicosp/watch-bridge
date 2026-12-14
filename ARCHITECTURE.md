@@ -44,8 +44,9 @@ flowchart TB
     out -->|send| conn
 ```
 
-`sap/` and `services/` are plain Java with no Android dependency, so they run
-in unit tests on a desktop JVM. `app/` adds the Android side. Only
+`sap/` and `services/` are plain Java, so they run in unit tests on a desktop
+JVM; the exceptions are `SapConnection` and `SapListener` in `sap/`, which use
+Android's Bluetooth and `Log` classes. `app/` adds the Android side. Only
 `WsmBlobCrypto` touches Samsung's library, and it runs only in `WsmService`, an
 isolated process with no permissions and no access to the app's files. The
 connection reaches it through the `WsmCrypto` interface: `RemoteWsmCrypto`

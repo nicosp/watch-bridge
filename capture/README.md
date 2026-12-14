@@ -1,7 +1,7 @@
 # Protocol capture — confirm the code against a real watch with Samsung's apps
 
-The codecs were written from what Samsung's decompiled apps showed about the
-protocols; the few values still marked
+The codecs are Watch Bridge's own code, written from the protocol notes made by
+studying Samsung's decompiled apps (no Samsung code is copied into them); the few values still marked
 `TODO(capture)` (and anything a spec calls "unconfirmed") should be confirmed
 against one real session between a watch and Samsung's own apps. This directory
 automates that capture. (To record a session with Watch Bridge itself, use its

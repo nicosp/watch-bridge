@@ -1,7 +1,8 @@
 # Watch services — master catalog & protocol map
 
-What it takes to support each Galaxy Watch 3 function. Built from the decompiled
-plugin. Everything here rides on the proven crypto (../wsm-test) + transport
+What it takes to support each Galaxy Watch 3 function. These notes were made by
+studying Samsung's decompiled phone plugin; Watch Bridge's code is written from
+the notes, without copying Samsung's code. Everything here rides on the proven crypto (../wsm-test) + transport
 (../sap). Two protocol families cover almost everything:
 
 ## A. Host-manager JSON bus — ONE channel, 276 message types

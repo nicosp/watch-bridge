@@ -14,6 +14,13 @@ Samsung ended support. This project is not affiliated with or endorsed by Samsun
   sources or long code excerpts. Short excerpts that explain a protocol detail,
   with a source reference, are fine in the specs. Everything Samsung's lives in
   `private/`, which git ignores.
+- **Code is written from the specs, never from decompiled code.** Samsung's
+  decompiled sources are read only to write the specs (`services/*/*.md`,
+  FINDINGS.md); Watch Bridge's code is then written from the specs and does not
+  copy Samsung's code, comments or structure. Samsung names appear in the code
+  only where interoperability requires them: protocol message and field names,
+  and the class, method and function names that Samsung's WSM library binds to
+  (`app/wsm-min/`, `app/wsm-jni/wsm.h`), with our own code behind them.
 - **Samsung's WSM v1 secret table is never extracted or published.** WSM v1
   watches use Samsung's own library instead (README, "Samsung libraries").
 - **Nothing that can harm a watch.** Reset, lock, reactivation-lock, account and
