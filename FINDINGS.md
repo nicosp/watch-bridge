@@ -631,6 +631,17 @@ against the audited library on the emulator.
   `wearable_message`, `long_term_sync`), its alarm alert reads `snzCount`/`snzRepeat` and its
   weather consumer the same keys. Nothing found that Watch Bridge would have to do
   differently; checked from strings, not decompiled.
+- (2026-12-14) The Gear S2 sport's launch firmware, R720XXU2AOJ3 (October 2015, Tizen 2.3.1,
+  package sap-1.7.4), announces 0x302 = 770 (SAP 3.2) as both versions in its peer
+  description (`pack_peer_description`, found through its log string: `protocol_handler_v2_new`
+  sets none in this build). That is below 773, so a Gear S2 on this firmware speaks WSM v1 and
+  needs Samsung's library. Its last firmware (Tizen 2.3.2, 2017) is still unread and may be
+  newer.
+- (2026-12-14) The Tizen version each of these firmwares reports, from its own
+  `/etc/config/model-config.xml` (`tizen.org/feature/platform.version`): Gear S R750XXU1ANJ4
+  2.2.1.3, Gear S2 R720XXU2AOJ3 2.3.1.0 (its `/etc/tizen-release` says 2.3.0), Gear S3
+  R760XXU2FTD4 4.0.0.7, Watch3 R850XXU1DWK2 5.5.0.2. The README's Tizen-to-WSM table lists
+  only these four.
 - (2026-12-13) First older data point: the Gear S (SM-R750, not supported) on its October 2014
   firmware R750XXU1ANJ4 (package sap-1.0.140) announces protocol version 0x206 = 518 in
   `pack_peer_description` (u8 type, u16 protocol version, u16 software version, as

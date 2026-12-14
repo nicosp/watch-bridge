@@ -114,7 +114,7 @@ compared with it (`FINDINGS.md` §63–§64):
 | Galaxy Watch | SM-R800, SM-R810; LTE SM-R805, SM-R815 | 2018 | Galaxy Watch Plugin (`geargplugin`) | Same services and messages | Not yet |
 | Gear Sport | SM-R600 | 2017 | Gear S Plugin (`gearoplugin`) | Very likely: lacks only Bixby and stickers, which Watch Bridge doesn't implement; older watch firmware is untested | Not yet |
 | Gear S3 frontier, classic | SM-R760, SM-R770; LTE SM-R765, SM-R775 | 2016 | Gear S Plugin (`gearoplugin`) | Very likely: its last firmware speaks SAP 4.1 (no Samsung library needed) and has the Watch3's services and host-manager messages (FINDINGS §65) | Not yet |
-| Gear S2, S2 classic | SM-R720, SM-R732; 3G SM-R730, SM-R735 | 2015 | Gear S Plugin (`gearoplugin`) | As Gear Sport | Not yet |
+| Gear S2, S2 classic | SM-R720, SM-R732; 3G SM-R730, SM-R735 | 2015 | Gear S Plugin (`gearoplugin`) | As Gear Sport, but its 2015 firmware speaks SAP 3.2: Samsung's library needed there (later firmware unknown) | Not yet |
 
 Letters after the model number (SM-R850**F**, SM-R765**V**) mark the region or carrier and
 don't change support. Not covered: the Gear S (SM-R750, 2014; an older generation, doable if
@@ -273,19 +273,27 @@ Samsung's own phone app.
 Samsung's library, `libwsm2.so`, is needed only:
 
 - for older watches that speak WSM v1 (below SAP version 773, SAP 3.5: the same
-  cut-off as Samsung's own phone app; the Watch3 reports 1025, SAP 4.1). v1
-  depends on a secret table inside Samsung's library, which we haven't extracted
-  and won't publish. The SAP version comes with the watch's firmware, not its
-  model, and Samsung doesn't publish it per firmware. Watches on Tizen 5.5
-  (Galaxy Watch, Watch Active, Active2, Watch3) very likely all speak 4.1. The
-  Gear S3 on its last firmware (R760XXU2FTD4, Tizen 4.0.0.7, 2020) speaks 4.1
-  too, so it needs no Samsung code once updated (FINDINGS §65). The Gear Sport
-  (last Tizen 4.0) very likely does as well; the Gear S2 (last Tizen 2.3.2) is
-  unknown. The Gear S (SM-R750, not supported) on its 2014 firmware speaks SAP
-  518, so v1 does occur on real watches (FINDINGS §65). The app asks for the library when such a watch
-  connects.
+  cut-off as Samsung's own phone app). v1 depends on a secret table inside
+  Samsung's library, which we haven't extracted and won't publish. The app asks
+  for the library when such a watch connects.
 - if you turn off **Use the open-source WSM** in Developer options, to use
   Samsung's implementation instead. The switch applies from the next connection.
+
+The SAP version comes with the watch's firmware, not its model, and Samsung
+doesn't publish it. These are the firmwares we have read it from (FINDINGS §65).
+The Tizen version is the one each firmware reports (`platform.version`):
+
+| Tizen | Firmware | Watch | SAP version | WSM | Samsung's library |
+|---|---|---|---|---|---|
+| 2.2.1 | R750XXU1ANJ4 (2014) | Gear S (SM-R750, not supported) | 518 | v1 | Needed |
+| 2.3.1 | R720XXU2AOJ3 (2015, launch) | Gear S2 sport (SM-R720) | 770 (SAP 3.2) | v1 | Needed |
+| 4.0.0.7 | R760XXU2FTD4 (2020, last) | Gear S3 frontier (SM-R760) | 1025 (SAP 4.1) | v2 | Not needed |
+| 5.5.0.2 | R850XXU1DWK2 (2023) | Galaxy Watch3 (SM-R850) | 1025 (SAP 4.1) | v2 | Not needed |
+
+Not yet read: the Gear S2's later firmware (up to Tizen 2.3.2, 2017), the
+Gear Sport (last Tizen 4.0) and the other Tizen 5.5 watches (Galaxy Watch,
+Watch Active, Active2). Going by the table, the Tizen 4.0 and 5.5 ones very
+likely speak 4.1 as well.
 
 The APKs on the [Releases](https://github.com/nicosp/watch-bridge/releases) page
 contain no Samsung code: our open-source bridge (`app/wsm-jni/wsm_jni.c`) is
