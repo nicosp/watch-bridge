@@ -122,7 +122,8 @@ adb_ shell pm path "$PKG" | >/dev/null grep -c package: || { echo "the app isn't
 adb_ shell pm grant "$PKG" android.permission.CAMERA 2>/dev/null
 adb_ shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS 2>/dev/null
 adb_ logcat -c -b crash 2>/dev/null; adb_ shell am force-stop "$PKG"
-adb_ shell "am broadcast -n $PKG/.app.DebugInject --es faces ''" >/dev/null 2>&1   # no saved face list left from earlier runs
+adb_ logcat -c; adb_ shell "am broadcast -n $PKG/.app.DebugInject --es faces ''" >/dev/null 2>&1   # no saved face list left from earlier runs
+logwait WBInject "faces cleared" || true
 
 # 1. main screen
 home
@@ -145,7 +146,7 @@ check "Watch faces screen opens and says the watch isn't connected" "Connect the
 FACES='<ClockList><item><AppName>Info Board</AppName><PackageName>com.samsung.watchface.info</PackageName><PreLoad>true</PreLoad></item><item><AppName>Tom Face</AppName><PackageName>org.example.tj</PackageName><PreLoad>false</PreLoad></item></ClockList>'
 adb_ logcat -c
 adb_ shell "am broadcast -n $PKG/.app.DebugInject --es faces '$FACES' --es current com.samsung.watchface.info" >/dev/null
-logwait WBInject "faces saved" 10 || true
+logwait WBInject "faces saved" || true                               # logged once the list is written: home below restarts the app
 open_row "Watch faces" "last list the watch sent" || failm "Watch faces: the saved list didn't show (screen: $(seen))"
 check "Watch faces: the saved list shows while not connected" "last list the watch sent"
 check "Watch faces: the face showing is marked" "Info Board.On the watch now"
@@ -171,7 +172,8 @@ if find_ 'Tom Face"' 10 && faceat; then                               # small sc
   tap "Remove from the watch"; waitgone "Remove from the watch" || true; top   # the status line is at the top
   check "Watch faces: nothing is removed without the watch" "Connect the watch first" 1
 else failm "Watch faces: the saved face isn't listed"; fi
-adb_ shell "am broadcast -n $PKG/.app.DebugInject --es faces ''" >/dev/null
+adb_ logcat -c; adb_ shell "am broadcast -n $PKG/.app.DebugInject --es faces ''" >/dev/null
+logwait WBInject "faces cleared" || true
 
 # 3. The install screen (main screen button; also opened for .tpk/.wgt files) with a test watch face
 home; find_ "Install a watch app or face file" >/dev/null || failm "main screen: no install button"

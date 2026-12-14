@@ -51,6 +51,9 @@ final class FaceCache {
         });
     }
 
+    /** Runs r once the saves and deletes queued so far are written (the screen test waits for this). */
+    static void afterPendingWrites(Runnable r) { IO.execute(r); }
+
     /** The saved faces (empty if none), and which watch they belong to. */
     static WatchFaces load(Context c) {
         WatchFaces f = new WatchFaces();

@@ -53,10 +53,11 @@ public final class DebugInject extends BroadcastReceiver {
         }
         if (i.hasExtra("faces")) {                                       // --es faces '<ClockList>...' [--es current pkg]: the saved list; "" clears it
             String xml = i.getStringExtra("faces");
-            if (xml == null || xml.isEmpty()) { FaceCache.forget(ctx, "debug"); Log.i(TAG, "faces cleared"); return; }
+            if (xml == null || xml.isEmpty()) { FaceCache.forget(ctx, "debug"); FaceCache.afterPendingWrites(() -> Log.i(TAG, "faces cleared")); return; }
             WatchFaces f = new WatchFaces();
             f.setList(xml); f.setCurrent(i.getStringExtra("current"));
-            FaceCache.saveLater(ctx, "debug", f); Log.i(TAG, "faces saved: " + f.list().size()); return;
+            FaceCache.saveLater(ctx, "debug", f);
+            int n = f.list().size(); FaceCache.afterPendingWrites(() -> Log.i(TAG, "faces saved: " + n)); return;   // logged once written
         }
         if (i.hasExtra("ecg_reset")) {                                   // --es ecg_reset 1: consent withdrawn, recordings deleted (tests)
             EcgConsent.withdraw(ctx); EcgStore.deleteAll(ctx);
