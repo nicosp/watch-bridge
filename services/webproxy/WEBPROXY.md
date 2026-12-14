@@ -278,7 +278,18 @@ and 31 more expire before 2030; newer roots such as GTS Root R1/R4, ISRG Root X2
 2017 root are missing. ISRG Root X1 (to 2035), DigiCert Global Root G2, USERTrust RSA and Amazon
 Root CA 1 (to 2038) are there. Only a firmware update changes the list, so a service that moves to
 a root the watch lacks stops working over TLS from the watch. The proxy only tunnels TLS and can't
-help, and neither Watch Bridge nor the debug shell can write the file.
+help, and neither Watch Bridge nor the debug shell can write the file. The watch's certificate
+service (`cert-server`) can disable and add roots and then rebuilds the bundle, but a test client
+run from the debug shell could not connect to it: only Samsung's platform-signed apps can, and new
+watch apps can't be signed any more (../packages/INSTALL.md). VERIFIED on the watch, 2026-12-14.
+
+Distrusted roots the watch still trusts (same bundle, 2026-12-14): 36 roots of CA operators that
+browsers have distrusted, so the watch would still accept a certificate from them: DigiNotar
+(compromised 2011), the Symantec roots (VeriSign, Thawte, GeoTrust; distrusted 2018), WoSign and
+StartCom (2016-17), TrustCor (2022), Camerfirma (2021), PROCERT, e-Tugra and CNNIC. Three of the
+VeriSign roots also have 1024-bit RSA keys. Watch Bridge can't block them: the proxy sees only
+`CONNECT host:443` and the TLS tunnel, never the certificate, so it can't tell which CA signed a
+connection; only blocking known hosts would be possible.
 
 ## 7. UNKNOWNs
 
