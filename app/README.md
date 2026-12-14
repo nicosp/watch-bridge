@@ -5,11 +5,11 @@ service codecs (`../services`) to Android. ARCHITECTURE.md has the overall map.
 
 | Area | Classes |
 |---|---|
-| Connection | `WatchService` (foreground service: owns `SapConnection`, reconnects, picks the WSM implementation), `WatchStore`, `ServiceChannel`, `WatchPresenceService`, `BootReceiver` |
+| Connection | `WatchService` (foreground service: owns `SapConnection`, reconnects, picks the WSM implementation), `WatchStore`, `ServiceChannel`, `WatchPresenceService`, `BootReceiver`; `WatchLink` (`BluetoothLink`, and `WifiDirectLink`/`WifiDirect`/`WifiP2pGroup` for big transfers over Wi-Fi Direct) |
 | WSM | `secure/` (Samsung's library in the isolated process: `WsmService`, `WsmHost`, `RemoteWsmCrypto`, `WsmBlobCrypto`), `WsmLibrary` (adding the user's `libwsm2.so`); the open-source `JavaWsmCrypto` is in `../sap` |
 | From the watch | `WatchActions` (the router's Android side), `SaftHub` (file transfer) |
 | From other apps | `ShareActivity` ("Send to watch" in the share sheet: photos and music, through `MediaPush`) |
-| To the watch | `NotificationForwarder`, `PhoneNotificationListener`, `CallMonitor`, `CalendarBridge`, `ContactsBridge`, `CallLogBridge`, `AlarmMirror`, `WeatherSource`, `MediaPush`, `PeriodicPushes`, `LocationBridge` |
+| To the watch | `NotificationForwarder`, `PhoneNotificationListener`, `CallMonitor`, `CalendarBridge`, `ContactsBridge`, `CallLogBridge`, `AlarmMirror`, `WeatherSource`/`WeatherCities` (weather locations), `MediaPush`, `PeriodicPushes`, `LocationBridge` |
 | Features | `CameraActivity`/`CameraBridge`, `HealthBridge` + `health/`, `Ecg*` (ECG, services/ecg/ECG.md), `PackageInstall`, `WatchFacesActivity`/`FaceCache`, `SmsBridge`, `SmsHistory`/`SmsReadMarker` (message history), `CallControl`/`RingerMute`, `MediaBridge`/`MediaSaver`, `FindPhoneRinger` |
 | Screens and settings | `MainActivity`, `SettingsActivity`, `DeveloperActivity`, `WsmLibraryActivity`, `ReportActivity`, `Features` (per-feature switches), `Compat`, `Ui` |
 | Diagnostics | `FrameRecorder`, `DiagnosticsExport`, `Report`/`ReportProvider`, `CrashLog`, `DebugInject` (test hook, `adb shell` only) |
@@ -19,7 +19,7 @@ health data, diagnostics and keys out of backups.
 
 ## Build and test
 
-    app/build-app.sh                  # -> app/build/app.apk (README.md, "Building"); releases
+    app/build-app.sh                  # -> app/build/app.apk (DEVELOPMENT.md, "Building"); releases
     adb install -r app/build/app.apk
     ./gradlew :app:installGithubDebug # or Run in Android Studio: a debug APK (installPlayDebug: no NDK)
     app/test/ui-smoke.sh              # the app's screens on the emulator (also in run-all-tests.sh)

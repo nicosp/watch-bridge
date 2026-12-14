@@ -55,8 +55,12 @@ Most records share: TimeStamp/StartTime/EndTime (long, epoch ms), Distance
 Health sync is on only where the phone has the platform Health Connect service (Android 14+);
 otherwise it is off and the watch isn't asked for health data. "Full history" (the
 `health_full_sync` switch, on by default) answers as Samsung Health; the tile viewer's daily
-summary is only a fallback: once the full sync has delivered a day's step bins, that day's
-summary is deleted and no more summaries are written.
+summary is only a fallback: it is requested only from a watch that has not sent the full-sync
+capability (a Watch3 ignores the request, HEALTH-WIRE.md section 0), and once the full sync has
+delivered a day's step bins, that day's summary is deleted and no more summaries are written.
+
+On a real Galaxy Watch3 (FINDINGS §71), steps, heart rate and blood oxygen reach Health
+Connect with the watch's values. Sleep and exercise are not checked yet.
 
 ## Storage: Health Connect, NOT Samsung Health (open interop)
 

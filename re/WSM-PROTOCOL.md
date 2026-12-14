@@ -198,8 +198,10 @@ A pure-Java v2 WSM (`JavaWsmCrypto`, in `sap/.../transport/secure/`) covers firs
 confirmation code, re-authentication, session and AppCipher keys, AppCipher v2 and the server
 role, on Android's standard crypto (BoringSSL underneath) — no Samsung library, no JNI, no
 isolated process. It stores `SK` (32 bytes), not Samsung's 96-byte blob. v1 watches keep the
-library (the secret table). A Developer-options switch turns it on. Watch Bridge no longer
-resumes sessions (below), so the switch applies from the next connection.
+library (the secret table). It is the default for v2 watches since 2026-12-10, when it logged in
+to a real Galaxy Watch3 in about 170 ms (FINDINGS §71); a Developer-options switch turns it off
+in builds that can load Samsung's library. Watch Bridge no longer resumes sessions
+(re-authentication, above), so the switch applies from the next connection.
 
 **Interop and performance** (sim-test Bench, x86_64 emulator): `JavaWsmCrypto` as the phone
 completes a full handshake and bidirectional AppCipher against Samsung's real library as the
@@ -216,4 +218,4 @@ re-auth implements the model that matched the library byte for byte (wsmcli).
   (the library's re-auth server role isn't wrapped for the test).
 - **AppCipher v1's zero key** is confirmed in a real watch's library (Gear S, 2014, above); still
   not run in the app's own flow (simulated watch).
-- **A real watch**, per protocol version.
+- **A real watch** for v1. v2 works on a real Galaxy Watch3 (FINDINGS §71).

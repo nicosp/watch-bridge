@@ -591,7 +591,9 @@ In GW none of these is required for a new Tizen watch (§3).
 * **U-W5** What happens when `createBond(1)` on API 37 reports no `PAIRING_REQUEST` within 10 s.
   GW cancels and removes the bond; a Just-Works bond with no request broadcast would be dropped.
 * **U-W6** Whether the plugin's OOBE (TnC, Samsung account / Reactivation Lock, restore) can be
-  skipped offline. That is the other effort's scope; see `OOBE.md`.
+  skipped offline. That is the other effort's scope; see `OOBE.md`. (Answered there: Watch Bridge's
+  own offline setup, without Samsung account or restore, set up a factory-reset Galaxy Watch3 with
+  Reactivation Lock off; FINDINGS §71.)
 * U-W1, U-W2, U-W3 and U-W5 are Bluetooth-stack questions (advertising, transport, SSP model); the
   host-manager firmware does not answer them, and bonding works in practice (FINDINGS §71, §72).
   Not checked further (2026-12-14).

@@ -338,6 +338,9 @@ to handle it.
 * **The watch's "open the phone app" button** sends `mgr_launch_remote_browser_req` with a
   `shealthmonitor://shealthmonitor.samsung.com/deepLink` URL. Watch Bridge opens its own BP screen
   (the ECG screen for an ECG link).
+* **Connection:** as for ECG, after a reconnect the phone leaves the open to the watch for 30 s
+  (`SapService.watchOpensMs`, ECG.md "Service") and otherwise opens it only when it has something
+  to send.
 * **On connect:** answers `information` with `reset: false` and `check_update` with `success`, then
   sends `terms_and_condition`. It does not send `update` (profile), `bp_module_disable_state` or
   `force_update`: this watch has no strings for the first two, and the third needs Samsung's server.

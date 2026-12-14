@@ -156,8 +156,8 @@ Each of these is marked `TODO(capture)` or "unconfirmed" in the code and specs
   that asks for Samsung's library instead speaks WSM v1: please report its
   model and the status screen's `Link:` line.
 - The watch's protocol version: the status screen's `Link:` line (`protocol … (watch N), WSM vN
-  …`). Nobody has seen a real watch's version yet, so this tells us which models use the older
-  WSM v1 (FINDINGS §65).
+  …`). So far only a real Galaxy Watch3's is known (1025, WSM v2; FINDINGS §71), so this tells
+  us which other models and firmwares use the older WSM v1 (FINDINGS §65).
 - Other models. Watch Bridge was built against the Galaxy Watch3, and Samsung's
   plugins suggest the Galaxy Watch, Watch Active, Watch Active2 and Gear
   S2/S3/Sport speak the same protocol (README, "Supported watches"). A report
@@ -266,6 +266,9 @@ Four layers, from fastest to closest to a real watch:
 - Keep Samsung material out of the repository: no APKs, `.so` files, decompiled
   sources or long code excerpts. Short excerpts quoted to explain a protocol
   detail, with a source reference, are fine in the specs.
+- Write code from the specs, never from decompiled code: read Samsung's apps only
+  to write or check the specs, and don't copy their code, comments or structure
+  (REVERSE-ENGINEERING.md, "Ground rules").
 - Follow standard Java conventions: import the classes you use and write their
   simple names. Write a fully qualified name only when two classes share a
   simple name (for example `android.R` next to the app's own `R`).

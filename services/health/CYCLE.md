@@ -80,7 +80,7 @@ tried yet.
 
 ## 5. What Watch Bridge does
 
-* **Off by default.** Settings: "Cycle tracking on the watch (beta, untested)". It needs the
+* **Off by default.** Settings: "Cycle tracking on the watch (beta)". It needs the
   full health sync on and Health Connect permission for periods (read and write menstruation, write
   spotting and sexual activity; on Android 15+ also history older than 30 days).
 * **Periods live in Health Connect**, shared with any cycle app that writes and reads there.

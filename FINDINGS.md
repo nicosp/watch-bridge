@@ -998,10 +998,10 @@ Bridge now logs the first fix of each request and how many it sent, never the po
 **Health: steps work.** The first syncs returned 0 records while the watch had none. After a short
 walk the next sync returned 3 records with one step bin; Watch Bridge wrote them to Health Connect,
 which shows 16 steps from Watch Bridge, the same count as the watch. A heart-rate and a blood
-oxygen measurement on the watch came in the next sync: 81 bpm reached Health Connect, but the
+oxygen measurement on the watch came in the next sync: the heart rate reached Health Connect, but the
 oxygen reading sat in a table Watch Bridge did not read, `com.samsung.shealth.tracker.oxygen_saturation`
 (its value is `spo2`, a percentage, per Samsung Health's data manifest). Watch Bridge now writes it
-as an OxygenSaturationRecord (92 % on this test) and logs the names and row counts of the tables in
+as an OxygenSaturationRecord and logs the names and row counts of the tables in
 each sync, never their values. Sleep and exercise are not checked yet.
 
 **ECG: not testable on this watch.** It has no ECG app, and it announces no ECG service
@@ -1240,7 +1240,9 @@ the user saw:
   midnight with `ALLDAY` 1, which Watch Bridge parses back to UTC midnight as Android wants.
   The event's reminder fired on the phone and went to the watch as `calendar-action-ind` (acked);
   snoozing it on the watch sent `calendar-action-req` with `action` "snooze", answered with
-  success and nothing else, as there is no phone-side snooze off Samsung phones.
+  success and nothing else, as there is no phone-side snooze off Samsung phones. (Since commit
+  cf153d0, 2026-12-13, Watch Bridge alerts the watch again itself 5 minutes after a snooze;
+  CALENDAR.md §8.)
 - **Reconnect speed** (reports to 0.0.6, 2026-12-13). Once the watch was reachable again, the phone
   connected within 0.3–1.5 s; the long gaps in the connection history ("54/77/94 s after it went
   down") were the watch being away, a re-pairing, or an app update. Two delays were Watch Bridge's:

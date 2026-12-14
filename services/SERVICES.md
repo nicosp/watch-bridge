@@ -46,10 +46,10 @@ Examples (from the catalog):
 
 Higher-bandwidth or streaming features have their own provider + wire format:
 
-| Service | Function | Format | Status (2026-11-24) |
+| Service | Function | Format | Status (2026-12-14) |
 |---|---|---|---|
 | hostmanager | setup handshake, time, settings, first-time setup, watch faces, package install | 2-byte frame + JSON | **implemented** (hostmanager/HOSTMANAGER.md, OOBE.md, WATCHFACES.md; packages/INSTALL.md); never-send guard |
-| bcmservice | Bluetooth feature exchange the watch waits for before it opens the host manager | binary records | **implemented** (bcm/BCMSERVICE.md) |
+| bcmservice | Bluetooth feature exchange the watch waits for before it opens the host manager; also sets up Wi-Fi Direct for file transfers | binary records | **implemented** (bcm/BCMSERVICE.md); Wi-Fi Direct off by default (re/WIFI-DIRECT.md) |
 | sanotificationservice | notifications | binary TLV v2 (+ v4 JSON control) | **implemented** to Samsung's wire format (notification/NOTIFICATION-WIRE.md) |
 | sacallhandler | call control | JSON, string commands | **implemented** (call/) |
 | safindmyphone (fmp) | ring the phone | JSON msgId | **implemented** (findphone/) |
@@ -64,10 +64,10 @@ Higher-bandwidth or streaming features have their own provider + wire format:
 | webproxy | internet for watch apps | 8-byte binary frame | **implemented**, hardened (webproxy/WEBPROXY.md) |
 | salbsserver | phone location for the watch | JSON | **implemented**, opt-in (location/LOCATION.md) |
 | sacontact | contacts | JSON/bare tokens + AES files over SAFT | **implemented** (contacts/CONTACTS.md) |
-| sareminder | reminders | JSON msgId | **implemented** as Samsung without its Reminder app: "not supported" |
+| sareminder | reminders | JSON msgId | **implemented**, off by default, kept in Tasks.org (reminder/REMINDER.md) |
 | SAFT | file transfer for all the above | JSON ch 100 + data ch 101 | **implemented** (filetransfer/SAFT-WIRE.md) |
 | sagallery / savoicerecorder | photos / voice memos | JSON + SAFT | **implemented** (gallery/, voicememo/) |
-| sacontext | "open on phone": calendar event, call log, contacts, an app | JSON msgId | **implemented** with standard Android intents; smart relay declined (context/CONTEXT.md) |
+| sacontext | "open on phone": calendar event, call log, contacts, an app | JSON msgId | **implemented** with standard Android intents, and smart relay (context/CONTEXT.md) |
 | sacameracontrolprovider | remote shutter | JSON msgId (+ Wi-Fi Display preview) | implemented without the preview (camera/CameraRemote.java, CAMERA.md) |
 | ECG (Samsung Health Monitor's service, not the plugin's) | ECG recordings from the watch's ECG app | JSON envelope, gzip+Base64 body | **implemented**, off by default, behind consent (ecg/ECG.md) |
 | Blood pressure (the same app's other service) | calibration with a cuff, readings from the watch | ECG's envelope, its own ids | **beta, untested**: off by default, behind consent (bp/BP.md) |
@@ -94,10 +94,14 @@ does the on-screen call UI control.
 - Transport and crypto: done; WSM v2 also in open-source Java (re/WSM-PROTOCOL.md).
 - Every service in table B marked implemented has a codec with unit tests, and
   many have a simulated-watch stage (sim-test/), run for every watch model.
-- On a real Galaxy Watch3 (FINDINGS.md §71): host manager and setup, bcmservice,
-  notifications, calendar, contacts, call log, call alerts, find my phone, alarms,
-  watch faces, weather and music control work; photo and music transfer to the watch
-  fails (the watch never answers the file's SAFT setup); the rest is untried. Message
+- On a real Galaxy Watch3 (FINDINGS.md §71–74, README "Features"): host manager and
+  setup, bcmservice (Wi-Fi Direct too, for pictures from the watch), notifications,
+  calendar, contacts, call log, call alerts, calling from the watch, SMS, find my
+  phone, alarms, watch faces, package install, weather, music control, photo and music
+  transfer to the watch, voice memos and pictures from the watch, location, web proxy,
+  health (steps, heart rate, blood oxygen), smart relay and reminders (one made on the watch reached the phone) work. Camera
+  remote and ECG/blood pressure are untested (no such app on the test watch, or no
+  recording yet); the README lists what is still untried within each feature. Message
   fields come from Samsung's decompiled apps; `TODO(capture)` in the specs marks
   what a capture should confirm.
 - Channel ids, profiles, roles and QoS: SAP-REGISTRY.md (from Samsung's

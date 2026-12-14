@@ -7,7 +7,8 @@ the watch sent (`app/.../FaceCache.java`, in the app's files), read-only.
 Code: `WatchFaces.java` (the state and parsing), `HostManagerSession` (the messages),
 `app/.../WatchFacesActivity.java`. Installing faces is separate and experimental:
 `../packages/INSTALL.md`. Status: matches the Watch3 plugin and the simulated watch. On a real
-Galaxy Watch3: listing, switching and "Edit on phone" work; reordering and removing not tried.
+Galaxy Watch3: listing, switching, reordering and "Edit on phone" work, and so does installing a
+face from a file; removing not tried.
 
 **Edit on phone.** Touch and hold the watch face, swipe left to the end of the list and tap
 **Edit on phone**: the watch's home screen (`com.samsung.w-home`) sends

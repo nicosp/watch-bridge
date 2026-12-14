@@ -211,7 +211,10 @@ list message, and `list` is mandatory unless `result=="disable"`.
 * `isWiFiSupport(peer)`: peer profile version > 2.0 (TX:567-578). The phone then asks HostManager
   `IUHostManager.connectWifiDirect(btAddress, listener)` (TX:1489-1510).
 * On success it calls `findPeers(1,1)` and sends over the Wi-Fi peer. On failure it falls back to BT (TX:1430-1470).
-* For us: skip Wi-Fi and always send over BT. VERIFIED that the BT path stands on its own (`mServiceCommandHandler` what=2).
+* VERIFIED that the BT path stands on its own (`mServiceCommandHandler` what=2). Watch Bridge sends
+  over BT unless its Wi-Fi Direct setting (off by default) is on and a Wi-Fi Direct link is up,
+  which it starts for a batch of 2 MB or more (re/WIFI-DIRECT.md §9). Sending photos to the
+  watch over Wi-Fi Direct is not tried yet.
 
 ### 2.5 Watch → phone (watch pictures saved on the phone). VERIFIED
 1. The watch connects to `/app/gallery/receiver`.
@@ -240,9 +243,12 @@ list message, and `list` is mandatory unless `result=="disable"`.
   `REPLACE_PD_IMAGE_WITH_THE_SAME_NAME_ON_YOUR_PHONE_Q` popup and `SendConfirmedDuplicate`), then `sacamera-transfer-cnt`, waits for
   `sacamera-transfer-cnt-ack`, sends the files over SAFT and ends with `sacamera-transfer-done`.
   VERIFIED on the Watch3 (2026-12-14): with the watch's Wi-Fi on, it first asks the phone for
-  Wi-Fi Direct (feature exchange `6/17/1`) and sends over Bluetooth only once that fails. Watch
-  Bridge answers `6/17/3` (error) so that happens at once; unanswered, the watch waited 60 s
-  (FINDINGS §74). Pictures are saved to Pictures/Watch, and the notice opens the picture.
+  Wi-Fi Direct (feature exchange `6/17/1`) and sends over Bluetooth only once that fails;
+  unanswered, the watch waited 60 s (FINDINGS §74). With its Wi-Fi Direct setting off (the
+  default) Watch Bridge answers `6/17/3` (error), so the watch uses Bluetooth at once (one 359 KB
+  picture took about 3 s); with it on, Watch Bridge sets up Wi-Fi Direct and the picture comes
+  over it (sent in 0.8 to 1.3 s once the link is up, about 10 s from the tap; re/WIFI-DIRECT.md §9).
+  Pictures are saved to Pictures/Watch, and the notice opens the picture.
   The consumer also handles `sacamera-version` and `sacamera-terminate-indication` from the phone
   (neither needed). The "Add images from your phone" button on the empty Gallery sends
   `gallerytransfer-cmd-req {key:"open-dialog-send-media"}`.
@@ -320,7 +326,8 @@ the chosen albums → `send-req` → send. Also honour `cancel-req`.
 the watch's auto-sync start request gets no answer, as from Samsung with auto-sync off. Pictures and
 videos from the watch arrive over SAFT into the app's cache (`getCacheDir()/gallery/`) and are
 saved by `MediaSaver` to `Pictures/Watch` (videos to `Movies/Watch`), replacing our previous copy
-of the same name, as Samsung does.
+of the same name, as Samsung does. Both directions go over Bluetooth, or over Wi-Fi Direct when
+that setting is on and the link is up (§2.4, §2.5).
 
 ## 6a. On a real Watch3
 
@@ -328,6 +335,8 @@ Sending works (FINDINGS §71). The watch's Gallery saves the incoming file hidde
 the watch's `media/Images` folder, and its `filetransfer-setup-rsp` carries that name
 (`".42.jpg"` for `"42.jpg"`). The sender must take the answer for the file in progress whatever
 its name, as Samsung's does; our sender used to match by name and timed out.
+
+Pictures from the watch ("Copy to phone", §2.5) work too, saved to Pictures/Watch (FINDINGS §74).
 
 ## 7. History: our first code (`services/media/MediaTransfer.java` and `services/filetransfer/SaftCodec.java`, deleted; `MEDIA.md`, superseded)
 * RIGHT: channel 4444 for gallery, and plain UTF-8 JSON with `"msgId"` (no header byte; now built by `GalleryCodec`).

@@ -102,4 +102,5 @@ Implemented to Samsung's real wire format (NOTIFICATION-WIRE.md): `NotificationC
 builds binary TLV v2 packets (JSON only for v4 control messages), `NotificationForwarder`
 sends them on channel 104, tested by `NotiCodecTests` and the simulated watch. Of the
 TODO(capture) list above, item 1 is resolved (channel 104, from the plugin's declarations) and
-items 2–3 are superseded by the TLV format; what remains is confirming rendering on a real watch.
+items 2–3 are superseded by the TLV format. The real Watch3 shows the notifications correctly
+(FINDINGS §71).

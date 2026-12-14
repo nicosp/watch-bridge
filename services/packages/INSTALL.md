@@ -46,7 +46,8 @@ Phone (host manager)                                          Watch
    SAFT `peerId` = the watch's host-manager agent, `containerId` = ours, `fileName` = the
    basename, `filePath` = the phone path (services/filetransfer/SAFT-WIRE.md). Samsung switches
    to Wi-Fi Direct above 10 MiB when the watch has it (a UI policy); Watch Bridge always uses
-   Bluetooth. Nothing is sent when the transfer ends (PMFileTransListener.java:156-191).
+   Bluetooth for installs (its optional Wi-Fi Direct link carries only the gallery and music
+   transfers, ../../re/WIFI-DIRECT.md §9). Nothing is sent when the transfer ends (PMFileTransListener.java:156-191).
 4. `returncode` 1 = installed (W3 PMJSONReceiver.java:500); anything else failed, with the
    watch's own `errorcode` (7000–9999: watch-side failure; 9029: Samsung resyncs its lists).
    `isclock` true = a watch face. A result without our request id (an update the watch started

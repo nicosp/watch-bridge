@@ -388,7 +388,7 @@ Samsung/server dependencies (flag):
 
 UNKNOWNs (explicit):
 1. Exact JSON the **watch** emits (key order, whether outer or nested `action` is last, whether `threadId` is included in `send_message`) — only the phone's parser is known. Needs a capture.
-2. Watch behaviour for `default_sms_application_response.status=false` (still UNKNOWN; the watch parses `status` and `androidMessageDefault`, effect not traced; Watch Bridge sends true). ~~When `support_features` lacks `supportMMS`~~: answered (§2.2): the watch then does not send MMS; the flags are only ever set, never cleared.
+2. Watch behaviour for `default_sms_application_response.status=false` (still UNKNOWN; the watch parses `status` and `androidMessageDefault`, effect not traced; Watch Bridge does not send this message, §5). ~~When `support_features` lacks `supportMMS`~~: answered (§2.2): the watch then does not send MMS; the flags are only ever set, never cleared.
 3. ~~Meaning of `acquainted` on the watch~~: answered (§2.2): `true` stores the message with alertType 3 (no alert, INFERRED) instead of 1. A message the watch already has (same item id, type and folder) is skipped as "Duplicate message!!" (`_processForOthers`); `sync_reason` is not used in that path.
 4. `noti_enable` value semantics: watch side answered (§2.2); the phone-side value set is still not traced.
 5. `send_retry_message.id` — which id space the watch uses.

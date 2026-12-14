@@ -432,7 +432,7 @@ This table `import`s `com.samsung.health.heart_rate` (`MF/...tracker.heart_rate.
 * Health Connect: **`HeartRateRecord`**. Use one sample `(start_time, heart_rate)`,
   or expand `binning_data` into samples.
 * **What the watch puts in this table depends on its own heart-rate setting** (Watch3 firmware
-  R850XXU1DWK2, `shealth-service`). Manual measurements always land here (81 bpm, FINDINGS §71).
+  R850XXU1DWK2, `shealth-service`). Manual measurements always land here (FINDINGS §71).
   Continuous-HR rows are written only while `ContinuousHrFeatureController` is on; when it is off
   the watch logs "cont hr is off" at each sync. The "every 10 minutes" mode drives the resting-HR
   sensor (`AutoMeasuringHeartrateSensor` "set interval 10"). The watch's sync query for this table

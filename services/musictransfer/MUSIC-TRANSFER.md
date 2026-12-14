@@ -169,7 +169,9 @@ Phone UI picks playlists (ids; Samsung-Music-less phones are forced to `{-14}` =
   no per-file control message on 1001. A missing/zero-length file is counted failed and skipped (`:330-337`).
 * Peer agent: the watch's musictransfer peer. Transport preference: first `sendWithWifi()` — asks HostManager
   `IUHostManagerInterface.connectWifiDirect(btAddress, ...)` (`TransferService.java:807`), uses the Wi-Fi peer if
-  found, else falls back to the BT peer (`:293-318`). For us: BT peer only.
+  found, else falls back to the BT peer (`:293-318`). For us: the BT peer, or the watch's peer on Watch
+  Bridge's own Wi-Fi Direct link when that setting (off by default) is on, for batches of 2 MB or more
+  (re/WIFI-DIRECT.md §9; not tried yet for music).
 * Callbacks used: `onProgressChanged(id, pct)` (UI progress), `onTransferCompleted(id, fileName, err)`:
   `err==0` → next file; `err==11` (`ERROR_SPACE_NOT_AVAILABLE`) → cancel all + "low memory" UI (`:115-117`, `:269-273`);
   any other error → `SAFileTransfer.cancel(id)` + send `musictransfer-cancel-req {reason:"sending-error"}` (`:255-265`).
@@ -202,7 +204,7 @@ The watch never requests album art, metadata beyond Track fields, or a browse of
 | `MediaDbUtils` `_data IN (...)` reverse lookup | same; or keep our own path→id map from the last list sent. |
 | SAFT `send(peer, path)` reads the file by path | our SAFT engine should read via `ContentResolver.openInputStream(ContentUris.withAppendedId(Audio.Media.EXTERNAL_CONTENT_URI, id))` (path open also works with READ_MEDIA_AUDIO via FUSE, but URI is safer). The file name the watch sees: our SAFT should use the basename of `_data` (INFERRED to match Samsung; the SAFT engine is `filetransfer/Saft.java`). |
 | Playlists: `MediaStore.Audio.Playlists` or `content://com.sec.android.app.music.restricted/...` (`MediaContents.java:115-148`) | MediaStore playlists are deprecated/often empty on modern Android; implement "Recently added" (`Audio.Media` order by `date_added`/`date_modified` DESC limit 900) plus our own app-defined playlists (stored locally). |
-| Wi-Fi Direct via HostManager AIDL | skip; BT only. |
+| Wi-Fi Direct via HostManager AIDL | Watch Bridge's own Wi-Fi Direct link (re/WIFI-DIRECT.md), off by default; otherwise BT. |
 Nothing is written to phone storage by this service (VERIFIED).
 
 ### A.5 Minimum useful set
@@ -255,6 +257,7 @@ the phone answers the watch's auto-sync setting and start requests as disabled
 **On a real Watch3 it works** (FINDINGS §71). The watch's Music app answers the track's
 `filetransfer-setup-req` with the hidden name it saves to (`".song.mp3"` for `"song.mp3"`); the
 sender takes the answer for the file in progress whatever its name, as Samsung's does.
+Over Wi-Fi Direct (A.3.4) it is not tried yet.
 
 ## Part C — History: our first code (deleted), right / wrong (music)
 

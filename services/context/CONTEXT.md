@@ -10,7 +10,8 @@ Sources: Samsung's phone side in the Watch3 plugin (`goproviders/sacontext/`:
 `SAContextMotionListener`), and the watch side's message templates in the Watch3 firmware
 (R850XXU1DWK2, `/usr/bin/wnoti-service2`, source file `wcontext.c`): on the watch, only the
 notification service uses this channel. With the service announced, the Watch3 finds it ("[WCONTEXT]
-find peer agent success", 2026-12-11); no request from a real watch seen yet.
+find peer agent success", 2026-12-11). From a real watch only the smart relay requests have been
+seen (below); the other open requests are tested on the emulator only.
 
 Marks: **V** read in Samsung's code or the watch binary, **I** inferred.
 
@@ -28,7 +29,7 @@ opens the connection.
 | W→P | `context-websearch-req` | `name`, `url` | opens the web page (an e-mail address: a new mail), then replies |
 | W→P | `context-registermotion-req` | `timeout` (30), `eventFilter` `["motion-smart-relay"]` | "smart relay": tell the watch when the phone is picked up within the timeout |
 | W→P | `context-unregistermotion-req` | | stop |
-| P→W | `context-motionevent-ind` | | the phone was picked up (Samsung only) |
+| P→W | `context-motionevent-ind` | `event` `"motion-smart-relay"` | the phone was picked up (Watch Bridge: turned on or unlocked; see smart relay) |
 | P→W | `context-launchapplication-rsp`, `context-websearch-rsp`, `context_registermotion-rsp`, `context_unregistermotion-rsp` (underscores as Samsung) | `result` `"success"`/`"failure"`, `reason` `"none"` or a code | |
 
 The reply is always `{"msgId":…,"result":…,"reason":…}` in this order
@@ -86,6 +87,10 @@ on the phone when you pick it up" (off by default) changes. The watch has no set
 Android 10+ blocks background apps from opening screens, except companion apps: with the watch
 association made on the main screen, Watch Bridge opens the screen at once. Without it, it
 posts a notification to tap instead. Web links are limited to http and https.
+
+Watch Bridge's own screens opened for the watch (`ContextLauncher.openOwn`, for example the
+weather locations for the weather service's "Add location") also check about a second later that
+the screen showed, and pop up the notification if Android blocked the background start.
 
 ## Open questions
 

@@ -31,7 +31,7 @@ FINDINGS §67–§68), and it splits by version:
   v2 watches need no Samsung library. **Use the open-source WSM** in Developer
   options can be turned off to use Samsung's library instead; every connection
   is a fresh login, so the switch applies from the next one.
-- **WSM v1** (watches below SAP 3.5; which ones isn't known yet, see the README) derives its keys through a table of 128 secret values
+- **WSM v1** (watches below SAP 3.5, such as the Gear S2's launch firmware; see the README) derives its keys through a table of 128 secret values
   that the library decrypts with its white-box AES: a Samsung-wide secret. We
   have not extracted it and won't publish it, so v1 watches always need
   Samsung's library.
@@ -44,8 +44,8 @@ redistribute it.
 
 **It may not be used at all.** The watch says in its first message whether it
 requires WSM (`authMode` 3) or not (`authMode` 0). With `authMode` 0, Watch
-Bridge never loads the library. The status screen and the diagnostics export
-show which one your watch used (`peer:` line).
+Bridge never loads the library. The status screen (`Link:` line) and the log in
+the diagnostics export (`peer:` line) show which one your watch used.
 
 ## What's inside
 

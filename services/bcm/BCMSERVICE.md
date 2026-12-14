@@ -80,7 +80,9 @@ what the watch does when the link drops while the call-audio (HFP) link is still
 
 Watch Bridge sends Bluetooth version 5, supported services 7, and an empty address (a normal
 app cannot read the adapter address). It does not answer `2/6` or `6/2`, and the watch carried on
-regardless.
+regardless. With Wi-Fi Direct on, the phone sends its Wi-Fi Direct MAC (`6/2/2`, a placeholder
+when Android won't give it) unasked before each Wi-Fi Direct connect; the watch needs it to tie
+the Wi-Fi Direct link to the phone ([re/WIFI-DIRECT.md §9](../../re/WIFI-DIRECT.md)).
 
 Observed from the watch, in its first payload: requests `2/2 2/5 2/6 2/1 1/3 6/2` and a
 notification `2/35`. Its responses: Bluetooth version 4, supported services `0x0f`, network
@@ -103,4 +105,5 @@ ignores those notices.
 ## Open
 
 - What the watch's `2/35` notification means.
-- Whether leaving `2/6` and `6/2` unanswered matters for anything later.
+- Whether leaving `2/6` and `6/2` unanswered matters for anything later. (Wi-Fi Direct needed
+  the phone's MAC, which Watch Bridge now sends unasked as `6/2/2`; see above.)

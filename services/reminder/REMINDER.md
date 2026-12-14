@@ -40,7 +40,7 @@ remembers are written once into Tasks.org; the OpenTasks list is left as it was.
   `[ ]`/`[x]` notes as a check list); edits; deletions; a full list request; a task completed,
   created and deleted in OpenTasks becoming the right `reminder-mobile-update-ind`. None of these
   echo back to the watch.
-* **Not working with a Galaxy Watch3 yet (R850XXU1DWK2).** The watch refuses the connection: after
+* **Not working with a Galaxy Watch3 while the vendor is not "samsung" (R850XXU1DWK2).** The watch refuses the connection: after
   16 s, status 1. The request starts the watch's reminder service (`com.samsung.w-reminder-consumer`,
   version 2.0.43, launched at each connection too), which logs only
   `RmdConsumerApp.cpp: onAppControl > stop RmdSyncSupported` and then
@@ -257,16 +257,22 @@ UNKNOWN whether it installs or runs on non-Samsung Android 17.
   3. Mapping reminders into calendar events is not recommended (no completion state,
      and it pollutes the calendar).
 
+  (Watch Bridge now does option 2: the schema is in [REMINDER-APP.md](REMINDER-APP.md), and
+  the store is Tasks.org, which replaced OpenTasks; see the top of this file. With its
+  reminders switch off it gives the option 1 answer.)
+
 ## 6. Minimum useful set
 
 Implement exactly option 1 above (≈10 lines). Also log every other `msgId` seen on
-ch 103, to capture the watch-side schema in case we ever want option 2.
+ch 103, to capture the watch-side schema in case we ever want option 2. (Written before
+option 2 was built; for the full sync see REMINDER-APP.md §5.)
 
 ## 7. UNKNOWN
 
 * The whole reminder item schema (`list[]` items, `reminder-gear-update-ind` body,
   images, categories, sort options, sync time), and whether a sequence or version
-  field is in the JSON. All of it is in the Samsung Reminder app.
+  field is in the JSON. All of it is in the Samsung Reminder app. (Now read from that app:
+  [REMINDER-APP.md](REMINDER-APP.md).)
 * The watch UI behaviour for `support:false` with each `reason`. (Partly answered
   2026-12-14 from the Watch3 firmware R850XXU1DWK2, `w-reminder-consumer`
   `RmdWorker::__onReceiveSyncSupportedRsp`, VERIFIED in the decompiled code: any

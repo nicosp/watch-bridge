@@ -738,7 +738,8 @@ including them is harmless but unnecessary.)
 * **action-req (§2.12)**: dismiss → CalendarAlerts row STATE_DISMISSED (verified); snooze → Watch Bridge's
   own alarm (`SnoozeReceiver`, inexact, 1-minute window) sends the same calendar-action-ind again after
   5 minutes (AOSP Calendar's default snooze), unless the CalendarAlerts row was dismissed meanwhile. The
-  watch gives no snooze length. The phone calendar app's own notification is not snoozed.
+  watch gives no snooze length. The phone calendar app's own notification is not snoozed. This
+  re-send is not yet tried on the real watch.
 * **actionupdate-ind (§2.13)**: on a calendar change, any alert we sent that is now dismissed on the
   phone → one calendar-actionupdate-ind (not yet exercised on the emulator).
 * WATCHUID inclusion rule (always when mapped) is INFERRED; Samsung's exact rule is in the UidMatching

@@ -331,7 +331,7 @@ It is cross-checked against the AccuWeather table (`domain/content/forecastprovi
 | 22 | Sandstorm / dust | – | 19 |
 | 23 | Hurricane / tornado / tropical storm | – | 0,1,2 |
 
-The meanings are phone drawable names. The watch's rendering of each code is UNKNOWN but very likely the same set. A WMO→internal mapping (for Open-Meteo) has to be written by us.
+The meanings are phone drawable names. The watch's rendering of each code is UNKNOWN but very likely the same set. Watch Bridge maps Open-Meteo's WMO codes to these internal codes and to TWC codes (`WeatherCodec.icon`).
 
 With `SETTING_CP_TYPE` = `"TWC"`, `ICON_NUM` should hold TWC codes. With `""`, AccuWeather codes are implied. Sending `"TWC"` and TWC codes in `ICON_NUM` is the safest fit for the stock non-Samsung-phone default: `PROVIDERS.put("", ... setName("TWC") ...)` (`domain/content/forecastprovider/ForecastProviderManager.java:41`).
 
@@ -470,5 +470,6 @@ firmware): `MainView::Clicked` shows a toast for 2 s (`weather_toast_popup_show_
 Watch Bridge opens its weather locations for that flag (with its "Add a city" box already
 open) and for `SHOW_ON_PHONE`. On a phone that
 stops the start from the background without an error (seen on Android 17), it posts a pop-up
-notification about a second later instead; a city added there reaches the watch with the next
-weather data. Whether removing a city on the watch tells the phone is UNKNOWN.
+notification about a second later instead. Each change to the list sends the watch fresh
+weather data at once; whether a city added on the phone then shows on the watch is not yet
+confirmed on the real watch. Whether removing a city on the watch tells the phone is UNKNOWN.

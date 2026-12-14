@@ -42,7 +42,8 @@ On the phone, in Watch Bridge:
       app: it reconnects by itself and gets calls, call log, contacts, SMS, calendar and
       notification access (no separate prompts or Settings screens);
 - [ ] reopen the app: accept the Health Connect sheet (asked once);
-- [ ] "Allow running in background (battery)" (not part of the watch role);
+- [ ] "Allow running in the background" (battery optimisation), if the checklist still shows it (pairing
+      usually exempts Watch Bridge already);
 - [ ] only if you want location sharing: "Allow location" (twice: precise, then all the time);
 - [ ] for the FIRST session you may switch off everything except
       *Watch setup handshake* and *Notifications* to keep it simple (the switches are

@@ -24,6 +24,12 @@ chunked data, both directions), `app/.../SaftHub.java` (the service connection, 
 101), tested by `SaftEngineTests` and the simulated watch (both directions, terminate). Music,
 gallery and voice memos use it (MUSIC-TRANSFER.md, GALLERY.md, VOICEMEMO.md).
 
+The engine takes the sender settings per link, as Samsung picks them per transport (§2.3, §3.3):
+`Saft.Settings.BLUETOOTH` (32767-byte chunks every 180 ms, 10 s for the setup and completion
+answers) and `Saft.Settings.WIFI` (61608 bytes every 20 ms, 30 s). `SaftHub` keeps one pair of
+engines (sender and receiver) per link to the watch (`BluetoothLink`, and `WifiDirectLink` when
+Wi-Fi Direct is on, re/WIFI-DIRECT.md) and sends on the preferred link, Wi-Fi Direct when it is up.
+
 The first codec (`SaftCodec`, `MediaTransfer`, since deleted) used Samsung's internal
 names, which differ from what goes on air. Its mistakes, kept because they show which of Samsung's
 names are internal:

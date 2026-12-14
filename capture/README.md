@@ -17,7 +17,7 @@ Service (running in the emulator) and log the payloads **before** encryption.
 
 1. A real Galaxy Watch 3 (or any Tizen Gear) you can put in pairing mode.
 2. The emulator bridged to this PC's Bluetooth — start it with
-   `../bt-to-emulator.sh` (see ../README.md). Samsung's 3 apps installed (from ../private/apk/; see ../README.md).
+   `../bt-to-emulator.sh` (see ../DEVELOPMENT.md). Samsung's 3 apps installed (from ../private/apk/; see ../REVERSE-ENGINEERING.md).
 3. For plaintext payloads: **frida**. One-time setup:
    - `pip install frida-tools` on this PC (the `frida` CLI).
    - Download a matching `frida-server` to `../private/tools/frida-server`, then push it (arm64, since the libs run under ARM

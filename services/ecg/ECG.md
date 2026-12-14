@@ -10,12 +10,15 @@ app `EcgConsent` (switch and consent), `EcgBridge` (the conversation, storage, n
 
 Source: Samsung Health Monitor 1.5.3.011 (phone), decompiled with jadx into
 `private/re/shm-src/` (not in the repository). Status: matches the decompiled code; unit tests
-(`EcgTests`); the simulated watch's ECG stage (`ECG_OK`: the phone opens the service, answers
+(`EcgTests`); the simulated watch's ECG stage (`ECG_OK`: the watch opens the service, the phone answers
 `information`, sends terms/profile/wrist and acknowledges a 30 s recording, all encrypted); the
 screen tests (`app/test/ui-smoke.sh`: consent gate, a recording, its screen, export,
 withdrawal; also in CI on Android 13); Health Connect writes checked by hand on the Android 17
-emulator. **Not yet tried with a real watch:** the Galaxy Watch3 we test with has no ECG app and
-announces no ECG service (FINDINGS §71); ECG Monitor was offered only in some countries.
+emulator. **On a real watch:** the Galaxy Watch3 we test with first had no ECG app and announced
+no ECG service (FINDINGS §71): its app had disabled itself (see Unknowns). After a factory reset
+set up through Watch Bridge (vendor "samsung"), the watch's ECG app works with Watch Bridge: the
+watch opens the ECG service and asks for the phone app (2026-12-11). A first real recording is
+still to come.
 
 **Watch Bridge is not a medical device.** It does not analyse ECGs. It stores and shows what the
 watch recorded, with the watch's own classification label, and exports it. The feature is off by
@@ -167,6 +170,8 @@ to PDF and CSV.
   Bridge reported the phone's real maker, so the app disabled itself, silently. Nothing enables it again:
   a disabled app can't start, and sdb's user can't enable it (`pkgcmd -A` is refused). Watch Bridge
   therefore reports "samsung" by default (Developer options → "Phone maker told to the watch"); a
-  watch set up with another vendor needs a factory reset to get the app back.
+  watch set up with another vendor needs a factory reset to get the app back. (That is how the test
+  watch got it back: after a reset set up through Watch Bridge, its ECG app connects and asks for
+  the phone app. Whether it records with Watch Bridge is still to be seen.)
 - The `type` value of sync envelopes (Watch Bridge accepts any non-`MESSAGE` type).
 - Whether `report` holds more than `value`.

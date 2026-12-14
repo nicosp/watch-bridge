@@ -5,7 +5,10 @@ This document adds to [REMINDER.md](REMINDER.md), which covers the companion plu
 (`sareminder`, SAP channel 103). That document's conclusion was "the schema lives in the
 Reminder app". This file is that schema.
 
-Written from the decompiled code on 2026-12-11; nothing here is confirmed on a real watch yet.
+Written from the decompiled code on 2026-12-11. On a real Galaxy Watch3 (with the host vendor
+"samsung", REMINDER.md) the watch started the sync itself (`sync-supported-req`,
+`space-category-req`, `list-req`, `list-ack`), and a reminder created on the watch arrived as
+`reminder-gear-update-ind`; the rest is not checked against a real watch.
 Key order inside an item is as the code builds it but is unchecked against the watch, which reads
 JSON by key.
 
@@ -161,6 +164,11 @@ ack to stop its retry (RP:392-394 → 448-455, broadcast `RECEIVE_ACK_SUCCESS`).
 
 The phone APKs do not show what makes the watch open channel 103 or send its first
 `sync-supported-req`.
+
+(Answered 2026-12-11 from the Watch3 firmware R850XXU1DWK2 and the real watch, REMINDER.md:
+the watch's reminder service syncs only when the host vendor it stored is exactly "samsung".
+With that, it starts each sync itself, from the second connection on. The hypotheses below
+are kept as written.)
 
 * INFERRED, likely: the watch's Reminder consumer only connects or asks after something
   tells it the phone has a Reminder app. That could be the phone-pushed
@@ -693,7 +701,8 @@ watch.
 
 1. `reminder-sync-supported-req` → `{"msgId":"reminder-sync-supported-rsp","support":true,"reason":0,"specVersion":3}`.
 2. Optionally, on connect, push `{"msgId":"reminder-mobile-sync-supported-ind","support":true,"specVersion":3}`,
-   and accept the `-ack` (the likely trigger, §1.4).
+   and accept the `-ack`. Only before the first sync: a watch that already syncs deletes all
+   its reminders when it gets it (REMINDER.md). It is not the trigger (§1.4).
 3. `reminder-synctime-req` → `{"msgId":"reminder-synctime-rsp","sync_time":<lastSyncTime>,"specVersion":3}`.
 4. `reminder-list-req` → `reminder-list-rsp`:
    * `{msgId, sort:4, prev_sort:0, sync_time:<now>, hasUnsyncedItem:false, list:[…], specVersion:3}`;
@@ -753,8 +762,9 @@ watches).
 
 ## 6. UNKNOWN / open points
 
-* What makes the Watch3 start talking on channel 103 (§1.4). Watch-side behaviour for
-  each `reason` value.
+* ~~What makes the Watch3 start talking on channel 103 (§1.4).~~ Answered: the host vendor
+  "samsung" (REMINDER.md). Watch-side behaviour for each `reason` value: any
+  `support:false` turns sync off, and the `reason` is only logged (REMINDER.md §7).
 * Whether the watch sends `sync_time` in `synctime-req`, and exactly which items its
   `list-req.list` contains (all of them, or the changed ones).
 * Whether the watch relies on `watch_uid` or `created_time` to match new items to
@@ -766,6 +776,6 @@ watches).
 * The `extractMigratedEventType` details for spec < 3 (jadx-duplicated blocks,
   GRB:553-606).
 * The maximum message size the watch accepts (Samsung uses 256000 or 1843200 bytes).
-* Next step: capture a real exchange from the watch's own log over sdb (see the memory
-  note "watch-log-over-sdb") once the watch can be made to send
-  `sync-supported-req`.
+* Next step: capture a full real exchange from the watch's own log over sdb (see the memory
+  note "watch-log-over-sdb"); the watch sends `sync-supported-req` once the host vendor
+  is "samsung".

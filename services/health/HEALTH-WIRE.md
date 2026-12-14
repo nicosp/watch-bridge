@@ -402,7 +402,8 @@ since last snapshot" by our own bookkeeping. It does not provide minute/hour bin
    (>= 5800001) is a guess (UNKNOWN effect).
 4. **Today's steps (cheapest):** send the `REQ_ACTION_MESSAGE`/`tileViewer`/`REQUEST_DATA`
    JSON (section 2.5). Parse incoming `ActionMessage` `summary_data[0].steps.steps`, then
-   reply `RES_ACTION_MESSAGE` `completed`. Whether a Watch3 honours this is UNKNOWN.
+   reply `RES_ACTION_MESSAGE` `completed`. Whether a Watch3 honours this is UNKNOWN. (Answered
+   2026-12-14: it doesn't, see section 0.)
    The Gear Fit2-era viewer (`requestSyncToGearFit2`) is its only sender in the
    plugin (`WearableSummaryActivity.java` `requestSyncToGearFit2()`).
 5. **History (steps/HR/sleep/stress/exercise):** these need the Samsung Health side

@@ -35,8 +35,8 @@ phone reports during setup matters: some watch apps disable themselves for good 
 
 ## 0. Verdict
 
-**Setting up a factory-fresh watch offline looks feasible (INFERRED), as long as Reactivation
-Lock is OFF on the watch.**
+**Setting up a factory-fresh watch offline works (VERIFIED on a Galaxy Watch3, FINDINGS §71), as
+long as Reactivation Lock is OFF on the watch.**
 
 * No step of the phone-side OOBE needs a Samsung server **in order to send the message that
   ends OOBE**. That message is `mgr_setupwizard_eula_finished_req`.
@@ -50,8 +50,9 @@ Lock is OFF on the watch.**
 
 The remaining risk is on the watch side. The watch's OOBE does not depend on
 `hmVer` (U-O2, answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2). A `btMac` of `02:00:00:00:00:00` is accepted
-(U-O1, answered on a real watch). Only a test on a real reset watch with RL off will settle this, and that
-test costs a factory reset.
+(U-O1, answered on a real watch). A test on a real reset watch with RL off settled it: Watch Bridge
+set up a factory-reset Galaxy Watch3 on 2026-12-10 (FINDINGS §71), and set it up again when it
+moved to a Xiaomi phone on Android 17 (FINDINGS §72).
 
 ---
 

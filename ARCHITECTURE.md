@@ -10,7 +10,7 @@ details are in the specs (`services/*/*.md`); the research history is in
 ```mermaid
 flowchart TB
     watch(["Watch (Tizen)"])
-    subgraph transport["sap/ — SAP transport (pure Java)"]
+    subgraph transport["sap/ — SAP transport (plain Java; Bluetooth in SapConnection, SapListener)"]
         conn["SapConnection<br/>frames, sessions, acks,<br/>fragments, compression"]
         peer["PeerHandshake<br/>peer description"]
     end
@@ -33,7 +33,7 @@ flowchart TB
     watch <-->|Bluetooth RFCOMM| conn
     peer --- conn
     conn <-->|"auth; encrypt / decrypt<br/>(RemoteWsmCrypto, Binder calls)"| wsm
-    conn <-.->|"or, for pairings made with<br/>the developer switch on"| jwsm
+    conn <-.->|"or, by default for<br/>watches that speak v2"| jwsm
     conn -->|complete message| svc
     svc -->|/system/filetransfer| saft
     svc --> router
@@ -133,7 +133,7 @@ reliable sessions.
 | Layer | Code | Specs and tests |
 |---|---|---|
 | SAP transport | `sap/src/main/java/.../transport/` | `services/SAP-REGISTRY.md`, `sap/src/test/java/` |
-| WSM | `app/wsm-min/`, `app/wsm-jni/`, `app/src/.../app/secure/` (Samsung's library); `sap/src/main/java/.../transport/secure/JavaWsmCrypto.java` (open source) | `SAMSUNG-BLOB.md`, `re/WSM-PROTOCOL.md`, `re/wsm_model.py`, `sap/test/JavaWsmCryptoTests.java`, `wsm-test/`, `re/wsm-cli/` |
+| WSM | `app/wsm-min/`, `app/wsm-jni/`, `app/src/.../app/secure/` (Samsung's library); `sap/src/main/java/.../transport/secure/JavaWsmCrypto.java` (open source) | `SAMSUNG-BLOB.md`, `re/WSM-PROTOCOL.md`, `re/wsm_model.py`, `sap/src/test/java/.../transport/secure/JavaWsmCryptoTests.java`, `wsm-test/`, `re/wsm-cli/` |
 | Service codecs | `services/<name>/*.java` | `services/<name>/*.md`, `services/src/test/java/*Tests.java` |
 | Routing | `services/router/WatchRouter.java` | `services/src/test/java/WatchRouterTests.java` |
 | Android side | `app/src/.../app/` | `sim-test/` (simulated watch on the emulator), `app/test/ui-smoke.sh` (screens) |

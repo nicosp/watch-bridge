@@ -27,7 +27,7 @@ The wire device-description carries, in roughly this order (types are the ctor's
   2-byte SAP header (version/frameType/frag/sessionId bitfield).
 
 ## Service connection — PARTIAL
-  Channel ids known (SERVICES.md D: calls 104, FMP 103, alarm 100, ...). The
+  Channel ids known (services/SAP-REGISTRY.md: calls 104, FMP 103, alarm 100, ...). The
   SERVICE_CONNECTION_CREATION body = [acceptorId][profileId string][channel
   records]; the profileId STRINGS are framework-registered at runtime -> read
   them from the capture's service-connection frames.

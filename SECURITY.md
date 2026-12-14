@@ -22,7 +22,8 @@ ready, with credit unless you'd rather not be named.
 ## In scope
 
 - Other apps on the phone reaching data or actions through Watch Bridge's
-  exported components (`MainActivity`, `PhoneNotificationListener`,
+  exported components (`MainActivity`, `ShareActivity`, `InstallActivity`,
+  `PhoneNotificationListener`,
   `CallMonitor`, `CalendarBridge$ReminderReceiver`, `WatchPresenceService`,
   `BootReceiver`, `DebugInject`).
 - The web proxy reaching local-network or loopback destinations, or being

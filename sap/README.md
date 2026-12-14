@@ -30,5 +30,5 @@ Code in `src/main/java`; tests (JUnit, `./gradlew :sap:test`) in `src/test/java`
 `testing.Checks`, the base every test in the project uses. The simulated watch (`sim-test/`)
 runs this transport against a scripted watch for every watch model.
 
-Status: complete against Samsung's code and the simulated watch; not yet confirmed
-on a real watch.
+Status: complete against Samsung's code and the simulated watch, and confirmed on a
+real Galaxy Watch3 (FINDINGS.md §71).
