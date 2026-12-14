@@ -113,7 +113,7 @@ compared with it (`FINDINGS.md` §63–§64):
 | Galaxy Watch Active | SM-R500 | 2019 | Watch Active Plugin (`gearpplugin`) | Same services and messages | Not yet |
 | Galaxy Watch | SM-R800, SM-R810; LTE SM-R805, SM-R815 | 2018 | Galaxy Watch Plugin (`geargplugin`) | Same services and messages | Not yet |
 | Gear Sport | SM-R600 | 2017 | Gear S Plugin (`gearoplugin`) | Very likely: lacks only Bixby and stickers, which Watch Bridge doesn't implement; older watch firmware is untested | Not yet |
-| Gear S3 frontier, classic | SM-R760, SM-R770; LTE SM-R765, SM-R775 | 2016 | Gear S Plugin (`gearoplugin`) | As Gear Sport; its last firmware speaks SAP 4.1, so no Samsung library is needed | Not yet |
+| Gear S3 frontier, classic | SM-R760, SM-R770; LTE SM-R765, SM-R775 | 2016 | Gear S Plugin (`gearoplugin`) | Very likely: its last firmware speaks SAP 4.1 (no Samsung library needed) and has the Watch3's services and host-manager messages (FINDINGS §65) | Not yet |
 | Gear S2, S2 classic | SM-R720, SM-R732; 3G SM-R730, SM-R735 | 2015 | Gear S Plugin (`gearoplugin`) | As Gear Sport | Not yet |
 
 Letters after the model number (SM-R850**F**, SM-R765**V**) mark the region or carrier and

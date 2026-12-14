@@ -619,6 +619,18 @@ against the audited library on the emulator.
   one on older firmware may not. Its rootfs.img is ext4 that 7-Zip can't open; e2fsprogs'
   `debugfs -R 'dump <path> <out>'` reads it. The Gear Sport (same platform, last Tizen 4.0)
   very likely speaks 4.1 too; still unread, as is the Gear S2.
+- (2026-12-14) Its services, compared with the Watch3's firmware (R850XXU1DWK2) by the SAP
+  profile ids in every binary: all 21 that Watch Bridge serves and that appear as strings are
+  in both, and the Gear S3 adds only `/system/emailnotification` (email, not implemented). Its
+  host manager (`w-manager-service`) knows a subset of the Watch3's messages (302 of 312; it
+  lacks the Find My Mobile config, silent disconnect, SIM state and widget-disable ones) and
+  has the same `eula_passed_devices`, `preinstalled` and `support.safety.solis` handling.
+  About as many of its binaries read the reported vendor (106, Watch3 112), including the
+  reminder app's `isConnectedWithOurCompany` gate, which Watch Bridge's default vendor
+  "samsung" passes. Its health service has the same common sync (`COMMON_SYNC_MSG_V45`,
+  `wearable_message`, `long_term_sync`), its alarm alert reads `snzCount`/`snzRepeat` and its
+  weather consumer the same keys. Nothing found that Watch Bridge would have to do
+  differently; checked from strings, not decompiled.
 - (2026-12-13) First older data point: the Gear S (SM-R750, not supported) on its October 2014
   firmware R750XXU1ANJ4 (package sap-1.0.140) announces protocol version 0x206 = 518 in
   `pack_peer_description` (u8 type, u16 protocol version, u16 software version, as
