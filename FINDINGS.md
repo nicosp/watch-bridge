@@ -613,6 +613,12 @@ against the audited library on the emulator.
   the firmware, not the model; Samsung publishes no SAP version per firmware or Tizen version.
   Reading the same place in the last firmware of a Tizen 4.0 watch (Gear S3, Sport) and of the
   Gear S2 (Tizen 2.3.2) would settle which watches need Samsung's library; not done yet.
+- (2026-12-14) The Gear S3 frontier's last firmware, R760XXU2FTD4 (April 2020, Tizen 4.0.0.7,
+  package sap-1.12.0), also sets 0x401 = 1025 (SAP 4.1) in `protocol_handler_v2_new` and in
+  `pack_peer_description`, like the Watch3. A Gear S3 updated to it uses the open-source WSM v2;
+  one on older firmware may not. Its rootfs.img is ext4 that 7-Zip can't open; e2fsprogs'
+  `debugfs -R 'dump <path> <out>'` reads it. The Gear Sport (same platform, last Tizen 4.0)
+  very likely speaks 4.1 too; still unread, as is the Gear S2.
 - (2026-12-13) First older data point: the Gear S (SM-R750, not supported) on its October 2014
   firmware R750XXU1ANJ4 (package sap-1.0.140) announces protocol version 0x206 = 518 in
   `pack_peer_description` (u8 type, u16 protocol version, u16 software version, as
