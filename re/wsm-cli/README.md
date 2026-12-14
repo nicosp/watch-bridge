@@ -26,8 +26,8 @@ as `watch-data/unhandled-*`.
 
 ## Build and run
 
-Needs the Android NDK and your Samsung Accessory Service APK (README, "Samsung
-libraries"); the build refuses a `libwsm2.so` that isn't the audited build.
+Needs the Android NDK and your Samsung Accessory Service APK (DEVELOPMENT.md,
+"Bundling Samsung's libraries"); the build refuses a `libwsm2.so` that isn't the audited build.
 Runs on an arm64 phone or the x86_64 test emulator (ARM translation), via adb.
 
 ```sh

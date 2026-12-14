@@ -2,7 +2,7 @@
 # Build the Watch Bridge app APK. Uses the MINIMAL client-only WSM surface
 # (app/wsm-min). Samsung's native libs (libwsm2.so, libwsm2_jni.so):
 #   WSM_LIBS=bundle  extract them from the Samsung Accessory Service APK ($SAMSUNG_ACCESSORY_APK,
-#                    default private/apk/; see README) into this APK. For your own use only.
+#                    default private/apk/; see DEVELOPMENT.md) into this APK. For your own use only.
 #   WSM_LIBS=none    leave them out (needs the Android NDK). The APK contains no Samsung code and can
 #                    be shared: our bridge (libwsm2_jni.so) and loader are built in; libwsm2.so is
 #                    added in the app (WsmLibrary), only for WSM v1 watches. What the release workflow publishes.

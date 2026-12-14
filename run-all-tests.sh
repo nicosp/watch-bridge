@@ -128,7 +128,7 @@ if step "wsmcli compiles (re/wsm-cli, syntax check without Samsung's library)"; 
       echo "RESULT: wsmcli.c and trace.c compile"
     else echo "$out" | head -30; fail "wsmcli.c or trace.c does not compile"; fi
   else
-    skip "Android NDK not installed (optional; see README)" optional
+    skip "Android NDK not installed (optional; see DEVELOPMENT.md)" optional
   fi
 fi
 
@@ -201,7 +201,7 @@ fi
 
 if step "Simulated watch with the open-source WSM bridge (WSM_JNI=open, emulator)"; then
   if [ ! -x "$NDKCC" ]; then
-    skip "Android NDK not installed (optional; see README)" optional
+    skip "Android NDK not installed (optional; see DEVELOPMENT.md)" optional
   elif ! have_emulator; then
     skip "no emulator attached (start one with ./test-emulator.sh start)" optional
   elif ! have_arm64; then
@@ -231,9 +231,9 @@ fi
 
 if step "Release APK build (WSM_LIBS=none: no Samsung code)"; then
   if [ ! -x "$BT/d8" ]; then
-    skip "Android build-tools not found (see README)" optional
+    skip "Android build-tools not found (see DEVELOPMENT.md)" optional
   elif [ ! -x "$NDKCC" ]; then
-    skip "Android NDK not installed (optional; see README)" optional
+    skip "Android NDK not installed (optional; see DEVELOPMENT.md)" optional
   elif BUILDOUT="$(WSM_LIBS=none bash "$HERE/app/build-app.sh" 2>&1)"; then
     L="$(unzip -l "$HERE/app/build/app.apk")"
     if <<<"$L" grep -q 'lib/arm64-v8a/libwsm2.so'; then fail "release APK contains Samsung's libwsm2.so"
@@ -250,7 +250,7 @@ if step "Google Play APK build (WSM_LIBS=play: no way to load Samsung's library)
   # Play doesn't allow loading native code from outside the APK: this build must hold no native code,
   # none of Samsung's classes, no library screen or process, and no call that loads code.
   if [ ! -x "$BT/d8" ]; then
-    skip "Android build-tools not found (see README)" optional
+    skip "Android build-tools not found (see DEVELOPMENT.md)" optional
   else
     # The build writes app/build/app.apk: keep the release APK built above (the emulator steps
     # install it, and CI compares it with a rebuild) and put the Play one next to it.
@@ -278,7 +278,7 @@ if step "Gradle debug APKs (Android Studio's Run; releases come only from build-
   # ./gradlew :app:assemble{Github,Play}Debug must keep building, with what build-app.sh puts in:
   # our bridge and loader in the GitHub one; no native code, READ_SMS or WSM library entries in the
   # Play one; nothing from outside the repository in either (no Kotlin library).
-  if [ ! -x "$BT/aapt2" ]; then skip "Android build-tools not found (see README)" optional
+  if [ ! -x "$BT/aapt2" ]; then skip "Android build-tools not found (see DEVELOPMENT.md)" optional
   else
     VARIANTS=(:app:assemblePlayDebug)
     [ -x "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang" ] && VARIANTS+=(:app:assembleGithubDebug)
@@ -370,7 +370,7 @@ if step "App build with Samsung's libraries (for your own use)"; then
       echo "$BUILDOUT" | tail -30; fail "app build"
     fi
   else
-    skip "Samsung Accessory Service APK missing ($SAMSUNG_ACCESSORY_APK; see README)" optional
+    skip "Samsung Accessory Service APK missing ($SAMSUNG_ACCESSORY_APK; see DEVELOPMENT.md)" optional
   fi
 fi
 

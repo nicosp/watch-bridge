@@ -21,8 +21,8 @@ booted()  { [ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r
 case "${1:-}" in
   start)
     if running && booted; then echo "An emulator is already running and booted."; exit 0; fi
-    [ -x "$EMU" ] || { echo "No emulator at $EMU: sdkmanager emulator (README, 'Test emulator')" >&2; exit 1; }
-    "$EMU" -list-avds 2>/dev/null | >/dev/null grep -cx "$AVD" || { echo "No AVD named $AVD: see README, 'Test emulator'" >&2; exit 1; }
+    [ -x "$EMU" ] || { echo "No emulator at $EMU: sdkmanager emulator (DEVELOPMENT.md, 'Test emulator')" >&2; exit 1; }
+    "$EMU" -list-avds 2>/dev/null | >/dev/null grep -cx "$AVD" || { echo "No AVD named $AVD: see DEVELOPMENT.md, 'Test emulator'" >&2; exit 1; }
     mkdir -p "$(dirname "$LOG")"
     echo "Starting $AVD (headless, ${EMU_MEMORY:-3072} MB RAM; log: ${LOG#"$ROOT"/})..."
     "$EMU" -avd "$AVD" -no-window -no-audio -no-boot-anim -no-snapshot-save -memory "${EMU_MEMORY:-3072}" > "$LOG" 2>&1 &

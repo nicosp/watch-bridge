@@ -177,7 +177,7 @@ please say so in your Watch report.
 ## Check it yourself
 
 ```sh
-# 1. Extract the libraries from your Samsung Accessory Service APK (see README)
+# 1. Extract the libraries from your Samsung Accessory Service APK (see DEVELOPMENT.md)
 unzip -o private/apk/com.samsung.accessory.apk 'lib/arm64-v8a/libwsm2*.so' -d private/re/lib
 sha256sum private/re/lib/lib/arm64-v8a/*.so
 

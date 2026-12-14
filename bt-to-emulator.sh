@@ -26,7 +26,7 @@ find_usb_dev() {
 dev="$(find_usb_dev)" || { echo "Bluetooth adapter $USB_ID not found" >&2; exit 1; }
 node="/dev/bus/usb/$(printf %03d "$(cat "$dev/busnum")")/$(printf %03d "$(cat "$dev/devnum")")"
 if [ ! -w "$node" ]; then
-  echo "No write access to $node. Install the udev rule (see README.md)." >&2
+  echo "No write access to $node. Install the udev rule (see DEVELOPMENT.md)." >&2
   exit 1
 fi
 

@@ -190,7 +190,7 @@ What needs what:
 | Work on the codecs and transport, and run their tests | A JDK and the Android SDK (`./doctor.sh`) |
 | Build the app | The Android NDK too. The APK has no Samsung code; it uses the open-source WSM, and `libwsm2.so` is added in the app only for WSM v1 watches ([GET-SAMSUNG-LIBRARY.md](GET-SAMSUNG-LIBRARY.md)). Without the NDK, `./gradlew :app:installPlayDebug` builds one that works with every watch but WSM v1 ones |
 | Run and debug the app from Android Studio | Open the repository as a Gradle project; Run uses the `githubDebug` variant (`playDebug` without the NDK). Releases are built only by `app/build-app.sh` |
-| Run the simulated watch and the app's screens | An emulator (README, "Test emulator"); the simulated watch uses the open-source WSM by default |
+| Run the simulated watch and the app's screens | An emulator (DEVELOPMENT.md, "Test emulator"); the simulated watch uses the open-source WSM by default |
 | Also run them with Samsung's library (WSM test, WSM v1 watch model) | Samsung's `libwsm2.so` saved as `private/libwsm2.so` (GET-SAMSUNG-LIBRARY.md, option 3), or the whole Samsung Accessory Service APK |
 
 To try a pull request on a phone without building it, download the APK from
