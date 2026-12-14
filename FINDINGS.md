@@ -1244,4 +1244,5 @@ the user saw:
   `alarm-mobile-alert-solis`, read with IDA) shows Snooze only when `snz` is set and `snzCount`
   > 0: the watch reads `snzCount` as the snoozes left, where the Clock copy in Samsung's plugin
   counts the snoozes done. Watch Bridge sent 0; it now sends the count `snzRepeat` stands for
-  (3). Not yet tried on the watch.
+  (3). With 0.0.9 the watch offered Snooze for a Xiaomi Clock alarm, and pressing it snoozed
+  the alarm on the phone (2026-12-14).

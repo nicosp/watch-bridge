@@ -273,7 +273,7 @@ No ring broadcast or alarm content provider is public.
   - `snz`: 1 if a Snooze action exists.
   - `active`: 1.
   - `snzDuration` 1 (5 min) and `snzRepeat` 2 (3 times), Samsung Clock's defaults; `snzCount` the snoozes left (3, or 0 without a Snooze button), `unlimitedSnooze` -1, and `alarmSoundType` 0.
-  - On a real Watch3 the watch offered no Snooze while Watch Bridge sent `snzCount` 0 (FINDINGS §71, §72); `unlimitedSnooze` 3 instead of -1 changed nothing. The watch's alert app explains it (below): it needs `snzCount` > 0.
+  - On a real Watch3 the watch offered no Snooze while Watch Bridge sent `snzCount` 0 (FINDINGS §71, §72); `unlimitedSnooze` 3 instead of -1 changed nothing. The watch's alert app explains it (below): it needs `snzCount` > 0. With `snzCount` 3 (0.0.9) the watch offered Snooze, and pressing it snoozed the Xiaomi Clock alarm on the phone.
 **The watch's side** (Watch3 firmware R850XXU1DWK2, `com.samsung.alarm-mobile-alert-solis`, read with IDA, 2026-12-14):
 
 - The watch's alarm consumer (`bin/consumer`) passes `snz`, `snzCount`, `snzRepeat` and `snzDuration` from `alarm-alert-ind` on to the alert app unchanged, with `snzLimit`.
