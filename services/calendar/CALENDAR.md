@@ -728,7 +728,13 @@ including them is harmless but unnecessary.)
   read the CalendarAlerts rows for that alarmTime, and send calendar-action-ind with
   notifyId = CalendarAlerts._id. **Verified on the emulator**: the broadcast reaches a non-calendar app.
   **On the real Watch3** (0.0.6): the alert reached the watch and was acked; its snooze came back as
-  `action` "snooze" (so the literal is "snooze").
+  `action` "snooze" (so the literal is "snooze"). Unlike alarms (ALARM.md, `snzCount`), the
+  alert has no snooze field, and the Watch3 offered Snooze for it (VERIFIED, 0.0.6).
+  Repeats: on a Xiaomi phone (Android 17) the platform broadcast the same reminder twice, 5 s
+  apart, and both went to the watch (2026-12-14). Watch Bridge now sends each reminder once within 10 minutes (same
+  CalendarAlerts row, instance begin and alarm time), instead of Samsung's 1 s per event. A second
+  reminder for the same event is another row, and an edited event's new reminder has another
+  begin or alarm time, so both still go through.
 * **action-req (§2.12)**: dismiss → CalendarAlerts row STATE_DISMISSED (verified); snooze → Watch Bridge's
   own alarm (`SnoozeReceiver`, inexact, 1-minute window) sends the same calendar-action-ind again after
   5 minutes (AOSP Calendar's default snooze), unless the CalendarAlerts row was dismissed meanwhile. The

@@ -237,7 +237,13 @@ final class CalendarBridge {
     }
 
     // ------------------------------------------------------------- reminder alerts (§2.11-2.13)
-    private static final Map<Long, Long> recentAlert = new HashMap<>();      // event id -> time sent (1 s dedupe)
+    /** Reminder (CalendarAlerts _id, instance begin, alarm time) -> when it was sent. Android can
+     *  broadcast the same reminder again seconds later (seen 5 s apart on a Xiaomi phone), so each
+     *  goes to the watch once within REPEAT_MS; Samsung's 1 s window per event is too short for that.
+     *  The begin and alarm time are in the key so that an edited event's new reminder always goes
+     *  through, even if Android reuses a row id. Snoozes don't pass here. */
+    private static final Map<String, Long> recentAlert = new HashMap<>();
+    static final long REPEAT_MS = 10 * 60_000L;
     private static final Map<Long, Long> sentAlerts = new HashMap<>();       // CalendarAlerts _id -> event id, awaiting handling
 
     /** The platform's reminder broadcast (instead of Samsung Calendar's SEND_ALERTINFO_ACTION). */
@@ -250,9 +256,11 @@ final class CalendarBridge {
             while (c != null && c.moveToNext()) {
                 long alertId = c.getLong(0), eventId = c.getLong(1), begin = c.getLong(2), end = c.getLong(3);
                 synchronized (CalendarBridge.class) {
-                    Long last = recentAlert.get(eventId); long now = System.currentTimeMillis();
-                    if (last != null && now - last < 1000) continue;         // Samsung drops repeats within 1 s
-                    recentAlert.put(eventId, now);
+                    long now = System.currentTimeMillis();
+                    recentAlert.values().removeIf(t -> now - t >= REPEAT_MS);
+                    String key = alertId + "/" + begin + "/" + alarmTime;
+                    if (recentAlert.containsKey(key)) { Log.i(TAG, "reminder for event " + eventId + " broadcast again: already sent"); continue; }
+                    recentAlert.put(key, now);
                 }
                 sendAlert(ctx, alertId, eventId, begin, end, "reminder fired");
             }
