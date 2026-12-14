@@ -37,6 +37,7 @@ body:
     id: version
     attributes:
       label: Watch Bridge version or commit
+      description: In the app, Settings ▸ About ▸ Version
       placeholder: e.g. 1.0.0, or the output of `git rev-parse --short HEAD`
     validations:
       required: true

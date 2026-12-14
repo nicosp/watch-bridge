@@ -651,6 +651,12 @@
     <string name="settings_group_phone">Phone services</string>
     <string name="settings_group_files">Files and media</string>
     <string name="settings_group_other">Other</string>
+    <string name="about_title">About</string>
+    <string name="about_version">Version</string>
+    <string name="about_version_dev">Development build</string>
+    <string name="about_source">Source code and help</string>
+    <string name="about_licence">Licence</string>
+    <string name="about_licence_detail">Free software under the GNU GPL version 3 or later</string>
     <string name="feature_detail_notificationservice">Phone notifications show on the watch</string>
     <string name="noti_apps_title">Apps that notify the watch</string>
     <string name="noti_apps_detail">Choose which apps\' notifications reach the watch</string>

@@ -52,6 +52,7 @@ body:
     id: app
     attributes:
       label: Watch Bridge version or commit
+      description: In the app, Settings ▸ About ▸ Version
     validations:
       required: true
   - type: dropdown

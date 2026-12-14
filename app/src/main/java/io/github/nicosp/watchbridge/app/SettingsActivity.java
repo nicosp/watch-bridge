@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DatePickerDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -95,7 +96,24 @@ public class SettingsActivity extends Activity {
         updateDependents();
 
         Ui.note(this, root, getString(R.string.main_changes_apply));
+        about(root);
         setContentView(scroll);
+    }
+
+    /** About: which version this is (users quote it in reports), where the source and help are, the licence. */
+    private void about(LinearLayout root) {
+        LinearLayout g = Ui.section(this, root, getString(R.string.about_title));
+        Ui.infoRow(this, g, getString(R.string.about_version), version(this));
+        Ui.navRow(this, g, 0, getString(R.string.about_source), PROJECT_URL, v -> openStore(PROJECT_URL, null));
+        Ui.infoRow(this, g, getString(R.string.about_licence), getString(R.string.about_licence_detail));
+    }
+    static final String PROJECT_URL = "https://github.com/nicosp/watch-bridge";
+    /** The version a release was built as (the tag, without "v"); "dev" in a local build. */
+    static String version(Context c) {
+        try {
+            String v = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName;
+            return "dev".equals(v) ? c.getString(R.string.about_version_dev) : v;
+        } catch (Exception e) { return "?"; }
     }
 
     /** A feature's switch (detail 0: no description); off and greyed out if the phone can't do it. */
