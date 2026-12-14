@@ -33,8 +33,13 @@ public final class FeatureExchange {
         public final int main, sub, type; public final byte[] data;
         public Record(int main, int sub, int type, byte[] data) { this.main = main; this.sub = sub; this.type = type; this.data = data; }
         public String text() { return new String(data, StandardCharsets.UTF_8); }
+        /** An address of the phone or the watch (Bluetooth, random LE, Wi-Fi P2P): kept out of logs. */
+        public boolean isAddress() {
+            return (main == MAIN_BLUETOOTH && (sub == BT_MAC || sub == BT_RANDOM_LE)) || (main == MAIN_WIFIP2P && sub == P2P_MAC);
+        }
         @Override public String toString() {
-            return main + "/" + sub + "/" + type + (data.length > 0 ? " " + Hex.of(data) : "");
+            if (data.length == 0) return main + "/" + sub + "/" + type;
+            return main + "/" + sub + "/" + type + " " + (isAddress() ? "<address, " + data.length + " bytes>" : Hex.of(data));
         }
     }
 

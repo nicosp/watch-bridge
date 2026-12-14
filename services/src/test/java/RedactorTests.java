@@ -19,6 +19,9 @@ public class RedactorTests extends Checks {
         ok("WSM identities on connecting masked",
             Redactor.redactLine("I WatchSvc: WSM identities: remote=SAMSUNG_ACCESSARY__34:14:5F:AB:CD:EF local=0f1e2d3c-1111-2222-3333-444455556666 (open-source WSM)")
                 .equals("I WatchSvc: WSM identities: remote=<id> local=<id> (open-source WSM)"));
+        ok("addresses in the feature exchange masked, other answers kept",
+            Redactor.redactLine("I WatchSvc: feature exchange: watch sent [2/1/2 04, 1/5/2 626c7565, 2/6/2 00, 6/2/2 30323a30303a30303a30303a30303a3031, 2/7/2 2d36]")
+                .equals("I WatchSvc: feature exchange: watch sent [2/1/2 04, 1/5/2 626c7565, 2/6/2 00, 6/2/2 <address>, 2/7/2 2d36]"));
         ok("e-mail masked", Redactor.redactLine("account ann.smith+x@example.co.uk").equals("account <email>"));
         ok("phone numbers masked, short numbers kept", Redactor.redactLine("SMS to +30 694 123 4567, retry 3 of 12345")
             .equals("SMS to <number>, retry 3 of 12345"));

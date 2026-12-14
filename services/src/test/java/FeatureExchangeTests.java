@@ -23,6 +23,10 @@ public class FeatureExchangeTests extends Checks {
         byte[] rep = FeatureExchange.replies(FeatureExchange.parse(h("04010101" + "04020101" + "04020401" + "04020501" + "04020102")), me);
         ok("answers each request in one payload, ignores responses",
                 hex(rep).equals("0b010102416e64726f6964" + "0502010206" + "070204" + "02ccbbaa" + "0502050207"));
+        ok("addresses kept out of the log text",
+            new Record(6, 2, 2, "02:00:00:00:00:01".getBytes()).toString().equals("6/2/2 <address, 17 bytes>")
+            && new Record(2, 2, 2, "02:00:00:00:00:01".getBytes()).toString().equals("2/2/2 <address, 17 bytes>")
+            && new Record(1, 3, 2, "samsung".getBytes()).toString().equals("1/3/2 73616d73756e67"));
         ok("nothing to answer -> null", FeatureExchange.replies(FeatureExchange.parse(h("0502010206")), me) == null);
     }
 }

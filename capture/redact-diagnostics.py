@@ -9,7 +9,7 @@
 Keeps only status.txt and logcat.txt, with these masked:
   - Bluetooth/MAC addresses (the first 3 bytes, the vendor part, are kept; Android's own
     XX:XX:XX:XX:hh:hh form loses its last bytes too)
-  - the WSM identities Watch Bridge logs on connecting
+  - the WSM identities Watch Bridge logs on connecting, and addresses in the feature exchange
   - e-mail addresses
   - phone numbers (runs of 7+ digits, with optional + and separators)
   - IPv4 addresses except 127.x / 0.x
@@ -34,6 +34,8 @@ MAC = re.compile(r"(?<![0-9A-Fa-f])(?<![0-9A-Fa-f][:-])([0-9A-Fa-f]{2}[:-][0-9A-
 MAC_TAIL = re.compile(r"(?i)\bXX:XX:XX:XX:[0-9A-F]{2}:[0-9A-F]{2}\b")
 # The WSM identities Watch Bridge logs on connecting (the watch's holds its address, ours is our own id).
 WSM_IDENTITIES = re.compile(r"\b(remote|local)=\S+")
+# Feature exchange answers holding an address as hex text (2/2 Bluetooth, 2/6 random LE, 6/2 Wi-Fi P2P).
+FEATURE_ADDRESS = re.compile(r"(?<![\d/])((?:2/2|2/6|6/2)/2) [0-9A-Fa-f]{4,}")
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 PHONE = re.compile(r"(?<![\w.:])\+?\d[\d \-()]{5,}\d(?![\w.])")
 # Samsung WSM logs an 8-hex-digit fingerprint of each side's identity (from the BT address).
@@ -76,6 +78,8 @@ def redact_line(line: str) -> str:
     rest = _json_text(rest)
     if "WSM identities" in rest:
         rest = WSM_IDENTITIES.sub(lambda g: g.group(1) + "=<id>", rest)
+    if "feature exchange" in rest:
+        rest = FEATURE_ADDRESS.sub(lambda g: g.group(1) + " <address>", rest)
     rest = MAC.sub(lambda g: g.group(1) + ":xx:xx:xx", rest)
     rest = MAC_TAIL.sub("XX:XX:XX:XX:xx:xx", rest)
     rest = EMAIL.sub("<email>", rest)
