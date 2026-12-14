@@ -253,6 +253,33 @@ through the proxy: Samsung's push server (`gld.push.samsungosp.com:443`), the we
 `tos.samsung-svoice.com` (ports 80 and 443) and sends speech to
 `cs-us2-rel-http-n66.samsung-svoice.com:443`.
 
+**HERE maps no longer work** (2026-12-14, watch and phone logs). "Send location" in the watch's
+Messages app opens the watch's map app (`com.samsung.mapcontrol`), whose Tizen maps plugin uses
+HERE's old map service, after HERE's own consent screen (`org.tizen.heremaps-uc`). Through the
+proxy:
+- `reverse.geocoder.api.here.com:443` (the address of a position) no longer exists: the phone
+  can't resolve the name, the proxy aborts the CONNECT, and the watch logs "Proxy CONNECT aborted",
+  "Network unreachable" and "reverse-geocode failed". VERIFIED.
+- `1.base.maps.api.here.com` to `4.base.maps.api.here.com:443` (map tiles) still resolve, and the
+  proxy tunnels about a hundred connections in ten seconds, but the watch logs "Failed to get the
+  tile a lot of times". That HERE refuses the watch's built-in app credentials is INFERRED: the
+  proxy only sees the TLS tunnel.
+
+Watch Bridge can't answer for HERE: the plugin talks TLS to HERE's names, and the proxy can't stand
+in for them without a certificate the watch trusts. Samsung's phone app would fail the same way,
+so location sharing from the watch is lost on any phone.
+
+**The watch's trusted certificates are frozen** (2026-12-14, read from a Galaxy Watch3). The
+watch's apps check TLS certificates themselves against `/etc/ssl/ca-bundle.pem`, a link to
+`/opt/var/lib/ca-certificates/ca-bundle.pem` (owner root, group `security_fw`), which comes with
+the firmware: on R850XXU1DWK2, Samsung's last Watch3 firmware, it is dated 2023-11-28 and holds
+172 roots. By 2026-12-14, 32 had expired (among them AddTrust, Baltimore CyberTrust and DigiNotar)
+and 31 more expire before 2030; newer roots such as GTS Root R1/R4, ISRG Root X2 and Microsoft's
+2017 root are missing. ISRG Root X1 (to 2035), DigiCert Global Root G2, USERTrust RSA and Amazon
+Root CA 1 (to 2038) are there. Only a firmware update changes the list, so a service that moves to
+a root the watch lacks stops working over TLS from the watch. The proxy only tunnels TLS and can't
+help, and neither Watch Bridge nor the debug shell can write the file.
+
 ## 7. UNKNOWNs
 
 - Which exact channel the watch sends on. 501 is inferred from sapd, and the Samsung phone ignores the channel (`Prov:70`).
