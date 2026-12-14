@@ -10,8 +10,10 @@ Sources: Samsung's phone side in the Watch3 plugin (`goproviders/sacontext/`:
 `SAContextMotionListener`), and the watch side's message templates in the Watch3 firmware
 (R850XXU1DWK2, `/usr/bin/wnoti-service2`, source file `wcontext.c`): on the watch, only the
 notification service uses this channel. With the service announced, the Watch3 finds it ("[WCONTEXT]
-find peer agent success", 2026-12-11). From a real watch only the smart relay requests have been
-seen (below); the other open requests are tested on the emulator only.
+find peer agent success", 2026-12-11). From a real watch: the smart relay requests (below), and on
+2026-12-14 "Open on phone" on the watch opened a calendar event, a link from a notification (in the
+phone's browser) and an app (seen by the user; the requests themselves were not logged). The call
+log and contacts are tested on the emulator only.
 
 Marks: **V** read in Samsung's code or the watch binary, **I** inferred.
 
