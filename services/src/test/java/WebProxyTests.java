@@ -111,4 +111,41 @@ public class WebProxyTests extends Checks {
         ok("unknown type on a live tid: FIN and the connection is closed", Arrays.equals(q2.poll(2, TimeUnit.SECONDS), WebProxy.fin(31)) && wp2.active() == 0);
 
     }
+
+    /** Message sizes: the Watch3's web-proxyd sends a known-length request (header + body) as one M1,
+     *  so it can be larger than its 32768-byte socket reads; our M3s stay within Samsung's BT size. */
+    @Test public void sizes() throws Exception {
+        final int reqBody = 40000, respBody = 100000;
+        ServerSocket ss = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")); int port = ss.getLocalPort();
+        int[] gotBody = { -1 }; String[] gotLine = { null };
+        Thread srv = new Thread(() -> { try (Socket s = ss.accept()) {
+            DataInputStream in = new DataInputStream(new BufferedInputStream(s.getInputStream()));
+            StringBuilder h = new StringBuilder(); int len = 0;
+            while (!h.toString().endsWith("\r\n\r\n")) h.append((char) in.readUnsignedByte());
+            for (String l : h.toString().split("\r\n")) if (l.toLowerCase(Locale.ROOT).startsWith("content-length:")) len = Integer.parseInt(l.substring(15).trim());
+            gotLine[0] = h.substring(0, h.indexOf("\r\n"));
+            byte[] b = new byte[len]; in.readFully(b); boolean same = true; for (int i = 0; i < len; i++) same &= b[i] == (byte) ('a' + i % 26);
+            gotBody[0] = same ? len : -2;
+            OutputStream o = s.getOutputStream(); o.write(("HTTP/1.1 200 OK\r\nContent-Length: " + respBody + "\r\nConnection: close\r\n\r\n").getBytes());
+            o.write(new byte[respBody]); o.flush();
+        } catch (Exception ignored) {} }); srv.setDaemon(true); srv.start();
+
+        BlockingQueue<byte[]> outQ = new LinkedBlockingQueue<>();
+        WebProxy wp = new WebProxy(outQ::add, (ad, p) -> p == port, s -> {});
+        StringBuilder r = new StringBuilder("POST http://127.0.0.1:" + port + "/up HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: " + reqBody + "\r\n\r\n");
+        for (int i = 0; i < reqBody; i++) r.append((char) ('a' + i % 26));
+        byte[] m1 = req(40, r.toString());
+        ok("test M1 is larger than the watch's 32768-byte reads", m1.length > 32768);
+        wp.onMessage(m1);
+
+        int data = 0, maxPayload = 0, frames = 0; boolean fin = false;
+        for (int i = 0; i < 200 && !fin; i++) { byte[] m = outQ.poll(3, TimeUnit.SECONDS); if (m == null) break;
+            if (m[2] == 4) { fin = true; break; }
+            frames++; maxPayload = Math.max(maxPayload, m.length - 8); data += m.length - 8; }
+        ok("a single 40 KB M1 reaches the server whole (request line rewritten, body intact)", gotBody[0] == reqBody && "POST /up HTTP/1.1".equals(gotLine[0]));
+        ok("100 KB response relayed in full, then FIN", fin && data > respBody);
+        ok("every M3 payload <= 30720 (Samsung's BT size), so several frames", maxPayload <= WebProxy.CHUNK && frames >= 4);
+        ok("an M3 frame fits the Watch3's SSDU (65525, from its capability) in one SAP piece", WebProxy.CHUNK + 8 <= 65525);
+        ss.close();
+    }
 }
