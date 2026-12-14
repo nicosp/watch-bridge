@@ -11,16 +11,21 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Small user-facing notices (file received, transfer finished). */
 final class Notify {
-    private static final String CH = "transfers"; private static int id = 1000;
+    static final String CH = "transfers"; private static int id = 1000;
     private Notify() {}
     static void post(Context ctx, String title, String text) { post(ctx, title, text, null); }
     /** tap: what tapping the notice opens, or null. */
     static void post(Context ctx, String title, String text, PendingIntent tap) {
         NotificationManager nm = ctx.getSystemService(NotificationManager.class); if (nm == null) return;
-        if (nm.getNotificationChannel(CH) == null) nm.createNotificationChannel(new NotificationChannel(CH, ctx.getString(io.github.nicosp.watchbridge.R.string.channel_transfers), NotificationManager.IMPORTANCE_LOW));
+        ensureChannel(ctx, nm);
         Notification n = new Notification.Builder(ctx, CH).setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle(title).setContentText(text).setAutoCancel(true).setContentIntent(tap).build();
         try { nm.notify(id++, n); } catch (SecurityException ignored) {}   // notifications not allowed
+    }
+
+    /** The low-importance channel for transfer notices and progress. */
+    static void ensureChannel(Context ctx, NotificationManager nm) {
+        if (nm.getNotificationChannel(CH) == null) nm.createNotificationChannel(new NotificationChannel(CH, ctx.getString(io.github.nicosp.watchbridge.R.string.channel_transfers), NotificationManager.IMPORTANCE_LOW));
     }
 
     private static final String ALERT_CHANNEL = "watch_compat";

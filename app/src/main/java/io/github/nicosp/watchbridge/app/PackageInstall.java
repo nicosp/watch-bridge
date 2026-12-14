@@ -98,13 +98,17 @@ final class PackageInstall {
             Job j = jobs.get(reqId); if (j == null) return;
             arm(reqId, WAIT_FOR_RESULT_MS, s(R.string.install_no_result));
             say(j.ui, s(R.string.install_sending, j.name, (int) (j.file.length() / 1024)), false);
+            Context ctx = WatchService.appContext();
+            Transfers.start(ctx, true, j.name, 0, 0, j.file.length());
             new Thread(() -> SaftHub.send("/system/hostmanager", j.file, j.file.getPath(), new Saft.SendListener() {
                 long last;
                 @Override public void progress(long bytes) {
+                    Transfers.progress(ctx, true, bytes);
                     if (bytes - last < 64 * 1024) return; last = bytes;
                     say(j.ui, s(R.string.install_sending_percent, j.name, (int) (100 * bytes / Math.max(1, j.file.length()))), false);
                 }
                 @Override public void done(boolean ok, int reason) {
+                    Transfers.end(ctx, true);
                     if (ok) say(j.ui, s(R.string.install_sent, j.name), false);
                     else end(reqId, s(R.string.install_send_failed, reason));
                 }

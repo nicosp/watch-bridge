@@ -55,9 +55,9 @@ import java.util.regex.Pattern;
 public class MainActivity extends Activity {
     private static final int REQ_ASSOCIATE = 8, REQ_PHOTOS = 9, REQ_MUSIC = 10;
     private static final int MENU_NEW_WATCH = 1, MENU_REPORT = 2, MENU_DEVELOPER = 3, MENU_WATCHES = 4, MENU_SETTINGS = 5;
-    private LinearLayout statusCard, checklist, cycleSlot;
+    private LinearLayout statusCard, transfersBox, checklist, cycleSlot;
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final Runnable tick = new Runnable() { @Override public void run() { renderStatus(); ui.postDelayed(this, 2000); } };
+    private final Runnable tick = new Runnable() { @Override public void run() { renderStatus(); renderTransfers(); ui.postDelayed(this, Transfers.active() ? 500 : 2000); } };
 
     @Override protected void onCreate(Bundle b) {
         Ui.applyTheme(this);
@@ -69,6 +69,7 @@ public class MainActivity extends Activity {
         scroll.addView(root);
 
         statusCard = Ui.card(this, root, Ui.NEUTRAL);
+        transfersBox = Ui.column(this); root.addView(transfersBox);
         checklist = Ui.column(this); root.addView(checklist);
 
         LinearLayout watch = Ui.section(this, root, getString(R.string.main_section_watch));
@@ -142,6 +143,32 @@ public class MainActivity extends Activity {
             case MENU_REPORT: startActivity(new Intent(this, ReportActivity.class)); return true;
             case MENU_DEVELOPER: startActivity(new Intent(this, DeveloperActivity.class)); return true;
             default: return super.onOptionsItemSelected(item);
+        }
+    }
+
+    /** A card per file transfer under way (to and from the watch), with a progress bar. */
+    private void renderTransfers() {
+        Transfers.Now out = Transfers.toWatch(), in = Transfers.fromWatch();
+        String key = (out != null) + "|" + (in != null);
+        if (!key.equals(transfersBox.getTag())) {                          // rebuild only when one starts or ends
+            transfersBox.setTag(key); transfersBox.removeAllViews();
+            for (Transfers.Now n : new Transfers.Now[]{ out, in }) {
+                if (n == null) continue;
+                LinearLayout c = Ui.card(this, transfersBox, Ui.NEUTRAL);
+                TextView t = Ui.text(this, c, ""); t.setTypeface(null, Typeface.BOLD);
+                ProgressBar p = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal); p.setMax(100);
+                c.addView(p, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                TextView d = Ui.text(this, c, "");
+                c.setTag(new Object[]{ n.toWatch, t, p, d });
+            }
+        }
+        for (int i = 0; i < transfersBox.getChildCount(); i++) {
+            Object[] v = (Object[]) transfersBox.getChildAt(i).getTag();
+            Transfers.Now n = (Boolean) v[0] ? Transfers.toWatch() : Transfers.fromWatch();
+            if (n == null) continue;                                       // ended just now: gone on the next tick
+            ((TextView) v[1]).setText(Transfers.title(this, n));
+            ProgressBar p = (ProgressBar) v[2]; p.setIndeterminate(n.total <= 0); p.setProgress(n.percent());
+            ((TextView) v[3]).setText(Transfers.detail(this, n));
         }
     }
 

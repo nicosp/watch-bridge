@@ -54,6 +54,8 @@ final class SaftHub {
     static synchronized void linkLost() {
         if (sender != null) sender.linkLost(); if (receiver != null) receiver.linkLost();
         sender = null; receiver = null; conn = null;
+        Context ctx = WatchService.appContext();                       // no progress left showing
+        Transfers.end(ctx, true); Transfers.end(ctx, false);
     }
 
     /** Off the SAP reader thread (SAFT sends can wait for acks only the reader processes), in order. */
@@ -123,11 +125,17 @@ final class SaftHub {
             if (free < s.fileSize + 36_700_160L) {   // Samsung's 35 MiB margin
                 reject[0] = Saft.R_SPACE; Log.w(TAG, "no room for " + s.fileName + ": " + free + " bytes free"); return null;
             }
-            try { OutputStream o = new FileOutputStream(f); open.put(s.fileName, new Object[]{ profile, f }); Log.i(TAG, "receiving " + s.fileName + " for " + profile); return o; }
+            try {
+                OutputStream o = new FileOutputStream(f); open.put(s.fileName, new Object[]{ profile, f }); Log.i(TAG, "receiving " + s.fileName + " for " + profile);
+                Transfers.start(ctx, false, basename(s.fileName), 0, 0, s.fileSize);
+                return o;
+            }
             catch (Exception e) { reject[0] = Saft.R_FILE_IO; return null; }
         }
+        @Override public void onProgress(Saft.Setup s, long bytes) { Transfers.progress(WatchService.appContext(), false, bytes); }
         @Override public void onReceived(Saft.Setup s, boolean ok, int reason) {
             Object[] o = open.remove(s.fileName); if (o == null) return;
+            Transfers.end(WatchService.appContext(), false);
             String profile = (String) o[0]; File f = (File) o[1];
             expectedNames.remove(basename(s.fileName));
             Integer n = expectedCount.get(profile); if (n != null) expectCount(profile, n - 1);

@@ -481,6 +481,10 @@
     <string name="media_result_failed">, %1$d failed</string>
     <string name="voice_saved">Voice memo saved</string>
     <string name="voice_saved_transcript">%1$s (with transcript)</string>
+    <string name="transfer_to_watch">Sending to the watch</string>
+    <string name="transfer_from_watch">Receiving from the watch</string>
+    <string name="transfer_detail">%1$s · %2$d%%</string>
+    <string name="transfer_detail_count">%1$s (%2$d of %3$d) · %4$d%%</string>
     <string name="picture_saved">Picture from the watch saved</string>
     <string name="context_open_title">Your watch asked to open something</string>
     <string name="context_open_text">Tap to open it on the phone.</string>

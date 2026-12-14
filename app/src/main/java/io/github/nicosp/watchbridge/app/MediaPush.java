@@ -57,6 +57,7 @@ final class MediaPush {
             catch (Exception e) { Log.w(TAG, "send: " + e); Notify.post(ctx, ctx.getString(R.string.media_failed), String.valueOf(e.getMessage())); }
             finally {
                 running = false;
+                Transfers.end(ctx.getApplicationContext(), true);
                 File[] left = new File(ctx.getCacheDir(), "push").listFiles();       // temp copies, also after errors
                 if (left != null) for (File f : left) f.delete();
             }
@@ -88,14 +89,17 @@ final class MediaPush {
         List<String> dup;
         if (!dupCheck) dup = Collections.emptyList();
         else try { dup = duplicates.get(15, TimeUnit.SECONDS); } catch (Exception e) { dup = Collections.emptyList(); Log.i(TAG, "no duplicate list from the watch; sending all"); }
-        int ok = 0, fail = 0, skipped = 0;
+        int ok = 0, fail = 0, skipped = 0, index = 0;
         for (Item i : items) {
+            index++;
             if (cancelReason != null) break;
             if (dup.contains(i.filename)) { skipped++; i.file.delete(); continue; }      // already on the watch
             if (gallery) ch.send(GalleryCodec.faceDataEmpty(t, i.filename));
             CompletableFuture<int[]> done = new CompletableFuture<>();
+            Transfers.start(ctx, true, i.file.getName(), index, items.size(), i.file.length());
             SaftHub.send(profile, i.file, new File(new File(i.filename).getParent(), i.file.getName()).getPath(), new Saft.SendListener() {
                 public void done(boolean k, int reason) { done.complete(new int[]{ k ? 1 : 0, reason }); }
+                @Override public void progress(long bytes) { Transfers.progress(ctx, true, bytes); }
             });
             int[] r = done.get(30, TimeUnit.MINUTES);
             i.file.delete();
@@ -113,6 +117,7 @@ final class MediaPush {
             try { ended.get(5, TimeUnit.SECONDS); } catch (Exception ignored) {}
         } else if (fail == 0 && cancelReason == null) ch.send(MusicTransferCodec.sendStopInd(ok));
         for (Item i : items) i.file.delete();
+        Transfers.end(ctx, true);
         Notify.post(ctx, ctx.getString(gallery ? R.string.media_photos_sent : R.string.media_music_sent), ctx.getString(R.string.media_result, ok)
             + (skipped > 0 ? ctx.getString(R.string.media_result_skipped, skipped) : "") + (fail > 0 ? ctx.getString(R.string.media_result_failed, fail) : ""));
     }
