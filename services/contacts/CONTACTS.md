@@ -487,7 +487,9 @@ at most 11, pinned ones first in their pinned order, then by name. Samsung's `pi
 puts unpinned contacts (0) before pinned ones (1, 2, ...), which looks unintended. The
 contacts app is the editor (`launchbuddy` opens it), and a change to the list (a contact
 starred, unstarred, pinned or deleted) is pushed with `requestId` 0 once the watch has
-asked for the list on that connection. Not yet tried with a real watch.
+asked for the list on that connection. On the Galaxy Watch3 (0.0.19, 2026-12-14) the list
+shows in the watch's Contacts app, and a contact starred on the phone appears in it. Not tried
+yet: `launchbuddy` ("edit" on the watch), unstarring, and `withRawContact`.
 
 ## 3. Conversation flow
 
