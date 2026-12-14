@@ -121,6 +121,10 @@ don't change support. Not covered: the Gear S (SM-R750, 2014; an older generatio
 someone with one can test, FINDINGS §65), Gear Fit2 and Fit2 Pro
 (SM-R360, SM-R365), and the Galaxy Watch4 (SM-R860 to SM-R890) and later, which run Wear OS.
 
+Whether a watch also needs Samsung's library depends on its firmware's SAP
+version, not its model: see the table of firmwares read so far, by Tizen
+version, in [Samsung libraries](#samsung-libraries-optional-not-included).
+
 Only the Galaxy Watch3 has been tried on a real watch (one watch, FINDINGS.md §71);
 the others are expected from the code. **Have one of the others?** Even "it
 connected" or "it didn't" helps: open a
