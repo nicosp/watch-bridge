@@ -289,6 +289,15 @@ The `apps` section lists only packages that the watch's own status names as `Req
   lacks disables that app. On the Watch3 no app is affected: Messages and Notifications list protocol versions only,
   and `com.samsung.fota-consumer` keeps its requirement in `shared/features.xml`, where the watch doesn't look (its
   update app kept running after the first accepted sync).
+* **Vendor "LO" means an iPhone (2026-12-15, w-manager-service).** It is not a phone maker: Samsung's Android app
+  sends `Build.MANUFACTURER` or one of its own values (`samsung`, `samsungMass`, `samsungGED`), never "LO". In
+  w-manager-service all eight checks of `db/wms/host_status/vendor` against "LO" choose between the Android (SAP)
+  handlers and the iOS ones (BLE, `wms_bap_*`) for a reply: app install and uninstall results, eSIM results, message
+  delivery, call-forwarding primary, deep links. Besides skipping the `<connectivity>` check, "LO" changes nothing
+  else there. About 80 other watch programs (weather, gallery, music, calls, settings, Health, notifications, watch
+  faces and more) read the vendor and hold the string, for iPhone-only behaviour such as weather's one-city limit and
+  the gallery hiding "Copy to phone" (WEATHER.md, GALLERY.md). Watch Bridge talks SAP over Bluetooth, so "LO" would
+  send the watch's replies down a link it doesn't have: it must never report it.
 
 ### 3.6 Step 7 — W→P `mgr_status_exchange_done`
 
