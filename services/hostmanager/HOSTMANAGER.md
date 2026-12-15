@@ -490,7 +490,7 @@ The watch reaches its connected point at the host-status exchange (§3, U1); the
 | RAM / storage clean | `mgr_ram_clean_now_req {applist}`, `mgr_storage_clean_now_req` (`:217-220`) | OK: implemented (§5.2). Storage clean empties app caches only; RAM clean force-closes apps |
 | Phone battery to watch | `mgr_phone_battery_state_ind {state}` (`:364`), `mgr_host_battery_level_res` | OK |
 | Time / locale | 3.10 | OK (NTP not Samsung) |
-| Notifications settings | `mgr_noti_onoff_req`, `mgr_noti_screen_onoff_req`, `mgr_noti_detail_gesture_req`, `mgr_noti_indicator_req`, `mgr_show_noti_while_wearing_gear_req`, `mgr_notification_gear_app_block/unblock_req` (`:121-130,309-316`) | OK (notification *content* uses another service) |
+| Notifications settings (implemented: SETTINGS.md) | `mgr_noti_onoff_req`, `mgr_noti_screen_onoff_req`, `mgr_noti_detail_gesture_req`, `mgr_noti_indicator_req`, `mgr_show_noti_while_wearing_gear_req`, `mgr_notification_gear_app_block/unblock_req` (`:121-130,309-316`) | OK (notification *content* uses another service) |
 | App list / order / launch / hide | Order: implemented (§5.1). `mgr_apps_order_req/res`, `mgr_wappslist_req/res`, `mgr_application_launch_req {packageName, className}`, `mgr_hide_apps_res`, `mgr_setting_apps_order_type_req` (`:47-54`) | OK |
 | Widgets (tiles) | Order, adding and removing: implemented (§5.1). `mgr_widgets_order_req/res`, `mgr_widget_install_req`, `mgr_edit_widgets_req/res` (`:55-60,171-172`) | OK |
 | Watch faces | `mgr_clocks_order_req/res`, `mgr_clockslist_req/res`, `mgr_clock_set_idle_req {deviceid, pkgName}`, `mgr_clocks_get_datestring_req`, `mgr_watchface_*` (`P:message/modules/Watchfaces.java:9-101`) | Listing, switching, reordering, "Edit on phone" and removing a face the user installed: implemented (WATCHFACES.md). Installing from the store is SRV; from a file: ../packages/INSTALL.md. |
@@ -498,7 +498,7 @@ The watch reaches its connected point at the host-status exchange (§3, U1); the
 | Fonts / IME / TTS | `mgr_font_set_req`, `mgr_ime_set_req`, `mgr_ime_*_file_*`, `mgr_tts_list_*` (`:223-245`) | OK (Swift language files SRV) |
 | Text templates (quick replies) | `mgr_text_template_update_req {quick_response[], call_decline[]}`, `mgr_text_template_in_edit_*` (`:250-254`) | OK: implemented (§5.1) |
 | Palm / gestures / voice control | `mgr_setting_palm_motion_req`, `mgr_setting_voice_control_req`, `mgr_setting_smartreply_req` (`:115,189,199`) | OK |
-| Power saving | `mgr_ups_mode_req {status}`, `_res`, `_ind` (`:224-226`) | OK |
+| Power saving | `mgr_ups_mode_req {status}`, `_res`, `_ind` (`:224-226`) | OK: implemented (SETTINGS.md) |
 | Find my watch (ring) | `mgr-startalert-rsq {alertTime, callstate, deviceid}` / `mgr-stopalert-rsq {reason, deviceid}` / `-res` (`:105-114`) | OK (ring only). Not the lock variant. Tried 2026-12-11 (Watch3, `--es findwatch`): the watch answers `mgr-startalert-res` and `mgr-startactivityalert-res` (success), opens its Find My Gear screen, and stops on `mgr-stopalert-rsq {reason:0}` (`mgr-stopalert-res` success). |
 | Watch location | `mgr_wearable_location_req {deviceid, reason}` / `_res {result, latitude, longitude, time}` (`:103-104`) | OK: implemented (§5.2) |
 | Network monitor | `mgr_datanetwork_*`, `mgr_wifi_network_monitor_*`, `mgr_wifi_networks_info_ind {WifiData}` (`:264-271,359-360`) | OK (Wi-Fi profile push: use care) |

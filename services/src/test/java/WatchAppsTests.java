@@ -32,7 +32,7 @@ public class WatchAppsTests extends Checks {
         + "<ImageFileName>hr.png</ImageFileName><MaxCount>1</MaxCount></item>"
         + "<item><WidgetName>Odd</WidgetName><AppName>Odd</AppName><PackageName>org.example.odd</PackageName><ClassName>odd.widget</ClassName><MaxCount>null</MaxCount></item></Widget>";
 
-    static final class Host implements HostManagerSession.Host {
+    static class Host implements HostManagerSession.Host {
         public String phoneBtMac() { return "AA:BB:CC:DD:EE:FF"; } public String phoneBtName() { return "Phone"; } public String model() { return "Pixel"; }
         public String release() { return "17"; } public String display() { return "B"; } public int sdk() { return 37; } public String resolution() { return "1080x2400"; }
         public String manufacturer() { return "Google"; } public String locale() { return "en_GB"; } public TimeZone zone() { return TimeZone.getTimeZone("UTC"); }

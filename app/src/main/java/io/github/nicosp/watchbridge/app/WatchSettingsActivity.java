@@ -25,9 +25,11 @@ import java.util.function.Function;
 import java.util.function.IntConsumer;
 
 /**
- * The watch's own settings (WatchSettings): Do Not Disturb, theater and goodnight modes, sound,
- * display and wake-up. Read from the watch when the screen opens; each change goes to the watch at
- * once, and changes made on the watch show here. Needs a connection; nothing is saved on the phone.
+ * The watch's own settings (WatchSettings): Do Not Disturb, notifications, modes and power saving,
+ * sound, display, gestures and the Home key, and wake-up. Read from the watch when the screen opens;
+ * each change goes to the watch at once, and changes made on the watch show here. Needs a
+ * connection. Only the three notification switches the watch never reports are kept on the phone
+ * (AndroidHost.notiPref) and sent again on every connect, as Samsung's phone does.
  */
 public final class WatchSettingsActivity extends Activity {
     private LinearLayout body;
@@ -50,11 +52,12 @@ public final class WatchSettingsActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         WatchService.watchSettingsUi = () -> runOnUiThread(this::render);
+        WatchService.statusUi = () -> runOnUiThread(this::render);           // notifications on/off, power saving
         HostManagerSession hm = live();
         if (hm != null && !asked && !hm.settings.known()) refresh();
         render();
     }
-    @Override protected void onPause() { super.onPause(); WatchService.watchSettingsUi = null; }
+    @Override protected void onPause() { super.onPause(); WatchService.watchSettingsUi = null; WatchService.statusUi = null; }
     private static final int MENU_REFRESH = 1;
     @Override public boolean onCreateOptionsMenu(Menu m) { Ui.barIcon(m, MENU_REFRESH, R.string.faces_refresh, R.drawable.ic_refresh); return true; }
     @Override public boolean onOptionsItemSelected(MenuItem item) {
@@ -117,7 +120,28 @@ public final class WatchSettingsActivity extends Activity {
                 Ui.setRowEnabled(days, on);
             }
         }
+        LinearLayout noti = Ui.section(this, body, getString(R.string.wset_noti));
+        if (hm.notificationsOn != null)
+            Ui.setting(this, noti, getString(R.string.wset_noti_on), getString(R.string.wset_noti_on_detail), hm.notificationsOn, false, on -> {
+                HostManagerSession h = live();
+                if (h == null || !WatchService.sendHostManager(h.setNotificationsOn(on))) { status.setText(R.string.faces_connect_first); render(); return; }
+                status.setText(R.string.wset_sent);
+            });
+        notiPref(noti, HostManagerSession.NOTI_SCREEN_ON, false, R.string.wset_noti_screen, R.string.wset_noti_kept);
+        notiPref(noti, HostManagerSession.NOTI_DETAILS, true, R.string.wset_noti_details, R.string.wset_noti_details_detail);
+        notiPref(noti, HostManagerSession.NOTI_ONLY_WORN, true, R.string.wset_noti_only_worn, R.string.wset_noti_only_worn_detail);
+
         LinearLayout modes = Ui.section(this, body, getString(R.string.wset_modes));
+        if (hm.powerSaving != null) {
+            Ui.Setting ps = Ui.setting(this, modes, getString(R.string.wset_power_saving),
+                getString(hm.powerSavingChanging ? R.string.wset_power_saving_changing : R.string.wset_power_saving_detail), hm.powerSaving, false, on -> {
+                    if (!on) { powerSaving(false); return; }
+                    new AlertDialog.Builder(this).setTitle(R.string.wset_power_saving).setMessage(R.string.wset_power_saving_message)
+                        .setNegativeButton(android.R.string.cancel, (d, w) -> render()).setOnCancelListener(d -> render())
+                        .setPositiveButton(R.string.wset_power_saving_confirm, (d, w) -> powerSaving(true)).show();
+                });
+            ps.setEnabled(!hm.powerSavingChanging);
+        }
         toggle(modes, s, WatchSettings.THEATER, R.string.wset_theater, R.string.wset_theater_detail);
         if (s.has(WatchSettings.THEATER_HOURS)) {
             String[] hours = new String[4];
@@ -128,6 +152,7 @@ public final class WatchSettingsActivity extends Activity {
                 v -> choose(R.string.wset_theater_hours, hours, chosen, i -> set(WatchSettings.THEATER_HOURS, String.valueOf(i + 1))));
         }
         toggle(modes, s, WatchSettings.GOODNIGHT, R.string.wset_goodnight, R.string.wset_goodnight_detail);
+        toggle(modes, s, WatchSettings.GOODNIGHT_DAILY, R.string.wset_goodnight_daily, R.string.wset_goodnight_daily_detail);
 
         LinearLayout sound = Ui.section(this, body, getString(R.string.wset_sound));
         if (s.has(WatchSettings.SOUND_MODE)) {
@@ -140,6 +165,20 @@ public final class WatchSettingsActivity extends Activity {
         indexed(sound, s, WatchSettings.VIBRATION, R.string.wset_vibration, null);
         toggle(sound, s, WatchSettings.VIBRATE_WITH_SOUND, R.string.wset_vibrate_with_sound, 0);
         toggle(sound, s, WatchSettings.TOUCH_SOUND, R.string.wset_touch_sound, 0);
+        int[] volNames = { R.string.wset_vol_ringtone, R.string.wset_vol_media, R.string.wset_vol_notification, R.string.wset_vol_system, R.string.wset_vol_bixby };
+        for (int i = 0; i < volNames.length; i++) {
+            String id = WatchSettings.VOLUMES.get(i); int name = volNames[i];
+            if (s.has(id)) Ui.navRow(this, sound, 0, getString(name), getString(R.string.wset_volume_value, s.get(id), 15), v -> pickLevel(name, id, s.get(id), 0, 15));
+        }
+        indexed(sound, s, WatchSettings.RING_VIBRATION, R.string.wset_ring_vibration, null);
+        indexed(sound, s, WatchSettings.NOTI_VIBRATION, R.string.wset_noti_vibration, null);
+        toggle(sound, s, WatchSettings.LONG_VIBRATION, R.string.wset_long_vibration, 0);
+        toggle(sound, s, WatchSettings.HOURLY_CHIME, R.string.wset_hourly_chime, 0);
+        toggle(sound, s, WatchSettings.TICKING_SOUND, R.string.wset_ticking_sound, 0);
+        toggle(sound, s, WatchSettings.SCREEN_LOCK_SOUND, R.string.wset_screen_lock_sound, 0);
+        toggle(sound, s, WatchSettings.CHARGING_SOUND, R.string.wset_charging_sound, 0);
+        toggle(sound, s, WatchSettings.KEYPAD_TONE, R.string.wset_keypad_tone, 0);
+        toggle(sound, s, WatchSettings.VIBRATION_FEEDBACK, R.string.wset_vibration_feedback, 0);
 
         LinearLayout display = Ui.section(this, body, getString(R.string.wset_display));
         if (s.has(WatchSettings.BRIGHTNESS))
@@ -148,15 +187,63 @@ public final class WatchSettingsActivity extends Activity {
         indexed(display, s, WatchSettings.SCREEN_TIMEOUT, R.string.wset_timeout, this::seconds);
         toggle(display, s, WatchSettings.ALWAYS_ON, R.string.wset_always_on, R.string.wset_always_on_detail);
         toggle(display, s, WatchSettings.NOTI_INDICATOR, R.string.wset_noti_indicator, R.string.wset_noti_indicator_detail);
+        toggle(display, s, WatchSettings.CHARGING_INFO, R.string.wset_charging_info, 0);
+        toggle(display, s, WatchSettings.STATUS_ICONS, R.string.wset_status_icons, R.string.wset_status_icons_detail);
+        toggle(display, s, WatchSettings.ONGOING_ICON, R.string.wset_ongoing_icon, R.string.wset_ongoing_icon_detail);
+        if (s.has(WatchSettings.ONGOING_POSITION)) {
+            String[] where = { getString(R.string.wset_ongoing_centre), getString(R.string.wset_ongoing_right), getString(R.string.wset_ongoing_left) };
+            int at; try { at = Integer.parseInt(s.get(WatchSettings.ONGOING_POSITION)); } catch (Exception e) { at = -1; }
+            final int chosen = at;
+            Ui.navRow(this, display, 0, getString(R.string.wset_ongoing_position), chosen >= 0 && chosen < where.length ? where[chosen] : null,
+                v -> choose(R.string.wset_ongoing_position, where, chosen, i -> set(WatchSettings.ONGOING_POSITION, String.valueOf(i))));
+        }
+
+        LinearLayout keys = Ui.section(this, body, getString(R.string.wset_keys));
+        indexed(keys, s, WatchSettings.DOUBLE_PRESS, R.string.wset_double_press, null);
+        indexed(keys, s, WatchSettings.PRESS_AND_HOLD, R.string.wset_press_and_hold, null);
+        toggle(keys, s, WatchSettings.EASY_MUTE, R.string.wset_easy_mute, R.string.wset_easy_mute_detail);
+        toggle(keys, s, WatchSettings.GESTURE_ANSWER, R.string.wset_gesture_answer, R.string.wset_gesture_answer_detail);
+        toggle(keys, s, WatchSettings.TOUCH_SENSITIVITY, R.string.wset_touch_sensitivity, R.string.wset_touch_sensitivity_detail);
 
         LinearLayout wake = Ui.section(this, body, getString(R.string.wset_wake));
         toggle(wake, s, WatchSettings.WAKE_GESTURE, R.string.wset_wake_gesture, 0);
         toggle(wake, s, WatchSettings.WAKE_BEZEL, R.string.wset_wake_bezel, 0);
         toggle(wake, s, WatchSettings.WAKE_TOUCH, R.string.wset_wake_touch, 0);
-        for (LinearLayout sec : new LinearLayout[] { dnd, modes, sound, display, wake })
+        for (LinearLayout sec : new LinearLayout[] { dnd, noti, modes, sound, display, keys, wake })
             if (sec.getChildCount() == 0) { sec.setVisibility(View.GONE); View head = body.getChildAt(body.indexOfChild(sec) - 1); if (head != null) head.setVisibility(View.GONE); }
     }
 
+    /** A notification switch the phone keeps: shown with Samsung's default until chosen; stored, then sent. */
+    private void notiPref(LinearLayout sec, String key, boolean dflt, int title, int detail) {
+        Boolean v = AndroidHost.notiPref(this, key);
+        Ui.setting(this, sec, getString(title), detail == 0 ? null : getString(detail), v != null ? v : dflt, false, on -> {
+            HostManagerSession h = live();
+            if (h == null || !WatchService.sendHostManager(h.setNotiPref(key, on))) { status.setText(R.string.faces_connect_first); render(); return; }
+            AndroidHost.setNotiPref(this, key, on);
+            status.setText(R.string.wset_sent);
+        });
+    }
+    private void powerSaving(boolean on) {
+        HostManagerSession h = live();
+        if (h == null || !WatchService.sendHostManager(h.setPowerSaving(on))) { status.setText(R.string.faces_connect_first); render(); return; }
+        status.setText(R.string.wset_power_saving_sent);
+        render();
+    }
+    private void pickLevel(int title, String id, String nowText, int min, int max) {
+        int now; try { now = Integer.parseInt(nowText); } catch (Exception e) { now = min; }
+        LinearLayout box = Ui.column(this); int p = Ui.dp(this, 24); box.setPadding(p, p / 2, p, 0);
+        TextView label = new TextView(this); label.setText(getString(R.string.wset_volume_value, String.valueOf(now), max)); box.addView(label);
+        SeekBar bar = new SeekBar(this); bar.setMax(max - min); bar.setProgress(now - min); box.addView(bar);
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar b, int v, boolean user) { label.setText(getString(R.string.wset_volume_value, String.valueOf(v + min), max)); }
+            @Override public void onStartTrackingTouch(SeekBar b) {}
+            @Override public void onStopTrackingTouch(SeekBar b) {}
+        });
+        final int was = now;
+        new AlertDialog.Builder(this).setTitle(title).setView(box)
+            .setPositiveButton(android.R.string.ok, (d, w) -> { if (bar.getProgress() + min != was) set(id, String.valueOf(bar.getProgress() + min)); })
+            .setNegativeButton(android.R.string.cancel, null).show();
+    }
     private void toggle(LinearLayout sec, WatchSettings s, String id, int title, int detail) {
         if (!s.has(id)) return;
         Ui.setting(this, sec, getString(title), detail == 0 ? null : getString(detail), s.on(id), false, on -> set(id, String.valueOf(on)));

@@ -47,7 +47,17 @@ public final class HostManagerSession {
         /** The watch's Store asked to show a store page on the phone (mgr_install_host_app_req): link is
          *  storeLink's answer, null when there is nothing the phone could open. */
         default void openStore(String link) {}
+        /** A notification switch the phone keeps (NOTI_SCREEN_ON, NOTI_DETAILS, NOTI_ONLY_WORN), or null when the user
+         *  hasn't chosen one: then nothing is sent and the watch keeps its own. */
+        default Boolean notiPref(String key) { return null; }
     }
+    /** Notification switches the watch never reports, so the phone keeps them and sends them on connect, as Samsung
+     *  (NotificationSettingsManager; HOSTMANAGER.md §5.3): turn the screen on, show details on wrist-up, only while worn. */
+    public static final String NOTI_SCREEN_ON = "noti_screen_on", NOTI_DETAILS = "noti_details", NOTI_ONLY_WORN = "noti_only_worn";
+    /** Notifications to the watch at all (mgr_noti_onoff, both ways), and power saving (mgr_ups_mode): null until known. */
+    public volatile Boolean notificationsOn, powerSaving;
+    /** True from a power-saving request until the watch says it has switched (the watch refuses another meanwhile). */
+    public volatile boolean powerSavingChanging;
     /** One outgoing message. */
     public static final class Out { public final String json; public final boolean secure;
         Out(String j, boolean s) { json = j; secure = s; } @Override public String toString() { return (secure ? "[secure] " : "") + json; } }
@@ -247,10 +257,13 @@ public final class HostManagerSession {
                 }
                 state = State.CONNECTED;
                 out.addAll(timeSync()); out.addAll(initialDone()); out.add(smartRelay());
+                for (String k : List.of(NOTI_SCREEN_ON, NOTI_DETAILS, NOTI_ONLY_WORN)) { Boolean v = host.notiPref(k); if (v != null) out.add(notiPrefMessage(k, v)); }
                 if (syncDnd) out.add(settingsRequest());                 // Do Not Disturb sync needs the watch's state
                 break;
             case "mgr_sync_init_setting_res":
                 watchSettings = o;
+                if (o.has("noti_onoff")) notificationsOn = truthy(o.opt("noti_onoff"));
+                if (o.has("ups_status")) powerSaving = DeviceCare.lng(o.opt("ups_status")) > 0;   // Samsung: status > 0 is on
                 if (oobe) { if (state == State.OOBE_EXCHANGE) state = State.OOBE_WAIT_USER; break; }   // data exchange done: the user confirms
                 if (!readySent) out.add(ready()); break;
             case "mgr_setupwizard_eula_finished_res":
@@ -277,7 +290,15 @@ public final class HostManagerSession {
             case "mgr_app_user_agreement_req": out.add(msg(false, "mgr_app_user_agreement_res")); break;
             case "mgr_noti_indicator_req": out.add(msg(false, "mgr_noti_indicator_res", "result", "success")); break;
             // acks only the Gear S / Galaxy Watch / Watch Active plugins send (newer watches don't ask)
-            case "mgr_noti_onoff_req": out.add(msg(false, "mgr_noti_onoff_res")); break;
+            case "mgr_noti_onoff_req":                                   // switched on the watch (the Watch3 sends this too)
+                if (o.has("value")) { notificationsOn = truthy(o.opt("value")); statusChanged(); }
+                out.add(msg(false, "mgr_noti_onoff_res")); break;
+            case "mgr_ups_mode_res":                                     // {result, reason: changing | same status | mdm}
+                if (!"success".equalsIgnoreCase(o.optString("result"))) { powerSavingChanging = false; statusChanged(); }
+                break;
+            case "mgr_ups_mode_ind":                                     // the watch has switched
+                powerSaving = DeviceCare.lng(o.opt("status")) > 0; powerSavingChanging = false; statusChanged(); break;
+            case "mgr_noti_screen_onoff_res": case "mgr_noti_detail_gesture_res": case "mgr_show_noti_while_wearing_gear_res": break;   // acks
             case "mgr_setting_mobile_network_state_req": out.add(msg(true, "mgr_setting_mobile_network_state_res")); break;
             // list requests from the watch: Samsung answers success once it has stored the list
             case "mgr_wapps_list_req":                                    // the watch's apps changed: "clocklist" holds the wapplist (HandleWappList)
@@ -429,6 +450,33 @@ public final class HostManagerSession {
             }
         }
         return out;
+    }
+
+    private static boolean truthy(Object v) { String t = String.valueOf(v).trim(); return "1".equals(t) || "true".equalsIgnoreCase(t); }
+    /** Sends a notification switch the phone keeps (the app stores it, and Host.notiPref gives it on the next connect). */
+    public synchronized List<Out> setNotiPref(String key, boolean on) {
+        if (!isUp()) return new ArrayList<>();
+        Out o = notiPrefMessage(key, on); return o == null ? new ArrayList<>() : List.of(o);
+    }
+    private Out notiPrefMessage(String key, boolean on) {
+        switch (key) {
+            case NOTI_SCREEN_ON: return msg(false, "mgr_noti_screen_onoff_req", "value", on ? 1 : 0);
+            case NOTI_DETAILS: return msg(false, "mgr_noti_detail_gesture_req", "value", on ? 1 : 0);
+            case NOTI_ONLY_WORN: return msg(false, "mgr_show_noti_while_wearing_gear_req", "value", on);
+            default: return null;
+        }
+    }
+    /** Turns notifications to the watch on or off (the watch's own switch; it stops showing the phone's notifications). */
+    public synchronized List<Out> setNotificationsOn(boolean on) {
+        if (!isUp()) return new ArrayList<>();
+        notificationsOn = on;
+        return List.of(msg(false, "mgr_noti_onoff_req", "value", on ? 1 : 0));
+    }
+    /** Turns the watch's power saving on or off; refused while a change is still going on. */
+    public synchronized List<Out> setPowerSaving(boolean on) {
+        if (!isUp() || powerSavingChanging) return new ArrayList<>();
+        powerSavingChanging = true;
+        return List.of(msg(false, "mgr_ups_mode_req", "status", on ? "on" : "off"));
     }
 
     /** The watch's location, storage and memory (DeviceCare); careAnswered runs (router thread) with each answer's msgId. */

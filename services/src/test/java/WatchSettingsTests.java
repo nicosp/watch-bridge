@@ -112,4 +112,77 @@ public class WatchSettingsTests extends Checks {
         }
         ok("changeSetting refuses unknown settings and categories not yet sent", h.changeSetting("x", "true").isEmpty() && h.changeSetting(WatchSettings.BRIGHTNESS, "5").isEmpty());
     }
+
+    @Test public void moreSettings() throws Exception {
+        WatchSettings s = new WatchSettings();
+        for (String c : new String[] { "display", "sound", "advancedfeatures", "watchface" }) s.accept(fullsync(c));
+        for (String id : List.of(WatchSettings.EASY_MUTE, WatchSettings.GESTURE_ANSWER, WatchSettings.TOUCH_SENSITIVITY, WatchSettings.GOODNIGHT_DAILY,
+                WatchSettings.DOUBLE_PRESS, WatchSettings.PRESS_AND_HOLD, WatchSettings.VOL_RINGTONE, WatchSettings.VOL_MEDIA, WatchSettings.VOL_NOTIFICATION,
+                WatchSettings.VOL_SYSTEM, WatchSettings.VOL_BIXBY, WatchSettings.NOTI_VIBRATION, WatchSettings.RING_VIBRATION, WatchSettings.LONG_VIBRATION,
+                WatchSettings.HOURLY_CHIME, WatchSettings.TICKING_SOUND, WatchSettings.SCREEN_LOCK_SOUND, WatchSettings.CHARGING_SOUND, WatchSettings.KEYPAD_TONE,
+                WatchSettings.VIBRATION_FEEDBACK, WatchSettings.CHARGING_INFO, WatchSettings.STATUS_ICONS, WatchSettings.ONGOING_ICON, WatchSettings.ONGOING_POSITION))
+            ok("the Watch3 lists " + id, s.has(id) && s.get(id) != null && !s.get(id).isEmpty());
+        ok("Home key lists from the watch", s.items(WatchSettings.DOUBLE_PRESS).size() > 10 && s.items(WatchSettings.PRESS_AND_HOLD).size() == 2);
+        JSONObject c = new JSONObject(s.change(WatchSettings.VOL_MEDIA, "9"));
+        ok("volume: sound/volume/media", c.optString("category").equals("sound") && c.optString("tag").equals("media") && c.optString("parenttag").equals("volume")
+            && !c.has("attribute") && c.optString("value").equals("9") && "9".equals(s.get(WatchSettings.VOL_MEDIA)));
+        ok("volume out of range refused", s.change(WatchSettings.VOL_MEDIA, "16") == null && s.change(WatchSettings.VOL_MEDIA, "-1") == null);
+        c = new JSONObject(s.change(WatchSettings.DOUBLE_PRESS, "3"));
+        ok("double press: index attribute", c.optString("tag").equals("doublePress") && c.optString("attribute").equals("index") && c.optString("value").equals("3"));
+        ok("double press out of the list refused", s.change(WatchSettings.DOUBLE_PRESS, String.valueOf(s.items(WatchSettings.DOUBLE_PRESS).size())) == null);
+        c = new JSONObject(s.change(WatchSettings.HOURLY_CHIME, "true"));
+        ok("hourly chime goes under sound, as Samsung", c.optString("category").equals("sound") && c.optString("parenttag").equals("soundSetting"));
+        ok("ongoing position 0-2", s.change(WatchSettings.ONGOING_POSITION, "2") != null && s.change(WatchSettings.ONGOING_POSITION, "3") == null);
+
+        WatchSettings d = new WatchSettings();
+        String xml = fixture("advancedfeatures");
+        int first = xml.indexOf("<item", xml.indexOf("<doublePress"));
+        xml = xml.substring(0, first) + "<item enabled=\"0\"" + xml.substring(xml.indexOf('>', first));
+        d.accept(new JSONObject().put("msgId", WatchSettings.MSG).put("category", "advancedfeatures").put("action", "fullsync").put("value", xml));
+        ok("an option the watch marks enabled=0 is refused", d.disabled(WatchSettings.DOUBLE_PRESS, 0) && d.change(WatchSettings.DOUBLE_PRESS, "0") == null
+            && !d.disabled(WatchSettings.DOUBLE_PRESS, 1) && d.change(WatchSettings.DOUBLE_PRESS, "1") != null);
+    }
+
+    @Test public void notificationsAndPowerSaving() throws Exception {
+        HostManagerSession plain = new HostManagerSession("34:14:5F:00:11:22", new WatchAppsTests.Host());
+        plain.onConnected();
+        List<HostManagerSession.Out> r = plain.onMessage("{\"msgId\":\"mgr_wearable_ready_for_restore_res\"}");
+        ok("no switch chosen: none sent on connect", r.stream().noneMatch(o -> o.json.contains("noti_screen") || o.json.contains("noti_detail") || o.json.contains("wearing_gear_req")));
+
+        HostManagerSession s = new HostManagerSession("34:14:5F:00:11:22", new WatchAppsTests.Host() {
+            @Override public Boolean notiPref(String k) { return HostManagerSession.NOTI_SCREEN_ON.equals(k) ? Boolean.FALSE : HostManagerSession.NOTI_ONLY_WORN.equals(k) ? Boolean.TRUE : null; }
+        });
+        s.onConnected();
+        r = s.onMessage("{\"msgId\":\"mgr_wearable_ready_for_restore_res\"}");
+        JSONObject screen = null, worn = null;
+        for (HostManagerSession.Out o : r) { JSONObject j = new JSONObject(o.json);
+            if (j.optString("msgId").equals("mgr_noti_screen_onoff_req")) screen = j;
+            if (j.optString("msgId").equals("mgr_show_noti_while_wearing_gear_req")) worn = j;
+            ok("never a detail-gesture message when unchosen", !j.optString("msgId").equals("mgr_noti_detail_gesture_req")); }
+        ok("chosen switches sent on connect: screen as int, only-worn as boolean", screen != null && screen.opt("value").equals(0) && !r.get(0).secure
+            && worn != null && worn.opt("value").equals(true) && worn.has("deviceid"));
+        r = s.setNotiPref(HostManagerSession.NOTI_DETAILS, true);
+        ok("details on wrist-up", r.size() == 1 && new JSONObject(r.get(0).json).optString("msgId").equals("mgr_noti_detail_gesture_req") && new JSONObject(r.get(0).json).opt("value").equals(1));
+        ok("unknown switch: nothing", s.setNotiPref("x", true).isEmpty());
+
+        s.onMessage("{\"msgId\":\"mgr_sync_init_setting_res\",\"noti_onoff\":1,\"ups_status\":0}");
+        s.onMessage("{\"msgId\":\"mgr_wearable_ready_for_restore_res\"}");   // (the init settings come before ready in a real connect)
+        ok("states from the watch's init settings", Boolean.TRUE.equals(s.notificationsOn) && Boolean.FALSE.equals(s.powerSaving));
+        r = s.onMessage("{\"msgId\":\"mgr_noti_onoff_req\",\"value\":0}");
+        ok("notifications switched off on the watch: noted, acked", Boolean.FALSE.equals(s.notificationsOn) && r.size() == 1);
+        r = s.setNotificationsOn(true);
+        ok("switch notifications on", r.size() == 1 && new JSONObject(r.get(0).json).opt("value").equals(1) && s.notificationsOn);
+
+        r = s.setPowerSaving(true);
+        ok("power saving: status on", r.size() == 1 && new JSONObject(r.get(0).json).optString("msgId").equals("mgr_ups_mode_req")
+            && new JSONObject(r.get(0).json).optString("status").equals("on") && s.powerSavingChanging);
+        ok("no second request while it changes", s.setPowerSaving(false).isEmpty());
+        s.onMessage("{\"msgId\":\"mgr_ups_mode_res\",\"result\":\"success\",\"reason\":\"\"}");
+        ok("success alone: still changing", s.powerSavingChanging);
+        s.onMessage("{\"msgId\":\"mgr_ups_mode_ind\",\"status\":4}");
+        ok("the watch switched: on", Boolean.TRUE.equals(s.powerSaving) && !s.powerSavingChanging);
+        s.setPowerSaving(false);
+        s.onMessage("{\"msgId\":\"mgr_ups_mode_res\",\"result\":\"failure\",\"reason\":\"mdm\"}");
+        ok("refused: no longer changing, still on", !s.powerSavingChanging && Boolean.TRUE.equals(s.powerSaving));
+    }
 }

@@ -30,6 +30,15 @@ final class AndroidHost implements HostManagerSession.Host {
     AndroidHost(Context ctx, String phoneBtMac) { this.ctx = ctx.getApplicationContext(); this.phoneBtMac = phoneBtMac; }
 
     @Override public String phoneBtMac() { return phoneBtMac; }
+    @Override public Boolean notiPref(String key) { return notiPref(ctx, key); }
+    /** The watch's notification switches the phone keeps (HostManagerSession.NOTI_*): null until the user chose one. */
+    static Boolean notiPref(Context c, String key) {
+        android.content.SharedPreferences p = c.getSharedPreferences("watch_notifications", Context.MODE_PRIVATE);
+        return p.contains(key) ? p.getBoolean(key, false) : null;
+    }
+    static void setNotiPref(Context c, String key, boolean on) {
+        c.getSharedPreferences("watch_notifications", Context.MODE_PRIVATE).edit().putBoolean(key, on).apply();
+    }
     @Override public boolean smartRelaySupported() { return Features.enabled(ctx, "/system/context"); }
     @Override public boolean smartRelayOn() { return Features.smartRelay(ctx); }                 // what Samsung sends (02:00... on non-Samsung)
     @Override public String phoneBtName() {

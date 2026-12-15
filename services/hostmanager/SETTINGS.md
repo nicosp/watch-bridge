@@ -70,6 +70,47 @@ mode and how long it stays on, goodnight mode, sound mode, vibration intensity, 
 brightness, screen timeout, always-on watch, notification indicator, and the three wake-up
 gestures. The screen asks for every category when it opens and shows changes the watch sends.
 
+Also these, each a tag Samsung's Watch3 settings screens send (`Pg:` =
+`plugin-src/.../gearoplugin/`) and that the Watch3's `setting-service` has a setter for:
+
+| Setting | category / parenttag / tag (attribute) | Kind | Samsung's screen |
+|---|---|---|---|
+| Easy mute, answer with a gesture, touch sensitivity, goodnight every night | advancedfeatures / advancedFeatures / `smartGestureEasyMute`, `smartGesturePhone`, `touchSensitivity`, `turnOnDaily` | true/false | `Pg:activity/mirroring/advancedfeatures/HMGestures.java:172,183`, `HMAdvancedFeaturesFragment.java:507`, `HMGoodnightMode.java:124` |
+| Double press, press and hold the Home key | advancedfeatures / advancedFeatures / `doublePress`, `pressAndHold` (`index`) | index into the watch's `<item>`s; one marked `enabled="0"` is refused | `common/HMSettingRadioButtonListAdapter.java:330`, `HMAdvancedFeaturesFragment.java:1060` |
+| Volumes | sound / volume / `ringtone`, `media`, `notification`, `system`, `bixby` | 0–15 (the Watch3 sent 7–11; the top is inferred) | `soundsetting/HMVolumeFragment.java:477-509` |
+| Call and notification vibration pattern | sound / soundSetting / `ringtoneVibration`, `notificationVibration` (`index`) | index | `HMSettingRadioButtonListAdapter.java:270-290` |
+| Long vibration, hourly chime, ticking, screen lock, charging, keypad sounds, vibration feedback | sound / soundSetting / `longVibration`, `hourlyChime`, `tickingSound`, `screenLockSound`, `chargingSound`, `dialingKeypadTone`, `vibrationFeedback` | true/false | `HMSoundSettingV2Fragment.java:195`, `HMSystemSounds.java:176-206` (hourly chime goes under sound, though watchface lists it too) |
+| Charging information | display / displaySetting / `showChargingInfo` | true/false | `HMDisplaySettingFragment.java:242` |
+| Status icons, ongoing activity icon and where it sits | watchface / watchface / `showStatus`, `ongoingIcon`, `ongoingPosition` | true/false; 0 bottom centre, 1 right, 2 left | `watchface/control/ui/UiControlWatchfacesSettings.java:173-185` |
+
+Samsung's volume screen also sends `{action: "prelisten", tag: "volume", value: "finish"}` when it
+closes (the watch seems to play a preview tone per change); Watch Bridge sends only the change.
+The ringtone (`ringtoneList`, sent with `highlightsOnly`), `showLastApp` and `notificationSound`
+(numbers into a list the XML doesn't carry) are left out.
+
+### Notifications and power saving (their own host-manager messages)
+
+Plain, with deviceid (`P:notification/settings/NotificationSettingsManager.java:132-180`; the Watch3's
+handlers in w-manager-service):
+
+* `mgr_noti_screen_onoff_req {value: 0|1}` (turn the screen on), `mgr_noti_detail_gesture_req {value: 0|1}`
+  (details on wrist-up), `mgr_show_noti_while_wearing_gear_req {value: bool}` (only while worn; answered with
+  `{wear_status}`). The watch stores each and never reports them, and on the Watch3 the matching keys in
+  `mgr_sync_init_setting_req` are ignored, so the phone keeps them and sends them on every connect, as Samsung.
+  Watch Bridge sends one only once the user has chosen it (`AndroidHost.notiPref`), so a watch keeps its own
+  values until then. Samsung's defaults: screen off, details on, only while worn on.
+* `mgr_noti_onoff_req {value: 0|1}`: the watch's master switch for phone notifications, both ways (the watch sends
+  it when switched there); its value also comes in `mgr_sync_init_setting_res.noti_onoff`. No answer.
+* `mgr_ups_mode_req {status: "on"|"off"}` → `mgr_ups_mode_res {result, reason: changing | same status | mdm}`, then
+  `mgr_ups_mode_ind {status}` once the watch has switched; the state also comes in
+  `mgr_sync_init_setting_res.ups_status`. Samsung reads status > 0 as on. While a change is going on the watch
+  refuses another, so Watch Bridge sends none until the `_ind`.
+* Not used: `mgr_noti_indicator_req` (watches before Tizen 5.5; on the Watch3 that is `notiIndicator` above),
+  `mgr_setting_palm_motion_req` and `mgr_setting_voice_control_req` (older plugins' screens; the Watch3's are the
+  gestures above).
+
+None of these is tried on a watch yet.
+
 Never sent:
 
 * a whole file (`fullsync` with a value: Samsung's `sendSettingFullDataToGear` overwrites the
@@ -123,4 +164,4 @@ but not yet tried on the watch.
 
 ## Not done yet
 
-* Nothing in the allow-list. Other settings could be added the same way.
+* The ringtone, the double-press "last app" and notification-sound lists, and the volume preview.
