@@ -50,7 +50,16 @@ public final class HostManagerSession {
         /** A notification switch the phone keeps (NOTI_SCREEN_ON, NOTI_DETAILS, NOTI_ONLY_WORN), or null when the user
          *  hasn't chosen one: then nothing is sent and the watch keeps its own. */
         default Boolean notiPref(String key) { return null; }
+        /** The watch asked the phone to open one of its pages (mgr_show_on_device_req; SHOW_* below): true when the phone
+         *  opened it, or offered it as a notification to tap. Unknown pages: false. */
+        default boolean showOnPhone(String page) { return false; }
     }
+    /** Pages the Watch3 asks the phone to open (mgr_show_on_device_req "data"): its quick replies and call-decline
+     *  messages, text-to-speech, and from its Reset screen, backup. Samsung's plugin also knows esim2activation_settings
+     *  and updategm_setting, which have no counterpart here. */
+    public static final String SHOW_QUICK_REPLIES = "texttemplate_setting", SHOW_CALL_DECLINES = "callrejection_setting",
+        SHOW_TTS = "tts_setting", SHOW_BACKUP = "BACKUP_DATA_MENU_PAGE";
+    private String lastShowPage; private long lastShowMs;
     /** Notification switches the watch never reports, so the phone keeps them and sends them on connect, as Samsung
      *  (NotificationSettingsManager; HOSTMANAGER.md §5.3): turn the screen on, show details on wrist-up, only while worn. */
     public static final String NOTI_SCREEN_ON = "noti_screen_on", NOTI_DETAILS = "noti_details", NOTI_ONLY_WORN = "noti_only_worn";
@@ -469,6 +478,16 @@ public final class HostManagerSession {
                 }
                 break;
             }
+            case "mgr_show_on_device_req": {                             // a watch screen's "open on phone" (SettingsJSONReceiver.handleHostShowOnReq)
+                String page = o.optString("data", "");
+                long now = System.currentTimeMillis();
+                boolean again = page.equals(lastShowPage) && now - lastShowMs < 500;   // as Samsung: a double tap opens once
+                lastShowPage = page; lastShowMs = now;
+                boolean ok = again || (!page.isEmpty() && host.showOnPhone(page));
+                // The watch tells the screen that asked whether it worked (handle_mgr_show_on_device_res: "success" or not).
+                out.add(msg(false, "mgr_show_on_device_res", "data", page, "result", ok ? "success" : "failure", "reason", ok ? 0 : 1));
+                break;
+            }
             case "mgr-smartrelay-res": break;                            // the watch's ack of mgr-smartrelay-req
             case "mgr_gps_changed_res": case "mgr_wps_changed_res": break;   // acks of the location switches
             default: {
@@ -777,6 +796,13 @@ public final class HostManagerSession {
     /** The phone's time zone / date and time / locale changed while connected (HostManager's broadcast receiver). */
     public List<Out> phoneTimeZoneChanged() { return isUp() ? timeSync().subList(0, 1) : new ArrayList<>(); }   // time zone only, as Samsung
     public List<Out> phoneDateTimeChanged() { return isUp() ? timeSync().subList(1, 3) : new ArrayList<>(); }
+    /** The phone's "Automatic date and time" switch changed (mgr_autotimesync_ind, as Samsung's observer): the watch
+     *  stores it as its own (db/setting/automatic_time_update). On connect it goes in mgr_sync_init_setting_req. */
+    public List<Out> phoneAutoTimeChanged() {
+        List<Out> out = new ArrayList<>();
+        if (isUp()) out.add(msg(false, "mgr_autotimesync_ind", "autotimesync", host.autoTime()));
+        return out;
+    }
     public List<Out> phoneLocaleChanged() {
         List<Out> out = new ArrayList<>();
         if (isUp()) out.add(msg(false, "mgr_only_sync_locale_req", "data", host.locale()));

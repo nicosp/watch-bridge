@@ -489,7 +489,9 @@ The watch reaches its connected point at the host-status exchange (§3, U1); the
 | Watch status / storage / RAM | `mgr_wearable_device_status_req/res`, `mgr_about_gear_battery_storage_ram_info_req/res`, `mgr_ram_usage_info_req/res`, `mgr_battery_status_req/res` (`JSONUtil.java:205-216`) | OK, read-only. Battery and storage: implemented (§5.1); storage by kind and running apps: implemented (§5.2) |
 | RAM / storage clean | `mgr_ram_clean_now_req {applist}`, `mgr_storage_clean_now_req` (`:217-220`) | OK: implemented (§5.2). Storage clean empties app caches only; RAM clean force-closes apps |
 | Phone battery to watch | `mgr_phone_battery_state_ind {state}` (`:364`), `mgr_host_battery_level_res` | OK |
-| Time / locale | 3.10 | OK (NTP not Samsung) |
+| Time / locale | 3.10 | OK (NTP not Samsung). The phone's "Automatic date and time" switch on change: implemented (§5.5) |
+| Watch pages opened on the phone | `mgr_show_on_device_req {data}` (W→P), `mgr_show_on_device_res {data, result, reason}` (`:97-98`) | OK: implemented (§5.5) |
+| Battery card | `mgr_battery_card_info_req/res {battery_level, battery_charge, remaining_time}` (`:215-216`) | OK, but nothing new: the same three fields come in `mgr_about_gear_battery_storage_ram_info_res`, already shown |
 | Notifications settings (implemented: SETTINGS.md) | `mgr_noti_onoff_req`, `mgr_noti_screen_onoff_req`, `mgr_noti_detail_gesture_req`, `mgr_noti_indicator_req`, `mgr_show_noti_while_wearing_gear_req`, `mgr_notification_gear_app_block/unblock_req` (`:121-130,309-316`) | OK (notification *content* uses another service) |
 | App list / order / launch / hide | Order: implemented (§5.1). `mgr_apps_order_req/res`, `mgr_wappslist_req/res`, `mgr_application_launch_req {packageName, className}`, `mgr_hide_apps_res`, `mgr_setting_apps_order_type_req` (`:47-54`) | OK |
 | Widgets (tiles) | Order, adding and removing: implemented (§5.1). `mgr_widgets_order_req/res`, `mgr_widget_install_req`, `mgr_edit_widgets_req/res` (`:55-60,171-172`) | OK |
@@ -511,7 +513,8 @@ The watch reaches its connected point at the host-status exchange (§3, U1); the
 | Find My Mobile config / lock | `mgr_fmm_config_info_*`, `mgr_fmm_set_config_*`, `mgr_lock_device_req`, `mgr_lockRandom_req` (`:84-90,109-112`) | SRV, RISK |
 | Runestone (personalisation) | `mgr_runestone_*` (`:58-59,375-378`) | SRV |
 | Backup & restore | `bnr_*` / `MGR_GENERAL_BNR_*` (BnRJSONReceiver), `mgr_restore_start` (`:143`). On the Watch3 the `bnr_*` messages go to `com.samsung.w-samsung-cloud` (its package metadata lists them), which backs up to and restores from Samsung Cloud itself. Samsung's local backup is files the phone already holds (wapplist, clocklist, settings XML, backgrounds), and restore downloads the apps again from the Galaxy Store (`G:hostmanager/br/BackupManager.java`, `RestoreInstallManager.java`). Watch Bridge's own backup (`WatchBackup`, `BackupActivity`) uses none of these: it saves what it already reads (settings, orders, current face, hidden apps) and the package files it installed, and restores with the messages it already sends (install, `mgr_hide_apps_req` with every change at once, the order messages, `mgr_clock_set_idle_req`, setting changes), changing only what differs | SRV (SCloud), RISK |
-| Logs | `mgr_wearable_dumpfile_req/res`, `mgr_samsungmembers_dumpfile_*` (`:145-148`) | OK but unneeded |
+| Logs | `mgr_wearable_dumpfile_req/res`, `mgr_samsungmembers_dumpfile_*` (`:145-148`) | Not done: see §5.5 |
+| Ping | `mgr_ping_req {ping_start, ping_interval}` / `_res`, `mgr_ping_ind` | Not for Android: only the iOS (BLE "bap") side of w-manager-service registers `mgr_ping_req`, and the alarm that sends `mgr_ping_ind` logs "PING for iOS-GM". A SAP link has its own keep-alive |
 | CMC (call & message continuity) | `mgr_watch_cmc_*` (`:368-370`) | SRV |
 | SmartThings / Tracker | `iot-gearAsThing-req`, `geofinder-activate-req` (`:354-358`) | SRV |
 | Weather / news | `mgr-weather-res`, `mgr-news-req/res` (`:118-120`) | separate providers |
@@ -693,6 +696,29 @@ Code: `WatchGallery`, `HostManagerSession` (`addGalleryPhoto`, `deleteGalleryPho
   (width × height ≤ 1 MiB / 4), masked to a circle, PNG at quality 100, named `extended_wallpaper_<ms><2-digit
   index>.png` (`gearoplugin/watchface/view/customize/WatchFaceCropBaseActivity.java:173-215,316-324`). The watch
   advertises `support.moreimages.num` (20 on the Watch3, `W:13058`), which limits each gallery.
+
+### 5.5 Implemented: watch pages opened on the phone, automatic date and time
+
+Code: `HostManagerSession` (`mgr_show_on_device_req`, `phoneAutoTimeChanged`, `Host.showOnPhone`); app: `AndroidHost.showOnPhone`,
+`ContextLauncher.openOwn` / `openOther`, the `AUTO_TIME` observer in `WatchService`; tests: `WatchSettingsTests.openOnPhoneAndAutoTime`.
+Not tried on a watch yet.
+
+* **Open on phone (W→P `mgr_show_on_device_req {data}`).** A watch screen asks the phone to open one of its pages. The Watch3's
+  w-manager-service sends it for an app control from another watch app (`data/setting_menu`) and for its text-to-speech
+  switch; the pages it knows: `texttemplate_setting` and `callrejection_setting` (quick replies and call-decline messages),
+  `tts_setting`, `esim2activation_settings`, and from clocksetting's Reset screen `BACKUP_DATA_MENU_PAGE`. Samsung's plugin
+  also has `updategm_setting` (`R:hm-SettingsJSONReceiver.handleHostShowOnReq`). The phone answers `mgr_show_on_device_res
+  {data, result: "success"|…, reason: int}`; the watch passes success or failure back to the screen that asked
+  (`handle_mgr_show_on_device_res`). Samsung answers success at once for a second request within 500 ms, and in power
+  saving. Watch Bridge opens Quick replies, Backup, or Android's text-to-speech settings (directly with the watch
+  association, else a notification to tap) and answers failure for the rest.
+* **Automatic date and time (P→W `mgr_autotimesync_ind {autotimesync: int}`).** Samsung watches the phone's `auto_time`
+  setting and sends it when it changes; the watch stores it as `db/setting/automatic_time_update`
+  (`handle_mgr_automaticdateandtime_ind`). On connect the same value goes in `mgr_sync_init_setting_req`.
+* **Logs (`mgr_wearable_dumpfile_req`), not done.** The watch makes a zip of its logs in `/opt/usr/media/debug` (refused
+  over 50 MB), then answers `mgr_wearable_dumpfile_res {filename, result}` and starts a 300 s Wi-Fi Direct timer. How the
+  file itself reaches the phone over SAP isn't visible in w-manager-service (no file-transfer call on the Android side,
+  only on the iOS one), and Samsung's Watch3 plugin never handles the answer. Needs a try on the watch first.
 
 ## 6. DANGEROUS — our app must NEVER send these
 

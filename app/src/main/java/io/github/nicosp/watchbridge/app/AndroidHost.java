@@ -79,6 +79,24 @@ final class AndroidHost implements HostManagerSession.Host {
         Notify.post(ctx, ctx.getString(R.string.store_not_available_title),
             ctx.getString(R.string.store_not_available_text));
     }
+    /** The watch's "open on phone" for one of its pages: quick replies and call-decline messages, backup (ours),
+     *  and text-to-speech (Android's own settings). */
+    @Override public boolean showOnPhone(String page) {
+        long asked = System.currentTimeMillis();
+        switch (page) {
+            case HostManagerSession.SHOW_QUICK_REPLIES: case HostManagerSession.SHOW_CALL_DECLINES:
+                ContextLauncher.openOwn(ctx, new Intent(ctx, QuickRepliesActivity.class), 7302, "quick replies", () -> QuickRepliesActivity.resumedMs >= asked);
+                return true;
+            case HostManagerSession.SHOW_BACKUP:
+                ContextLauncher.openOwn(ctx, new Intent(ctx, BackupActivity.class), 7303, "backup", () -> BackupActivity.resumedMs >= asked);
+                return true;
+            case HostManagerSession.SHOW_TTS:
+                return ContextLauncher.openOther(ctx, new Intent("com.android.settings.TTS_SETTINGS"), 7304, "text-to-speech settings");
+            default:
+                Log.i("OpenOnPhone", "watch asked to open " + page + ": nothing here for it");
+                return false;
+        }
+    }
     @Override public int autoTime() { return Settings.Global.getInt(ctx.getContentResolver(), Settings.Global.AUTO_TIME, 1); }
     @Override public int batteryPercent() { BatteryManager b = ctx.getSystemService(BatteryManager.class); return b == null ? 0 : b.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY); }
     @Override public int dataNetwork() {

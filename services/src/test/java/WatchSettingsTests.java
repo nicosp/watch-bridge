@@ -5,6 +5,7 @@ import io.github.nicosp.watchbridge.services.WatchSettings;
 
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.json.JSONObject;
@@ -169,6 +170,32 @@ public class WatchSettingsTests extends Checks {
         d.accept(new JSONObject().put("msgId", WatchSettings.MSG).put("category", "advancedfeatures").put("action", "fullsync").put("value", xml));
         ok("an option the watch marks enabled=0 is refused", d.disabled(WatchSettings.DOUBLE_PRESS, 0) && d.change(WatchSettings.DOUBLE_PRESS, "0") == null
             && !d.disabled(WatchSettings.DOUBLE_PRESS, 1) && d.change(WatchSettings.DOUBLE_PRESS, "1") != null);
+    }
+
+    @Test public void openOnPhoneAndAutoTime() throws Exception {
+        List<String> asked = new ArrayList<>();
+        HostManagerSession s = new HostManagerSession("34:14:5F:00:11:22", new WatchAppsTests.Host() {
+            @Override public boolean showOnPhone(String page) { asked.add(page); return !page.equals("esim2activation_settings"); }
+            @Override public int autoTime() { return 0; }
+        });
+        ok("automatic time: nothing before connect", s.phoneAutoTimeChanged().isEmpty());
+        s.onConnected();
+        s.onMessage("{\"msgId\":\"mgr_wearable_ready_for_restore_res\"}");
+        List<HostManagerSession.Out> r = s.onMessage("{\"msgId\":\"mgr_show_on_device_req\",\"data\":\"texttemplate_setting\"}");
+        JSONObject a = new JSONObject(r.get(0).json);
+        ok("open on phone: asked, answered success with the page", asked.equals(List.of("texttemplate_setting")) && r.size() == 1 && !r.get(0).secure
+            && a.optString("msgId").equals("mgr_show_on_device_res") && a.optString("data").equals("texttemplate_setting") && a.optString("result").equals("success")
+            && a.opt("reason").equals(0) && a.has("deviceid"));
+        r = s.onMessage("{\"msgId\":\"mgr_show_on_device_req\",\"data\":\"texttemplate_setting\"}");
+        ok("a double tap opens once, still success", asked.size() == 1 && new JSONObject(r.get(0).json).optString("result").equals("success"));
+        r = s.onMessage("{\"msgId\":\"mgr_show_on_device_req\",\"data\":\"esim2activation_settings\"}");
+        ok("a page the phone can't open: failure", new JSONObject(r.get(0).json).optString("result").equals("failure"));
+        r = s.onMessage("{\"msgId\":\"mgr_show_on_device_req\"}");
+        ok("no page: failure, host not asked", asked.size() == 2 && new JSONObject(r.get(0).json).optString("result").equals("failure"));
+        r = s.phoneAutoTimeChanged();
+        JSONObject t = new JSONObject(r.get(0).json);
+        ok("automatic time change: mgr_autotimesync_ind with an int", r.size() == 1 && !r.get(0).secure && t.optString("msgId").equals("mgr_autotimesync_ind")
+            && t.opt("autotimesync").equals(0) && t.has("deviceid"));
     }
 
     @Test public void notificationsAndPowerSaving() throws Exception {

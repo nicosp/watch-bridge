@@ -59,6 +59,9 @@ public final class BackupActivity extends Activity {
     private Button start, restore;
     private long asked;
 
+    /** When this screen last came up: the watch's "open on phone" checks it opened (ContextLauncher.openOwn). */
+    static volatile long resumedMs;
+    @Override protected void onResume() { super.onResume(); resumedMs = System.currentTimeMillis(); }
     @Override protected void onCreate(Bundle b) {
         Ui.applyTheme(this);
         super.onCreate(b);

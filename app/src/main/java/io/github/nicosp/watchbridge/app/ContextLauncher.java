@@ -78,6 +78,21 @@ final class ContextLauncher {
         }, 1200);   // a start that works shows the screen well within this
     }
 
+    /** Open another app's screen for the watch (a settings page): directly with the watch association, else as a
+     *  notification to tap. False when nothing on the phone opens it. */
+    static boolean openOther(Context ctx, Intent i, int requestCode, String what) {
+        if (i.resolveActivity(ctx.getPackageManager()) == null) { Log.i(TAG, "nothing on this phone opens " + what); return false; }
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (associated(ctx)) {
+            try { ctx.startActivity(i); Log.i(TAG, "opened " + what); return true; }
+            catch (ActivityNotFoundException | SecurityException e) { Log.w(TAG, "open " + what + ": " + e); }
+        }
+        PendingIntent tap = PendingIntent.getActivity(ctx, requestCode, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notify.postAsk(ctx, ctx.getString(R.string.context_open_title), ctx.getString(R.string.context_open_text), tap);
+        Log.i(TAG, "offered " + what + " as a notification");
+        return true;
+    }
+
     private static Intent intent(Context ctx, ContextCodec.Target t) {
         switch (t.kind) {
             case CALL_LOG:       return new Intent(Intent.ACTION_VIEW).setType(CallLog.Calls.CONTENT_TYPE);

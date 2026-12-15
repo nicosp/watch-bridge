@@ -66,7 +66,9 @@ public final class QuickRepliesActivity extends Activity {
         calls = Ui.section(this, root, getString(R.string.replies_calls));
         setContentView(scroll);
     }
-    @Override protected void onResume() { super.onResume(); WatchService.statusUi = () -> runOnUiThread(this::render); render(); }
+    /** When this screen last came up: the watch's "open on phone" checks it opened (ContextLauncher.openOwn). */
+    static volatile long resumedMs;
+    @Override protected void onResume() { super.onResume(); resumedMs = System.currentTimeMillis(); WatchService.statusUi = () -> runOnUiThread(this::render); render(); }
     @Override protected void onPause() { super.onPause(); WatchService.statusUi = null; }
     @Override public boolean onNavigateUp() { finish(); return true; }
 

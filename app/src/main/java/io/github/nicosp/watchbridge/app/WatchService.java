@@ -22,9 +22,11 @@ import io.github.nicosp.watchbridge.services.BpProtocol;
 import io.github.nicosp.watchbridge.services.ContactsCodec;
 import io.github.nicosp.watchbridge.services.EcgProtocol;
 import io.github.nicosp.watchbridge.services.FeatureExchange;
+import android.database.ContentObserver;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.provider.Settings;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
@@ -600,7 +602,23 @@ public class WatchService extends Service {
         LocationManager lm = getSystemService(LocationManager.class);
         lastGps = lm.isProviderEnabled(LocationManager.GPS_PROVIDER); lastWps = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
         registerReceiver(settingsReceiver, sf);
+        // "Automatic date and time" has no broadcast: watch the setting, and send only a real change (as Samsung's observer).
+        lastAutoTime = Settings.Global.getInt(getContentResolver(), Settings.Global.AUTO_TIME, 1);
+        autoTimeObserver = new ContentObserver(new Handler(Looper.getMainLooper())) {
+            @Override public void onChange(boolean selfChange) {
+                int now = Settings.Global.getInt(getContentResolver(), Settings.Global.AUTO_TIME, 1);
+                if (now == lastAutoTime) return;
+                lastAutoTime = now;
+                HostManagerSession hm = hmSession; SapConnection sc = conn;
+                if (hm == null || sc == null) return;
+                List<HostManagerSession.Out> outs = hm.phoneAutoTimeChanged();
+                if (!outs.isEmpty()) router.execute(() -> { try { routerFor(sc).hostManagerSend(outs); } catch (Exception e) { Log.w(TAG, "auto time push: " + e); } });
+            }
+        };
+        getContentResolver().registerContentObserver(Settings.Global.getUriFor(Settings.Global.AUTO_TIME), false, autoTimeObserver);
     }
+    private ContentObserver autoTimeObserver;
+    private int lastAutoTime;
     private BroadcastReceiver settingsReceiver;
     /** The phone's GPS and network location switches, as last seen (HostManager's isGPSEnabled / isWPSEnabled). */
     private boolean lastGps, lastWps;
@@ -833,6 +851,7 @@ public class WatchService extends Service {
         try { if (aclReceiver != null) unregisterReceiver(aclReceiver); } catch (Exception ignored) {}
         try { if (screenReceiver != null) unregisterReceiver(screenReceiver); } catch (Exception ignored) {}
         try { if (settingsReceiver != null) unregisterReceiver(settingsReceiver); } catch (Exception ignored) {}
+        try { if (autoTimeObserver != null) getContentResolver().unregisterContentObserver(autoTimeObserver); } catch (Exception ignored) {}
         try { if (conn != null) conn.close(); } catch (Exception ignored) {}
         sInstance = null;
         super.onDestroy();
