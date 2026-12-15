@@ -185,7 +185,7 @@
     <string name="diag_send_report_detail">The log and this page, with personal data masked</string>
     <string name="watchlogs_title">Watch logs</string>
     <string name="watchlogs_detail">The watch\'s own logs, to attach to a bug report (beta)</string>
-    <string name="watchlogs_intro">Asks the watch for a zip of its own logs and copies it to the phone. This can take several minutes. Nothing is masked: the watch\'s logs can include names, numbers, places and app activity, so look at who you share them with. The zip stays in Watch Bridge until you share it, and is replaced the next time. Beta: not yet tried on a watch.</string>
+    <string name="watchlogs_intro">Asks the watch for a zip of its own logs and copies it to the phone. This can take several minutes. Nothing is masked: the watch\'s logs can include names, numbers, places and app activity, so look at who you share them with. The zip stays in Watch Bridge until you share it, and is replaced the next time. Beta.</string>
     <string name="watchlogs_get">Get logs</string>
     <string name="watchlogs_share">Share logs</string>
     <string name="watchlogs_not_connected">The watch isn\'t connected.</string>
