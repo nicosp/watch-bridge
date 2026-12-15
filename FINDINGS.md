@@ -1388,15 +1388,21 @@ What it showed, from one day of a Watch3 with a Xiaomi phone:
   `db/wms/host_status/*` keys (telephony, messaging, autolock, smartrelay, support.*). VERIFIED in
   the firmware and the log. Samsung's phone always writes the element and leaves it empty: its
   host status sets every other field but never connectivity (`HostDevice.requestGetHostStatus`,
-  VERIFIED); only the watch's own status fills it (`peerID`). 0.0.26 sends `<connectivity/>`.
+  VERIFIED); only the watch's own status fills it (`peerID`, `btAddress`, `wifiAddress`). On the
+  watch only the element's presence matters: the loader copies its children into the status
+  (field 11) and frees them, and nothing in w-manager-service reads them (VERIFIED: the two status
+  getters have one caller, `wms_status_manager_sync_host_status`, which never touches that field).
+  0.0.26 sends `<connectivity/>`.
 - **What the sync does once it loads.** For each watch app with a `features.xml` it checks
   `vendor`, `requiredPackage` (against the phone's `<apps>`, with `minVer` and `mandatory`) and
   `requiredDeviceFeature`, and disables the app if one fails. On the Watch3 only
   `com.samsung.fota-consumer` has one (`com.sec.android.fotaprovider`). The prediction that the
   watch would disable it was wrong: with 0.0.26 the sync loaded ("host platform version: 17",
   "vendor[ samsung ]", no "Status Retrival Fail") and the firmware-update service started a second
-  later as before. Likely reason (INFERRED): the sync's per-app loop walks a list read from the
-  status files, probably the phone's `<apps>`, which Watch Bridge sends empty, so no app is checked. Messages and Notifications list protocol
+  later as before. The reason (VERIFIED): the per-app loop walks the watch's own apps as
+  `WearableStatus.xml` lists them, and that file takes an app's requirements only from
+  `<app>/shared/res/features.xml` (`/res/wgt/res/` for web apps). The update app's file is at
+  `shared/features.xml`, so the watch never reads it and the app has no requirements. Messages and Notifications list protocol
   versions only.
 - **Harmless:** weather logs Watch Bridge's 30-byte acknowledgement as "Wrong MessageType 9999"
   and reads the full data 0.5 s later; the calendar's "sendEvent fail" lines follow a completed

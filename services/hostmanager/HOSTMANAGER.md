@@ -282,11 +282,13 @@ The `apps` section lists only packages that the watch's own status names as `Req
   missing `<connectivity>` element fails the load ("Fail to get tag: connectivity"), so `wms_status_manager_sync_host_status`
   stops ("Status Retrival Fail") and none of `deviceFeature` reaches the watch's `db/wms/host_status/*` keys (telephony,
   messaging, smartrelay, support.*). An empty `<connectivity/>` is enough; Samsung's StatusParser always writes it (empty
-  for a phone). Until 0.0.25 Watch Bridge left it out. With it, the sync also checks each watch app's `features.xml`
-  against the phone: a `requiredPackage` the phone's `<apps>` doesn't list (mandatory unless `mandatory` says otherwise),
-  a `vendor` that doesn't match, or a `requiredDeviceFeature` the phone lacks disables that app. On the Watch3 only
-  `com.samsung.fota-consumer` declares one (`com.sec.android.fotaprovider`), so it gets disabled; firmware updates need
-  Samsung's phone app anyway. Messages and Notifications list protocol versions only.
+  for a phone). Its contents change nothing: no code on the watch reads them, only whether the element is there.
+  Until 0.0.25 Watch Bridge left it out; with 0.0.26 the Watch3 loads the status. With it, the sync also checks each
+  watch app's `shared/res/features.xml` against the phone: a `requiredPackage` the phone's `<apps>` doesn't list
+  (mandatory unless `mandatory` says otherwise), a `vendor` that doesn't match, or a `requiredDeviceFeature` the phone
+  lacks disables that app. On the Watch3 no app is affected: Messages and Notifications list protocol versions only,
+  and `com.samsung.fota-consumer` keeps its requirement in `shared/features.xml`, where the watch doesn't look (its
+  update app kept running after the first accepted sync).
 
 ### 3.6 Step 7 — W→P `mgr_status_exchange_done`
 
