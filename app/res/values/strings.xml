@@ -254,6 +254,8 @@
     <string name="wset_vol_system">System volume</string>
     <string name="wset_vol_bixby">Bixby volume</string>
     <string name="wset_volume_value">%1$s of %2$d</string>
+    <string name="wset_ringtone">Ringtone</string>
+    <string name="wset_noti_sound">Notification sound</string>
     <string name="wset_ring_vibration">Call vibration</string>
     <string name="wset_noti_vibration">Notification vibration</string>
     <string name="wset_long_vibration">Long vibration</string>

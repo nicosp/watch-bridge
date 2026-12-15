@@ -62,11 +62,13 @@ public final class WatchSettingsActivity extends Activity {
     /** A volume change makes the watch play a sample until told to stop: stop it after a short taste. */
     private boolean previewPlaying;
     private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean tonePlaying;
     private final Runnable stopPreview = () -> {
-        previewPlaying = false;
-        HostManagerSession hm = live(); if (hm != null) WatchService.sendHostManager(hm.finishVolumePreview());
+        boolean tone = tonePlaying; previewPlaying = false; tonePlaying = false;
+        HostManagerSession hm = live(); if (hm != null) WatchService.sendHostManager(hm.finishPreview(!tone));
     };
-    private static final long PREVIEW_MS = 1500;
+    /** A volume's sample is a short tone; a ringtone or notification sound gets a little longer to be heard. */
+    private static final long PREVIEW_MS = 1500, TONE_PREVIEW_MS = 4000;
     private static final int MENU_REFRESH = 1;
     @Override public boolean onCreateOptionsMenu(Menu m) { Ui.barIcon(m, MENU_REFRESH, R.string.faces_refresh, R.drawable.ic_refresh); return true; }
     @Override public boolean onOptionsItemSelected(MenuItem item) {
@@ -89,7 +91,12 @@ public final class WatchSettingsActivity extends Activity {
         if (hm == null) { status.setText(R.string.faces_connect_first); render(); return; }
         if (!WatchService.changeWatchSetting(hm, id, value)) { status.setText(R.string.faces_connect_first); render(); return; }
         status.setText(R.string.wset_sent);
-        if (WatchSettings.VOLUMES.contains(id)) { previewPlaying = true; main.removeCallbacks(stopPreview); main.postDelayed(stopPreview, PREVIEW_MS); }
+        boolean tone = WatchSettings.RINGTONE.equals(id) || WatchSettings.NOTI_SOUND.equals(id);
+        if (WatchSettings.VOLUMES.contains(id) || tone) {
+            if (previewPlaying && tonePlaying != tone) { main.removeCallbacks(stopPreview); stopPreview.run(); }   // stop the other kind first
+            previewPlaying = true; tonePlaying = tone;
+            main.removeCallbacks(stopPreview); main.postDelayed(stopPreview, tone ? TONE_PREVIEW_MS : PREVIEW_MS);
+        }
         render();
     }
 
@@ -179,6 +186,14 @@ public final class WatchSettingsActivity extends Activity {
         for (int i = 0; i < volNames.length; i++) {
             String id = WatchSettings.VOLUMES.get(i); int name = volNames[i];
             if (s.has(id)) Ui.navRow(this, sound, 0, getString(name), getString(R.string.wset_volume_value, s.get(id), 15), v -> pickLevel(name, id, s.get(id), 0, 15));
+        }
+        indexed(sound, s, WatchSettings.RINGTONE, R.string.wset_ringtone, null);
+        if (s.has(WatchSettings.NOTI_SOUND)) {
+            String[] names = WatchSettings.NOTI_SOUND_NAMES.toArray(new String[0]);
+            int at; try { at = Integer.parseInt(s.get(WatchSettings.NOTI_SOUND).trim()); } catch (Exception e) { at = -1; }
+            final int chosen = at;
+            Ui.navRow(this, sound, 0, getString(R.string.wset_noti_sound), chosen >= 0 && chosen < names.length ? names[chosen] : null,
+                v -> choose(R.string.wset_noti_sound, names, chosen, i -> set(WatchSettings.NOTI_SOUND, String.valueOf(i))));
         }
         indexed(sound, s, WatchSettings.RING_VIBRATION, R.string.wset_ring_vibration, null);
         indexed(sound, s, WatchSettings.NOTI_VIBRATION, R.string.wset_noti_vibration, null);

@@ -133,6 +133,22 @@ public class WatchSettingsTests extends Checks {
         List<HostManagerSession.Out> fo = h.finishVolumePreview();
         ok("sent tunnelled to the settings service", fo.size() == 1 && new JSONObject(fo.get(0).json).optString("to").equals(WatchSettings.TARGET)
             && new JSONObject(new JSONObject(fo.get(0).json).optString("data")).optString("value").equals("finish"));
+        ok("the Watch3 lists a ringtone and a notification sound", s.has(WatchSettings.RINGTONE) && s.items(WatchSettings.RINGTONE).size() > 5
+            && !s.items(WatchSettings.RINGTONE).get(0).contains("false") && s.has(WatchSettings.NOTI_SOUND));
+        List<HostManagerSession.Out> rt = h.changeSetting(WatchSettings.RINGTONE, "2");
+        ok("no ringtone change before the watch's list", rt.isEmpty());
+        h.settings.accept(fullsync("sound"));
+        rt = h.changeSetting(WatchSettings.RINGTONE, "2");
+        JSONObject r1 = new JSONObject(new JSONObject(rt.get(0).json).optString("data")), r2 = rt.size() > 1 ? new JSONObject(new JSONObject(rt.get(1).json).optString("data")) : new JSONObject();
+        ok("ringtone: index, then highlightsOnly false (as Samsung)", rt.size() == 2 && r1.optString("tag").equals("ringtoneList") && r1.optString("attribute").equals("index")
+            && r1.optString("value").equals("2") && r2.optString("attribute").equals("highlightsOnly") && r2.optString("value").equals("false"));
+        ok("ringtone out of the list refused", h.changeSetting(WatchSettings.RINGTONE, String.valueOf(h.settings.items(WatchSettings.RINGTONE).size())).isEmpty());
+        List<HostManagerSession.Out> ns = h.changeSetting(WatchSettings.NOTI_SOUND, "9");
+        JSONObject n1 = new JSONObject(new JSONObject(ns.get(0).json).optString("data"));
+        ok("notification sound: a number, no attribute; 0-9 only", ns.size() == 1 && n1.optString("tag").equals("notificationSound") && !n1.has("attribute")
+            && n1.optString("value").equals("9") && h.changeSetting(WatchSettings.NOTI_SOUND, "10").isEmpty() && WatchSettings.NOTI_SOUND_NAMES.size() == 10);
+        JSONObject tf = new JSONObject(WatchSettings.prelistenFinish(false));
+        ok("a tone's preview stop has no tag", tf.optString("action").equals("prelisten") && tf.optString("value").equals("finish") && !tf.has("tag") && !tf.has("parenttag"));
         ok("volume out of range refused", s.change(WatchSettings.VOL_MEDIA, "16") == null && s.change(WatchSettings.VOL_MEDIA, "-1") == null);
         c = new JSONObject(s.change(WatchSettings.DOUBLE_PRESS, "3"));
         ok("double press: index attribute", c.optString("tag").equals("doublePress") && c.optString("attribute").equals("index") && c.optString("value").equals("3"));

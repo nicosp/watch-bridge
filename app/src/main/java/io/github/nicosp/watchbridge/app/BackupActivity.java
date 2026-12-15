@@ -326,6 +326,10 @@ public final class BackupActivity extends Activity {
         int settings = 0;
         for (Map.Entry<String, String> e : b.settingChanges(hm.settings).entrySet())
             if (WatchService.changeWatchSetting(hm, e.getKey(), e.getValue())) settings++;
+        if (settings > 0) {                                              // a volume or tone change plays a sample until told to stop
+            try { Thread.sleep(1500); } catch (InterruptedException ignored) {}
+            send(hm.finishPreview(true)); send(hm.finishPreview(false));
+        }
         Log.i(TAG, "restored: " + (install.size() - notInstalled) + "/" + install.size() + " installed, " + hide.size() + " hidden/shown (took " + hideTook
             + "), " + orders + " orders, " + settings + " settings");
         String text = getString(R.string.restore_done, install.size() - notInstalled, install.size(), settings, hide.size(), orders);

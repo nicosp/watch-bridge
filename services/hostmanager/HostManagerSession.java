@@ -598,21 +598,23 @@ public final class HostManagerSession {
         if (!isUp()) return new ArrayList<>();
         String inner = settings.change(id, value);
         if (inner == null) return new ArrayList<>();
+        List<Out> out = new ArrayList<>(List.of(toSettings(inner)));
+        for (String f : settings.followUps(id)) out.add(toSettings(f));
+        return out;
+    }
+    private Out toSettings(String inner) {
         guard("mgr_host_message_delivery_req");
         try {
-            return List.of(new Out(new JSONObject().put("msgId", "mgr_host_message_delivery_req").put("to", WatchSettings.TARGET)
-                .put("data", inner).toString(), false));
+            return new Out(new JSONObject().put("msgId", "mgr_host_message_delivery_req").put("to", WatchSettings.TARGET).put("data", inner).toString(), false);
         } catch (Exception e) { throw new RuntimeException(e); }
     }
 
     /** Stops the watch's volume preview (WatchSettings.prelistenFinish), after a volume change. */
-    public synchronized List<Out> finishVolumePreview() {
+    public synchronized List<Out> finishVolumePreview() { return finishPreview(true); }
+    /** Stops a preview: a volume's (volume true) or a ringtone or notification sound's. */
+    public synchronized List<Out> finishPreview(boolean volume) {
         if (!isUp()) return new ArrayList<>();
-        guard("mgr_host_message_delivery_req");
-        try {
-            return List.of(new Out(new JSONObject().put("msgId", "mgr_host_message_delivery_req").put("to", WatchSettings.TARGET)
-                .put("data", WatchSettings.prelistenFinish()).toString(), false));
-        } catch (Exception e) { throw new RuntimeException(e); }
+        return List.of(toSettings(WatchSettings.prelistenFinish(volume)));
     }
 
     /** The watch home screen's hide list, tunnelled as mgr_hide_apps_res: keep it, and answer a pending setAppHidden. */

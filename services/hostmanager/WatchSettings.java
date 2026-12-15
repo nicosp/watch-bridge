@@ -65,7 +65,9 @@ public final class WatchSettings {
         NOTI_VIBRATION = "noti_vibration", RING_VIBRATION = "ring_vibration", LONG_VIBRATION = "long_vibration", HOURLY_CHIME = "hourly_chime",
         TICKING_SOUND = "ticking_sound", SCREEN_LOCK_SOUND = "screen_lock_sound", CHARGING_SOUND = "charging_sound", KEYPAD_TONE = "keypad_tone",
         VIBRATION_FEEDBACK = "vibration_feedback", CHARGING_INFO = "charging_info", STATUS_ICONS = "status_icons", ONGOING_ICON = "ongoing_icon",
-        ONGOING_POSITION = "ongoing_position";
+        ONGOING_POSITION = "ongoing_position", RINGTONE = "ringtone", NOTI_SOUND = "noti_sound";
+    /** The Watch3's notification sounds (Notification1-10.ogg), as Samsung's Watch3 plugin names them (HostManagerUtils.NOTIFICATION_SOUND_FOR_GALILEO). */
+    public static final List<String> NOTI_SOUND_NAMES = List.of("Beep", "Chirp", "Flicker", "Handbell", "Knock Knock", "Music Box", "Sky", "Soft Chime", "Ticking Clock", "Wine Cork");
     /** The volumes, as the watch's sound settings list them. */
     public static final List<String> VOLUMES = List.of(VOL_RINGTONE, VOL_MEDIA, VOL_NOTIFICATION, VOL_SYSTEM, VOL_BIXBY);
     /** The settings Watch Bridge shows and may change, as Samsung's settings screens send them. */
@@ -124,6 +126,10 @@ public final class WatchSettings {
             bool(ONGOING_ICON, "watchface", "ongoingIcon", "watchface"),
             // Where the ongoing-activity icon sits: 0 bottom centre, 1 bottom right, 2 bottom left.
             new Def(ONGOING_POSITION, "watchface", "ongoingPosition", "watchface", null, Kind.LEVEL, List.of(), 0, 2),
+            // The ringtone: an index into the watch's own list (its names; user tones too), then highlightsOnly "false" (HMRingToneListAdapter).
+            new Def(RINGTONE, "sound", "ringtoneList", "soundSetting", "index", Kind.CHOICE, List.of(), 0, 0),
+            // The notification sound: a number into a list the watch doesn't send (NOTI_SOUND_NAMES).
+            new Def(NOTI_SOUND, "sound", "notificationSound", "soundSetting", null, Kind.CHOICE, List.of("0", "1", "2", "3", "4", "5", "6", "7", "8", "9"), 0, 0),
         }) m.put(d.id, d);
         SETTINGS = Collections.unmodifiableMap(m);
     }
@@ -138,10 +144,25 @@ public final class WatchSettings {
      * tone until this (Samsung's volume screen sends it when it closes: HMVolumeFragment.onStop,
      * SettingManager action 5).
      */
-    public static String prelistenFinish() {
-        try { return new JSONObject().put("msgId", MSG).put("category", "sound").put("action", "prelisten").put("tag", "volume")
-            .put("parenttag", "soundSetting").put("value", "finish").toString(); }
-        catch (JSONException e) { throw new RuntimeException(e); }
+    public static String prelistenFinish() { return prelistenFinish(true); }
+    /** volume false: the same for a ringtone or notification sound's sample, without tag or parenttag (HMRingToneListFragment.onStop). */
+    public static String prelistenFinish(boolean volume) {
+        try {
+            JSONObject o = new JSONObject().put("msgId", MSG).put("category", "sound").put("action", "prelisten");
+            if (volume) o.put("tag", "volume").put("parenttag", "soundSetting");
+            return o.put("value", "finish").toString();
+        } catch (JSONException e) { throw new RuntimeException(e); }
+    }
+    /** Messages that go right after a change: for the ringtone, highlightsOnly "false", as Samsung. */
+    public synchronized List<String> followUps(String id) {
+        if (!RINGTONE.equals(id)) return List.of();
+        Def d = SETTINGS.get(id); Value v = value(d);
+        if (v == null) return List.of();
+        v.attrs.put("highlightsOnly", "false");
+        try {
+            return List.of(new JSONObject().put("msgId", MSG).put("category", d.category).put("action", "changed").put("tag", d.tag)
+                .put("parenttag", d.parent).put("attribute", "highlightsOnly").put("value", "false").toString());
+        } catch (JSONException e) { throw new RuntimeException(e); }
     }
     /** The inner message that asks the watch for every category (no value: it only reads). */
     public static String fullSyncRequest() {

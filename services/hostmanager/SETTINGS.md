@@ -88,8 +88,17 @@ A volume change makes the watch play a sample tone until it is told to stop (see
 with `{category: "sound", action: "prelisten", tag: "volume", parenttag: "soundSetting", value: "finish"}`
 (`HMVolumeFragment.onStop`, `SettingManager.updateXML` action 5); Watch Bridge sends the same 1.5 s after
 a volume change, and when the settings screen closes.
-The ringtone (`ringtoneList`, sent with `highlightsOnly`), `showLastApp` and `notificationSound`
-(numbers into a list the XML doesn't carry) are left out.
+
+The ringtone is `sound / soundSetting / ringtoneList`, attribute `index` into the watch's own `<item><name/>
+<userTone/></item>` list (the user's own tones too), followed by attribute `highlightsOnly` "false"
+(`Pg:activity/mirroring/soundsetting/HMRingToneListAdapter.java:118-119`). The notification sound is
+`sound / soundSetting / notificationSound`, a number 0-9 into a list the XML doesn't carry: the Watch3 has
+`Notification1.ogg` to `Notification10.ogg`, and Samsung's Watch3 plugin names them Beep, Chirp, Flicker,
+Handbell, Knock Knock, Music Box, Sky, Soft Chime, Ticking Clock, Wine Cork (`HostManagerUtils
+.NOTIFICATION_SOUND_FOR_GALILEO`; the Gear S plugin has another list, `_FOR_SOLIS`). Picking either plays a
+sample; Samsung's list screens stop it when they close with `{category: "sound", action: "prelisten",
+value: "finish"}`, without tag or parenttag (`HMRingToneListFragment.onStop`, `HMRadioButtonListFragment.onStop`).
+Watch Bridge sends that 4 s after the pick. `showLastApp` (a number into a list the XML doesn't carry) is left out.
 
 ### Notifications and power saving (their own host-manager messages)
 
@@ -167,4 +176,4 @@ but not yet tried on the watch.
 
 ## Not done yet
 
-* The ringtone, and the double-press "last app" and notification-sound lists.
+* The double-press "last app" list (`showLastApp`).
