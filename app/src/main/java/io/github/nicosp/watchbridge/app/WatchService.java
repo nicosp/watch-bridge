@@ -36,6 +36,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -303,6 +304,7 @@ public class WatchService extends Service {
             @Override public void onServiceConnected(SapService svc, SapConnection.Session s) {
                 Log.i(TAG, "watch connected service " + svc.profile + " (session " + s.sessionId + ", ch " + s.channelId + ")");
                 if (svc.profile.equals(FeatureExchange.PROFILE)) { startFeatureExchange(c, svc); return; }
+                if (fileLinks.contains(c) && svc.profile.equals(WatchRouter.P_HOSTMANAGER)) { Log.i(TAG, "file link: the watch connected host manager (for a file only)"); return; }
                 if (!Features.enabled(WatchService.this, svc.profile)) return;
                 router.execute(() -> {                                     // host manager: the phone speaks first
                     try { routerFor(c).onServiceConnected(svc.profile); } catch (Exception e) { Log.w(TAG, "connected " + svc.profile + ": " + e); }
@@ -311,6 +313,7 @@ public class WatchService extends Service {
             @Override public void onData(SapService svc, SapConnection.Session s, byte[] payload) {
                 if (svc.profile.equals("/system/filetransfer")) { SaftHub.onData(c, svc, payload); return; }   // SAFT engines, not the router
                 if (svc.profile.equals(FeatureExchange.PROFILE)) { onFeatureExchange(c, svc, payload); return; }
+                if (fileLinks.contains(c) && svc.profile.equals(WatchRouter.P_HOSTMANAGER)) { Log.w(TAG, "file link: host-manager message dropped (" + payload.length + " bytes)"); return; }
                 logFromWatch(svc.profile, payload);
                 if (!Features.enabled(WatchService.this, svc.profile)) { Log.d(TAG, "feature off, dropped " + svc.profile); return; }
                 // off the reader thread; one at a time, in order
@@ -469,10 +472,10 @@ public class WatchService extends Service {
         String vendor = Compat.hostVendor(this);
         me.manufacturer = vendor != null ? vendor : Build.MANUFACTURER;   // the same vendor as the host manager's
         WifiDirect wd = wifiDirect();
-        // While the watch's logs are on their way, say no: the watch sends them over Wi-Fi only to a host-manager agent
-        // on that link, which our file link doesn't offer, and it falls back to Bluetooth only when the link is refused
+        // The watch's logs go over Wi-Fi Direct to a host-manager agent on that link (openFileLink offers one while they're
+        // on their way). If that failed last time, say no: the watch falls back to Bluetooth only when the link is refused
         // (HOSTMANAGER.md §5.5).
-        boolean logs = WatchLogs.pending();
+        boolean logs = WatchLogs.pending() && WatchLogs.useBluetooth;
         me.wifiDirect = wd.available() && !logs;
         me.wifiDirectIdle = wd.idle();
         me.p2pMac = wd.phoneMac();
@@ -502,17 +505,25 @@ public class WatchService extends Service {
     }
     static WifiDirect wifiDirectOrNull() { WatchService w = sInstance; return w == null ? null : w.wifiDirect(); }
 
-    /** The services a file link offers: file transfer and the apps that send files, nothing else. */
+    /** The services a file link offers: file transfer and the apps that send files, nothing else. While the watch's
+     *  logs are on their way, host manager too: the watch sends them only to a host-manager agent on the Wi-Fi link
+     *  (HOSTMANAGER.md §5.5). It carries no host-manager messages there (see sapConnection). */
     private static final Set<String> FILE_LINK_PROFILES = new HashSet<>(Arrays.asList(
         "/system/filetransfer", WatchRouter.P_GALLERY_TX, WatchRouter.P_GALLERY_RX, WatchRouter.P_MUSIC));
 
     /** SAP on a new stream pair to the connected watch, for files: the phone speaks first. */
+    /** Wi-Fi Direct file links (weakly held): host manager on one carries files only. */
+    private final Set<SapConnection> fileLinks = Collections.synchronizedSet(Collections.newSetFromMap(new java.util.WeakHashMap<>()));
     private SapConnection openFileLink(InputStream in, OutputStream out, Runnable onLost) throws Exception {
         String watchAddr = connectedAddr;
         if (watchAddr == null) throw new IOException("the watch is not connected");
         List<SapService> services = new ArrayList<>();
-        for (SapService sv : SapService.defaults()) if (FILE_LINK_PROFILES.contains(sv.profile)) services.add(sv);
+        boolean logs = WatchLogs.pending();
+        for (SapService sv : SapService.defaults())
+            if (FILE_LINK_PROFILES.contains(sv.profile) || (logs && sv.profile.equals(WatchRouter.P_HOSTMANAGER))) services.add(sv);
+        if (logs) { WatchLogs.wifiOffered = true; Log.i(TAG, "file link: offering host manager too, for the watch's logs"); }
         SapConnection c = sapConnection(watchAddr, services, cause -> onLost.run());
+        fileLinks.add(c);
         c.attachStreams(in, out, true);
         c.exchangePeerDescription();
         if (c.needsAuth()) login(c, watchAddr);

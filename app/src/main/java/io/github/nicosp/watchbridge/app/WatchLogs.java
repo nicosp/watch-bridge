@@ -48,7 +48,7 @@ final class WatchLogs {
         install(ctx.getApplicationContext(), hm);
         if (!WatchService.sendHostManager(hm.requestWatchLogs())) return false;
         File old = file; if (old != null) old.delete();
-        file = null; detail = null; receivedBytes = 0; totalBytes = 0;
+        file = null; detail = null; receivedBytes = 0; totalBytes = 0; wifiOffered = false;
         set(State.MAKING, MAKE_MS);
         Log.i(TAG, "asked the watch for its logs");
         return true;
@@ -61,6 +61,7 @@ final class WatchLogs {
             if (path == null) { fail(result); return; }
             synchronized (WatchLogs.class) { expected = SaftHub.basename(path); }
             SaftHub.expectName(WatchRouter.P_HOSTMANAGER, expected);
+            answeredMs = System.currentTimeMillis();
             set(State.SENDING, SEND_MS);
         };
         SaftHub.sinks.put(WatchRouter.P_HOSTMANAGER, new SaftHub.Sink() {
@@ -77,14 +78,29 @@ final class WatchLogs {
                 File to = new File(f.getParentFile(), "watch-logs-" + new SimpleDateFormat("yyyyMMdd-HHmm", Locale.ROOT).format(new Date()) + ".zip");
                 if (!f.renameTo(to)) { f.delete(); fail("couldn't keep the file"); return; }
                 file = to; receivedBytes = to.length();
+                if (wifiOffered) useBluetooth = false;                    // it came over Wi-Fi: keep using it
                 Log.i(TAG, "received the watch's logs: " + to.length() + " bytes");
                 set(State.DONE, 0);
             }
         });
     }
 
-    /** Asked for and not yet received: the watch's Wi-Fi Direct request is then refused (WatchService.onFeatureExchange). */
+    /** Asked for and not yet received: the Wi-Fi link then offers host manager (WatchService.openFileLink). */
     static boolean pending() { State s = state; return s == State.MAKING || s == State.SENDING; }
+    /** Set when a Wi-Fi link offered host manager for the logs. */
+    static volatile boolean wifiOffered;
+    /** After a Wi-Fi attempt that brought nothing: refuse Wi-Fi Direct next time, so the watch uses Bluetooth. */
+    static volatile boolean useBluetooth;
+    private static volatile long answeredMs;
+    /** Keep an idle Wi-Fi link up this long after the watch's answer: the file starts after its peer search there. */
+    private static final long WIFI_HOLD_MS = 120_000;
+    static boolean holdsWifi() { return state == State.SENDING && System.currentTimeMillis() - answeredMs < WIFI_HOLD_MS; }
+    /** The Wi-Fi link ended: with the file not started, this try is lost (the watch doesn't switch to Bluetooth). */
+    static void wifiLinkEnded() {
+        if (state != State.SENDING || !wifiOffered) return;
+        useBluetooth = true;
+        fail("the watch didn't send them over Wi-Fi Direct; try again and they'll come over Bluetooth");
+    }
 
     static void progress(long bytes) { if (state == State.RECEIVING) { receivedBytes = bytes; post(); } }
 

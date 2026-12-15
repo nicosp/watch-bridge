@@ -189,7 +189,7 @@ final class WifiDirect implements FeatureExchange.P2pListener {
     /** A safety net: a link nobody has used for a while goes, whoever forgot to end it. */
     private final Runnable idleCheck = new Runnable() { @Override public void run() {
         if (link == null) return;
-        if (phoneUsers == 0 && !Transfers.active()) { end("unused", true); return; }
+        if (phoneUsers == 0 && !Transfers.active() && !WatchLogs.holdsWifi()) { end("unused", true); return; }
         main.postDelayed(this, IDLE_CHECK_MS);
     } };
 
@@ -199,7 +199,7 @@ final class WifiDirect implements FeatureExchange.P2pListener {
         Log.i(TAG, "ending: " + why + (setupStartMs > 0 ? since() : ""));
         main.removeCallbacks(setupTimeout); main.removeCallbacks(askIp); main.removeCallbacks(idleCheck);
         if (tellWatch) control.sendRecord(FeatureExchange.p2pRequest(FeatureExchange.P2P_DISCONNECT));
-        if (link != null) { SaftHub.linkDown(link.sap()); link.close(); link = null; }
+        if (link != null) { SaftHub.linkDown(link.sap()); link.close(); link = null; WatchLogs.wifiLinkEnded(); }
         if (group != null) { group.close(); group = null; }
         groupFormed = false; watchIp = null; phoneUsers = 0;
         ready.complete(false);

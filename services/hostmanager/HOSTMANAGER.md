@@ -735,7 +735,18 @@ Not tried on a watch yet.
   with bearer 4, and our file link offers file services only. Watch Bridge closed the idle link after 30 s, and the
   watch never sent the file over Bluetooth either: it falls back only when the Wi-Fi request fails
   (`onWFDConnected` with an error → `weconn_disconnect_service` → `onDisconnect` → `resendWFResourceUsingBT`).
-  So Watch Bridge now refuses the watch's Wi-Fi Direct request while a log transfer is pending.
+  Why the watch never looked: its host-manager agent is declared for Wi-Fi as well as Bluetooth
+  (`usr/apps/com.samsung.w-manager-service/res/xml/wms-appcessory.xml`: TRANSPORT_BT, TRANSPORT_MOBILE, TRANSPORT_WIFI),
+  and once its Wi-Fi request is on (`initWeconn` set), `onPeerAgent` makes a service connection to a host-manager peer
+  with bearer 4, whose confirm (`onServiceConnectionConfirm`, bearer 4) starts `sendFile` of the zip. WMS doesn't
+  search again itself when the link comes up: the peer has to appear in the link's own service discovery, and Watch
+  Bridge's file link offered file services only.
+
+  So while a log transfer is pending, the Wi-Fi link also offers `/system/hostmanager` (`WatchService.openFileLink`).
+  A host-manager connection there carries the file only: Watch Bridge starts no host-manager session on it and drops
+  any message (the real one stays on Bluetooth). The link is kept up to 2 minutes after the watch's answer even when
+  idle. If it ends with no file, that try fails and the next one refuses Wi-Fi Direct, so the watch uses Bluetooth
+  (`WatchLogs.useBluetooth`); a file that comes over Wi-Fi switches back. Not tried yet.
 
 ## 6. DANGEROUS — our app must NEVER send these
 
