@@ -7,16 +7,30 @@ plugins, and their cloud services are gone. **Watch Bridge**
 the watch directly over Bluetooth, replacing Galaxy Wearable, the watch plugin
 and Samsung Accessory Service.
 
+What it does, in short ([Features](#features) has the details):
+
+- Sets up a new or reset watch, and keeps it connected in the background
+- Notifications with replies and dismiss sync, calls, SMS, contacts and calendar
+- Weather, music control, photo and music transfer, phone GPS and internet for the watch
+- Health data to Health Connect; ECG, blood pressure and cycle tracking, each off until you turn it on
+- Watch faces and apps: switch, reorder, install `.tpk`/`.wgt` files; backup and restore (beta)
+- Find my phone, phone alarms on the watch, reminders, and "Open on phone"
+
 The protocols were reverse-engineered from Samsung's Android apps for
 interoperability. This project is not affiliated with or endorsed by Samsung.
 "Samsung", "Galaxy" and "Tizen" are trademarks of their owners.
 
-> **Status: experimental.** Everything is unit-tested and runs against a
-> simulated watch on the Android emulator. One real watch so far, a Galaxy
-> Watch3: first from the emulator, where setup and most everyday features
-> work (see the table below and [FINDINGS.md §71](FINDINGS.md)), and since
-> December 2026 from a real phone with the 0.0.1 pre-release, which brought up
-> the [known problems](#known-problems) below ([FINDINGS.md §72](FINDINGS.md)). Expect rough edges. Read
+> **Status: alpha, pre-releases only.** There is no stable release yet
+> and nothing on Google Play: each build on the
+> [Releases](https://github.com/nicosp/watch-bridge/releases) page is a
+> pre-release for testing. Everything is unit-tested and runs against a
+> simulated watch on the Android emulator. The maintainer's Galaxy Watch3 has
+> run with it on a real phone (a Xiaomi on Android 17) since December 2026:
+> setup, staying connected, notifications, calls, messages, calendar, alarms,
+> health sync, watch faces and most other features work there (the last column
+> of [Features](#features); [FINDINGS.md §71–§72](FINDINGS.md)). A user reports
+> a 2018 Galaxy Watch working too. The newest features, watch backup and
+> restore (beta), are not yet tried on a watch. Expect rough edges. Read
 > [Safety](#safety) before connecting a watch you care about. To install it, see
 > [Using it with a watch](#using-it-with-a-watch).
 
@@ -137,10 +151,11 @@ Watch4 and later) use a different system and are not supported.
 
 ## Features
 
-The last column is what has been tried on a real Galaxy Watch3 (FINDINGS.md §71), from the
-emulator unless it says otherwise. On a real phone (FINDINGS.md §72) the watch is set up,
-connects, and its services exchange messages without errors; calls from the watch first
-need Android's call audio link (see [Known problems](#known-problems)).
+The last column is what has been tried on a real Galaxy Watch3: first with the emulator as
+the phone (FINDINGS.md §71), and since December 2026 with a real phone (FINDINGS.md §72 and
+later), where a version number says which pre-release it was tried with. On the real phone
+the watch is set up, stays connected, and its services exchange messages without errors;
+calls from the watch first need Android's call audio link (see [Known problems](#known-problems)).
 
 | Area | What works (in code + tests) | On a real Watch3 |
 |---|---|---|
@@ -154,7 +169,7 @@ need Android's call audio link (see [Known problems](#known-problems)).
 | Calendar | Events, edits from the watch, alerts and reminders | Events and live changes work; events added, edited and deleted on the watch show up in the phone's calendar (Google Calendar) at the right time; a reminder reaches the watch as a calendar alert; snoozing it there alerts the watch again 5 minutes later (not tried on the watch yet) |
 | Weather | Open-Meteo forecast pushed to the watch's weather app; Celsius or Fahrenheit from Android's setting. Weather locations: up to 9 cities after the current location, added under Settings (the watch's "Add location" opens the "Add a city" box on the phone, or a notification to tap when Android blocks it; [services/weather/WEATHER.md §8](services/weather/WEATHER.md)) | The current location works, and the watch's "Add location" opens the "Add a city" box on the phone. A city added there showing on the watch is not confirmed yet |
 | Media | Music control, music / photo transfer to the watch (also from any app's Share menu), voice memos and photos from the watch | Music control, sending photos and music to the watch, and voice memos from the watch work; pictures from the watch ("Copy to phone" in the watch's Gallery, saved to Pictures/Watch) work. Wi-Fi Direct for big transfers (off by default) works for pictures from the watch; photos and music to the watch over it are not yet tried ([re/WIFI-DIRECT.md](re/WIFI-DIRECT.md)) |
-| Location | Phone GPS for the watch (opt-in) | Works: the watch asks for a position after connecting and gets the phone's GPS fix |
+| Location | Phone GPS for the watch (opt-in); the watch is told when the phone's GPS or network location is switched on or off | Works: the watch asks for a position after connecting and gets the phone's GPS fix. The on/off notice (0.0.19) not tried yet |
 | Internet | Web proxy through the phone (local-network destinations blocked) | Works: with the watch's Wi-Fi off, its apps go online through the phone (weather, voice input) |
 | Health | Samsung Health data mapped to Health Connect (partial) | Steps, heart rate and blood oxygen reach Health Connect with the watch's values; sleep and exercise not checked yet |
 | Open on phone | The watch asks the phone to open a calendar event, the call log, the contacts or an app; Watch Bridge opens it with your phone's own apps (with the watch association; otherwise a notification to tap). Smart relay, off by default: while a notification is on the watch, turning on or unlocking the phone within 30 seconds opens it on the phone ([services/context/CONTEXT.md](services/context/CONTEXT.md)) | Works on the Watch3: smart relay (a message notification opened Messages on the phone), and "Open on phone" opened a calendar event, a link from a notification (in the phone's browser) and an app. Opening the call log and contacts tested on the emulator only |
@@ -163,7 +178,7 @@ need Android's call audio link (see [Known problems](#known-problems)).
 | Blood pressure (beta) | Off by default, behind its own terms (22+). Calibration with your own upper-arm cuff (3 rounds, you type the cuff's numbers), readings from the watch's blood-pressure app, and Health Connect blood-pressure records if you turn that on. Not a medical device ([services/bp/BP.md](services/bp/BP.md)) | Beta, untested: protocol worked out from Samsung's phone app; no calibration has been done through it yet |
 | Cycle tracking (beta) | Off by default. The watch's Women's Health with your periods kept in Health Connect (shared with cycle apps that use it); Watch Bridge estimates only the next periods (average of your recent cycles, 28 days to start), no fertile window or ovulation. Asks for your last period start when there is none ([services/health/CYCLE.md](services/health/CYCLE.md)) | Works on the Watch3: with one period start entered on the phone, Women's Health shows the next period, and "period started" on the watch reaches Health Connect. Logging flow or symptoms on the watch not tested yet |
 | Watch faces and apps | See the watch's faces, switch between them, reorder them and remove ones you installed; the last list stays visible while the watch is away ([services/hostmanager/WATCHFACES.md](services/hostmanager/WATCHFACES.md)). Experimental: install a `.tpk`/`.wgt` file you already have (main screen, or open or share the file with Watch Bridge); the watch accepts files with their original Galaxy Store signature ([services/packages/INSTALL.md](services/packages/INSTALL.md)) | Listing, switching, reordering, "Edit on phone" and installing work (a 2017 Galaxy Store face installed); removing not tried |
-| Watch backup | **Back up and restore the watch (beta)** (main screen) saves one zip: the watch's settings, the order of faces, apps and tiles, the face that shows, hidden apps, and the files of faces and apps installed with Watch Bridge (kept after each install). Restoring shows what it would change first, then installs the faces and apps the watch is missing and sets what differs; it never removes anything. Apps' own data and health data can't be reached: Samsung backs those up only to Samsung Cloud ([services/hostmanager/HOSTMANAGER.md](services/hostmanager/HOSTMANAGER.md) §5) | Backup: new in 0.0.20, not yet reported. Restore: new, not tried on the watch |
+| Watch backup | **Back up and restore the watch (beta)** (main screen) saves one zip: the watch's settings, the order of faces, apps and tiles, the face that shows, hidden apps, and the files of faces and apps installed with Watch Bridge (kept after each install). Restoring shows what it would change first, then installs the faces and apps the watch is missing and sets what differs; it never removes anything. Apps' own data and health data can't be reached: Samsung backs those up only to Samsung Cloud ([services/hostmanager/HOSTMANAGER.md](services/hostmanager/HOSTMANAGER.md) §5) | Beta: backup (0.0.20) and restore (0.0.21) not yet tried on the watch |
 | Reminders | Off by default. Kept in [Tasks.org](https://tasks.org) 15.12 or later (offered for install when turned on; reminders kept in OpenTasks by earlier versions are copied over once): title, done, due time, repeat and check list both ways ([services/reminder/REMINDER.md](services/reminder/REMINDER.md)) | Works with the Watch3 now that Watch Bridge reports vendor "samsung" (the default): a reminder created on the watch arrived with its due time (in OpenTasks, before the move to Tasks.org). The other directions were tested on the emulator against OpenTasks; against Tasks.org only the copy is tested so far |
 | Other | Find my phone, alarms | Find my phone works; alarms show on the watch, and dismiss or snooze from it. Checked with Google Clock and the Xiaomi Clock; the ColorOS (Oppo, Realme) and Samsung clocks are recognised but not tried yet |
 
