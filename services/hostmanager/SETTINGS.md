@@ -92,10 +92,16 @@ a volume change, and when the settings screen closes.
 The ringtone is `sound / soundSetting / ringtoneList`, attribute `index` into the watch's own `<item><name/>
 <userTone/></item>` list (the user's own tones too), followed by attribute `highlightsOnly` "false"
 (`Pg:activity/mirroring/soundsetting/HMRingToneListAdapter.java:118-119`). The notification sound is
-`sound / soundSetting / notificationSound`, a number 0-9 into a list the XML doesn't carry: the Watch3 has
-`Notification1.ogg` to `Notification10.ogg`, and Samsung's Watch3 plugin names them Beep, Chirp, Flicker,
-Handbell, Knock Knock, Music Box, Sky, Soft Chime, Ticking Clock, Wine Cork (`HostManagerUtils
-.NOTIFICATION_SOUND_FOR_GALILEO`; the Gear S plugin has another list, `_FOR_SOLIS`). Picking either plays a
+`sound / soundSetting / notificationSound`, a number 0-9 into a list the XML doesn't carry. The Watch3's
+`setting-service` (`StSyncSoundManager::_setCurrentNotiTone`, read with IDA) maps it to a fixed file and stores
+the path in `db/setting/sound/noti/msg_ringtone_path`: 0 `Beep`, 1 `Chirp`, 2 `Flicker`, 3 `Handbell`, 4 `Knock`,
+5 `Music_Box`, 6 `Sky`, 7 `Soft_Chime`, 8 `Ticking_Clock`, 9 `Wine_Cork` (`.ogg` under
+`/opt/usr/data/settings/Alerts`), and refuses any other number. These are the names Samsung's Watch3 plugin shows
+(`HostManagerUtils.NOTIFICATION_SOUND_FOR_GALILEO`; the Gear S plugin has another list, `_FOR_SOLIS`). The
+numbers can't point at other sounds: the table is in the watch's code, not in a list the user can change. To
+report the sound, the watch looks for those names in the stored path and sends **0 for anything else**, so a
+notification sound set some other way would show as Beep. The watch's tone-list screen lists that folder with an
+"is user" flag, but offers to add only ringtones ("Double tap to add ringtone from watch"). Picking either plays a
 sample; Samsung's list screens stop it when they close with `{category: "sound", action: "prelisten",
 value: "finish"}`, without tag or parenttag (`HMRingToneListFragment.onStop`, `HMRadioButtonListFragment.onStop`).
 Watch Bridge sends that 4 s after the pick. `showLastApp` (a number into a list the XML doesn't carry) is left out.

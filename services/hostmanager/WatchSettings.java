@@ -66,7 +66,8 @@ public final class WatchSettings {
         TICKING_SOUND = "ticking_sound", SCREEN_LOCK_SOUND = "screen_lock_sound", CHARGING_SOUND = "charging_sound", KEYPAD_TONE = "keypad_tone",
         VIBRATION_FEEDBACK = "vibration_feedback", CHARGING_INFO = "charging_info", STATUS_ICONS = "status_icons", ONGOING_ICON = "ongoing_icon",
         ONGOING_POSITION = "ongoing_position", RINGTONE = "ringtone", NOTI_SOUND = "noti_sound";
-    /** The Watch3's notification sounds (Notification1-10.ogg), as Samsung's Watch3 plugin names them (HostManagerUtils.NOTIFICATION_SOUND_FOR_GALILEO). */
+    /** The Watch3's notification sounds by number: a fixed table in its setting-service (_setCurrentNotiTone: Beep.ogg ... Wine_Cork.ogg),
+     *  named as Samsung's Watch3 plugin shows them (HostManagerUtils.NOTIFICATION_SOUND_FOR_GALILEO). The watch reports 0 for any other sound. */
     public static final List<String> NOTI_SOUND_NAMES = List.of("Beep", "Chirp", "Flicker", "Handbell", "Knock Knock", "Music Box", "Sky", "Soft Chime", "Ticking Clock", "Wine Cork");
     /** The volumes, as the watch's sound settings list them. */
     public static final List<String> VOLUMES = List.of(VOL_RINGTONE, VOL_MEDIA, VOL_NOTIFICATION, VOL_SYSTEM, VOL_BIXBY);
