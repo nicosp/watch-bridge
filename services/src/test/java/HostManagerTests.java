@@ -80,6 +80,8 @@ public class HostManagerTests extends Checks {
         ok("then smart relay off, plain (no support on this host)", relayIdx > 0 && !x.secure.get(relayIdx) && x.sent.get(relayIdx).contains("\"value\":\"off\""));
         ok("smart relay switch while connected -> mgr-smartrelay-req", x.hm.smartRelayChanged().size() == 1);
         ok("device status says smartrelay false", x.hm.hostStatusXml().contains("<smartrelay>false</smartrelay>"));
+        String hs = x.hm.hostStatusXml();
+        ok("device status has a connectivity section before deviceFeature (the Watch3 needs it)", hs.contains("<connectivity/>") && hs.indexOf("<connectivity/>") < hs.indexOf("<deviceFeature>"));
         HostManagerSession relay = new HostManagerSession(MAC, new Host() {
             public boolean smartRelaySupported() { return true; } public boolean smartRelayOn() { return true; } });
         ok("supported: device status says smartrelay true", relay.hostStatusXml().contains("<smartrelay>true</smartrelay>"));

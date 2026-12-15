@@ -1056,6 +1056,9 @@ public final class HostManagerSession {
         el(b, "devicePlatformVersion", host.release()); el(b, "deviceType", "Host"); el(b, "modelNumber", host.model());
         el(b, "swVersion", host.display()); el(b, "salesCode", ""); el(b, "countryCode", ""); el(b, "MCC", ""); el(b, "MNC", "");
         el(b, "SDKVersion", String.valueOf(host.sdk())); el(b, "Resolution", host.resolution());
+        // Always there, empty for a phone (StatusParser): without it the Watch3 rejects the whole status for any vendor
+        // but "LO" ("Fail to get tag: connectivity", "Status Retrival Fail") and applies none of deviceFeature.
+        b.append("<connectivity/>");
         b.append("<deviceFeature>");
         String[][] f = { {"telephony","true"}, {"messaging","true"}, {"tablet","false"}, {"vendor", host.manufacturer()}, {"smartrelay", String.valueOf(host.smartRelaySupported())},
             {"safetyassistance","false"}, {"autolock","false"}, {"support.callforward","false"}, {"support.callforward.multisim","false"},

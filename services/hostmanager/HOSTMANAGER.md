@@ -277,6 +277,17 @@ The `apps` section lists only packages that the watch's own status names as `Req
 * **(inferred)** If the watch never gets this answer, it never sends `mgr_status_exchange_done`, and the handshake stalls. **VERIFIED** in the firmware (Watch3 firmware R850XXU1DWK2, w-manager-service, `handle_mgr_host_status_res`): it needs `type` and `data`, and `data` must parse; otherwise it drops the message without an answer. It applies the host status only when `preinstalled` is missing or `"true"`. No timer was found around this step (**U1**).
 * Watch Bridge sends `vendor` from its "Phone maker told to the watch" setting (`"samsung"` by default, else this phone's manufacturer or `"Google"`; `AndroidHost.manufacturer`), `tablet` `"false"`, `support.samsungpay`/`support.push`/`support.esim.activation`/`support.callforward` `"false"`, and echoes `release.version` ("solis" or "unknown") (`HostManagerSession.hostStatusXml`). The watch stores the values in `db/wms/host_status/*` (`wms_status_manager_sync_host_status`: telephony, messaging, autolock, smartrelay, support.callforward*, support.esim.activation, support.push, support.samsungpay, support.email.sync, ...; `"true"` means on), and enables or disables watch apps whose metadata names a required `vendor` or `requiredDeviceFeature` ("vendor[...] does not match - disable app"). `telephony` other than `"false"` turns on the host's phone features. Which app reads which key is per app (for vendor: ../reminder/REMINDER.md and ../ecg/ECG.md) (**U9**, answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2, w-manager-service).
 
+* **`<connectivity>` is required (2026-12-15, from the watch's own logs and w-manager-service).** The watch stores the
+  phone's XML as `HostStatus.xml` and loads it in `wms_status_manager_get_device_status`; for any vendor but "LO" a
+  missing `<connectivity>` element fails the load ("Fail to get tag: connectivity"), so `wms_status_manager_sync_host_status`
+  stops ("Status Retrival Fail") and none of `deviceFeature` reaches the watch's `db/wms/host_status/*` keys (telephony,
+  messaging, smartrelay, support.*). An empty `<connectivity/>` is enough; Samsung's StatusParser always writes it (empty
+  for a phone). Until 0.0.25 Watch Bridge left it out. With it, the sync also checks each watch app's `features.xml`
+  against the phone: a `requiredPackage` the phone's `<apps>` doesn't list (mandatory unless `mandatory` says otherwise),
+  a `vendor` that doesn't match, or a `requiredDeviceFeature` the phone lacks disables that app. On the Watch3 only
+  `com.samsung.fota-consumer` declares one (`com.sec.android.fotaprovider`), so it gets disabled; firmware updates need
+  Samsung's phone app anyway. Messages and Notifications list protocol versions only.
+
 ### 3.6 Step 7 — W→P `mgr_status_exchange_done`
 
 * Enum: `("mgr_status_exchange_done", "String deviceid", "String result", "String reason")` (`P:jsonmodel/JSONUtil.java:180`).
