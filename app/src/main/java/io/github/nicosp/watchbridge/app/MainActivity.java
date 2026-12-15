@@ -83,6 +83,8 @@ public class MainActivity extends Activity {
             v -> startActivity(new Intent(this, QuickRepliesActivity.class)));
         Ui.navRow(this, watch, R.drawable.ic_install_mobile, getString(R.string.main_install), getString(R.string.main_install_detail),
             v -> startActivity(new Intent(this, InstallActivity.class)));
+        Ui.navRow(this, watch, R.drawable.ic_storage, getString(R.string.main_storage), getString(R.string.main_storage_detail),
+            v -> startActivity(new Intent(this, WatchStorageActivity.class)));
         Ui.navRow(this, watch, R.drawable.ic_settings, getString(R.string.main_backup), getString(R.string.main_backup_detail),
             v -> startActivity(new Intent(this, BackupActivity.class)));
 
@@ -238,6 +240,7 @@ public class MainActivity extends Activity {
             Button find = Ui.button(this, statusCard, getString(R.string.find_watch_title), v -> FindWatch.start(this));
             Drawable icon = getDrawable(R.drawable.ic_vibration);
             if (icon != null) { icon.setTintList(Ui.primary(this)); find.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, null, null, null); }
+            Ui.button(this, statusCard, getString(R.string.locate_button), v -> WatchLocator.start(this));
         }
     }
 

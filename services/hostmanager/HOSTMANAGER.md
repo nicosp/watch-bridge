@@ -486,8 +486,8 @@ The watch reaches its connected point at the host-status exchange (§3, U1); the
 
 | feature | msgIds | verdict |
 |---|---|---|
-| Watch status / storage / RAM | `mgr_wearable_device_status_req/res`, `mgr_about_gear_battery_storage_ram_info_req/res`, `mgr_ram_usage_info_req/res`, `mgr_battery_status_req/res` (`JSONUtil.java:205-216`) | OK, read-only. Battery and storage: implemented (§5.1) |
-| RAM / storage clean | `mgr_ram_clean_now_req {applist}`, `mgr_storage_clean_now_req` (`:217-220`) | OK, low risk |
+| Watch status / storage / RAM | `mgr_wearable_device_status_req/res`, `mgr_about_gear_battery_storage_ram_info_req/res`, `mgr_ram_usage_info_req/res`, `mgr_battery_status_req/res` (`JSONUtil.java:205-216`) | OK, read-only. Battery and storage: implemented (§5.1); storage by kind and running apps: implemented (§5.2) |
+| RAM / storage clean | `mgr_ram_clean_now_req {applist}`, `mgr_storage_clean_now_req` (`:217-220`) | OK: implemented (§5.2). Storage clean empties app caches only; RAM clean force-closes apps |
 | Phone battery to watch | `mgr_phone_battery_state_ind {state}` (`:364`), `mgr_host_battery_level_res` | OK |
 | Time / locale | 3.10 | OK (NTP not Samsung) |
 | Notifications settings | `mgr_noti_onoff_req`, `mgr_noti_screen_onoff_req`, `mgr_noti_detail_gesture_req`, `mgr_noti_indicator_req`, `mgr_show_noti_while_wearing_gear_req`, `mgr_notification_gear_app_block/unblock_req` (`:121-130,309-316`) | OK (notification *content* uses another service) |
@@ -500,7 +500,7 @@ The watch reaches its connected point at the host-status exchange (§3, U1); the
 | Palm / gestures / voice control | `mgr_setting_palm_motion_req`, `mgr_setting_voice_control_req`, `mgr_setting_smartreply_req` (`:115,189,199`) | OK |
 | Power saving | `mgr_ups_mode_req {status}`, `_res`, `_ind` (`:224-226`) | OK |
 | Find my watch (ring) | `mgr-startalert-rsq {alertTime, callstate, deviceid}` / `mgr-stopalert-rsq {reason, deviceid}` / `-res` (`:105-114`) | OK (ring only). Not the lock variant. Tried 2026-12-11 (Watch3, `--es findwatch`): the watch answers `mgr-startalert-res` and `mgr-startactivityalert-res` (success), opens its Find My Gear screen, and stops on `mgr-stopalert-rsq {reason:0}` (`mgr-stopalert-res` success). |
-| Watch location | `mgr_wearable_location_req {deviceid, reason}` / `_res {result, latitude, longitude, time}` (`:103-104`) | OK |
+| Watch location | `mgr_wearable_location_req {deviceid, reason}` / `_res {result, latitude, longitude, time}` (`:103-104`) | OK: implemented (§5.2) |
 | Network monitor | `mgr_datanetwork_*`, `mgr_wifi_network_monitor_*`, `mgr_wifi_networks_info_ind {WifiData}` (`:264-271,359-360`) | OK (Wi-Fi profile push: use care) |
 | SOS / safety | `mgr_setting_safety_req`, `sosrequests-*` (tunnel), `mgr_ns_primary_contactlist_req` (`:149-170,45`); see [SOS.md](SOS.md) | OK in principle, but fall detection / SOS is safety-critical, so leave it untouched |
 | Call forwarding / NumberSync | `mgr_setting_call_forward_*`, `mgr_callforwarding_set_primary_*`, `mgr_numbersync_*`, `auto_tac` (`:70-79,282-293`) | SRV/carrier (LTE models) |
@@ -634,6 +634,38 @@ these methods decompiled; the Watch3 plugin has the same code wherever its own c
 `mgr_launch_remote_browser_req`, the `sosrequests-*` ids and the `bnr_*` ids.
 
 ---
+
+### 5.2 Implemented: watch location, storage by kind, running apps, cleaning up
+
+Code: `DeviceCare`, `HostManagerSession` (`locateWatch`, `requestStorageAndMemory`, `cleanStorage`, `closeApps`); app:
+`WatchLocator`, `WatchStorageActivity`; tests: `DeviceCareTests`. `W:` = a function in the Hex-Rays output of the Watch3's
+w-manager-service (firmware R850XXU1DWK2). Every request is plain, with deviceid. None of this is tried on a watch yet.
+
+* **Locate the watch.** P→W `mgr_wearable_location_req {reason: "request" | "cancel"}`
+  (`P:gearoplugin/activity/findwearable/FindMyWearableLocation.java:414,545`). The watch registers the handler only
+  with the platform feature `tizen.org/feature/location` (the Watch3 has it), checks no Samsung account or Find My
+  Mobile, and ignores a second request while searching (`W:handle_mgr_wearable_location_req`). If GPS or Wi-Fi
+  positioning is off it turns them on for the search and back afterwards (restoring the old state is inferred). It
+  answers once, at the first fix or after its own 120 s: `mgr_wearable_location_res {result: "0" ok | "1" failed,
+  reason, latitude, longitude, time: epoch seconds}`, no accuracy; "cancel" gets no answer. Samsung reads 0,0 as no
+  fix too, and also takes the numbers as strings (`G:hostmanager/jsoncontroller/ControlMyDeviceJSONReceiver.java:230-270`).
+  Samsung's phone retired its "Locate" button in March 2021 (a policy on the phone, not the watch).
+* **Storage by kind.** P→W `mgr_wearable_device_status_req` → `_res {battery_level, charging_mode, memory_total, memory_used,
+  memory_remain, external_memory_*: "0", sys_size, app_size, cache_size, image_size, video_size, audio_size, other_size: byte
+  strings, lock_status}`, a few seconds later (the watch scans its media database; `W:handle_mgr_wearable_device_status_req`).
+  The watch also sends it after a storage clean. `cache_size` is what a clean would free.
+* **Running apps.** P→W `mgr_ram_usage_info_req` → `_res {ram_total, ram_reserved, ram_used, ram_remain, apps: [{app_name,
+  class_name, app_icon: a path on the watch, ram_used, cpu_usage_ratio}]}`, at once. KiB is inferred from Samsung's
+  MB = value / 1024.
+* **Clear app caches.** P→W `mgr_storage_clean_now_req`: the watch calls `package_manager_clear_all_cache_dir()` and
+  nothing else, so only app cache folders are emptied (no media, app data or settings), then answers
+  `mgr_storage_clean_now_res {result: "success"}` (always, even if the clear failed) and sends the storage again
+  (`W:handle_mgr_storage_clean_now_req`).
+* **Close apps.** P→W `mgr_ram_clean_now_req {applist: [class_name, …]}` (`P:...HMSmartManagerRAM.java:404`): the watch
+  force-closes each one that is running (`app_manager_terminate_app`), skips the rest, deletes nothing, and 5 s later
+  answers `mgr_ram_clean_now_res {result, cleaned}` (memory freed). It doesn't check the list, so Watch Bridge sends only
+  class names from the latest `mgr_ram_usage_info_res` that the user ticked (none ticked to start with, unlike Samsung)
+  after a warning that unsaved work in them is lost.
 
 ## 6. DANGEROUS — our app must NEVER send these
 

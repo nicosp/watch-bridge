@@ -137,6 +137,8 @@ public class WatchService extends Service {
     /** The Watch settings screen: a settings category arrived or changed. */
     static volatile Runnable watchSettingsUi;
     static volatile Consumer<Boolean> faceOrderUi;
+    /** Screens listening for the watch's location, storage and memory answers (the msgId; HostManagerSession.care has the values). */
+    static volatile Consumer<String> careUi, locateUi;
     static HmFraming.Reader hostManagerReader() { return sInstance != null ? sInstance.hmReader : null; }
     private BroadcastReceiver aclReceiver, screenReceiver;
     private final SapListener listener = new SapListener();
@@ -355,6 +357,10 @@ public class WatchService extends Service {
         hm0.appRemoved = (pkg, ok) -> { BiConsumer<String, Boolean> ui = appRemovedUi; if (ui != null) ui.accept(pkg, ok); };
         hm0.appLaunched = r -> { Consumer<String> ui = appLaunchedUi; if (ui != null) ui.accept(r); };
         hm0.statusChanged = () -> { Runnable ui = statusUi; if (ui != null) ui.run(); };
+        hm0.careAnswered = (id, o) -> {
+            Consumer<String> ui = "mgr_wearable_location_res".equals(id) ? locateUi : careUi;
+            if (ui != null) ui.accept(id);
+        };
         hm0.requestNote = note -> Diag.error("/system/hostmanager", note);
         Handler requestCheck = new Handler(Looper.getMainLooper());     // unanswered requests, every 30 s while this session lasts
         requestCheck.postDelayed(new Runnable() { @Override public void run() {

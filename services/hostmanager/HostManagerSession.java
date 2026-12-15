@@ -422,9 +422,39 @@ public final class HostManagerSession {
             }
             case "mgr-smartrelay-res": break;                            // the watch's ack of mgr-smartrelay-req
             case "mgr_gps_changed_res": case "mgr_wps_changed_res": break;   // acks of the location switches
-            default: break;                                              // unknown: ignored, as the plugin
+            default: {
+                String c = care.accept(o);                               // location, storage, memory (DeviceCare)
+                if (c != null) { BiConsumer<String, JSONObject> l = careAnswered; if (l != null) l.accept(c, o); }
+                break;                                                   // unknown: ignored, as the plugin
+            }
         }
         return out;
+    }
+
+    /** The watch's location, storage and memory (DeviceCare); careAnswered runs (router thread) with each answer's msgId. */
+    public final DeviceCare care = new DeviceCare();
+    public volatile BiConsumer<String, JSONObject> careAnswered;
+    /** Asks the watch for its location (start true), or stops a search. The watch turns its location on for the search and back after. */
+    public synchronized List<Out> locateWatch(boolean start) {
+        if (!isUp() || (!start && !care.locating)) return new ArrayList<>();
+        care.locating = start;
+        return List.of(msg(false, "mgr_wearable_location_req", "reason", start ? "request" : "cancel"));
+    }
+    /** Asks for the storage by kind and the running apps' memory. */
+    public synchronized List<Out> requestStorageAndMemory() {
+        if (!isUp()) return new ArrayList<>();
+        return List.of(msg(false, "mgr_wearable_device_status_req"), msg(false, "mgr_ram_usage_info_req"));
+    }
+    /** Empties the watch apps' cache folders (only those: the watch's package manager clears every app's cache). */
+    public synchronized List<Out> cleanStorage() {
+        if (!isUp()) return new ArrayList<>();
+        return List.of(msg(false, "mgr_storage_clean_now_req"));
+    }
+    /** Force-closes these running apps (class names from the watch's latest list only); then asks for the memory again. */
+    public synchronized List<Out> closeApps(List<String> classNames) {
+        List<String> ok = care.closable(classNames);
+        if (!isUp() || ok == null) return new ArrayList<>();
+        return List.of(msg(false, "mgr_ram_clean_now_req", "applist", new JSONArray(ok)));
     }
 
     /** The watch's settings (WatchSettings); settingsChanged runs (router thread) with the category that changed. */
