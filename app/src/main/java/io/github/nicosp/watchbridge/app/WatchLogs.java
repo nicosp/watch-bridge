@@ -83,6 +83,9 @@ final class WatchLogs {
         });
     }
 
+    /** Asked for and not yet received: the watch's Wi-Fi Direct request is then refused (WatchService.onFeatureExchange). */
+    static boolean pending() { State s = state; return s == State.MAKING || s == State.SENDING; }
+
     static void progress(long bytes) { if (state == State.RECEIVING) { receivedBytes = bytes; post(); } }
 
     private static void fail(String why) {

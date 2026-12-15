@@ -469,11 +469,15 @@ public class WatchService extends Service {
         String vendor = Compat.hostVendor(this);
         me.manufacturer = vendor != null ? vendor : Build.MANUFACTURER;   // the same vendor as the host manager's
         WifiDirect wd = wifiDirect();
-        me.wifiDirect = wd.available();
+        // While the watch's logs are on their way, say no: the watch sends them over Wi-Fi only to a host-manager agent
+        // on that link, which our file link doesn't offer, and it falls back to Bluetooth only when the link is refused
+        // (HOSTMANAGER.md §5.5).
+        boolean logs = WatchLogs.pending();
+        me.wifiDirect = wd.available() && !logs;
         me.wifiDirectIdle = wd.idle();
         me.p2pMac = wd.phoneMac();
         if (FeatureExchange.p2p(in, FeatureExchange.P2P_CONNECT, FeatureExchange.TYPE_REQUEST) != null)
-            Log.i(TAG, "the watch asks for Wi-Fi Direct: " + (me.wifiDirect ? "yes" : "no, " + wd.unavailableReason()));
+            Log.i(TAG, "the watch asks for Wi-Fi Direct: " + (me.wifiDirect ? "yes" : "no, " + (logs ? "its logs go over Bluetooth" : wd.unavailableReason())));
         byte[] rep = FeatureExchange.replies(in, me);
         if (rep != null) {
             try { c.send(svc, svc.channelId, rep, false); Log.i(TAG, "feature exchange: answered " + FeatureExchange.parse(rep)); }

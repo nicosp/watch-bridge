@@ -729,6 +729,14 @@ Not tried on a watch yet.
   agent. Samsung's Watch3 plugin never handles the answer. Unknown until tried: how long the Wi-Fi attempt takes to
   give up, and the zip's size. The zip holds the watch's logs, which can include personal data.
 
+  **Tried 2026-12-15 (Watch3, 0.0.24):** the watch answered `success` with `log_dump_R850XXU1DWK2<yyyyMMddHHmmss>.zip`
+  53 s after the request, then asked for Wi-Fi Direct (feature exchange 6/17/1). Watch Bridge accepted, the link came
+  up, but the watch never looked for a host-manager agent on it: over Wi-Fi, `onPeerAgent` only connects to a peer
+  with bearer 4, and our file link offers file services only. Watch Bridge closed the idle link after 30 s, and the
+  watch never sent the file over Bluetooth either: it falls back only when the Wi-Fi request fails
+  (`onWFDConnected` with an error → `weconn_disconnect_service` → `onDisconnect` → `resendWFResourceUsingBT`).
+  So Watch Bridge now refuses the watch's Wi-Fi Direct request while a log transfer is pending.
+
 ## 6. DANGEROUS — our app must NEVER send these
 
 | msgId | why | evidence |
