@@ -299,6 +299,34 @@ public final class HostManagerSession {
             case "mgr_ups_mode_ind":                                     // the watch has switched
                 powerSaving = DeviceCare.lng(o.opt("status")) > 0; powerSavingChanging = false; statusChanged(); break;
             case "mgr_noti_screen_onoff_res": case "mgr_noti_detail_gesture_res": case "mgr_show_noti_while_wearing_gear_res": break;   // acks
+            // ---- photos for the photo faces (WatchGallery), both ways
+            case "mgr_watch_gallery_add_req": {                          // a photo added on the watch: keep it, as Samsung (HomeScreenJSONReceiver)
+                String clock = o.optString("clockname"), name = baseName(o.optString("filename")); byte[] data = null;
+                try { data = Base64.getMimeDecoder().decode(o.optString("data", "")); } catch (IllegalArgumentException ignored) {}
+                GalleryListener g = gallery; int reason;
+                if (data == null || data.length == 0) reason = 1;          // Samsung: 1 no data, 2 not saved
+                else if (!WatchGallery.knownClock(clock) || !WatchGallery.safeName(name) || g == null || !g.addedOnWatch(clock, name, data)) reason = 2;
+                else reason = 0;
+                out.add(msg(false, "mgr_watch_gallery_add_res", "result", reason == 0 ? "success" : "failure", "reason", reason));
+                break;
+            }
+            case "mgr_watch_gallery_del_req": {
+                String clock = o.optString("clockname"); List<String> names = new ArrayList<>();
+                JSONArray a = o.optJSONArray("filename");
+                if (a != null) for (int i = 0; i < a.length(); i++) {   // a name with "../" is skipped, as the watch does (it makes it "NULL")
+                    String raw = a.optString(i), n = baseName(raw); if (!raw.contains("..") && WatchGallery.safeName(n)) names.add(n);
+                }
+                else { String n = baseName(o.optString("filename")); if (WatchGallery.safeName(n)) names.add(n); }
+                GalleryListener g = gallery;
+                if (g != null && WatchGallery.knownClock(clock) && !names.isEmpty()) g.deletedOnWatch(clock, names);
+                out.add(msg(false, "mgr_watch_gallery_del_res", "result", "success", "reason", 0));
+                break;
+            }
+            case "mgr_watch_gallery_add_res": case "mgr_watch_gallery_del_res": {
+                GalleryListener g = gallery;
+                if (g != null) g.answered(id.contains("_add_"), "success".equalsIgnoreCase(o.optString("result")));
+                break;
+            }
             case "mgr_setting_mobile_network_state_req": out.add(msg(true, "mgr_setting_mobile_network_state_res")); break;
             // list requests from the watch: Samsung answers success once it has stored the list
             case "mgr_wapps_list_req":                                    // the watch's apps changed: "clocklist" holds the wapplist (HandleWappList)
@@ -451,6 +479,33 @@ public final class HostManagerSession {
         }
         return out;
     }
+
+    /** Photos for the photo faces: what the watch did, and its answers (router thread). */
+    public interface GalleryListener {
+        /** A photo added on the watch; returns whether the phone kept it. */
+        boolean addedOnWatch(String clock, String name, byte[] file);
+        void deletedOnWatch(String clock, List<String> names);
+        /** The watch's answer to the phone's add (add true) or delete. */
+        void answered(boolean add, boolean ok);
+    }
+    public volatile GalleryListener gallery;
+    /** How many photos the watch takes per face gallery (support.moreimages.num; Samsung's 20 when it says nothing). */
+    public int maxGalleryPhotos() {
+        try { int n = Integer.parseInt(String.valueOf(features.get("support.moreimages.num")).trim()); return n > 0 ? n : WatchGallery.DEFAULT_MAX_PHOTOS; }
+        catch (NumberFormatException e) { return WatchGallery.DEFAULT_MAX_PHOTOS; }
+    }
+    /** Sends a prepared photo (PNG) to a face's gallery. */
+    public synchronized List<Out> addGalleryPhoto(String clock, String name, byte[] png) {
+        if (!isUp() || !WatchGallery.knownClock(clock) || !WatchGallery.safeName(name) || png == null || png.length == 0) return new ArrayList<>();
+        return List.of(msg(false, "mgr_watch_gallery_add_req", "clockname", clock, "filename", name, "data", Base64.getEncoder().encodeToString(png)));
+    }
+    /** Removes photos from a face's gallery on the watch. */
+    public synchronized List<Out> deleteGalleryPhotos(String clock, List<String> names) {
+        if (!isUp() || !WatchGallery.knownClock(clock) || names == null || names.isEmpty()) return new ArrayList<>();
+        for (String n : names) if (!WatchGallery.safeName(n)) return new ArrayList<>();
+        return List.of(msg(false, "mgr_watch_gallery_del_req", "clockname", clock, "filename", new JSONArray(names)));
+    }
+    private static String baseName(String f) { return f == null ? "" : f.substring(Math.max(f.lastIndexOf('/'), f.lastIndexOf('\\')) + 1); }
 
     private static boolean truthy(Object v) { String t = String.valueOf(v).trim(); return "1".equals(t) || "true".equalsIgnoreCase(t); }
     /** Sends a notification switch the phone keeps (the app stores it, and Host.notiPref gives it on the next connect). */

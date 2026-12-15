@@ -139,6 +139,9 @@ public class WatchService extends Service {
     static volatile Consumer<Boolean> faceOrderUi;
     /** Screens listening for the watch's location, storage and memory answers (the msgId; HostManagerSession.care has the values). */
     static volatile Consumer<String> careUi, locateUi;
+    /** The photo gallery screen: the watch added or removed photos (galleryUi), and its answer to ours (add?, ok). */
+    static volatile Runnable galleryUi;
+    static volatile BiConsumer<Boolean, Boolean> galleryAnswerUi;
     static HmFraming.Reader hostManagerReader() { return sInstance != null ? sInstance.hmReader : null; }
     private BroadcastReceiver aclReceiver, screenReceiver;
     private final SapListener listener = new SapListener();
@@ -357,6 +360,18 @@ public class WatchService extends Service {
         hm0.appRemoved = (pkg, ok) -> { BiConsumer<String, Boolean> ui = appRemovedUi; if (ui != null) ui.accept(pkg, ok); };
         hm0.appLaunched = r -> { Consumer<String> ui = appLaunchedUi; if (ui != null) ui.accept(r); };
         hm0.statusChanged = () -> { Runnable ui = statusUi; if (ui != null) ui.run(); };
+        hm0.gallery = new HostManagerSession.GalleryListener() {        // the phone's copy of the photo faces' photos (GalleryStore)
+            @Override public boolean addedOnWatch(String clock, String name, byte[] file) {
+                boolean ok = GalleryStore.save(WatchService.this, watchAddr, clock, name, file);
+                Runnable ui = galleryUi; if (ui != null) ui.run();
+                return ok;
+            }
+            @Override public void deletedOnWatch(String clock, List<String> names) {
+                GalleryStore.delete(WatchService.this, watchAddr, clock, names);
+                Runnable ui = galleryUi; if (ui != null) ui.run();
+            }
+            @Override public void answered(boolean add, boolean ok) { BiConsumer<Boolean, Boolean> ui = galleryAnswerUi; if (ui != null) ui.accept(add, ok); }
+        };
         hm0.careAnswered = (id, o) -> {
             Consumer<String> ui = "mgr_wearable_location_res".equals(id) ? locateUi : careUi;
             if (ui != null) ui.accept(id);

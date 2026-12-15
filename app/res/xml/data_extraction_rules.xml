@@ -13,7 +13,8 @@
        the on/off choices themselves (noti.xml) are kept.
      - Samsung's WSM library the user added (wsm/): their own copy, easily added again.
      - From the cloud backup only: the face and app files kept after installing them (packages/,
-       for the watch backup): they can be large. A phone-to-phone transfer takes them. -->
+       for the watch backup): they can be large; and the copy of the photo faces' photos
+       (watch-gallery/): the user's own photos. A phone-to-phone transfer takes both. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="ecg/"/>
@@ -32,6 +33,7 @@
         <exclude domain="sharedpref" path="noti_apps.xml"/>
         <exclude domain="file" path="wsm/"/>
         <exclude domain="file" path="packages/"/>
+        <exclude domain="file" path="watch-gallery/"/>
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="ecg/"/>

@@ -494,7 +494,7 @@ The watch reaches its connected point at the host-status exchange (§3, U1); the
 | App list / order / launch / hide | Order: implemented (§5.1). `mgr_apps_order_req/res`, `mgr_wappslist_req/res`, `mgr_application_launch_req {packageName, className}`, `mgr_hide_apps_res`, `mgr_setting_apps_order_type_req` (`:47-54`) | OK |
 | Widgets (tiles) | Order, adding and removing: implemented (§5.1). `mgr_widgets_order_req/res`, `mgr_widget_install_req`, `mgr_edit_widgets_req/res` (`:55-60,171-172`) | OK |
 | Watch faces | `mgr_clocks_order_req/res`, `mgr_clockslist_req/res`, `mgr_clock_set_idle_req {deviceid, pkgName}`, `mgr_clocks_get_datestring_req`, `mgr_watchface_*` (`P:message/modules/Watchfaces.java:9-101`) | Listing, switching, reordering, "Edit on phone" and removing a face the user installed: implemented (WATCHFACES.md). Installing from the store is SRV; from a file: ../packages/INSTALL.md. |
-| Watch-face gallery (photo face) | `mgr_watch_gallery_add/del/sync/img_send_req/res` (`:181-188`) | OK |
+| Watch-face gallery (photo face) | `mgr_watch_gallery_add/del/sync/img_send_req/res` (`:181-188`) | OK: add and delete implemented, both ways (§5.4); sync and img_send don't exist on the Watch3 |
 | Fonts / IME / TTS | `mgr_font_set_req`, `mgr_ime_set_req`, `mgr_ime_*_file_*`, `mgr_tts_list_*` (`:223-245`) | OK (Swift language files SRV) |
 | Text templates (quick replies) | `mgr_text_template_update_req {quick_response[], call_decline[]}`, `mgr_text_template_in_edit_*` (`:250-254`) | OK: implemented (§5.1) |
 | Palm / gestures / voice control | `mgr_setting_palm_motion_req`, `mgr_setting_voice_control_req`, `mgr_setting_smartreply_req` (`:115,189,199`) | OK |
@@ -666,6 +666,33 @@ w-manager-service (firmware R850XXU1DWK2). Every request is plain, with deviceid
   answers `mgr_ram_clean_now_res {result, cleaned}` (memory freed). It doesn't check the list, so Watch Bridge sends only
   class names from the latest `mgr_ram_usage_info_res` that the user ticked (none ticked to start with, unlike Samsung)
   after a warning that unsaved work in them is lost.
+
+### 5.4 Implemented: photos for the photo faces
+
+Code: `WatchGallery`, `HostManagerSession` (`addGalleryPhoto`, `deleteGalleryPhotos`, `GalleryListener`); app:
+`GalleryStore`, `WatchGalleryActivity` (from the Watch faces screen); tests: `WatchGalleryTests`. Not tried on a watch yet.
+
+* **No SAFT.** Each photo travels whole as base64 in one plain host-manager message, split into fragments like any
+  other: P→W `mgr_watch_gallery_add_req {deviceid, clockname, filename, data}` → `mgr_watch_gallery_add_res {result:
+  "success" | "failure", reason}`; P→W `mgr_watch_gallery_del_req {deviceid, clockname, filename: [names]}` →
+  `_del_res` (`P:wallpaper/WallpaperManager.java:64-89,144-158`). The watch rejects a missing name or one with `../`
+  (in a delete it becomes "NULL"), writes the decoded file to w-manager-service's shared data folder and hands it to
+  `com.samsung.watchface-service` (`watch-bg-add` / `watch-bg-del`, `bg_type` from clockname); the answer is
+  "failure" when that hand-off fails. What watchface-service checks (format, size, count, the face being installed)
+  is unknown: its binary isn't decompiled.
+* **Both ways.** When the user adds or removes a photo on the watch, the watch sends the same `add_req` (the file's
+  base name and its bytes) or `del_req`, queued while disconnected, and doesn't wait for the answer. Samsung keeps
+  the photo and answers success 0, or failure 1 (no data) / 2 (not saved) (`P:jsoncontroller/HomeScreenJSONReceiver.java:56-117`);
+  Watch Bridge does the same into `GalleryStore`. The Watch3 has no `sync` or `img_send` handler, so the phone can't
+  ask for the list: it knows only what passed through it.
+* **clockname:** `photo` for `com.samsung.watch-face-editor-digital-my-photo`, `digital` for
+  `…-digital-photo`, `u1` for the U1 faces (`WatchfaceUtils.java:325-371,505-578`). Watch Bridge offers the
+  galleries of the faces the watch lists. Choosing a photo as the background is a separate face-settings message
+  (`mgr_watchface_modify_req`), not done here: the user picks it on the watch.
+* **The photo:** as Samsung's crop screen, a square (Watch Bridge takes the centre), at most 512 × 512
+  (width × height ≤ 1 MiB / 4), masked to a circle, PNG at quality 100, named `extended_wallpaper_<ms><2-digit
+  index>.png` (`gearoplugin/watchface/view/customize/WatchFaceCropBaseActivity.java:173-215,316-324`). The watch
+  advertises `support.moreimages.num` (20 on the Watch3, `W:13058`), which limits each gallery.
 
 ## 6. DANGEROUS — our app must NEVER send these
 

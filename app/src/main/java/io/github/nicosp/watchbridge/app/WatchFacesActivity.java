@@ -57,6 +57,8 @@ public final class WatchFacesActivity extends Activity {
         status = Ui.note(this, root, "");
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);   // TalkBack reads progress and results
         list = Ui.section(this, root, null);
+        Ui.navRow(this, root, R.drawable.ic_photo_library, getString(R.string.gallery_title), getString(R.string.gallery_row_detail),
+            v -> startActivity(new android.content.Intent(this, WatchGalleryActivity.class)));
         setContentView(scroll);
     }
 

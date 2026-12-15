@@ -67,6 +67,26 @@
     <string name="storage_close_refused">Those apps aren\'t running any more. Tap Refresh.</string>
     <string name="storage_no_apps">No apps running.</string>
     <string name="storage_app_memory">%1$s · %2$s</string>
+    <string name="gallery_title">Photos for photo faces</string>
+    <string name="gallery_row_detail">Send your photos to the My Photo and other photo faces</string>
+    <string name="gallery_intro">Photos you add here go to a photo face\'s own gallery on the watch, cut to a circle. Pick which one shows in the face\'s customise screen on the watch. Photos added on the watch appear here too.</string>
+    <string name="gallery_no_face">No photo face on the watch</string>
+    <string name="gallery_no_face_detail">This works with the My Photo, Photo and U1 faces. Install one on the watch first.</string>
+    <string name="gallery_face">Face</string>
+    <string name="gallery_photos">Photos (%1$d of %2$d)</string>
+    <string name="gallery_none_yet">None that Watch Bridge knows of. Photos added before, from another phone, don\'t show here.</string>
+    <string name="gallery_add">Add photos…</string>
+    <string name="gallery_full">The watch keeps %1$d photos for a face. Remove one to add another.</string>
+    <string name="gallery_sending">Sending photo %1$d of %2$d…</string>
+    <plurals name="gallery_sent">
+        <item quantity="one">Sent %1$d photo to the watch.</item>
+        <item quantity="other">Sent %1$d photos to the watch.</item>
+    </plurals>
+    <string name="gallery_sent_some">Sent %1$d. %2$d didn\'t go: the watch refused them, didn\'t answer, or there was no room.</string>
+    <string name="gallery_delete_title">Remove this photo from the watch?</string>
+    <string name="gallery_delete_message">It goes from the face\'s gallery on the watch and from the phone\'s copy.</string>
+    <string name="gallery_delete_confirm">Remove</string>
+    <string name="gallery_deleted">Removed.</string>
     <string name="locate_title">Where is my watch?</string>
     <string name="locate_button">Locate</string>
     <string name="locate_searching">The watch is looking for its location. It switches its location on for this if it is off, and back afterwards. This can take up to 2 minutes.</string>

@@ -70,7 +70,10 @@ The face and app files you install on the watch are kept too, one per face or
 app, so that **Back up the watch** can save them. They are left out of Android's
 cloud backup, as they can be large, but a phone-to-phone transfer takes them. A
 watch backup holds your watch's settings, the order of its faces, apps and
-tiles, and those files; it is saved only where you choose. Data written to Health Connect, your calendar, contacts or Tasks.org stays
+tiles, and those files; it is saved only where you choose. Photos you send to a
+photo watch face, and photos the watch sends when you add one there, are kept as
+a copy (cut to a circle, 512 pixels at most) so the screen can show and remove
+them; they too are left out of the cloud backup. Data written to Health Connect, your calendar, contacts or Tasks.org stays
 there and is managed by those apps.
 
 ## Reports you share
