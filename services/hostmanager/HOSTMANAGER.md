@@ -510,7 +510,7 @@ The watch reaches its connected point at the host-status exchange (§3, U1); the
 | Push | `mgr_push_*` (`:294-303`) | SRV |
 | Find My Mobile config / lock | `mgr_fmm_config_info_*`, `mgr_fmm_set_config_*`, `mgr_lock_device_req`, `mgr_lockRandom_req` (`:84-90,109-112`) | SRV, RISK |
 | Runestone (personalisation) | `mgr_runestone_*` (`:58-59,375-378`) | SRV |
-| Backup & restore | `bnr_*` / `MGR_GENERAL_BNR_*` (BnRJSONReceiver), `mgr_restore_start` (`:143`) | SRV (SCloud), RISK |
+| Backup & restore | `bnr_*` / `MGR_GENERAL_BNR_*` (BnRJSONReceiver), `mgr_restore_start` (`:143`). On the Watch3 the `bnr_*` messages go to `com.samsung.w-samsung-cloud` (its package metadata lists them), which backs up to and restores from Samsung Cloud itself. Samsung's local backup is files the phone already holds (wapplist, clocklist, settings XML, backgrounds), and restore downloads the apps again from the Galaxy Store (`G:hostmanager/br/BackupManager.java`, `RestoreInstallManager.java`) | SRV (SCloud), RISK |
 | Logs | `mgr_wearable_dumpfile_req/res`, `mgr_samsungmembers_dumpfile_*` (`:145-148`) | OK but unneeded |
 | CMC (call & message continuity) | `mgr_watch_cmc_*` (`:368-370`) | SRV |
 | SmartThings / Tracker | `iot-gearAsThing-req`, `geofinder-activate-req` (`:354-358`) | SRV |
@@ -586,6 +586,15 @@ these methods decompiled; the Watch3 plugin has the same code wherever its own c
   `_res` (the package in `result`), after which Samsung asks for the app order (`P:jsoncontroller/PMJSONReceiver.java:274-281`);
   an install the watch made itself arrives as `mgr_wapps_install_res` without our `reqId`. Watch Bridge
   updates its list from each and asks for the list and order after a watch-made install.
+* **`mgr_wappslist_req` (the old app list).** Samsung sends it before a local backup, with the app and
+  face orders (`G:hostmanager/br/BackupRestoreManager.java:522-528`). The Watch3 answers
+  `mgr_wappslist_res {wapplistname:"wapplist.xml", clocklist: its wapplist XML, settinganmearray (sic),
+  settingdataarray, imagenamearray, imagedataarray}`. The four arrays cover each `WATCH_APP` (`AppCategory`
+  2): the `SettingFileName`, the app's settings-page strings (`res/wgt/settings/strings.xml` in the
+  watch's language), `<ClassName>.png` and the icon as base64. So it is the same list as
+  `mgr_wapps_list_req` plus each app's settings-page layout, not the values the user chose; nothing in it
+  can be written back (answered 2026-12-15 from the Watch3 firmware R850XXU1DWK2, w-manager-service,
+  `handle_mgr_wappslist_req`). Watch Bridge doesn't send it.
 * **Open an app on the watch.** `mgr_application_launch_req {deviceid, packageName, className}` →
   `mgr_application_launch_res {result, reason}`, which Samsung reads only as "done"
   (`gearoplugin/activity/watchapps/HMGearAppInfo.java:1186-1208`, `P:jsoncontroller/PMJSONReceiver.java:335-337`).
@@ -621,7 +630,7 @@ these methods decompiled; the Watch3 plugin has the same code wherever its own c
 | **`mgr_3g_connection_setting_req`** | carries SA tokens. The original "logout" sends it with **empty** strings, which wipes the watch's tokens | `SamsungAccountController.java:233-251` (called from `StatusExchangeDone.java:133-136`) |
 | `mgr_samsung_account_login_req`, `mgr_generic_apps_token_deliver_req`, `mgr_gear_authcode_req` | account / token changes; no servers to back them | `JSONUtil.java:193,197,324` |
 | **`mgr_setupwizard_eula_finished_req`**, `mgr_eula_screen_launched_req` | OOBE / setup-wizard steps | `ConnectionExchangeJSONReceiver.java:1103-1106`; `JSONUtil.java:177,201` |
-| **`mgr_restore_start`**, all `bnr_*` / `MGR_GENERAL_BNR_*` (including `DELETE_DEVICE`, `RESTORE_START`) | backup restore / delete | `P:br/RestoreProgress.java:976`; BnRJSONReceiver map |
+| **`mgr_restore_start`**, all `bnr_*` / `MGR_GENERAL_BNR_*` (including `DELETE_DEVICE`, `RESTORE_START`) | backup restore / delete. On the Watch3 `mgr_restore_start` only sets `db/wms/restore_start`, which nothing else in the firmware reads (answered 2026-12-15 from the Watch3 firmware R850XXU1DWK2, w-manager-service and the whole rootfs); it stays forbidden as it gains nothing | `P:br/RestoreProgress.java:976`; BnRJSONReceiver map |
 | `mgr_fmm_set_config_req` | changes Find-My-Mobile config (remote lock/wipe enablement) | `JSONUtil.java:111` |
 | `mgr_esim2ModifyProfile_req`, `mgr_esim2ActivateProfile_req`, `mgr_esim2ProfileDownload_req` | eSIM profile changes or deletion | `JSONUtil.java:335,339,345` |
 | `mgr_wearable_auto_pairing_req` | asks the watch to BT-pair with a headset ("Gear Circle") | `CircleJSONReceiver.java:127-131` |
