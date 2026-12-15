@@ -715,10 +715,17 @@ Not tried on a watch yet.
 * **Automatic date and time (P→W `mgr_autotimesync_ind {autotimesync: int}`).** Samsung watches the phone's `auto_time`
   setting and sends it when it changes; the watch stores it as `db/setting/automatic_time_update`
   (`handle_mgr_automaticdateandtime_ind`). On connect the same value goes in `mgr_sync_init_setting_req`.
-* **Logs (`mgr_wearable_dumpfile_req`), not done.** The watch makes a zip of its logs in `/opt/usr/media/debug` (refused
-  over 50 MB), then answers `mgr_wearable_dumpfile_res {filename, result}` and starts a 300 s Wi-Fi Direct timer. How the
-  file itself reaches the phone over SAP isn't visible in w-manager-service (no file-transfer call on the Android side,
-  only on the iOS one), and Samsung's Watch3 plugin never handles the answer. Needs a try on the watch first.
+* **Logs (`mgr_wearable_dumpfile_req`), not done.** Read from the Watch3's w-manager-service (`wms_event_handler.c`,
+  `wms_sap_connection.cpp`): the watch refuses a second request while one runs (failure, reason 4), makes a zip of
+  its logs in `/opt/usr/media/debug` (`_wms_event_handler_dump_finish_cb`; over 50 MB: failure, reason 2; no
+  folder: reason 1), then answers `mgr_wearable_dumpfile_res {filename, result: "success"}` *before* sending the file
+  (`filename` is the zip's path on the watch). It sends the file with SAP file transfer (libsap `sendFile`, the
+  `/system/filetransfer` protocol of ../filetransfer/SAFT-WIRE.md) from its host-manager agent: first it asks for a
+  Wi-Fi Direct link (`initWeconn`: `weconn_connect_service(…, 23, …)`, sending on the bearer-4 service connection),
+  and if that fails or the phone has no peer there, over the Bluetooth link (`resendWFResourceUsingBT`). A 300 s
+  timer cleans up after. So Watch Bridge would see a SAFT setup for that zip, whose `peerId` is its own host-manager
+  agent. Samsung's Watch3 plugin never handles the answer. Unknown until tried: how long the Wi-Fi attempt takes to
+  give up, and the zip's size. The zip holds the watch's logs, which can include personal data.
 
 ## 6. DANGEROUS — our app must NEVER send these
 
