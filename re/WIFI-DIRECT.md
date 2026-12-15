@@ -215,6 +215,11 @@ nearby-devices permission (`NEARBY_WIFI_DEVICES`, declared `neverForLocation`).
 - **The phone's MAC.** Before saying yes to the watch's `6/17/1`, and before its own `6/17/1`,
   the phone sends `6/2/2` unasked: its Wi-Fi Direct address if Android gives it
   (`requestDeviceInfo`; most apps get an anonymised value), else that placeholder.
+- **Watch logs.** The watch sends its log zip over Wi-Fi Direct on its host-manager service,
+  not on `/system/filetransfer`, and gives up without trying Bluetooth if the link has no host
+  manager. While logs are on their way the link also offers host manager, for file transfer only
+  (its other messages are dropped), and stays up for 120 s after the watch answers.
+  If Wi-Fi Direct then fails, the next try goes over Bluetooth.
 - **Not done:** `6/19/1` cancel.
 - **Not tried yet with a watch:** the phone's own `6/17/1`, for photos and music of 2 MB or more
   sent to the watch.
@@ -241,6 +246,12 @@ against 61 s before. A second try a few minutes later took 12 s (link usable at 
 1.3 s). So the placeholder MAC is enough (VERIFIED). For one small picture Bluetooth
 is still quicker once it starts (3 s for 359 KB in the first test); the watch alone decides when
 to ask (§3), without telling the phone the size.
+
+**Third test (0.0.25, Watch logs), phone log: it works.** 0.0.24 had offered only the file services,
+so the watch asked for Wi-Fi Direct, got the link, never sent the zip on it and never fell back to
+Bluetooth; the phone closed the unused link after 30 s. With host manager on the link, the
+watch answered the request after 51 s, the link was up 10 s later, the watch connected host
+manager on it at once and sent 6.4 MB in 5.0 s (about 1.3 MB/s), then ended the link.
 
 ## Open questions
 

@@ -1294,7 +1294,7 @@ now marks what was answered there; the main results:
   `mgr_host_status_res` is applied only when `preinstalled` is missing or "true". Every
   `mgr_sync_init_setting_req` field is optional (`tablet` turns Smart Relay on, `safety` turns
   SOS on). HostStatus `deviceFeature` values enable or disable watch apps that name a `vendor`
-  or `requiredDeviceFeature`. The Watch3 always takes the "solis" SOS path:
+  or `requiredDeviceFeature` (but see §75: until 0.0.26 the watch never applied Watch Bridge's). The Watch3 always takes the "solis" SOS path:
   `mgr_setting_safety_message_req` and `mgr_first_connection_res` are not in its firmware.
 - **SOS** (`com.samsung.emergency-message` and its companion; documentation only, Watch Bridge
   keeps SOS off). The Home key starts SOS only when `db/wms/safety_enable` is 1. Contacts, at
@@ -1367,3 +1367,40 @@ The whole Wi-Fi Direct protocol, read the same day from both sides (Samsung's ph
 Watch3 firmware), is in [re/WIFI-DIRECT.md](re/WIFI-DIRECT.md): the phone forms the group as owner,
 the watch listens on TCP port 8230 and the phone runs a second, complete SAP link over that
 socket, with SAFT unchanged apart from larger chunks.
+
+## 75. The watch's own logs (2026-12-15)
+
+Watch Bridge 0.0.24 added Watch logs (HOSTMANAGER.md §5.5): the phone sends
+`mgr_wearable_dumpfile_req`, the watch zips `/opt/usr/media/debug` and sends it on host manager.
+The first try stalled: the watch asked for Wi-Fi Direct and Watch Bridge offered only the file
+services on that link ([re/WIFI-DIRECT.md](re/WIFI-DIRECT.md) §9 has the fix and the timings).
+With 0.0.25 a 6.4 MB zip came over Wi-Fi Direct. It holds the dlog buffers (main, system, radio,
+kernel), a system-state dump (processes, memory, the last kernel log) and power, network,
+Bluetooth, GPS and CSC module logs. It is personal data and stays out of the repository.
+
+What it showed, from one day of a Watch3 with a Xiaomi phone:
+
+- **The watch rejected the phone's status at every connection.** `handle_mgr_host_status_res`
+  stores the phone's XML as `HostStatus.xml` and syncs it, but the loader
+  (`wms_status_manager_get_device_status`) needs a `<connectivity>` element for any vendor but
+  "LO" and fails without one: "Fail to get tag: connectivity", then "Status Retrival Fail" from
+  `wms_status_manager_sync_host_status`. So none of `deviceFeature` reached the watch's
+  `db/wms/host_status/*` keys (telephony, messaging, autolock, smartrelay, support.*). VERIFIED in
+  the firmware and the log. Samsung's phone always writes the element and leaves it empty: its
+  host status sets every other field but never connectivity (`HostDevice.requestGetHostStatus`,
+  VERIFIED); only the watch's own status fills it (`peerID`). 0.0.26 sends `<connectivity/>`.
+- **What the sync does once it loads.** For each watch app with a `features.xml` it checks
+  `vendor`, `requiredPackage` (against the phone's `<apps>`, with `minVer` and `mandatory`) and
+  `requiredDeviceFeature`, and disables the app if one fails. On the Watch3 only
+  `com.samsung.fota-consumer` has one (`com.sec.android.fotaprovider`), so the watch should now
+  disable its firmware-update app, which needs Samsung's phone app anyway. INFERRED until the next
+  log. Messages and Notifications list protocol versions only.
+- **Harmless:** weather logs Watch Bridge's 30-byte acknowledgement as "Wrong MessageType 9999"
+  and reads the full data 0.5 s later; the calendar's "sendEvent fail" lines follow a completed
+  sync and come from the watch telling its own apps; the web proxy's first connection after a
+  reconnect fails inside the watch (SAP status 7) and its retry succeeds within 150 ms;
+  `mgr_sync_init_setting_req` lacks `PhoneTypeSim*`/`PhoneNumberSim*` and the circle state, which
+  Watch Bridge leaves out on purpose. dlog times are stamped +0900 although the watch's zone is
+  right.
+- **No crashes.** The only long power lock was `sdbd` (the debug bridge), holding the watch awake
+  for up to 45 minutes at a time while debugging was on.
