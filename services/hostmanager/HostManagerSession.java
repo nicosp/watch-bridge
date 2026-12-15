@@ -478,6 +478,12 @@ public final class HostManagerSession {
                 }
                 break;
             }
+            case "mgr_wearable_dumpfile_res": {                          // the watch's log zip: made, file to follow (or failure)
+                String result = o.optString("result", ""), file = o.optString("filename", "");
+                BiConsumer<String, String> l = watchLogsAnswered;
+                if (l != null) l.accept(file.isEmpty() || !"success".equals(result) ? null : file, result);
+                break;
+            }
             case "mgr_show_on_device_req": {                             // a watch screen's "open on phone" (SettingsJSONReceiver.handleHostShowOnReq)
                 String page = o.optString("data", "");
                 long now = System.currentTimeMillis();
@@ -567,6 +573,15 @@ public final class HostManagerSession {
         if (!isUp()) return new ArrayList<>();
         return List.of(msg(false, "mgr_wearable_device_status_req"), msg(false, "mgr_ram_usage_info_req"));
     }
+    /** Asks the watch for a zip of its logs (mgr_wearable_dumpfile_req, HOSTMANAGER.md §5.5). It answers first with
+     *  mgr_wearable_dumpfile_res {filename, result} (watchLogsAnswered), then sends the zip by SAP file transfer. */
+    public synchronized List<Out> requestWatchLogs() {
+        if (!isUp()) return new ArrayList<>();
+        return List.of(msg(false, "mgr_wearable_dumpfile_req"));
+    }
+    /** Runs (router thread) with the watch's answer to requestWatchLogs: the zip's path on the watch (null on failure)
+     *  and the result ("success", "failure"). */
+    public volatile BiConsumer<String, String> watchLogsAnswered;
     /** Empties the watch apps' cache folders (only those: the watch's package manager clears every app's cache). */
     public synchronized List<Out> cleanStorage() {
         if (!isUp()) return new ArrayList<>();

@@ -513,7 +513,7 @@ The watch reaches its connected point at the host-status exchange (§3, U1); the
 | Find My Mobile config / lock | `mgr_fmm_config_info_*`, `mgr_fmm_set_config_*`, `mgr_lock_device_req`, `mgr_lockRandom_req` (`:84-90,109-112`) | SRV, RISK |
 | Runestone (personalisation) | `mgr_runestone_*` (`:58-59,375-378`) | SRV |
 | Backup & restore | `bnr_*` / `MGR_GENERAL_BNR_*` (BnRJSONReceiver), `mgr_restore_start` (`:143`). On the Watch3 the `bnr_*` messages go to `com.samsung.w-samsung-cloud` (its package metadata lists them), which backs up to and restores from Samsung Cloud itself. Samsung's local backup is files the phone already holds (wapplist, clocklist, settings XML, backgrounds), and restore downloads the apps again from the Galaxy Store (`G:hostmanager/br/BackupManager.java`, `RestoreInstallManager.java`). Watch Bridge's own backup (`WatchBackup`, `BackupActivity`) uses none of these: it saves what it already reads (settings, orders, current face, hidden apps) and the package files it installed, and restores with the messages it already sends (install, `mgr_hide_apps_req` with every change at once, the order messages, `mgr_clock_set_idle_req`, setting changes), changing only what differs | SRV (SCloud), RISK |
-| Logs | `mgr_wearable_dumpfile_req/res`, `mgr_samsungmembers_dumpfile_*` (`:145-148`) | Not done: see §5.5 |
+| Logs | `mgr_wearable_dumpfile_req/res`, `mgr_samsungmembers_dumpfile_*` (`:145-148`) | Beta, not tried: see §5.5 |
 | Ping | `mgr_ping_req {ping_start, ping_interval}` / `_res`, `mgr_ping_ind` | Not for Android: only the iOS (BLE "bap") side of w-manager-service registers `mgr_ping_req`, and the alarm that sends `mgr_ping_ind` logs "PING for iOS-GM". A SAP link has its own keep-alive |
 | CMC (call & message continuity) | `mgr_watch_cmc_*` (`:368-370`) | SRV |
 | SmartThings / Tracker | `iot-gearAsThing-req`, `geofinder-activate-req` (`:354-358`) | SRV |
@@ -715,7 +715,9 @@ Not tried on a watch yet.
 * **Automatic date and time (P→W `mgr_autotimesync_ind {autotimesync: int}`).** Samsung watches the phone's `auto_time`
   setting and sends it when it changes; the watch stores it as `db/setting/automatic_time_update`
   (`handle_mgr_automaticdateandtime_ind`). On connect the same value goes in `mgr_sync_init_setting_req`.
-* **Logs (`mgr_wearable_dumpfile_req`), not done.** Read from the Watch3's w-manager-service (`wms_event_handler.c`,
+* **Logs (`mgr_wearable_dumpfile_req`), beta, not tried on a watch.** Code: `HostManagerSession.requestWatchLogs`,
+  `watchLogsAnswered`; app: `WatchLogs` (expects the zip's name in SaftHub, keeps it in cache/reports/),
+  `WatchLogsActivity` (from Health check). Read from the Watch3's w-manager-service (`wms_event_handler.c`,
   `wms_sap_connection.cpp`): the watch refuses a second request while one runs (failure, reason 4), makes a zip of
   its logs in `/opt/usr/media/debug` (`_wms_event_handler_dump_finish_cb`; over 50 MB: failure, reason 2; no
   folder: reason 1), then answers `mgr_wearable_dumpfile_res {filename, result: "success"}` *before* sending the file

@@ -192,6 +192,14 @@ public class WatchSettingsTests extends Checks {
         ok("a page the phone can't open: failure", new JSONObject(r.get(0).json).optString("result").equals("failure"));
         r = s.onMessage("{\"msgId\":\"mgr_show_on_device_req\"}");
         ok("no page: failure, host not asked", asked.size() == 2 && new JSONObject(r.get(0).json).optString("result").equals("failure"));
+        String[] logs = new String[2];
+        s.watchLogsAnswered = (f, res) -> { logs[0] = f; logs[1] = res; };
+        r = s.requestWatchLogs();
+        ok("watch logs: plain mgr_wearable_dumpfile_req", r.size() == 1 && !r.get(0).secure && new JSONObject(r.get(0).json).optString("msgId").equals("mgr_wearable_dumpfile_req"));
+        s.onMessage("{\"msgId\":\"mgr_wearable_dumpfile_res\",\"filename\":\"/opt/usr/media/debug/dump_x.zip\",\"result\":\"success\"}");
+        ok("logs made: the zip's name passed on", "/opt/usr/media/debug/dump_x.zip".equals(logs[0]) && "success".equals(logs[1]));
+        s.onMessage("{\"msgId\":\"mgr_wearable_dumpfile_res\",\"filename\":\"\",\"result\":\"failure\"}");
+        ok("logs failed: no file", logs[0] == null && "failure".equals(logs[1]));
         r = s.phoneAutoTimeChanged();
         JSONObject t = new JSONObject(r.get(0).json);
         ok("automatic time change: mgr_autotimesync_ind with an int", r.size() == 1 && !r.get(0).secure && t.optString("msgId").equals("mgr_autotimesync_ind")

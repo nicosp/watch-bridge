@@ -183,6 +183,17 @@
     <string name="diag_log_detail">The last few days of Watch Bridge\'s log. Reports include it. With a computer: adb pull /sdcard/Android/data/io.github.nicosp.watchbridge/files/logs</string>
     <string name="diag_send_report">Send a report</string>
     <string name="diag_send_report_detail">The log and this page, with personal data masked</string>
+    <string name="watchlogs_title">Watch logs</string>
+    <string name="watchlogs_detail">The watch\'s own logs, to attach to a bug report (beta)</string>
+    <string name="watchlogs_intro">Asks the watch for a zip of its own logs and copies it to the phone. This can take several minutes. Nothing is masked: the watch\'s logs can include names, numbers, places and app activity, so look at who you share them with. The zip stays in Watch Bridge until you share it, and is replaced the next time. Beta: not yet tried on a watch.</string>
+    <string name="watchlogs_get">Get logs</string>
+    <string name="watchlogs_share">Share logs</string>
+    <string name="watchlogs_not_connected">The watch isn\'t connected.</string>
+    <string name="watchlogs_making">The watch is collecting its logs…</string>
+    <string name="watchlogs_sending">The watch is sending its logs…</string>
+    <string name="watchlogs_receiving">Receiving: %1$s of %2$s</string>
+    <string name="watchlogs_done">Received (%1$s).</string>
+    <string name="watchlogs_failed">Couldn\'t get the logs: %1$s</string>
     <string name="diag_clear">Start the counts again</string>
     <string name="diag_clear_confirm">Forget the message and error counts and the connection history? The log is kept.</string>
     <string name="main_watch_settings_detail">Do not disturb, sound, display and wake-up</string>

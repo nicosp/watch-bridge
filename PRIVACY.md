@@ -84,6 +84,10 @@ phone numbers, e-mail or Bluetooth addresses, and no health records. You see a p
 it. **Export full diagnostics** (Developer options) is not redacted: share it
 only privately, when a maintainer asks.
 
+**Watch logs** (Health check) asks the watch for a zip of its own logs and copies it to the phone. Nothing in it
+is removed: the watch's logs can include names, numbers, places and app activity. The zip stays in Watch Bridge's
+private storage until you share it, and the next request replaces it.
+
 ## Turning things off
 
 Each feature has a switch in Settings, and Android's permission screens can take

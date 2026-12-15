@@ -101,6 +101,7 @@ public final class HealthCheckActivity extends Activity {
         LinearLayout log = Ui.section(this, root, getString(R.string.diag_log));
         Ui.infoRow(this, log, getString(R.string.diag_log_size, Formatter.formatShortFileSize(this, DiagLog.size(this))), getString(R.string.diag_log_detail));
         Ui.navRow(this, log, 0, getString(R.string.diag_send_report), getString(R.string.diag_send_report_detail), v -> startActivity(new Intent(this, ReportActivity.class)));
+        Ui.navRow(this, log, 0, getString(R.string.watchlogs_title), getString(R.string.watchlogs_detail), v -> startActivity(new Intent(this, WatchLogsActivity.class)));
         Ui.actionRow(this, log, 0, getString(R.string.diag_clear), null, v -> new AlertDialog.Builder(this).setMessage(R.string.diag_clear_confirm)
             .setPositiveButton(R.string.diag_clear, (d, w) -> { Diag.clear(this); ExtraChecks.clear(this); render(); }).setNegativeButton(android.R.string.cancel, null).show());
     }

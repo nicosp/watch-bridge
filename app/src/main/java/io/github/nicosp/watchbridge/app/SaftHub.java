@@ -56,6 +56,7 @@ final class SaftHub {
     private static final Map<String, Integer> expectedCount = new ConcurrentHashMap<>();
 
     static void expectName(String profile, String basename) { expectedNames.put(basename, profile); }
+    static void forgetName(String basename) { expectedNames.remove(basename); }
     static void expectCount(String profile, int n) { if (n > 0) expectedCount.put(profile, n); else expectedCount.remove(profile); }
 
     /** A link to the watch is up: its files go through here until it is lost. */
@@ -164,7 +165,11 @@ final class SaftHub {
             }
             catch (Exception e) { reject[0] = Saft.R_FILE_IO; return null; }
         }
-        @Override public void onProgress(Saft.Setup s, long bytes) { Transfers.progress(WatchService.appContext(), false, bytes); }
+        @Override public void onProgress(Saft.Setup s, long bytes) {
+            Transfers.progress(WatchService.appContext(), false, bytes);
+            Object[] o = open.get(s.fileName);
+            if (o != null && WatchRouter.P_HOSTMANAGER.equals(o[0])) WatchLogs.progress(bytes);
+        }
         @Override public void onReceived(Saft.Setup s, boolean ok, int reason) {
             Object[] o = open.remove(s.fileName); if (o == null) return;
             Transfers.end(WatchService.appContext(), false);

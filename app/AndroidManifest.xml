@@ -84,6 +84,7 @@
         <service android:name=".app.secure.WsmService" android:isolatedProcess="true" android:process=":wsm" android:exported="false"/>
         <activity android:name=".app.WsmLibraryActivity" android:exported="false" android:label="@string/lib_title"/>
         <activity android:name=".app.ReportActivity" android:exported="false" android:label="@string/report_title"/>
+        <activity android:name=".app.WatchLogsActivity" android:exported="false" android:label="@string/watchlogs_title"/>
         <activity android:name=".app.EcgActivity" android:exported="false" android:label="@string/ecg_title"/>
         <activity android:name=".app.EcgConsentActivity" android:exported="false" android:label="@string/ecg_title"/>
         <activity android:name=".app.EcgRecordingActivity" android:exported="false" android:label="@string/ecg_title"/>
