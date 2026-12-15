@@ -298,6 +298,23 @@ The `apps` section lists only packages that the watch's own status names as `Req
   faces and more) read the vendor and hold the string, for iPhone-only behaviour such as weather's one-city limit and
   the gallery hiding "Copy to phone" (WEATHER.md, GALLERY.md). Watch Bridge talks SAP over Bluetooth, so "LO" would
   send the watch's replies down a link it doesn't have: it must never report it.
+* **The Samsung vendor values (2026-12-15).** Watch Bridge reports "samsung" by default ("Google" or the phone's
+  maker if chosen). In w-manager-service most checks ask only whether the vendor *starts with* "samsung" (any case),
+  so "samsung", "samsungMass" and "samsungGED" act alike there. A Samsung vendor:
+  - sends watch-face and full watch resources to the phone over Wi-Fi Direct when it can
+    (`handle_mgr_watch_face_resource_send_req`, `handle_mgr_watch_full_resource_send_req`); others go over Bluetooth;
+  - tells the watch-face service the local and home time zones for dual-clock faces, after
+    `mgr_sync_init_setting_req` and `mgr_sync_time_zone_req`;
+  - keeps Messages (`com.samsung.message`) in the app and battery lists sent to the phone; for other vendors it is
+    left out unless the watch has its own mobile network;
+  - skips Wi-Fi networks the phone shares (`mgr_wifi_networks_info_ind`) on frequencies outside 2412–2484 MHz
+    (5 GHz); other vendors' networks are all tried.
+  Only "samsungMass" matters on its own: with `support.email.sync` missing from the status, it turns off the watch's
+  email app (`com.samsung.wemail`, not on the Watch3); Watch Bridge always sends that key. "samsungGED" isn't checked
+  by name anywhere on the watch. The Messages app (`msg-consumer-service`, `getConnectedVendorType`) lets the watch
+  send MMS only for exactly "samsung" or "samsungMass", and only if the phone listed `supportMMS` in
+  `support_features`; Watch Bridge lists none, so this changes nothing today. About 40 other programs hold the string
+  "samsung" next to the vendor key; they were not read one by one (ECG and Reminders are known to need it: README).
 
 ### 3.6 Step 7 — W→P `mgr_status_exchange_done`
 
