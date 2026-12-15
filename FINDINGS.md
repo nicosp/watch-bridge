@@ -1419,3 +1419,57 @@ What it showed, from one day of a Watch3 with a Xiaomi phone:
   went over Wi-Fi Direct in 13 s.
 - **No crashes.** The only long power lock was `sdbd` (the debug bridge), holding the watch awake
   for up to 45 minutes at a time while debugging was on.
+
+## 76. Firmware update over the host, and why it can't take a user file (2026-12-15)
+
+Prompted by "could we let users pick a Samsung-signed firmware package?". The watch's update app
+(`com.samsung.fota-consumer`: `fota-service` + the `fota-consumer` daemon) is a SAP **consumer** of
+the phone service `/system/sfota` (`res/xml/appcessoryservices.xml`, TRANSPORT_BT + TRANSPORT_WIFI).
+Samsung's phone update app provides it; its whole phone side is in the Watch3 plugin
+(`com.samsung.accessory.fotaprovider`: device-info, send-package, install, update-report, show-on-phone).
+Only the download from Samsung's servers lives in Samsung's separate updater, not in the plugin.
+Watch Bridge offers no `/system/sfota`, so on every connect the app registers, finds nothing, and
+exits with the watch (seen 7× in the §75 log, clean apart from its own log-manager error, which
+happens with Samsung's phone too). VERIFIED (firmware + log).
+
+What the path carries (watch `fota-service` strings, VERIFIED): a **delta** package only —
+`fota-sendpackage-req` streams `delta.tar` with a server `md5`, `firmwareVersion`, `deltaSize`; the
+watch checks the md5 and free space, saves to `/opt/usr/data/fota/save/`, extracts `delta.ua` from
+the tar, writes `/opt/data/recovery/DELTA.PATH` and reboots to recovery. A delta patches one exact
+build to the next; the full firmware (the `SM-R850…` AP/BL/CSC zip, flashed from a PC) is a different
+format this path can't carry. `db/SyncML/oma-dm-service/*` and the standalone path
+(`db/setup_wizard/standalone`, `is_wpc_mode`, `wifionly`) are for a phone-less watch downloading over
+its own Wi-Fi; not open while paired.
+
+Why a user-chosen file is unsafe, and the trust chain (all VERIFIED unless noted):
+- **The FOTA agent verifies a Samsung signature itself.** `delta.ua` loads a cert from a bundled key
+  (`keystorage.bin`/`load_cert_mem`), verifies it, then RSA-verifies the package
+  (`EVP_PKEY_verify`, `SS_verify_DELTA_image`; logs "invalid FOTA signature", "Failure to positively
+  validate digital signature of firmware update package", "verify_certificate failed"), and SHA-checks
+  every source node and partition before patching (`SS_FSVerifyNode`, `SS_FSVerifyPartition`,
+  `SS_IMGVerifyFullImage`). So a package not signed by Samsung is rejected on the watch regardless of
+  what the phone sends; the phone only needs to pass the right md5. A tampered or wrong-version delta
+  fails here, not silently.
+- **The mounted system is dm-verity, read-only.** On the running Watch3 rootfs is
+  `/dev/mapper/rootfs` over `dm-0` with a `kverityd` kernel thread (§75 system-state dump). The boot
+  ramdisk (`usr/lib/initrd/initrd`) activates it with `crypt_activate_by_volume_key(..., flags=1)` —
+  read-only, no ignore-corruption flag — so a modified block returns EIO (boot/read failure), it is
+  not ignored. The root hash is a 0x428-byte verity footer read from the rootfs partition itself
+  (`read_verity_meta`, magic at the struct's dword 64); the initrd does not re-verify that footer
+  against a signed value, so dm-verity here is runtime integrity of the mounted image, not by itself
+  an anti-reflash anchor.
+- **Secure boot protects the kernel + ramdisk.** `ramdisk.img` and `ramdisk-recovery.img` each carry a
+  272-byte trailer past a 4 KiB boundary (consistent with an RSA-2048 signature, INFERRED), and the BL
+  package ships `sboot.bin`. So the initrd that sets up verity is itself on the signed, bootloader-
+  verified boot chain. The anti-persistence guarantee for rootfs on a locked device therefore rests on
+  the signed flash/download path, not on the verity footer (INFERRED: the FUS download accepting only
+  Samsung-signed partition images was not read here).
+
+Conclusion: the safe-by-construction design is Watch Bridge fetching the delta for this exact model,
+region (CSC) and current build from Samsung's own update server and checking the server hash, never
+taking a file from the user — the watch already trusts that flow. Even then the Watch3
+(R850XXU1DWK2, Dec 2023, likely its last build) probably has no newer delta; the feature would matter
+for watches left behind (e.g. reset to older firmware) or other models. Risk is lopsided: a failed
+update can need a PC flash, unlike anything else Watch Bridge does. Not recommended now; the first
+step if revisited is to read Samsung's update-server query for watches out of Samsung's updater and
+document it beside `/system/sfota`.
