@@ -66,6 +66,7 @@ public final class BackupActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         LinearLayout root = Ui.column(this); scroll.addView(root);
         int p = Ui.dp(this, 16); root.setPadding(p, p, p, p);
+        Ui.note(this, root, getString(R.string.backup_beta));
         Ui.note(this, root, getString(R.string.backup_intro));
         start = Ui.primaryButton(this, root, getString(R.string.backup_start), v -> whenKnown(this::chooseFile));
         restore = Ui.button(this, root, getString(R.string.restore_start), v -> chooseBackup());
