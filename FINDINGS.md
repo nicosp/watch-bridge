@@ -1392,9 +1392,12 @@ What it showed, from one day of a Watch3 with a Xiaomi phone:
 - **What the sync does once it loads.** For each watch app with a `features.xml` it checks
   `vendor`, `requiredPackage` (against the phone's `<apps>`, with `minVer` and `mandatory`) and
   `requiredDeviceFeature`, and disables the app if one fails. On the Watch3 only
-  `com.samsung.fota-consumer` has one (`com.sec.android.fotaprovider`), so the watch should now
-  disable its firmware-update app, which needs Samsung's phone app anyway. INFERRED until the next
-  log. Messages and Notifications list protocol versions only.
+  `com.samsung.fota-consumer` has one (`com.sec.android.fotaprovider`). The prediction that the
+  watch would disable it was wrong: with 0.0.26 the sync loaded ("host platform version: 17",
+  "vendor[ samsung ]", no "Status Retrival Fail") and the firmware-update service started a second
+  later as before. Likely reason (INFERRED): the sync's per-app loop walks a list read from the
+  status files, probably the phone's `<apps>`, which Watch Bridge sends empty, so no app is checked. Messages and Notifications list protocol
+  versions only.
 - **Harmless:** weather logs Watch Bridge's 30-byte acknowledgement as "Wrong MessageType 9999"
   and reads the full data 0.5 s later; the calendar's "sendEvent fail" lines follow a completed
   sync and come from the watch telling its own apps; the web proxy's first connection after a
@@ -1402,5 +1405,11 @@ What it showed, from one day of a Watch3 with a Xiaomi phone:
   `mgr_sync_init_setting_req` lacks `PhoneTypeSim*`/`PhoneNumberSim*` and the circle state, which
   Watch Bridge leaves out on purpose. dlog times are stamped +0900 although the watch's zone is
   right.
+- **Bluetooth fallback for logs works (0.0.26).** In one try the phone joined discovery, saw the
+  watch and started connecting, but no group formed; the phone gave up after 40 s. The watch's
+  own 60 s timeout ended its Wi-Fi Direct attempt (result -110), it sent its answer again and
+  the 7 MB zip came over Bluetooth in 68 s (about 100 KiB/s). It sent the answer once more after
+  the transfer; Watch Bridge ignores answers it no longer waits for. The next try, 18 minutes later,
+  went over Wi-Fi Direct in 13 s.
 - **No crashes.** The only long power lock was `sdbd` (the debug bridge), holding the watch awake
   for up to 45 minutes at a time while debugging was on.

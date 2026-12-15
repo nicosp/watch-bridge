@@ -251,7 +251,9 @@ to ask (§3), without telling the phone the size.
 so the watch asked for Wi-Fi Direct, got the link, never sent the zip on it and never fell back to
 Bluetooth; the phone closed the unused link after 30 s. With host manager on the link, the
 watch answered the request after 51 s, the link was up 10 s later, the watch connected host
-manager on it at once and sent 6.4 MB in 5.0 s (about 1.3 MB/s), then ended the link.
+manager on it at once and sent 6.4 MB in 5.0 s (about 1.3 MB/s), then ended the link. With 0.0.26
+one try formed no group (the phone saw the watch and connected, nothing followed): the phone gave
+up at 40 s, the watch at 60 s, and the watch then sent the zip over Bluetooth (FINDINGS §75).
 
 ## Open questions
 
