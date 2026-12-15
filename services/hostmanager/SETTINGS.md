@@ -97,8 +97,14 @@ The ringtone is `sound / soundSetting / ringtoneList`, attribute `index` into th
 the path in `db/setting/sound/noti/msg_ringtone_path`: 0 `Beep`, 1 `Chirp`, 2 `Flicker`, 3 `Handbell`, 4 `Knock`,
 5 `Music_Box`, 6 `Sky`, 7 `Soft_Chime`, 8 `Ticking_Clock`, 9 `Wine_Cork` (`.ogg` under
 `/opt/usr/data/settings/Alerts`), and refuses any other number. These are the names Samsung's Watch3 plugin shows
-(`HostManagerUtils.NOTIFICATION_SOUND_FOR_GALILEO`; the Gear S plugin has another list, `_FOR_SOLIS`). The
-numbers can't point at other sounds: the table is in the watch's code, not in a list the user can change. To
+(`HostManagerUtils.NOTIFICATION_SOUND_FOR_GALILEO`). The numbers can't point at other sounds: the table is in the
+watch's code, not in a list the user can change. But the table differs between generations: the Gear S3's last
+firmware (R760XXU2FTD4, Tizen 4.0) has 0 Beep, 1 Chirp, 2 `Ding_Dong`, 3 Flicker, 4 Handbell, 5 Knock, 6 Music_Box,
+7 `Tick_Tock`, 8 Ticking_Clock, 9 Wine_Cork, the Gear S plugin's list (`_FOR_SOLIS`). Samsung picks the list by
+plugin: the Gear S plugin (`gearoplugin`: Gear S2, S3, Sport) the second, every other plugin (Galaxy Watch, Watch
+Active, Active2, Watch3) the first (`HMSoundSettingV2Fragment.java:414`). Watch Bridge picks it by model number
+(`WatchSettings.notiSoundNames`: SM-R7xx and SM-R600 the Gear S list). The Gear S2's firmware wasn't read (its
+archive is password-protected); it uses the same plugin as the S3. To
 report the sound, the watch looks for those names in the stored path and sends **0 for anything else**, so a
 notification sound set some other way would show as Beep. The watch's tone-list screen lists that folder with an
 "is user" flag, but offers to add only ringtones ("Double tap to add ringtone from watch"). Picking either plays a

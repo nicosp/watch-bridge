@@ -66,9 +66,21 @@ public final class WatchSettings {
         TICKING_SOUND = "ticking_sound", SCREEN_LOCK_SOUND = "screen_lock_sound", CHARGING_SOUND = "charging_sound", KEYPAD_TONE = "keypad_tone",
         VIBRATION_FEEDBACK = "vibration_feedback", CHARGING_INFO = "charging_info", STATUS_ICONS = "status_icons", ONGOING_ICON = "ongoing_icon",
         ONGOING_POSITION = "ongoing_position", RINGTONE = "ringtone", NOTI_SOUND = "noti_sound";
-    /** The Watch3's notification sounds by number: a fixed table in its setting-service (_setCurrentNotiTone: Beep.ogg ... Wine_Cork.ogg),
-     *  named as Samsung's Watch3 plugin shows them (HostManagerUtils.NOTIFICATION_SOUND_FOR_GALILEO). The watch reports 0 for any other sound. */
-    public static final List<String> NOTI_SOUND_NAMES = List.of("Beep", "Chirp", "Flicker", "Handbell", "Knock Knock", "Music Box", "Sky", "Soft Chime", "Ticking Clock", "Wine Cork");
+    /**
+     * The notification sounds by number: a fixed table in each watch's setting-service (_setCurrentNotiTone), which differs
+     * between generations, so Samsung's plugins carry one list each (HostManagerUtils): the Gear S plugin's (Gear S2, S3,
+     * Sport; read from the Gear S3's R760XXU2FTD4) has Ding Dong and Tick Tock where the others' (Galaxy Watch, Watch
+     * Active, Active2, Watch3; read from the Watch3's R850XXU1DWK2) have Sky and Soft Chime. The watch reports 0 for any
+     * other sound.
+     */
+    public static final List<String> NOTI_SOUND_NAMES = List.of("Beep", "Chirp", "Flicker", "Handbell", "Knock Knock", "Music Box", "Sky", "Soft Chime", "Ticking Clock", "Wine Cork"),
+        NOTI_SOUND_NAMES_GEAR_S = List.of("Beep", "Chirp", "Ding Dong", "Flicker", "Handbell", "Knock Knock", "Music Box", "Tick Tock", "Ticking Clock", "Wine Cork");
+    /** The notification sound names for this model (mgr_watch_info_res model_name, e.g. "SM-R850"): the Gear S plugin's
+     *  watches (SM-R7xx: Gear S2 and S3; SM-R600: Gear Sport) have their own; null or another model: the newer list. */
+    public static List<String> notiSoundNames(String model) {
+        String m = model == null ? "" : model.trim().toUpperCase(java.util.Locale.ROOT);
+        return m.matches("SM-R7\\d\\d.*") || m.startsWith("SM-R600") ? NOTI_SOUND_NAMES_GEAR_S : NOTI_SOUND_NAMES;
+    }
     /** The volumes, as the watch's sound settings list them. */
     public static final List<String> VOLUMES = List.of(VOL_RINGTONE, VOL_MEDIA, VOL_NOTIFICATION, VOL_SYSTEM, VOL_BIXBY);
     /** The settings Watch Bridge shows and may change, as Samsung's settings screens send them. */

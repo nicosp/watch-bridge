@@ -189,7 +189,7 @@ public final class WatchSettingsActivity extends Activity {
         }
         indexed(sound, s, WatchSettings.RINGTONE, R.string.wset_ringtone, null);
         if (s.has(WatchSettings.NOTI_SOUND)) {
-            String[] names = WatchSettings.NOTI_SOUND_NAMES.toArray(new String[0]);
+            String[] names = WatchSettings.notiSoundNames(hm.watchModel).toArray(new String[0]);
             int at; try { at = Integer.parseInt(s.get(WatchSettings.NOTI_SOUND).trim()); } catch (Exception e) { at = -1; }
             final int chosen = at;
             Ui.navRow(this, sound, 0, getString(R.string.wset_noti_sound), chosen >= 0 && chosen < names.length ? names[chosen] : null,

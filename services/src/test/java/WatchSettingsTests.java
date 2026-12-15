@@ -147,6 +147,11 @@ public class WatchSettingsTests extends Checks {
         JSONObject n1 = new JSONObject(new JSONObject(ns.get(0).json).optString("data"));
         ok("notification sound: a number, no attribute; 0-9 only", ns.size() == 1 && n1.optString("tag").equals("notificationSound") && !n1.has("attribute")
             && n1.optString("value").equals("9") && h.changeSetting(WatchSettings.NOTI_SOUND, "10").isEmpty() && WatchSettings.NOTI_SOUND_NAMES.size() == 10);
+        ok("notification sound names by model: Gear S plugin's watches have their own", WatchSettings.notiSoundNames("SM-R760").get(2).equals("Ding Dong")
+            && WatchSettings.notiSoundNames("SM-R720").get(7).equals("Tick Tock") && WatchSettings.notiSoundNames("SM-R600").size() == 10
+            && WatchSettings.notiSoundNames("SM-R850").get(6).equals("Sky") && WatchSettings.notiSoundNames("SM-R805F").get(2).equals("Flicker")
+            && WatchSettings.notiSoundNames("SM-R830").get(7).equals("Soft Chime") && WatchSettings.notiSoundNames("SM-R500").get(6).equals("Sky")
+            && WatchSettings.notiSoundNames(null) == WatchSettings.NOTI_SOUND_NAMES);
         JSONObject tf = new JSONObject(WatchSettings.prelistenFinish(false));
         ok("a tone's preview stop has no tag", tf.optString("action").equals("prelisten") && tf.optString("value").equals("finish") && !tf.has("tag") && !tf.has("parenttag"));
         ok("volume out of range refused", s.change(WatchSettings.VOL_MEDIA, "16") == null && s.change(WatchSettings.VOL_MEDIA, "-1") == null);
