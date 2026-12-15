@@ -28,6 +28,11 @@ import java.util.regex.Pattern;
  * ImageFileName; Samsung's SetupManager.parseMyAppsInfo); its icon arrives in mgr_apps_icon_res.
  * Samsung offers to uninstall an app only when IsRemovable is true and NoDisplay false
  * (HMWatchAppsUninstallFragment); {@link #removable} also refuses preinstalled apps and the task manager.
+ * <p>
+ * Adding and removing tiles uses the same full list (Samsung's HMWidgetsFragment): a tile left out
+ * is removed, and a new one goes in with uid "temp", which the watch's home screen replaces with
+ * its own. The tiles that can be added are the widgetlist's, each up to its MaxCount (0: no limit),
+ * at most {@link #MAX_TILES} in all.
  */
 public final class WatchApps {
     /** Samsung keeps its task manager ("recent apps") first, whatever the user's order. */
@@ -46,6 +51,22 @@ public final class WatchApps {
         public String key() { return packageName + "/" + widgetId + "/" + uid; }
         @Override public String toString() { return name; }
     }
+
+    /** A kind of tile the watch offers (widgetlist): maxCount 0 means no limit. */
+    public static final class TileType {
+        public final String packageName, widgetId, name, app, imageFile; public final int maxCount;
+        TileType(String p, String w, String n, String a, String img, int max) { packageName = p; widgetId = w; name = n; app = a; imageFile = img; maxCount = max; }
+        /** The key that adds one of these in {@link #tileListXml}. */
+        public String key() { return NEW_TILE + packageName + "/" + widgetId; }
+        @Override public String toString() { return name; }
+    }
+    /** Samsung's limit on the number of tiles (HMWidgetsFragment). */
+    public static final int MAX_TILES = 15;
+    /** Starts a key for a tile to add: NEW_TILE + package + "/" + widgetID. */
+    public static final String NEW_TILE = "+";
+    /** The uid a new tile goes in with; the watch gives it its own. */
+    public static final String TEMP_UID = "temp";
+    private final Map<String, TileType> tileTypes = new LinkedHashMap<>();   // by widgetID (ClassName)
 
     /** One app from the watch's wapplist. version: null when the watch sent none. */
     public static final class Info {
@@ -103,12 +124,19 @@ public final class WatchApps {
         }
         if (!read.isEmpty()) { infos.clear(); infos.putAll(read); }
         // tiles: Samsung matches <ClassName> to the order's widgetID and shows <WidgetName> with <AppName> (HMWidgetsFragment)
+        Map<String, TileType> types = new LinkedHashMap<>();
         for (String it : items(widgetlist)) {
-            String w = tag(it, "WidgetName"), n = tag(it, "AppName"), c = tag(it, "ClassName");
+            String w = tag(it, "WidgetName"), n = tag(it, "AppName"), c = tag(it, "ClassName"), p = tag(it, "PackageName"), img = tag(it, "ImageFileName");
             if (c == null || c.isEmpty()) continue;
             if (w != null && !w.isEmpty()) tileNames.put(c, w);
             if (n != null && !n.isEmpty()) tileApps.put(c, n);
+            if (p == null || p.isEmpty()) continue;
+            int max;                                                       // the watch writes a number; anything else: never offered (Samsung: -1)
+            try { max = Integer.parseInt(nz(tag(it, "MaxCount")).trim()); } catch (NumberFormatException e) { max = -1; }
+            String app = n == null || n.isEmpty() ? prettify(p) : n;
+            types.put(c, new TileType(p, c, w == null || w.isEmpty() ? app : w, app, img == null || img.isEmpty() || "null".equals(img) ? null : img, max));
         }
+        if (!types.isEmpty()) { tileTypes.clear(); tileTypes.putAll(types); }
     }
     /** The app's details from the wapplist, or null when the watch hasn't listed it. */
     public synchronized Info info(String packageName) { return packageName == null ? null : infos.get(packageName); }
@@ -120,6 +148,7 @@ public final class WatchApps {
         if (names == null || base64 == null) return 0;
         Set<String> wanted = new HashSet<>();
         for (Info i : infos.values()) wanted.addAll(iconNames(i));
+        for (TileType t : tileTypes.values()) wanted.add(t.imageFile != null ? baseName(t.imageFile) : t.widgetId + ".png");
         int n = 0;
         for (int i = 0; i < Math.min(names.size(), base64.size()); i++) {
             String name = baseName(names.get(i));
@@ -145,6 +174,12 @@ public final class WatchApps {
         Info i = info(packageName); if (i == null) return null;
         for (String name : iconNames(i)) { byte[] b = icons.get(name); if (b != null) return b; }
         return null;
+    }
+    /** A tile's picture as the watch sent it (PNG), by widgetID; else its app's icon; or null. */
+    public synchronized byte[] tileIcon(String widgetId, String packageName) {
+        TileType t = tileTypes.get(widgetId);
+        byte[] b = t == null ? null : icons.get(t.imageFile != null ? baseName(t.imageFile) : t.widgetId + ".png");
+        return b != null ? b : icon(packageName);
     }
     /** The file names an app's icon may come under: its ImageFileName (without a folder), else its class or package name + ".png". */
     private static List<String> iconNames(Info i) {
@@ -307,17 +342,79 @@ public final class WatchApps {
     /** The widgets-order XML for this order of {@link Tile#key()}s, or null unless it is exactly the watch's tiles, each once, and editing is allowed. */
     public synchronized String tileOrderXml(List<String> keys) {
         if (!tilesEditable || !tilesKnown) return null;
+        Set<String> all = new LinkedHashSet<>();
+        for (String[] t : tiles) all.add(t[0] + "/" + t[1] + "/" + t[2]);
+        if (all.size() != tiles.size() || !sameSet(keys, all)) return null;   // duplicate tiles: can't tell them apart
+        return tileListXml(keys);
+    }
+    /**
+     * The tiles the user may add now: each kind the watch offers while it has fewer than its MaxCount
+     * (0: no limit; unknown: never), none when the watch has {@link #MAX_TILES} already, editing is
+     * locked or the lists aren't known. By app name, then tile name, as Samsung.
+     */
+    public synchronized List<TileType> addableTiles() {
+        List<TileType> out = new ArrayList<>();
+        if (!tilesKnown || !tilesEditable || tiles.size() >= MAX_TILES) return out;
+        for (TileType t : tileTypes.values()) if (t.maxCount == 0 || (t.maxCount > 0 && count(t.widgetId) < t.maxCount)) out.add(t);
+        out.sort(Comparator.comparing((TileType t) -> t.app.toLowerCase(Locale.ROOT)).thenComparing(t -> t.name.toLowerCase(Locale.ROOT)));
+        return out;
+    }
+    private int count(String widgetId) { int n = 0; for (String[] t : tiles) if (t[1].equals(widgetId)) n++; return n; }
+    /** Whether a tile the phone added is still waiting for the watch's own uid (then the list can't be edited). */
+    public synchronized boolean tilesSettling() { for (String[] t : tiles) if (TEMP_UID.equals(t[2])) return true; return false; }
+
+    /**
+     * The widgets-order XML for a new tile list: {@link Tile#key()}s of the watch's tiles (each at most
+     * once; one left out is removed) and {@link TileType#key()}s of tiles to add, in the order wanted.
+     * Null when the lists aren't known, editing is locked, a tile is still settling, the list is longer
+     * than {@link #MAX_TILES}, a key is unknown or repeated, or a kind would go over its MaxCount.
+     */
+    public synchronized String tileListXml(List<String> keys) {
+        if (keys == null || !tilesEditable || !tilesKnown || tilesSettling() || keys.size() > MAX_TILES) return null;
         Map<String, String[]> byKey = new LinkedHashMap<>();
         for (String[] t : tiles) byKey.put(t[0] + "/" + t[1] + "/" + t[2], t);
-        if (byKey.size() != tiles.size() || !sameSet(keys, byKey.keySet())) return null;   // duplicate tiles: can't tell them apart
+        if (byKey.size() != tiles.size()) return null;                   // duplicate tiles: can't tell them apart
+        Set<String> seen = new HashSet<>(); Map<String, Integer> counts = new HashMap<>(); List<String[]> list = new ArrayList<>();
+        for (String k : keys) {
+            String[] t;
+            if (k != null && k.startsWith(NEW_TILE)) {
+                String id = k.substring(NEW_TILE.length()); int slash = id.indexOf('/');
+                TileType tt = slash < 0 ? null : tileTypes.get(id.substring(slash + 1));
+                if (tt == null || !tt.packageName.equals(id.substring(0, slash)) || tt.maxCount < 0) return null;
+                t = new String[] { tt.packageName, tt.widgetId, TEMP_UID };
+            } else {
+                t = byKey.get(k);
+                if (t == null || !seen.add(k)) return null;
+            }
+            counts.merge(t[1], 1, Integer::sum); list.add(t);
+        }
+        for (Map.Entry<String, Integer> e : counts.entrySet()) {          // only the kinds being added are limited
+            TileType tt = tileTypes.get(e.getKey());
+            boolean adds = false; for (String[] t : list) if (t[1].equals(e.getKey()) && TEMP_UID.equals(t[2])) adds = true;
+            if (adds && tt.maxCount > 0 && e.getValue() > tt.maxCount) return null;
+        }
         StringBuilder b = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?><data><loadedWidgets>");
         int order = 1;
-        for (String k : keys) {
-            String[] t = byKey.get(k);
+        for (String[] t : list) {
             b.append("<item>"); el(b, "packageName", t[0]); el(b, "widgetID", t[1]); el(b, "uid", t[2]); el(b, "order", String.valueOf(order++)); b.append("</item>");
         }
         return b.append("</loadedWidgets><unloadedWidgets/></data>").toString();
     }
+    /** package/widgetID for each key of {@link #tileListXml}, to check the watch's list against later; null for an unknown key. */
+    public synchronized List<String> tileIds(List<String> keys) {
+        List<String> out = new ArrayList<>();
+        for (String k : keys) {
+            if (k.startsWith(NEW_TILE)) { out.add(k.substring(NEW_TILE.length())); continue; }
+            String id = null;
+            for (String[] t : tiles) if ((t[0] + "/" + t[1] + "/" + t[2]).equals(k)) id = t[0] + "/" + t[1];
+            if (id == null) return null;
+            out.add(id);
+        }
+        return out;
+    }
+    /** Whether the watch's tiles are now these package/widgetIDs, in this order. */
+    public synchronized boolean tilesAre(List<String> ids) { List<String> now = new ArrayList<>(); for (String[] t : tiles) now.add(t[0] + "/" + t[1]); return now.equals(ids); }
+
     /** After a set: whether the watch's list now has these keys in this order. */
     public synchronized boolean appsInOrder(List<String> keys) { List<String> now = new ArrayList<>(); for (App a : apps()) now.add(a.key()); return now.equals(keys); }
     public synchronized boolean tilesInOrder(List<String> keys) { List<String> now = new ArrayList<>(); for (Tile t : tiles()) now.add(t.key()); return now.equals(keys); }

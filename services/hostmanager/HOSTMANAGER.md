@@ -492,7 +492,7 @@ The watch reaches its connected point at the host-status exchange (§3, U1); the
 | Time / locale | 3.10 | OK (NTP not Samsung) |
 | Notifications settings | `mgr_noti_onoff_req`, `mgr_noti_screen_onoff_req`, `mgr_noti_detail_gesture_req`, `mgr_noti_indicator_req`, `mgr_show_noti_while_wearing_gear_req`, `mgr_notification_gear_app_block/unblock_req` (`:121-130,309-316`) | OK (notification *content* uses another service) |
 | App list / order / launch / hide | Order: implemented (§5.1). `mgr_apps_order_req/res`, `mgr_wappslist_req/res`, `mgr_application_launch_req {packageName, className}`, `mgr_hide_apps_res`, `mgr_setting_apps_order_type_req` (`:47-54`) | OK |
-| Widgets (tiles) | Order: implemented (§5.1). `mgr_widgets_order_req/res`, `mgr_widget_install_req`, `mgr_edit_widgets_req/res` (`:55-60,171-172`) | OK |
+| Widgets (tiles) | Order, adding and removing: implemented (§5.1). `mgr_widgets_order_req/res`, `mgr_widget_install_req`, `mgr_edit_widgets_req/res` (`:55-60,171-172`) | OK |
 | Watch faces | `mgr_clocks_order_req/res`, `mgr_clockslist_req/res`, `mgr_clock_set_idle_req {deviceid, pkgName}`, `mgr_clocks_get_datestring_req`, `mgr_watchface_*` (`P:message/modules/Watchfaces.java:9-101`) | Listing, switching, reordering, "Edit on phone" and removing a face the user installed: implemented (WATCHFACES.md). Installing from the store is SRV; from a file: ../packages/INSTALL.md. |
 | Watch-face gallery (photo face) | `mgr_watch_gallery_add/del/sync/img_send_req/res` (`:181-188`) | OK |
 | Fonts / IME / TTS | `mgr_font_set_req`, `mgr_ime_set_req`, `mgr_ime_*_file_*`, `mgr_tts_list_*` (`:223-245`) | OK (Swift language files SRV) |
@@ -556,6 +556,23 @@ these methods decompiled; the Watch3 plugin has the same code wherever its own c
   its own `widgetID` and `uid`. When the watch's XML has `widgetEditEnabled` 0, Samsung hides tile editing
   (`G:hostmanager/jsoncontroller/ConnectionExchangeJSONReceiver.java:755-775`) and Watch Bridge sends nothing.
   Samsung's limit is 15 tiles (`G:gearoplugin/activity/widgets/HMWidgetsFragment.java:35`); reordering doesn't change the count.
+* **Adding and removing tiles.** There is no add or remove message: Samsung's tile editor sends the same
+  full `mgr_widgets_order_res` as a reorder (`P:gearoplugin/activity/widgets/HMWidgetsFragment.java:252-302,499-503`).
+  A removed tile is left out; an added one goes in `loadedWidgets` with `<uid>temp</uid>`, and every item is
+  renumbered 1..n; `unloadedWidgets` is always sent empty, and the phone never reads the watch's. The tiles that
+  can be added come from `mgr_apps_info_res` `widgetlist` (`<item><WidgetName/><AppName/><PackageName/><ClassName/>
+  <ImageFileName/><MaxCount/>`; the Watch3 writes `MaxCount` as a number, all.c:77383-77430, and leaves Stress and
+  SpO2 out when they are off): each kind while the watch has fewer than `MaxCount` of it (0: no limit; Samsung
+  stores a non-number as -1, never addable; `:333-367`), at most 15 tiles, sorted by app then tile name.
+  The watch's `handle_mgr_widgets_order_res` doesn't parse the list: it writes it to the home screen's
+  `widgetlist_order.xml` and sets `memory/wms/widgets_order` 2; `com.samsung.w-home` applies it and, when done
+  (vconf 3), the watch sends the file back as `mgr_widgets_order_res` (all.c:64484-64520, 70201-70226), which is
+  why a change is answered twice. Watch Bridge's own `mgr_widgets_order_req` right after can read back its own
+  file, `temp` uids and all, so `WatchApps.tilesSettling` waits for the list with the watch's own uids before
+  checking. That w-home replaces `temp` with a uid is inferred from Samsung's editor relying on it (w-home isn't
+  decompiled). `mgr_edit_widgets_req` (W→P: the watch asks the phone to open its tile editor) and
+  `mgr_widget_install_req` (W→P: an app the watch installed brought tiles) are not this. Tile pictures come with
+  the app icons in `mgr_apps_icon_res`, under `ImageFileName`. Not tried on a watch yet.
 * **Hidden apps.** The watch's home screen (`com.samsung.w-home`) sends `mgr_app_message_delivery_req
   {from, data: "{msgId: mgr_hide_apps_res, data: [{packageName, className, isHidden: "0"|"1"}, …]}"}` on every
   connect and after an app order from the phone (`G:hostmanager/jsoncontroller/AppsDataJSONReceiver.java:289-330`).

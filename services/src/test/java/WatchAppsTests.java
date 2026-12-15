@@ -23,8 +23,14 @@ public class WatchAppsTests extends Checks {
         + "<widgetEditEnabled>1</widgetEditEnabled></data>";
     static final String WAPPS = "<Wapp><item><AppName>Alarm</AppName><PackageName>com.samsung.alarm</PackageName><ClassName>com.samsung.alarm</ClassName></item>"
         + "<item><AppName>Music</AppName><PackageName>com.samsung.w-music</PackageName><ClassName>com.samsung.w-music</ClassName></item></Wapp>";
-    static final String WIDGETS = "<Widget><item><WidgetName>Weather</WidgetName><AppName>Weather</AppName><PackageName>com.samsung.weather</PackageName><ClassName>weather.widget</ClassName></item>"
-        + "<item><WidgetName>Steps</WidgetName><AppName>Samsung Health</AppName><PackageName>com.samsung.shealth_gear</PackageName><ClassName>dashboard.shealth_gear</ClassName></item></Widget>";
+    // As the Watch3's w-manager-service writes it: MaxCount always a number, 0 for no limit.
+    static final String WIDGETS = "<Widget><item><WidgetName>Weather</WidgetName><AppName>Weather</AppName><PackageName>com.samsung.weather</PackageName><ClassName>weather.widget</ClassName>"
+        + "<ImageFileName>weather.widget.png</ImageFileName><MaxCount>1</MaxCount></item>"
+        + "<item><WidgetName>Steps</WidgetName><AppName>Samsung Health</AppName><PackageName>com.samsung.shealth_gear</PackageName><ClassName>dashboard.shealth_gear</ClassName>"
+        + "<ImageFileName>dashboard.shealth_gear.png</ImageFileName><MaxCount>0</MaxCount></item>"
+        + "<item><WidgetName>Heart rate</WidgetName><AppName>Samsung Health</AppName><PackageName>com.samsung.shealth_gear</PackageName><ClassName>hr.shealth_gear</ClassName>"
+        + "<ImageFileName>hr.png</ImageFileName><MaxCount>1</MaxCount></item>"
+        + "<item><WidgetName>Odd</WidgetName><AppName>Odd</AppName><PackageName>org.example.odd</PackageName><ClassName>odd.widget</ClassName><MaxCount>null</MaxCount></item></Widget>";
 
     static final class Host implements HostManagerSession.Host {
         public String phoneBtMac() { return "AA:BB:CC:DD:EE:FF"; } public String phoneBtName() { return "Phone"; } public String model() { return "Pixel"; }
@@ -119,7 +125,7 @@ public class WatchAppsTests extends Checks {
         ok("tile answer: taken", answers.size() == 2 && answers.get(1)[0] && answers.get(1)[1]);
         ok("tiles not sent without support.widgets", connected(false).setTileOrder(tkk).isEmpty());
 
-        // current face reported by the watch
+        // current face reported by the watch (after the tile edits, below)
         s.onMessage("{\"msgId\":\"mgr_clock_set_widget_req\",\"pkgName\":\"com.samsung.watchface-noblesse-a6\"}");
         ok("face picked on the watch: current updated, no reply", "com.samsung.watchface-noblesse-a6".equals(s.faces.current()) && changed[2] == 1
             && s.onMessage("{\"msgId\":\"mgr_clock_set_widget_req\",\"pkgName\":\"x\"}").isEmpty());
@@ -301,5 +307,57 @@ public class WatchAppsTests extends Checks {
         ok("update_checklist_ind: list kept, no answer", h.apps.info("com.example.maps") != null);
         List<HostManagerSession.Out> self = h.onMessage("{\"msgId\":\"mgr_wapps_install_res\",\"returncode\":1,\"packagename\":\"com.example.new\"}");
         ok("an install the watch made itself: app list and order asked", self.size() == 2 && id(self.get(0)).equals("mgr_apps_info_req") && id(self.get(1)).equals("mgr_apps_order_req"));
+    }
+
+    @Test public void addAndRemoveTiles() throws Exception {
+        WatchApps w = new WatchApps();
+        ok("nothing to add before the lists", w.addableTiles().isEmpty() && w.tileListXml(List.of()) == null);
+        w.setNames(WAPPS, WIDGETS); w.setTileOrder(TILES);
+        List<WatchApps.TileType> add = w.addableTiles();
+        List<String> names = new ArrayList<>(); for (WatchApps.TileType t : add) names.add(t.name);
+        ok("addable: under MaxCount (0 no limit), a non-number never; by app then name", names.equals(List.of("Heart rate", "Steps")));
+        WatchApps.TileType hr = add.get(0);
+        List<WatchApps.Tile> tl = w.tiles();
+        List<String> keys = new ArrayList<>(List.of(tl.get(0).key(), hr.key(), tl.get(1).key()));
+        String x = w.tileListXml(keys);
+        ok("add: new tile with uid temp, in place, renumbered", x != null && x.contains("<widgetID>hr.shealth_gear</widgetID><uid>temp</uid><order>2</order>")
+            && x.contains("<uid>12</uid><order>3</order>") && x.contains("<unloadedWidgets/>"));
+        ok("remove: a tile left out is left out", w.tileListXml(List.of(tl.get(1).key())).indexOf("shealth") < 0);
+        ok("Steps twice is fine (no limit); Heart rate twice is not; Odd never",
+            w.tileListXml(List.of(tl.get(0).key(), tl.get(1).key(), add.get(1).key())) != null
+            && w.tileListXml(List.of(hr.key(), hr.key())) == null
+            && w.tileListXml(List.of("+org.example.odd/odd.widget")) == null);
+        ok("Weather (MaxCount 1, on the watch already) can't be added again", w.tileListXml(List.of(tl.get(1).key(), "+com.samsung.weather/weather.widget")) == null);
+        ok("unknown, mismatched package, repeated keys refused", w.tileListXml(List.of("+x/y")) == null
+            && w.tileListXml(List.of("+com.samsung.weather/hr.shealth_gear")) == null && w.tileListXml(List.of(tl.get(0).key(), tl.get(0).key())) == null
+            && w.tileListXml(List.of("a/b/c")) == null);
+        List<String> many = new ArrayList<>(); for (int i = 0; i < WatchApps.MAX_TILES + 1; i++) many.add(add.get(1).key());
+        ok("at most 15 tiles", w.tileListXml(many) == null && w.tileListXml(many.subList(0, WatchApps.MAX_TILES)) != null);
+        ok("ids for the check", w.tileIds(keys).equals(List.of("com.samsung.shealth_gear/dashboard.shealth_gear", "com.samsung.shealth_gear/hr.shealth_gear", "com.samsung.weather/weather.widget")));
+
+        WatchApps locked = new WatchApps(); locked.setNames(WAPPS, WIDGETS);
+        locked.setTileOrder(TILES.replace("<widgetEditEnabled>1", "<widgetEditEnabled>0"));
+        ok("locked: nothing to add, nothing sent", locked.addableTiles().isEmpty() && locked.tileListXml(List.of()) == null);
+
+        // through the session: our own file read back with uid temp is not the answer; the watch's is
+        HostManagerSession s = connected(true);
+        s.apps.setNames(WAPPS, WIDGETS);
+        s.onMessage(new JSONObject().put("msgId", "mgr_widgets_order_res").put("data", TILES).toString());
+        List<Boolean[]> answers = new ArrayList<>();
+        s.appsOrderAnswered = (tiles, took) -> answers.add(new Boolean[] { tiles, took });
+        List<HostManagerSession.Out> r = s.setTiles(keys);
+        ok("set tiles: the list (no deviceid), then a check", r.size() == 2 && id(r.get(0)).equals("mgr_widgets_order_res") && !j(r.get(0)).has("deviceid")
+            && j(r.get(0)).optString("data").contains("<uid>temp</uid>") && id(r.get(1)).equals("mgr_widgets_order_req"));
+        s.onMessage(new JSONObject().put("msgId", "mgr_widgets_order_res").put("data", j(r.get(0)).optString("data")).toString());
+        ok("read back with temp: waiting, and no edits meanwhile", answers.isEmpty() && s.apps.tilesSettling() && s.setTiles(List.of()).isEmpty()
+            && s.apps.addableTiles().size() == 1);
+        String real = j(r.get(0)).optString("data").replace("<uid>temp</uid>", "<uid>31</uid>");
+        s.onMessage(new JSONObject().put("msgId", "mgr_widgets_order_res").put("data", real).toString());
+        ok("the watch's list with its own uid: taken", answers.size() == 1 && answers.get(0)[0] && answers.get(0)[1] && s.apps.tiles().size() == 3
+            && s.apps.tiles().get(1).uid.equals("31"));
+        r = s.setTiles(List.of(s.apps.tiles().get(0).key()));
+        s.onMessage(new JSONObject().put("msgId", "mgr_widgets_order_res").put("data", TILES).toString());
+        ok("a removal the watch didn't take: not taken", r.size() == 2 && answers.size() == 2 && !answers.get(1)[1]);
+        ok("no tiles without support.widgets", connected(false).setTiles(keys).isEmpty());
     }
 }

@@ -25,8 +25,9 @@ import java.util.Map;
 
 /**
  * The watch's apps and tiles (WatchApps): touch and hold (or the accessibility actions) to move
- * one, open an app on the watch, hide it, or uninstall one the watch marks as removable. Each move
- * sends the whole list, as Samsung's phone, then asks the watch for its order to check it took.
+ * one, open an app on the watch, hide it, or uninstall one the watch marks as removable; add and
+ * remove tiles. Each change sends the whole list, as Samsung's phone, then asks the watch for its
+ * order to check it took.
  * Needs a connection; nothing is saved on the phone.
  */
 public final class AppOrderActivity extends Activity {
@@ -129,15 +130,56 @@ public final class AppOrderActivity extends Activity {
         }
         if (!hm.supportsTiles()) { tilesNote.setText(R.string.apps_no_tiles); return; }
         if (!hm.apps.tilesKnown()) { tilesNote.setText(R.string.apps_no_list_yet); return; }
-        if (hm.apps.tiles().isEmpty()) { tilesNote.setText(R.string.apps_no_tiles); return; }
-        boolean editable = hm.apps.tilesEditable();
-        if (!editable) tilesNote.setText(R.string.apps_tiles_locked);
+        boolean settling = hm.apps.tilesSettling();
+        boolean editable = hm.apps.tilesEditable() && !settling;
+        if (!hm.apps.tilesEditable()) tilesNote.setText(R.string.apps_tiles_locked);
+        else if (settling) tilesNote.setText(R.string.apps_tiles_settling);
         List<WatchApps.Tile> tl = hm.apps.tiles();
+        if (tl.isEmpty()) Ui.infoRow(this, tiles, getString(R.string.apps_tiles_empty), null);
         for (int i = 0; i < tl.size(); i++) {
             final int at = i; WatchApps.Tile x = tl.get(i);
-            if (editable) ItemRows.add(this, tiles, x.name, x.app, i, tl.size(), false, false, how -> moveTile(at, how, x.name));
+            if (editable) ItemRows.add(this, tiles, tileIcon(hm, x), x.name, x.app, i, tl.size(), false, false, List.of(getString(R.string.apps_tile_remove)),
+                how -> { if (how == ItemRows.EXTRA) removeTile(at, x.name); else moveTile(at, how, x.name); });
             else Ui.infoRow(this, tiles, x.name, x.app);
         }
+        if (editable && hm.apps.namesKnown()) Ui.button(this, tiles, getString(R.string.apps_tile_add), v -> chooseTile());
+    }
+    private static Bitmap tileIcon(HostManagerSession hm, WatchApps.Tile t) {
+        byte[] png = hm.apps.tileIcon(t.widgetId, t.packageName);
+        return png == null ? null : BitmapFactory.decodeByteArray(png, 0, png.length);
+    }
+    /** Offers the tiles the watch can take, then adds the chosen one at the end. */
+    private void chooseTile() {
+        HostManagerSession hm = live(); if (hm == null) { status.setText(R.string.faces_connect_first); return; }
+        if (hm.apps.tiles().size() >= WatchApps.MAX_TILES) { status.setText(getString(R.string.apps_tile_full, WatchApps.MAX_TILES)); return; }
+        List<WatchApps.TileType> add = hm.apps.addableTiles();
+        if (add.isEmpty()) { status.setText(R.string.apps_tile_none_to_add); return; }
+        Map<String, Integer> perApp = new HashMap<>();
+        for (WatchApps.TileType t : add) perApp.merge(t.app, 1, Integer::sum);
+        String[] labels = new String[add.size()];
+        for (int i = 0; i < labels.length; i++) {                         // the app's name only where one app has several tiles
+            WatchApps.TileType t = add.get(i);
+            labels[i] = perApp.get(t.app) > 1 && !t.name.equals(t.app) ? t.name + " (" + t.app + ")" : t.name;
+        }
+        new AlertDialog.Builder(this).setTitle(R.string.apps_tile_add_title).setNegativeButton(android.R.string.cancel, null)
+            .setItems(labels, (d, which) -> {
+                HostManagerSession h = live(); if (h == null) { status.setText(R.string.faces_connect_first); return; }
+                List<String> keys = new ArrayList<>(); for (WatchApps.Tile x : h.apps.tiles()) keys.add(x.key());
+                keys.add(add.get(which).key());
+                sendTiles(h, keys, getString(R.string.apps_tile_adding, labels[which]));
+            }).show();
+    }
+    private void removeTile(int i, String name) {
+        HostManagerSession hm = live(); if (hm == null) { status.setText(R.string.faces_connect_first); return; }
+        List<String> keys = new ArrayList<>(); for (WatchApps.Tile x : hm.apps.tiles()) keys.add(x.key());
+        if (i < 0 || i >= keys.size()) return;
+        keys.remove(i);
+        sendTiles(hm, keys, getString(R.string.apps_tile_removing, name));
+    }
+    private void sendTiles(HostManagerSession hm, List<String> keys, String doing) {
+        List<HostManagerSession.Out> outs = hm.setTiles(keys);
+        if (outs.isEmpty() || !WatchService.sendHostManager(outs)) { status.setText(R.string.faces_connect_first); return; }
+        status.setText(doing);
     }
 
     private static Bitmap icon(HostManagerSession hm, String pkg) {

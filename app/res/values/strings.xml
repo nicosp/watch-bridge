@@ -187,7 +187,7 @@
     <string name="replies_last">The watch needs at least one message in each list.</string>
     <string name="replies_sent">Sent to the watch.</string>
     <string name="replies_not_yet">The watch hasn\'t sent its quick replies yet. They come when it connects.</string>
-    <string name="apps_intro">The apps and tiles on the watch, in the watch\'s order. Tap ⋮ next to one (or touch and hold it) to move it, open an app on the watch, hide it from the watch\'s app screen, or uninstall an app you installed. The watch\'s recent-apps button always stays first.</string>
+    <string name="apps_intro">The apps and tiles on the watch, in the watch\'s order. Tap ⋮ next to one (or touch and hold it) to move it, open an app on the watch, hide it from the watch\'s app screen, uninstall an app you installed, or remove a tile. The watch\'s recent-apps button always stays first.</string>
     <string name="apps_apps">Apps</string>
     <string name="apps_tiles">Tiles</string>
     <string name="apps_move_top">Move to the top</string>
@@ -219,6 +219,15 @@
     <string name="apps_showing">Showing %1$s…</string>
     <string name="apps_hide_taken">Done: the watch has the change.</string>
     <string name="apps_hide_not_taken">The watch didn\'t make the change.</string>
+    <string name="apps_tiles_empty">No tiles on the watch.</string>
+    <string name="apps_tile_add">Add a tile…</string>
+    <string name="apps_tile_add_title">Add a tile</string>
+    <string name="apps_tile_none_to_add">The watch has no more tiles to add.</string>
+    <string name="apps_tile_full">The watch has %1$d tiles, the most it takes. Remove one first.</string>
+    <string name="apps_tile_remove">Remove from the watch</string>
+    <string name="apps_tile_adding">Adding %1$s. Checking with the watch…</string>
+    <string name="apps_tile_removing">Removing %1$s. Checking with the watch…</string>
+    <string name="apps_tiles_settling">The watch is still adding a tile. Tap Refresh in a moment.</string>
     <string name="apps_hide_no_answer">The watch hasn\'t confirmed yet. Tap Refresh to check.</string>
     <string name="status_connecting">Connecting to %1$s…</string>
     <string name="status_not_connected">%1$s is not connected</string>

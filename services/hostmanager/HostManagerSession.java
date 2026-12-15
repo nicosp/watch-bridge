@@ -343,9 +343,12 @@ public final class HostManagerSession {
             }
             case "mgr_widgets_order_res": {
                 apps.setTileOrder(o.optString("data", null)); appsChanged();
+                // A list with a new tile still on uid "temp" is our own file read back before the watch's
+                // home screen took it (it sends the list again once it has): wait for that one.
+                if (expectedTiles != null && apps.tilesSettling()) break;
                 List<String> want = expectedTiles; expectedTiles = null;
                 BiConsumer<Boolean, Boolean> l = appsOrderAnswered;
-                if (want != null && l != null) l.accept(true, apps.tilesInOrder(want));
+                if (want != null && l != null) l.accept(true, apps.tilesAre(want));
                 break;
             }
             case "mgr_clock_set_idle_res": faces.setCurrent(o.optString("pkgName", null)); facesChanged(); break;
@@ -768,8 +771,21 @@ public final class HostManagerSession {
     /** Sets the tile order (every tile the watch listed, once; never when the watch disallows tile editing), then checks it took. */
     public synchronized List<Out> setTileOrder(List<String> keys) {
         if (!isUp() || !supportsTiles()) return new ArrayList<>();
-        String xml = apps.tileOrderXml(keys); if (xml == null) return new ArrayList<>();
-        expectedTiles = new ArrayList<>(keys);
+        return sendTiles(apps.tileOrderXml(keys), keys);
+    }
+    /**
+     * Sets a new tile list, as Samsung's tile editor saves it: the watch's tiles to keep (Tile.key, in
+     * the order wanted; one left out is removed) and tiles to add (TileType.key). Refused (nothing) as
+     * WatchApps.tileListXml refuses it. Then asks for the watch's list to check it took.
+     */
+    public synchronized List<Out> setTiles(List<String> keys) {
+        if (!isUp() || !supportsTiles()) return new ArrayList<>();
+        return sendTiles(apps.tileListXml(keys), keys);
+    }
+    private List<Out> sendTiles(String xml, List<String> keys) {
+        if (xml == null) return new ArrayList<>();
+        List<String> ids = apps.tileIds(keys); if (ids == null) return new ArrayList<>();
+        expectedTiles = ids;
         guard("mgr_widgets_order_res");
         try {                                                             // Samsung sends this one without deviceid
             JSONObject o = new JSONObject().put("msgId", "mgr_widgets_order_res").put("data", xml);
