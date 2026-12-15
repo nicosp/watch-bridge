@@ -747,7 +747,10 @@ Not tried on a watch yet.
   any message (the real one stays on Bluetooth). The link is kept up to 2 minutes after the watch's answer even when
   idle. If it ends with no file, that try fails and the next one refuses Wi-Fi Direct, so the watch uses Bluetooth
   (`WatchLogs.useBluetooth`); a file that comes over Wi-Fi switches back. **Tried 2026-12-15 (Watch3, 0.0.25): the
-  zip arrived.** Whether it came over Wi-Fi Direct or Bluetooth (after a failed Wi-Fi try) isn't recorded yet.
+  zip arrived** over Wi-Fi Direct on the first try: the watch answered 51 s after the request, the link was up 10 s later,
+  the watch connected host manager on it at once, and the zip (6.4 MB) came in 5 s (1.3 MB/s). It holds the watch's
+  dlog buffers (main, system, radio, kernel), a system-state dump (processes, memory, the last kernel log), and
+  power, network, Bluetooth, GPS and CSC module logs.
 
 ## 6. DANGEROUS — our app must NEVER send these
 
