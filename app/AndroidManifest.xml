@@ -123,6 +123,7 @@
         <activity android:name=".app.AppOrderActivity" android:exported="false" android:label="@string/main_apps_tiles"/>
         <activity android:name=".app.HealthCheckActivity" android:exported="false" android:label="@string/diag_title"/>
         <activity android:name=".app.WatchSettingsActivity" android:exported="false" android:label="@string/main_watch_settings"/>
+        <activity android:name=".app.BackupActivity" android:exported="false" android:label="@string/main_backup"/>
         <activity android:name=".app.CameraActivity" android:exported="false" android:label="@string/camera_title"
                   android:screenOrientation="portrait" android:excludeFromRecents="true" android:taskAffinity=".camera"/>
         <!-- The shareable report, read-only, to the app picked in the share sheet (URI grant only). -->

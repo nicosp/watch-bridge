@@ -64,7 +64,13 @@ Links you tap (Google Play, F-Droid, GitHub) open in your browser or store.
 
 All of these are left out of Android's backups and phone-to-phone transfers
 (`app/res/xml/data_extraction_rules.xml`). Uninstalling Watch Bridge deletes
-them. Data written to Health Connect, your calendar, contacts or Tasks.org stays
+them.
+
+The face and app files you install on the watch are kept too, one per face or
+app, so that **Back up the watch** can save them. They are left out of Android's
+cloud backup, as they can be large, but a phone-to-phone transfer takes them. A
+watch backup holds your watch's settings, the order of its faces, apps and
+tiles, and those files; it is saved only where you choose. Data written to Health Connect, your calendar, contacts or Tasks.org stays
 there and is managed by those apps.
 
 ## Reports you share

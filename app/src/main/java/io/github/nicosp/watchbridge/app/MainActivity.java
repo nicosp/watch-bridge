@@ -83,6 +83,8 @@ public class MainActivity extends Activity {
             v -> startActivity(new Intent(this, QuickRepliesActivity.class)));
         Ui.navRow(this, watch, R.drawable.ic_install_mobile, getString(R.string.main_install), getString(R.string.main_install_detail),
             v -> startActivity(new Intent(this, InstallActivity.class)));
+        Ui.navRow(this, watch, R.drawable.ic_settings, getString(R.string.main_backup), getString(R.string.main_backup_detail),
+            v -> startActivity(new Intent(this, BackupActivity.class)));
 
         LinearLayout health = Ui.section(this, root, getString(R.string.main_section_health));
         Ui.navRow(this, health, R.drawable.ic_ecg_heart, getString(R.string.main_ecg), getString(R.string.main_ecg_detail),

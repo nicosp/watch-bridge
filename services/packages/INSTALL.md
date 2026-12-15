@@ -11,6 +11,9 @@ Code: `TizenPackage.java` (reading a package), `HostManagerSession.installReques
 `Installs` callbacks (the exchange), `app/.../PackageInstall.java` (the app side) and
 `InstallActivity` (main screen button "Install a watch app or face file"; also opened for a
 `.tpk`/`.wgt` file opened or shared from a file manager or browser).
+After the watch installs a file, Watch Bridge keeps it as `files/packages/<package>.<tpk|wgt>`,
+one per package, for the watch backup (`KeptPackages`, `BackupActivity`); a failed install's copy
+is deleted. Samsung kept its copies the same way, in `PM_backup/`.
 Status: matches all five plugins and the simulated watch. **Works on a real Galaxy Watch3**
 (2026-12-10, FINDINGS §71): a 2017 Galaxy Store web face (`.wgt`, 101 KB) installed in about
 9 s and could then be chosen on the watch.

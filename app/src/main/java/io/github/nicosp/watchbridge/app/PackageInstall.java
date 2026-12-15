@@ -26,6 +26,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   phone mgr_wapps_install_req (plain) -> watch mgr_wapps_install_data_req -> phone sends the file
  *   over SAFT from the host manager's agent -> watch installs it -> mgr_wapps_install_res.
  * The watch checks the package's signature and decides; nothing is ever uninstalled from here.
+ * A file the watch installed is kept for a backup (KeptPackages); any other is deleted.
  */
 final class PackageInstall {
     private static final String TAG = "PackageInstall";
@@ -36,7 +37,7 @@ final class PackageInstall {
     interface Progress { void update(String text, boolean done); }
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    private static final class Job { File file; String name; Progress ui; Runnable timeout; }
+    private static final class Job { File file; String name; TizenPackage pkg; Progress ui; Runnable timeout; boolean kept; }
     private static final Map<String, Job> jobs = new ConcurrentHashMap<>();
 
     /** Reads what the file is (off the main thread). */
@@ -81,7 +82,7 @@ final class PackageInstall {
         try { file = copy(ctx, uri, displayName, pkg); }
         catch (Exception e) { say(ui, s(R.string.install_cant_read, e.getMessage()), true); return; }
         String reqId = HostManagerSession.newInstallRequestId();
-        Job j = new Job(); j.file = file; j.ui = ui; j.name = pkg.label != null ? pkg.label : displayName;
+        Job j = new Job(); j.file = file; j.pkg = pkg; j.ui = ui; j.name = pkg.label != null ? pkg.label : displayName;
         jobs.put(reqId, j);
         hm.installs = LISTENER;
         List<HostManagerSession.Out> outs;
@@ -117,6 +118,8 @@ final class PackageInstall {
         @Override public void finished(String reqId, boolean ok, int returnCode, String errorCode, String packageName, boolean watchFace) {
             Job j = jobs.get(reqId); if (j == null) return;
             String name = packageName != null ? packageName : j.name;
+            String id = packageName != null ? packageName : j.pkg.packageId;   // kept for a backup (KeptPackages)
+            if (ok && id != null) j.kept = KeptPackages.keep(app, j.file, id, j.pkg);
             String result = errorCode.isEmpty() ? s(R.string.install_result_code, returnCode) : s(R.string.install_result_code_error, returnCode, errorCode);
             end(reqId, ok ? s(watchFace ? R.string.install_done_face : R.string.install_done_app, name)
                 : s(watchFace ? R.string.install_failed_face : R.string.install_failed_app, result));
@@ -135,7 +138,7 @@ final class PackageInstall {
         if (j.timeout != null) MAIN.removeCallbacks(j.timeout);
         HostManagerSession hm = WatchService.hostManagerSession();
         if (hm != null) hm.installAbandoned(reqId);
-        if (!j.file.delete()) Log.w(TAG, "couldn't delete " + j.file);
+        if (!j.kept && !j.file.delete()) Log.w(TAG, "couldn't delete " + j.file);
         Log.i(TAG, reqId + ": " + text);
         say(j.ui, text, true);
         Context c = WatchService.appContext();
