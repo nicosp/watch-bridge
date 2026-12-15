@@ -10,7 +10,7 @@ service codecs (`../services`) to Android. ARCHITECTURE.md has the overall map.
 | From the watch | `WatchActions` (the router's Android side), `SaftHub` (file transfer) |
 | From other apps | `ShareActivity` ("Send to watch" in the share sheet: photos and music, through `MediaPush`) |
 | To the watch | `NotificationForwarder`, `PhoneNotificationListener`, `CallMonitor`, `CalendarBridge`, `ContactsBridge`, `CallLogBridge`, `AlarmMirror`, `WeatherSource`/`WeatherCities` (weather locations), `MediaPush`, `PeriodicPushes`, `LocationBridge` |
-| Features | `CameraActivity`/`CameraBridge`, `HealthBridge` + `health/`, `Ecg*` (ECG, services/ecg/ECG.md), `PackageInstall`/`KeptPackages`, `BackupActivity` (watch backup, services `WatchBackup`), `WatchFacesActivity`/`FaceCache`, `SmsBridge`, `SmsHistory`/`SmsReadMarker` (message history), `CallControl`/`RingerMute`, `MediaBridge`/`MediaSaver`, `FindPhoneRinger` |
+| Features | `CameraActivity`/`CameraBridge`, `HealthBridge` + `health/`, `Ecg*` (ECG, services/ecg/ECG.md), `PackageInstall`/`KeptPackages`, `BackupActivity` (watch backup and restore, services `WatchBackup`), `WatchFacesActivity`/`FaceCache`, `SmsBridge`, `SmsHistory`/`SmsReadMarker` (message history), `CallControl`/`RingerMute`, `MediaBridge`/`MediaSaver`, `FindPhoneRinger` |
 | Screens and settings | `MainActivity`, `SettingsActivity`, `DeveloperActivity`, `WsmLibraryActivity`, `ReportActivity`, `Features` (per-feature switches), `Compat`, `Ui` |
 | Diagnostics | `FrameRecorder`, `DiagnosticsExport`, `Report`/`ReportProvider`, `CrashLog`, `DebugInject` (test hook, `adb shell` only) |
 

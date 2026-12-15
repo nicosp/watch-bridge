@@ -510,6 +510,23 @@ public final class HostManagerSession {
     }
 
     /**
+     * Hides or shows several apps in one mgr_hide_apps_req (className -> hide; restoring a backup), as
+     * setAppHidden but with no hideAnswered: the caller checks the app order. The phone's copy is
+     * updated at once. Empty when any app isn't in the watch's hide list.
+     */
+    public synchronized List<Out> setAppsHidden(Map<String, Boolean> changes) {
+        if (!isUp()) return new ArrayList<>();
+        JSONArray a = apps.hideRequest(changes); if (a == null) return new ArrayList<>();
+        for (Map.Entry<String, Boolean> e : changes.entrySet()) apps.markHidden(e.getKey(), e.getValue());
+        guard("mgr_host_message_delivery_req");
+        try {
+            JSONObject inner = new JSONObject().put("msgId", "mgr_hide_apps_req").put("deviceId", watchMac).put("data", a);
+            return List.of(new Out(new JSONObject().put("msgId", "mgr_host_message_delivery_req").put("data", inner.toString()).toString(), false),
+                msg(false, "mgr_apps_order_req"));
+        } catch (Exception e) { throw new RuntimeException(e); }
+    }
+
+    /**
      * "Edit on phone" on the watch: mgr_launch_watchface_req (from the home screen) or
      * mgr_launch_watchface_s_req (from settings), tunnelled in mgr_app_message_delivery_req.
      * Returns the inner msgId, or null for any other message.

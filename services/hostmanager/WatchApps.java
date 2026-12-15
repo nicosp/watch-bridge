@@ -229,16 +229,31 @@ public final class WatchApps {
      * watch's list, or it is the task manager (Samsung never offers to hide it).
      */
     public synchronized JSONArray hideRequest(String className, boolean hide) {
-        String[] target = hiddenList.get(className);
-        if (target == null || TASK_MANAGER.equals(target[0])) return null;
+        return hideRequest(Map.of(className, hide));
+    }
+    /**
+     * The same with several apps changed at once (className -> hide). Null when any of them isn't in
+     * the watch's list or is the task manager, or there is no change.
+     */
+    public synchronized JSONArray hideRequest(Map<String, Boolean> changes) {
+        if (changes == null || changes.isEmpty()) return null;
+        for (String c : changes.keySet()) { String[] t = hiddenList.get(c); if (t == null || TASK_MANAGER.equals(t[0])) return null; }
         JSONArray a = new JSONArray();
         try {
             for (Map.Entry<String, String[]> e : hiddenList.entrySet()) {
-                boolean h = e.getKey().equals(className) ? hide : "1".equals(e.getValue()[1]);
+                Boolean c = changes.get(e.getKey());
+                boolean h = c != null ? c : "1".equals(e.getValue()[1]);
                 a.put(new JSONObject().put("appid", e.getKey()).put("hide", h));
             }
         } catch (JSONException ex) { throw new RuntimeException(ex); }
         return a;
+    }
+    /** Every app in the watch's hide list (shown or hidden), as App, the task manager left out. */
+    public synchronized List<App> hideListApps() {
+        List<App> out = new ArrayList<>();
+        for (Map.Entry<String, String[]> e : hiddenList.entrySet())
+            if (!TASK_MANAGER.equals(e.getValue()[0])) out.add(new App(e.getValue()[0], e.getKey(), appName(e.getValue()[0], e.getKey())));
+        return out;
     }
 
     public synchronized boolean appsKnown() { return appsKnown; }

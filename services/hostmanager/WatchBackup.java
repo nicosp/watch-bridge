@@ -137,6 +137,85 @@ public final class WatchBackup {
         for (int i = 0; i < a.length(); i++) { String s = a.optString(i, ""); if (!s.isEmpty() && !out.contains(s)) out.add(s); }
     }
 
+    // ---- restoring: what to change on the watch as it is now ----
+    // Each part is worked out against the watch's current lists, so a restore changes only what
+    // differs, never removes anything, and leaves faces, apps and tiles the backup didn't know alone
+    // (after the ones it knows, in their current order).
+
+    /** The settings to change (id -> value): those the watch lists with another value. */
+    public Map<String, String> settingChanges(WatchSettings s) {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (Map.Entry<String, String> e : settings.entrySet()) {
+            String now = s.get(e.getKey());
+            if (now != null && !now.equals(e.getValue())) out.put(e.getKey(), e.getValue());
+        }
+        return out;
+    }
+    /** The kept packages the watch doesn't have. */
+    public List<Pkg> toInstall(WatchFaces f, WatchApps a) {
+        Set<String> on = new HashSet<>();
+        for (WatchFaces.Face x : f.list()) on.add(x.packageName);
+        for (WatchApps.App x : a.apps()) on.add(x.packageName);
+        for (WatchApps.App x : a.hideListApps()) on.add(x.packageName);
+        List<Pkg> out = new ArrayList<>();
+        for (Pkg p : packages) if (!on.contains(p.packageId) && a.info(p.packageId) == null) out.add(p);
+        return out;
+    }
+    /** The face order to set, or null when it is already so (or the watch hasn't listed its faces). */
+    public List<String> faceOrderFor(WatchFaces f) {
+        List<String> now = new ArrayList<>(); for (WatchFaces.Face x : f.list()) now.add(x.packageName);
+        return changed(merged(faceOrder, now), now);
+    }
+    /** The face to show, or null when it shows already or the watch doesn't have it. */
+    public String faceToShow(WatchFaces f) {
+        if (currentFace == null || currentFace.equals(f.current())) return null;
+        for (WatchFaces.Face x : f.list()) if (x.packageName.equals(currentFace)) return currentFace;
+        return null;
+    }
+    /** The app order (WatchApps.App keys) to set, or null when it is already so. */
+    public List<String> appOrderFor(WatchApps a) {
+        if (!a.appsKnown()) return null;
+        List<String> now = new ArrayList<>(); for (WatchApps.App x : a.apps()) now.add(x.key());
+        return changed(merged(appOrder, now), now);
+    }
+    /**
+     * The tile order (WatchApps.Tile keys, with the watch's uids) to set, or null when it is already so
+     * or the watch doesn't allow it. Saved tiles are matched by package/widgetID, in turn when the same
+     * tile is there more than once.
+     */
+    public List<String> tileOrderFor(WatchApps a) {
+        if (!a.tilesKnown() || !a.tilesEditable()) return null;
+        List<String> now = new ArrayList<>();
+        Map<String, List<String>> byWidget = new LinkedHashMap<>();
+        for (WatchApps.Tile t : a.tiles()) { now.add(t.key()); byWidget.computeIfAbsent(t.packageName + "/" + t.widgetId, k -> new ArrayList<>()).add(t.key()); }
+        List<String> out = new ArrayList<>();
+        for (String w : tileOrder) { List<String> keys = byWidget.get(w); if (keys != null && !keys.isEmpty()) out.add(keys.remove(0)); }
+        for (String k : now) if (!out.contains(k)) out.add(k);
+        return changed(out, now);
+    }
+    /**
+     * The apps to hide (true) or show (false), by class name: those the backup knew whose state
+     * differs. Apps installed since the backup are left as they are. Empty when nothing changes or the
+     * watch hasn't sent its hide list.
+     */
+    public Map<String, Boolean> hideChangesFor(WatchApps a) {
+        Map<String, Boolean> out = new LinkedHashMap<>();
+        for (WatchApps.App x : a.hideListApps()) {
+            String k = x.key(); boolean want = hiddenApps.contains(k);
+            if (!want && !appOrder.contains(k)) continue;
+            if (a.hidden(x.className) != want) out.put(x.className, want);
+        }
+        return out;
+    }
+    /** saved, without what isn't there now, then the rest of now in its order. */
+    static List<String> merged(List<String> saved, List<String> now) {
+        List<String> out = new ArrayList<>();
+        for (String k : saved) if (now.contains(k) && !out.contains(k)) out.add(k);
+        for (String k : now) if (!out.contains(k)) out.add(k);
+        return out;
+    }
+    private static List<String> changed(List<String> want, List<String> now) { return now.isEmpty() || want.equals(now) ? null : want; }
+
     /** A plain file name (letters, digits, . _ -), so a backup can't name a path outside packages/. */
     public static boolean safeFileName(String f) {
         return f != null && f.matches("[A-Za-z0-9._-]{1,200}") && !f.startsWith(".");
