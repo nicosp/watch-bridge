@@ -58,6 +58,15 @@ public final class WatchSettingsActivity extends Activity {
         render();
     }
     @Override protected void onPause() { super.onPause(); WatchService.watchSettingsUi = null; WatchService.statusUi = null; }
+    @Override protected void onStop() { super.onStop(); if (previewPlaying) stopPreview.run(); }   // as Samsung's volume screen
+    /** A volume change makes the watch play a sample until told to stop: stop it after a short taste. */
+    private boolean previewPlaying;
+    private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable stopPreview = () -> {
+        previewPlaying = false;
+        HostManagerSession hm = live(); if (hm != null) WatchService.sendHostManager(hm.finishVolumePreview());
+    };
+    private static final long PREVIEW_MS = 1500;
     private static final int MENU_REFRESH = 1;
     @Override public boolean onCreateOptionsMenu(Menu m) { Ui.barIcon(m, MENU_REFRESH, R.string.faces_refresh, R.drawable.ic_refresh); return true; }
     @Override public boolean onOptionsItemSelected(MenuItem item) {
@@ -80,6 +89,7 @@ public final class WatchSettingsActivity extends Activity {
         if (hm == null) { status.setText(R.string.faces_connect_first); render(); return; }
         if (!WatchService.changeWatchSetting(hm, id, value)) { status.setText(R.string.faces_connect_first); render(); return; }
         status.setText(R.string.wset_sent);
+        if (WatchSettings.VOLUMES.contains(id)) { previewPlaying = true; main.removeCallbacks(stopPreview); main.postDelayed(stopPreview, PREVIEW_MS); }
         render();
     }
 

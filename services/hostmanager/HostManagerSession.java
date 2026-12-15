@@ -605,6 +605,16 @@ public final class HostManagerSession {
         } catch (Exception e) { throw new RuntimeException(e); }
     }
 
+    /** Stops the watch's volume preview (WatchSettings.prelistenFinish), after a volume change. */
+    public synchronized List<Out> finishVolumePreview() {
+        if (!isUp()) return new ArrayList<>();
+        guard("mgr_host_message_delivery_req");
+        try {
+            return List.of(new Out(new JSONObject().put("msgId", "mgr_host_message_delivery_req").put("to", WatchSettings.TARGET)
+                .put("data", WatchSettings.prelistenFinish()).toString(), false));
+        } catch (Exception e) { throw new RuntimeException(e); }
+    }
+
     /** The watch home screen's hide list, tunnelled as mgr_hide_apps_res: keep it, and answer a pending setAppHidden. */
     private void hideAppsReport(JSONObject o) {
         try {

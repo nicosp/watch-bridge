@@ -133,6 +133,16 @@ public final class WatchSettings {
     private final Map<String, Map<String, Value>> cats = new LinkedHashMap<>();   // category -> "parent/tag" -> value
     private boolean lastFull;
 
+    /**
+     * The inner message that stops the watch's volume preview: a volume change makes it play a sample
+     * tone until this (Samsung's volume screen sends it when it closes: HMVolumeFragment.onStop,
+     * SettingManager action 5).
+     */
+    public static String prelistenFinish() {
+        try { return new JSONObject().put("msgId", MSG).put("category", "sound").put("action", "prelisten").put("tag", "volume")
+            .put("parenttag", "soundSetting").put("value", "finish").toString(); }
+        catch (JSONException e) { throw new RuntimeException(e); }
+    }
     /** The inner message that asks the watch for every category (no value: it only reads). */
     public static String fullSyncRequest() {
         try { return new JSONObject().put("msgId", MSG).put("category", "all").put("action", "fullsync").toString(); }

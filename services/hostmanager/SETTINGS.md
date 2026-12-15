@@ -83,8 +83,11 @@ Also these, each a tag Samsung's Watch3 settings screens send (`Pg:` =
 | Charging information | display / displaySetting / `showChargingInfo` | true/false | `HMDisplaySettingFragment.java:242` |
 | Status icons, ongoing activity icon and where it sits | watchface / watchface / `showStatus`, `ongoingIcon`, `ongoingPosition` | true/false; 0 bottom centre, 1 right, 2 left | `watchface/control/ui/UiControlWatchfacesSettings.java:173-185` |
 
-Samsung's volume screen also sends `{action: "prelisten", tag: "volume", value: "finish"}` when it
-closes (the watch seems to play a preview tone per change); Watch Bridge sends only the change.
+A volume change makes the watch play a sample tone until it is told to stop (seen on the Watch3 with
+0.0.22: the media volume's preview went on for a while). Samsung's volume screen stops it when it closes
+with `{category: "sound", action: "prelisten", tag: "volume", parenttag: "soundSetting", value: "finish"}`
+(`HMVolumeFragment.onStop`, `SettingManager.updateXML` action 5); Watch Bridge sends the same 1.5 s after
+a volume change, and when the settings screen closes.
 The ringtone (`ringtoneList`, sent with `highlightsOnly`), `showLastApp` and `notificationSound`
 (numbers into a list the XML doesn't carry) are left out.
 
@@ -164,4 +167,4 @@ but not yet tried on the watch.
 
 ## Not done yet
 
-* The ringtone, the double-press "last app" and notification-sound lists, and the volume preview.
+* The ringtone, and the double-press "last app" and notification-sound lists.

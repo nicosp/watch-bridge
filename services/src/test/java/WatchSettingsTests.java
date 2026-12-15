@@ -126,6 +126,13 @@ public class WatchSettingsTests extends Checks {
         JSONObject c = new JSONObject(s.change(WatchSettings.VOL_MEDIA, "9"));
         ok("volume: sound/volume/media", c.optString("category").equals("sound") && c.optString("tag").equals("media") && c.optString("parenttag").equals("volume")
             && !c.has("attribute") && c.optString("value").equals("9") && "9".equals(s.get(WatchSettings.VOL_MEDIA)));
+        JSONObject fin = new JSONObject(WatchSettings.prelistenFinish());
+        ok("volume preview stop: as Samsung's volume screen", fin.optString("action").equals("prelisten") && fin.optString("category").equals("sound")
+            && fin.optString("tag").equals("volume") && fin.optString("parenttag").equals("soundSetting") && fin.optString("value").equals("finish") && !fin.has("attribute"));
+        HostManagerSession h = WatchAppsTests.connected(false);
+        List<HostManagerSession.Out> fo = h.finishVolumePreview();
+        ok("sent tunnelled to the settings service", fo.size() == 1 && new JSONObject(fo.get(0).json).optString("to").equals(WatchSettings.TARGET)
+            && new JSONObject(new JSONObject(fo.get(0).json).optString("data")).optString("value").equals("finish"));
         ok("volume out of range refused", s.change(WatchSettings.VOL_MEDIA, "16") == null && s.change(WatchSettings.VOL_MEDIA, "-1") == null);
         c = new JSONObject(s.change(WatchSettings.DOUBLE_PRESS, "3"));
         ok("double press: index attribute", c.optString("tag").equals("doublePress") && c.optString("attribute").equals("index") && c.optString("value").equals("3"));
