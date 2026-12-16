@@ -192,6 +192,8 @@ public final class FaceOptions {
         return false;
     }
     private static Element parseXml(String xml) throws Exception {
+        // The watch's files have no doctype; refuse one (entities), as Android's parser ignores disallow-doctype-decl.
+        if (xml.contains("<!DOCTYPE") || xml.contains("<!ENTITY")) throw new IllegalArgumentException("doctype");
         DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
         try { f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true); } catch (Exception ignored) {}
         f.setExpandEntityReferences(false);
