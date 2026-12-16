@@ -1581,9 +1581,7 @@ Samsung account app waiting about 25 s for the phone's answer to its sign-in req
 without a result. Its callback treats any result other than "1" (or none) as "not available" and
 reports that to the app that asked at once, so Watch Bridge now answers with result "0" and no
 account data (HOSTMANAGER.md section 4). Tried with 0.0.33: the watch logged "Request authcode is
-not available / result code : 0" 110 ms after the request, and Bixby showed its error at once. So 0.0.28 opens the call audio without voice
-recognition: communication mode (as a VoIP call) and the watch's Bluetooth call audio as the
-communication device, then the assistant. Not yet tried.
+not available / result code : 0" 110 ms after the request, and Bixby showed its error at once.
 
 **0.0.32 results.** The watch was still the active call-audio device from the test before, so
 Watch Bridge opened the call audio as soon as the watch's event came, 70 ms before the watch's
@@ -1601,3 +1599,22 @@ resetting the mode that Android kept putting back. 0.0.35 first asks only for th
 communication device and leaves the mode to the assistant (communication mode only if the call
 audio doesn't come up within 4 s), and gives up instead of fighting the assistant's mode or a
 mode Android puts back more than three times.
+
+**0.0.35 results, and the end of the test.** Two more problems, both outside Watch Bridge's
+control. First, Gemini (Google's app) refuses a voice request ("no Bluetooth headset is connected")
+unless the watch is already the phone's active call-audio device when the request arrives. The
+test phone gives up a watch's active role each time call audio ends, and the watch's own voice
+request makes it active again only about 30 ms before Gemini checks, too late. A first request,
+cancelled, and then a second one worked; the watch's agent waits about 5 s for Android's answer to
+each, so that costs 5 s. Second, while Gemini holds its own audio mode (7), Android's audio service
+routes call audio only for the app that set the mode: Watch Bridge's request for the watch as the
+communication device was accepted but changed nothing, Gemini listened on the phone's microphone,
+and stopped after about 8 s of silence. Taking the mode from Gemini (0.0.34) worked for 1.5 s,
+until Gemini took it back. (Watch Bridge also missed a recording that had begun before the watch's
+event arrived: a recording callback reports changes only.)
+
+The test was dropped after 0.0.35 as too unreliable: it depends on timing in Android's headset
+service, on the phone maker's active-device rules and on how the assistant app uses audio, none of
+which an app can control. The developer option, `AssistantBridge`, `AssistantCall` and
+`tizen/assistant-test` were removed; they remain in the git history (last in 399790f). The answer
+to the watch's Samsung sign-in request (above) stays.

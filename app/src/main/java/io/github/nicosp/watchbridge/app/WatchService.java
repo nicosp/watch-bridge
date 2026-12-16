@@ -146,7 +146,7 @@ public class WatchService extends Service {
     static volatile Runnable galleryUi;
     static volatile BiConsumer<Boolean, Boolean> galleryAnswerUi;
     static HmFraming.Reader hostManagerReader() { return sInstance != null ? sInstance.hmReader : null; }
-    private BroadcastReceiver aclReceiver, screenReceiver, vendorReceiver;
+    private BroadcastReceiver aclReceiver, screenReceiver;
     private final SapListener listener = new SapListener();
 
     @Override public void onCreate() {
@@ -586,11 +586,6 @@ public class WatchService extends Service {
             @Override public void onReceive(Context c, Intent i) { if (connectedAddr == null) kick("screen on", 0); }
         };
         registerReceiver(screenReceiver, new IntentFilter(Intent.ACTION_SCREEN_ON));
-        // The watch's vendor AT command over call audio (the assistant test, AssistantBridge).
-        vendorReceiver = new BroadcastReceiver() {
-            @Override public void onReceive(Context c, Intent i) { AssistantBridge.onVendorEvent(c, i); }
-        };
-        registerReceiver(vendorReceiver, AssistantBridge.vendorEventFilter());
         Diag.callAudio(this);                                              // asks Android for the hands-free profile early
         // Phone time zone / time / locale changed while connected: tell the watch, as Samsung's HostManager does.
         settingsReceiver = new BroadcastReceiver() {
@@ -870,8 +865,6 @@ public class WatchService extends Service {
         pushes.shutdown();
         try { if (aclReceiver != null) unregisterReceiver(aclReceiver); } catch (Exception ignored) {}
         try { if (screenReceiver != null) unregisterReceiver(screenReceiver); } catch (Exception ignored) {}
-        try { if (vendorReceiver != null) unregisterReceiver(vendorReceiver); } catch (Exception ignored) {}
-        AssistantBridge.stop(this, "service stopped");
         try { if (settingsReceiver != null) unregisterReceiver(settingsReceiver); } catch (Exception ignored) {}
         try { if (autoTimeObserver != null) getContentResolver().unregisterContentObserver(autoTimeObserver); } catch (Exception ignored) {}
         try { if (conn != null) conn.close(); } catch (Exception ignored) {}

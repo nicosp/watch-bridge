@@ -56,16 +56,6 @@ public class DeveloperActivity extends Activity {
         Ui.setting(this, testing, getString(R.string.dev_log_handled), getString(R.string.dev_log_handled_note),
             Compat.logHandled(this), false, on -> Compat.setLogHandled(this, on));
 
-        LinearLayout assist = Ui.section(this, root, getString(R.string.assist_title));
-        Ui.note(this, root, getString(R.string.assist_note));
-        Ui.setting(this, assist, getString(R.string.assist_from_watch), getString(R.string.assist_from_watch_note),
-            AssistantBridge.enabled(this), false, on -> AssistantBridge.setEnabled(this, on));
-        Ui.actionRow(this, assist, 0, getString(R.string.assist_start), getString(R.string.assist_start_note), v -> {
-            String err = AssistantBridge.start(this);
-            Ui.toast(this, err != null ? err : getString(R.string.assist_started));
-        });
-        Ui.actionRow(this, assist, 0, getString(R.string.assist_stop), null, v -> AssistantBridge.stop(this, "stop button"));
-
         LinearLayout compat = Ui.section(this, root, getString(R.string.dev_compat));
         Ui.note(this, root, getString(R.string.dev_compat_note));
         for (String[] o : Compat.OPTIONS) {                                 // tap: the next value

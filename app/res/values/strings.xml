@@ -435,17 +435,6 @@
     <string name="dev_title">Developer options</string>
     <string name="dev_connection_details">Connection details</string>
     <string name="dev_testing">Testing with a real watch</string>
-    <string name="assist_title">Voice assistant through the watch (test)</string>
-    <string name="assist_note">Speak to the phone\'s default voice assistant through the watch\'s microphone and hear its answer on the watch. Needs Bluetooth call audio on for the watch. The audio link closes after 30 seconds. Details: tizen/assistant-test/README.md.</string>
-    <string name="assist_from_watch">Let the watch start it</string>
-    <string name="assist_from_watch_note">The Assistant test app on the watch asks for it with a Bluetooth command. Off: Watch Bridge ignores the command.</string>
-    <string name="assist_start">Start now</string>
-    <string name="assist_start_note">Opens the call-audio link to the watch, then the assistant</string>
-    <string name="assist_stop">Stop</string>
-    <string name="assist_started">Opening the call-audio link to the watch…</string>
-    <string name="assist_no_headset">Android\'s call audio isn\'t ready yet. Try again in a moment.</string>
-    <string name="assist_no_call_audio">Bluetooth call audio isn\'t connected to the watch. Turn on Calls for the watch in the phone\'s Bluetooth settings.</string>
-    <string name="assist_refused">Android refused the watch\'s call audio. Check that Calls is on for the watch in the phone\'s Bluetooth settings, and that no call is in progress.</string>
     <string name="dev_record_frames">Record raw Bluetooth frames (includes message contents)</string>
     <string name="dev_delete_recordings">Delete recordings (%1$d, %2$s)</string>
     <string name="dev_delete_recordings_confirm">Delete the saved Bluetooth recordings from this phone? Any recording in progress is kept. Export diagnostics first if you need them.</string>
