@@ -244,6 +244,22 @@ Nothing is written to phone storage by this service (VERIFIED).
   in the XML but stripped from this build; on Samsung phones a watch connection to it cannot be served.
   The watch3 evidently works without it. **Recommendation: do not implement; do not advertise it** (or
   advertise and reject connections). Protocol: UNKNOWN (no code).
+* The watch side (checked 2026-12-15, by searching each firmware image for the profile name):
+  * Galaxy Watch3 R850XXU1DWK2 (Tizen 5.5): the name occurs nowhere. Its music app declares only
+    `/system/music` and `/system/musictransfer` — VERIFIED.
+  * Gear S3 R760XXU2FTD4 (Tizen 4.0): only as the name of a local database file
+    (`samsungmusic.db`); no program declares or opens the service — VERIFIED.
+  * Gear S R750XXU1ANJ4 (2014, Tizen 2.2): the media controller (`media-controller-service`,
+    w-music-player 0.1.57, decompiled) has two modes. Mode 1 is `/system/music`, channel 100,
+    "Media controller", the remote control we implement. Mode 0 is `/system/samsungmusic`,
+    channel 1000, "Music", and at start it clears a local copy of a music library (songs,
+    playlists and their tracks, artists, albums, folders, the now-playing list) in
+    `.w_media.db`. Its only caller always starts mode 1, so mode 0 never runs even there —
+    VERIFIED.
+  * Gear S2 R720XXU2AOJ3: not checked (its archive is password-protected).
+* INFERRED from the Gear S code: a planned feature for browsing the phone's music library on the
+  watch, dropped before 2014 and left only as declarations and dead code. Its messages are
+  unknown, because the code that would fill those tables never runs.
 
 ---------------------------------------------------------------------------------------------------
 ## Status
