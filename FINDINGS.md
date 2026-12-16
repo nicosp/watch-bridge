@@ -1580,6 +1580,7 @@ Samsung account app waiting about 25 s for the phone's answer to its sign-in req
 (`samsung_account_login`, tunnelled through the host manager); Samsung's phone app answers at once,
 without a result. Its callback treats any result other than "1" (or none) as "not available" and
 reports that to the app that asked at once, so Watch Bridge now answers with result "0" and no
-account data (HOSTMANAGER.md section 4). Not yet tried. So 0.0.28 opens the call audio without voice
+account data (HOSTMANAGER.md section 4). Tried with 0.0.33: the watch logged "Request authcode is
+not available / result code : 0" 110 ms after the request, and Bixby showed its error at once. So 0.0.28 opens the call audio without voice
 recognition: communication mode (as a VoIP call) and the watch's Bluetooth call audio as the
 communication device, then the assistant. Not yet tried.
