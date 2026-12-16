@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns="http://tizen.org/ns/packages" api-version="5.5" package="io.github.watchbridge.assistanttest" version="0.0.1">
+    <profile name="wearable"/>
+    <ui-application appid="io.github.watchbridge.assistanttest" exec="assistanttest" multiple="false" nodisplay="false" taskmanage="true" type="capp">
+        <label>Assistant test</label>
+        <icon>assistanttest.png</icon>
+    </ui-application>
+    <!-- No privileges: the hands-free agent's D-Bus policy checks none for SendAtCmd. -->
+</manifest>

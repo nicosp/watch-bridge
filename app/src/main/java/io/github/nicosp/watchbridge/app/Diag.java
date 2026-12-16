@@ -200,6 +200,8 @@ final class Diag {
             return a.getProfileConnectionState(BluetoothProfile.HEADSET) == BluetoothProfile.STATE_CONNECTED;
         } catch (SecurityException | IllegalArgumentException e) { return null; }
     }
+    /** Android's hands-free profile, or null until it has arrived (the first call asks for it). */
+    static BluetoothHeadset headset(Context c) { callAudio(c); return headset; }
     /** WatchService: the hands-free link to a remembered watch changed; goes to the log (DiagLog). */
     static void callAudioChanged(int state, int previous) {
         Log.i(TAG, "call audio (hands-free) to the watch: " + hfpState(previous) + " -> " + hfpState(state));

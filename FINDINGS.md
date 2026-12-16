@@ -1473,3 +1473,29 @@ for watches left behind (e.g. reset to older firmware) or other models. Risk is 
 update can need a PC flash, unlike anything else Watch Bridge does. Not recommended now; the first
 step if revisited is to read Samsung's update-server query for watches out of Samsung's updater and
 document it beside `/system/sfota`.
+
+## 77. The phone's voice assistant through the watch (2026-12-16)
+
+The watch's Bixby can't be pointed at the phone. Its phone service (`/system/BixbyVoiceSAPService2`)
+carries only settings, the watch id, onboarding and account tokens; speech recognition, requests
+and spoken answers run inside the watch's Bixby library against Samsung's servers. No audio goes
+to the phone.
+
+Bluetooth hands-free can do it instead. The Watch3's hands-free agent (`bluetooth-hf-agent`,
+D-Bus `org.bluez.hf_agent`, interface `org.tizen.HfApp`) offers `VoiceRecognition(i)`, which
+sends `AT+BVRA`, but its D-Bus policy requires `bluetooth.admin` for it; `SendAtCmd(s)` sends any
+AT command while the hands-free link is up and the policy checks no privilege. Nothing on the
+watch triggers voice recognition (only a Bluetooth unit test calls the API). From the debug shell
+(user `owner`, label `User::Shell`), `SendAtCmd("AT+BVRA=1")` went through on the real watch with
+call audio on: the phone's default assistant opened and answered a question, but it listened on
+the phone's microphone. The watch's log shows the phone answering `ERROR` and then
+`+CME ERROR: 0`, and no call-audio link. INFERRED: Android opened the assistant and waited for it
+to take the Bluetooth link, which it didn't.
+
+So Watch Bridge takes the link itself (Developer options, "Voice assistant through the watch
+(test)", `AssistantBridge`): `BluetoothHeadset.startVoiceRecognition(watch)` opens the call-audio
+link, the watch becomes the communication device, then the assistant opens; the link closes
+after 30 s. The watch asks with `AT+XEVENT=WATCHBRIDGE,ASSIST`, a vendor command Android hands
+to apps (category: Plantronics' company id); `tizen/assistant-test` has the shell command and a
+one-button watch app. Whether the assistant then listens and answers through the watch is not
+yet tried.
