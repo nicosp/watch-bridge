@@ -1591,3 +1591,13 @@ voice request. Android then refused to start the assistant: its headset service 
 while the audio mode is normal ("audio mode not idle"). 0.0.34 waits instead until something
 records with the voice-recognition source (the assistant listening; 4 s at most), and only then
 takes the call audio to the watch, the order that moved the assistant's microphone in 0.0.31.
+
+**0.0.34 results.** The order works: Android started the assistant for the watch's request, the
+assistant started listening in its own audio mode (7, assistant conversation), Watch Bridge then
+asked for the watch's call audio, and Android moved the assistant's microphone input to the watch.
+But Watch Bridge did so in communication mode, taking the audio mode from the assistant; when the
+assistant set its mode again 1.6 s later, Android ended the call audio, and Watch Bridge then kept
+resetting the mode that Android kept putting back. 0.0.35 first asks only for the watch as the
+communication device and leaves the mode to the assistant (communication mode only if the call
+audio doesn't come up within 4 s), and gives up instead of fighting the assistant's mode or a
+mode Android puts back more than three times.

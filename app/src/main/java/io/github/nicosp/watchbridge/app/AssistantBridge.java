@@ -75,7 +75,9 @@ final class AssistantBridge {
     private static AudioDeviceCallback deviceCallback;
     private static AudioManager.OnModeChangedListener modeListener;
     private static long lastModeLoss;
-    private static int reopened;
+    private static int reopened, modeResets;
+    /** AudioManager.MODE_ASSISTANT_CONVERSATION (a system API): the assistant's mode while it listens. */
+    private static final int MODE_ASSISTANT_CONVERSATION = 7;
     private static final int REOPEN_MAX = 3;
     /** How long to wait, after the watch's voice request, for the assistant to start listening. */
     private static final int LISTEN_WAIT_MS = 4000;
@@ -113,6 +115,7 @@ final class AssistantBridge {
         active = d;
         systemOpened = afterVoiceRequest;
         reopened = 0;
+        modeResets = 0;
         try {
             Log.i(TAG, "companion answer (+BSSF) to the watch: " + h.sendVendorSpecificResultCode(d, BluetoothHeadset.VENDOR_RESULT_CODE_COMMAND_ANDROID, BSSF_REPLY));
         } catch (SecurityException | IllegalArgumentException e) { Log.w(TAG, "companion answer: " + e); }
@@ -177,7 +180,7 @@ final class AssistantBridge {
         if (recordingCallback != null) { am.unregisterAudioRecordingCallback(recordingCallback); recordingCallback = null; }
         Log.i(TAG, why + ": taking the call audio to the watch");
         AudioDeviceInfo sco = watchSco(am, active);
-        if (sco != null) { openDirect(c, am, sco); return; }
+        if (sco != null) { openInAssistantMode(c, am, sco); return; }
         Log.i(TAG, "waiting for the watch to become the active call-audio device");
         deviceCallback = new AudioDeviceCallback() {
             @Override public void onAudioDevicesAdded(AudioDeviceInfo[] added) {
@@ -187,13 +190,33 @@ final class AssistantBridge {
                     if (s2 == null) return;
                     am.unregisterAudioDeviceCallback(this); deviceCallback = null;
                     MAIN.removeCallbacks(pendingWait); pendingWait = null;
-                    openDirect(c, am, s2);
+                    openInAssistantMode(c, am, s2);
                 }
             }
         };
         am.registerAudioDeviceCallback(deviceCallback, MAIN);
         pendingWait = () -> stop(c, "the watch didn't become the active call-audio device within " + VOICE_REQUEST_WAIT_MS + " ms");
         MAIN.postDelayed(pendingWait, VOICE_REQUEST_WAIT_MS);
+    }
+
+    /** While the assistant listens it holds the audio mode (7, assistant conversation, 0.0.34's
+     *  log); taking communication mode from it closed the call audio again 1.6 s later. So first
+     *  only ask for the watch as the communication device, leaving the mode to the assistant; if
+     *  the call audio doesn't come up that way, fall back to communication mode. */
+    private static void openInAssistantMode(Context c, AudioManager am, AudioDeviceInfo sco) {
+        viaCall = false;
+        Log.i(TAG, "audio mode " + am.getMode() + " (left as is); watch as communication device: " + am.setCommunicationDevice(sco));
+        pendingLaunch = () -> {
+            synchronized (AssistantBridge.class) {
+                if (active == null) return;
+                pendingLaunch = null;
+                AudioDeviceInfo s2 = watchSco(am, active);
+                if (s2 == null) { stopLocked(c, "the watch is no longer a call-audio device"); return; }
+                Log.i(TAG, "no call audio within " + LINK_WAIT_MS + " ms in the assistant's mode: communication mode");
+                openDirect(c, am, s2);
+            }
+        };
+        MAIN.postDelayed(pendingLaunch, LINK_WAIT_MS);
     }
 
     /** Opens the watch's call audio ourselves: communication mode, the watch as the communication device. */
@@ -208,6 +231,11 @@ final class AssistantBridge {
             modeListener = mode -> {
                 synchronized (AssistantBridge.class) {
                     if (active == null || viaCall || mode == AudioManager.MODE_IN_COMMUNICATION) return;
+                    if (mode == MODE_ASSISTANT_CONVERSATION || ++modeResets > REOPEN_MAX) {
+                        // The assistant's own mode, or Android keeps putting it back: don't fight it (0.0.34).
+                        stopLocked(c, "audio mode " + mode + " taken by another app");
+                        return;
+                    }
                     lastModeLoss = android.os.SystemClock.elapsedRealtime();
                     Log.i(TAG, "audio mode changed to " + mode + " (by the assistant?): back to communication");
                     am.setMode(AudioManager.MODE_IN_COMMUNICATION);
