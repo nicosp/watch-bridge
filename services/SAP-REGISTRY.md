@@ -34,7 +34,24 @@ the service connection, so for phone-side *providers* the **watch connects to us
 | /system/sfota | firmware update | provider | 125 | enable | high/high | 1 |
 | /system/filetransfer | SAFT (consumer+provider) | both | 100 (ctrl), 101 (data) | enable | low | 2 |
 | /system/webproxy | SAWebProxy | provider | 501, 502 | enable | low/low | 2.1 |
-| /system/skmsa, /system/sap-se, /system/BixbyVoiceSAPService, /settings/IMEService, /settings/TTSService, /sample/filetransfersender | misc | — | 991, 121, 301, 601, 601, 107 | — | — | — |
+| /settings/IMEService, /settings/TTSService | keyboard, text-to-speech settings (dead: see below) | consumer | 601 | enable | low/low | 1 |
+| /system/skmsa, /system/sap-se, /system/BixbyVoiceSAPService, /sample/filetransfersender | misc | — | 991, 121, 301, 107 | — | — | — |
+
+`/settings/IMEService` and `/settings/TTSService` are unused on both sides (checked 2026-12-16).
+The phone's agents (`hostmanager.setting.accessory`: one JSON message at a time through
+`SAMessage`, handed to the settings manager; ids 6001 and 6002) are never started or sent
+through by any code in the Watch3, Watch, Watch Active, Watch Active2 or Gear S plugins —
+VERIFIED. No watch firmware read has either profile name: Gear S R750XXU1ANJ4, Gear S2
+R720XXU2AOJ3, Gear S3 R760XXU2FTD4 (rootfs, user and system-data) and Watch3 R850XXU1DWK2 —
+VERIFIED. Do not implement or advertise them.
+
+The Gear S and Gear S2 carried keyboard and voice settings on the host manager instead (from
+their `w-manager-service` strings, not decompiled): `mgr_ime_list_req` and `mgr_tts_list_req`
+(lists of the watch's keyboards and text-to-speech engines), `mgr_ime_swift_files_req`
+(SwiftKey words, sent only when the phone's status has `support.ime.wordstransfer`, which
+Watch Bridge doesn't report), and `mgr_ime_lm_file_req` / `mgr_ime_json_file_req` (keyboard
+language files to the watch). None of these is in the Gear S3 or Watch3 firmware; from the
+Gear S3 on, only the text templates (`mgr_text_template_*`, the quick-reply texts) remain.
 
 Declared by other Samsung apps (not the plugin):
 
