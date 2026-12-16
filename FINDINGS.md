@@ -1584,3 +1584,10 @@ account data (HOSTMANAGER.md section 4). Tried with 0.0.33: the watch logged "Re
 not available / result code : 0" 110 ms after the request, and Bixby showed its error at once. So 0.0.28 opens the call audio without voice
 recognition: communication mode (as a VoIP call) and the watch's Bluetooth call audio as the
 communication device, then the assistant. Not yet tried.
+
+**0.0.32 results.** The watch was still the active call-audio device from the test before, so
+Watch Bridge opened the call audio as soon as the watch's event came, 70 ms before the watch's
+voice request. Android then refused to start the assistant: its headset service starts one only
+while the audio mode is normal ("audio mode not idle"). 0.0.34 waits instead until something
+records with the voice-recognition source (the assistant listening; 4 s at most), and only then
+takes the call audio to the watch, the order that moved the assistant's microphone in 0.0.31.

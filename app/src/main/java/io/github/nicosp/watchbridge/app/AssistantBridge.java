@@ -12,6 +12,9 @@ import android.content.IntentFilter;
 import android.media.AudioDeviceCallback;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
+import java.util.List;
+import android.media.MediaRecorder;
+import android.media.AudioRecordingConfiguration;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -74,6 +77,9 @@ final class AssistantBridge {
     private static long lastModeLoss;
     private static int reopened;
     private static final int REOPEN_MAX = 3;
+    /** How long to wait, after the watch's voice request, for the assistant to start listening. */
+    private static final int LISTEN_WAIT_MS = 4000;
+    private static AudioManager.AudioRecordingCallback recordingCallback;
     /** How long to wait for the watch's voice request to make it the active call-audio device. */
     private static final long VOICE_REQUEST_WAIT_MS = 10_000;
 
@@ -123,28 +129,29 @@ final class AssistantBridge {
         c.registerReceiver(audioReceiver, new IntentFilter(BluetoothHeadset.ACTION_AUDIO_STATE_CHANGED));
         pendingStop = () -> stop(c, "time limit");
         MAIN.postDelayed(pendingStop, STOP_AFTER_MS);
-        if (sco != null) { openDirect(c, am, sco); return null; }
         if (afterVoiceRequest) {
-            // The watch sends this before its AT+BVRA=1: the voice request makes the watch the
-            // active call-audio device a moment later. Open the call audio as soon as it is.
-            Log.i(TAG, "waiting for the watch's voice request to make it the active call-audio device");
-            deviceCallback = new AudioDeviceCallback() {
-                @Override public void onAudioDevicesAdded(AudioDeviceInfo[] added) {
+            // The watch sends this just before its AT+BVRA=1. Android starts the assistant for
+            // that only while the audio mode is normal ("audio mode not idle" otherwise, 0.0.32),
+            // so take the call audio only once the assistant is listening; Android then moves its
+            // microphone to the watch (0.0.31).
+            Log.i(TAG, "waiting for the assistant to start listening, for the watch's voice request");
+            recordingCallback = new AudioManager.AudioRecordingCallback() {
+                @Override public void onRecordingConfigChanged(List<AudioRecordingConfiguration> configs) {
                     synchronized (AssistantBridge.class) {
-                        if (active == null || deviceCallback != this) return;
-                        AudioDeviceInfo s2 = watchSco(am, active);
-                        if (s2 == null) return;
-                        am.unregisterAudioDeviceCallback(this); deviceCallback = null;
-                        MAIN.removeCallbacks(pendingWait); pendingWait = null;
-                        openDirect(c, am, s2);
+                        if (active == null || recordingCallback != this) return;
+                        for (AudioRecordingConfiguration r : configs)
+                            if (r.getClientAudioSource() == MediaRecorder.AudioSource.VOICE_RECOGNITION) {
+                                afterListening(c, am, "the assistant is listening"); return;
+                            }
                     }
                 }
             };
-            am.registerAudioDeviceCallback(deviceCallback, MAIN);
-            pendingWait = () -> stop(c, "the watch didn't become the active call-audio device within " + VOICE_REQUEST_WAIT_MS + " ms");
-            MAIN.postDelayed(pendingWait, VOICE_REQUEST_WAIT_MS);
+            am.registerAudioRecordingCallback(recordingCallback, MAIN);
+            pendingWait = () -> { synchronized (AssistantBridge.class) { afterListening(c, am, "no listening seen within " + LISTEN_WAIT_MS + " ms"); } };
+            MAIN.postDelayed(pendingWait, LISTEN_WAIT_MS);
             return null;
         }
+        if (sco != null) { openDirect(c, am, sco); return null; }
         // Android doesn't make a watch the active call-audio device by itself; Telecom does,
         // for a call routed to it (AssistantCall).
         Log.i(TAG, "the watch isn't the active call-audio device: placing our own call");
@@ -160,6 +167,33 @@ final class AssistantBridge {
         for (AudioDeviceInfo i : am.getAvailableCommunicationDevices())
             if (i.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO && d.getAddress().equalsIgnoreCase(i.getAddress())) return i;
         return null;
+    }
+
+    /** After the watch's voice request: the assistant is listening (or the wait ran out). Open
+     *  the watch's call audio, once the watch is the active call-audio device. */
+    private static void afterListening(Context c, AudioManager am, String why) {
+        if (active == null) return;
+        if (pendingWait != null) { MAIN.removeCallbacks(pendingWait); pendingWait = null; }
+        if (recordingCallback != null) { am.unregisterAudioRecordingCallback(recordingCallback); recordingCallback = null; }
+        Log.i(TAG, why + ": taking the call audio to the watch");
+        AudioDeviceInfo sco = watchSco(am, active);
+        if (sco != null) { openDirect(c, am, sco); return; }
+        Log.i(TAG, "waiting for the watch to become the active call-audio device");
+        deviceCallback = new AudioDeviceCallback() {
+            @Override public void onAudioDevicesAdded(AudioDeviceInfo[] added) {
+                synchronized (AssistantBridge.class) {
+                    if (active == null || deviceCallback != this) return;
+                    AudioDeviceInfo s2 = watchSco(am, active);
+                    if (s2 == null) return;
+                    am.unregisterAudioDeviceCallback(this); deviceCallback = null;
+                    MAIN.removeCallbacks(pendingWait); pendingWait = null;
+                    openDirect(c, am, s2);
+                }
+            }
+        };
+        am.registerAudioDeviceCallback(deviceCallback, MAIN);
+        pendingWait = () -> stop(c, "the watch didn't become the active call-audio device within " + VOICE_REQUEST_WAIT_MS + " ms");
+        MAIN.postDelayed(pendingWait, VOICE_REQUEST_WAIT_MS);
     }
 
     /** Opens the watch's call audio ourselves: communication mode, the watch as the communication device. */
@@ -213,6 +247,7 @@ final class AssistantBridge {
         if (pendingWait != null) { MAIN.removeCallbacks(pendingWait); pendingWait = null; }
         if (audioReceiver != null) { try { c.unregisterReceiver(audioReceiver); } catch (IllegalArgumentException ignored) {} audioReceiver = null; }
         AudioManager am0 = c.getSystemService(AudioManager.class);
+        if (am0 != null && recordingCallback != null) { am0.unregisterAudioRecordingCallback(recordingCallback); recordingCallback = null; }
         if (am0 != null && deviceCallback != null) { am0.unregisterAudioDeviceCallback(deviceCallback); deviceCallback = null; }
         if (am0 != null && modeListener != null) { am0.removeOnModeChangedListener(modeListener); modeListener = null; }
         if (active == null) return;
