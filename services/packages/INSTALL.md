@@ -57,9 +57,11 @@ Phone (host manager)                                          Watch
    itself) isn't ours.
 5. Samsung asks for the app order after every result.
 
-`mgr_wapps_uninstall_req` stays in `HostManagerSession.FORBIDDEN`: the only way it is sent is
-removing a watch face the user installed, from the Watch faces screen after a confirmation
-(`HostManagerSession.removeFace`, ../hostmanager/WATCHFACES.md). Apps are never uninstalled. Watch-initiated store
+`mgr_wapps_uninstall_req` stays in `HostManagerSession.FORBIDDEN`: it is sent only to remove a
+watch face or an app the user installed, after a confirmation on the phone (Watch faces screen:
+`HostManagerSession.removeFace`, ../hostmanager/WATCHFACES.md; Apps and tiles screen: `removeApp`,
+../hostmanager/HOSTMANAGER.md). Preinstalled ones, the face showing and the task manager are never
+uninstalled. Watch-initiated store
 requests `mgr_companion_apk_download_req` and `mgr_master_app_deeplink_req` are ignored.
 `mgr_install_host_app_req` is the Store's "Show on phone" (`CompanionAppManager.handleInstallHostAppRequest`):
 `GearApps://Watch` and other `GearApps://` links open Galaxy Store's watch section
