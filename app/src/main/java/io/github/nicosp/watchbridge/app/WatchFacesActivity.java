@@ -190,7 +190,9 @@ public final class WatchFacesActivity extends Activity {
 
     /** Samsung's built-in faces (ClockType pre-watchface) carry their options; the one showing can be customised. */
     private boolean customisable(WatchFaces.Face f) {
-        return live() != null && f.type != null && f.type.startsWith("pre-watchface") && f.packageName.equals(faces().current());
+        HostManagerSession hm = live();
+        if (hm == null || f.type == null || !f.type.startsWith("pre-watchface") || !f.packageName.equals(faces().current())) return false;
+        return !hm.faceFilesKnown() || hm.faceOptions(f.packageName) != null;   // some built-in faces have no options (Weather Center)
     }
 
     private void menu(View anchor, WatchFaces.Face f, boolean first, boolean last, boolean removable) {
