@@ -256,7 +256,9 @@ Nothing is written to phone storage by this service (VERIFIED).
     playlists and their tracks, artists, albums, folders, the now-playing list) in
     `.w_media.db`. Its only caller always starts mode 1, so mode 0 never runs even there —
     VERIFIED.
-  * Gear S2 R720XXU2AOJ3: not checked (its archive is password-protected).
+  * Gear S2 R720XXU2AOJ3 (2015, Tizen 2.3.1): the same two modes in `music-control-service`
+    (w-music-player 0.1.61, decompiled), and again the only caller starts mode 1. The library
+    tables are gone from this build; only the profile name and its channel are left — VERIFIED.
 * INFERRED from the Gear S code: a planned feature for browsing the phone's music library on the
   watch, dropped before 2014 and left only as declarations and dead code. Its messages are
   unknown, because the code that would fill those tables never runs.
