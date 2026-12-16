@@ -121,7 +121,7 @@ public class WatchSettingsTests extends Checks {
                 WatchSettings.DOUBLE_PRESS, WatchSettings.PRESS_AND_HOLD, WatchSettings.VOL_RINGTONE, WatchSettings.VOL_MEDIA, WatchSettings.VOL_NOTIFICATION,
                 WatchSettings.VOL_SYSTEM, WatchSettings.VOL_BIXBY, WatchSettings.NOTI_VIBRATION, WatchSettings.RING_VIBRATION, WatchSettings.LONG_VIBRATION,
                 WatchSettings.HOURLY_CHIME, WatchSettings.TICKING_SOUND, WatchSettings.SCREEN_LOCK_SOUND, WatchSettings.CHARGING_SOUND, WatchSettings.KEYPAD_TONE,
-                WatchSettings.VIBRATION_FEEDBACK, WatchSettings.CHARGING_INFO, WatchSettings.STATUS_ICONS, WatchSettings.ONGOING_ICON, WatchSettings.ONGOING_POSITION))
+                WatchSettings.VIBRATION_FEEDBACK, WatchSettings.CHARGING_INFO, WatchSettings.STATUS_ICONS, WatchSettings.ONGOING_ICON, WatchSettings.ONGOING_POSITION, WatchSettings.SHOW_LAST_APP))
             ok("the Watch3 lists " + id, s.has(id) && s.get(id) != null && !s.get(id).isEmpty());
         ok("Home key lists from the watch", s.items(WatchSettings.DOUBLE_PRESS).size() > 10 && s.items(WatchSettings.PRESS_AND_HOLD).size() == 2);
         JSONObject c = new JSONObject(s.change(WatchSettings.VOL_MEDIA, "9"));
@@ -162,6 +162,10 @@ public class WatchSettingsTests extends Checks {
         c = new JSONObject(s.change(WatchSettings.HOURLY_CHIME, "true"));
         ok("hourly chime goes under sound, as Samsung", c.optString("category").equals("sound") && c.optString("parenttag").equals("soundSetting"));
         ok("ongoing position 0-2", s.change(WatchSettings.ONGOING_POSITION, "2") != null && s.change(WatchSettings.ONGOING_POSITION, "3") == null);
+        JSONObject last = new JSONObject(s.change(WatchSettings.SHOW_LAST_APP, "1"));
+        ok("show last app: display/showLastApp under displaySetting, 0-2", last.optString("category").equals("display") && last.optString("tag").equals("showLastApp")
+            && last.optString("parenttag").equals("displaySetting") && !last.has("attribute") && last.optString("value").equals("1")
+            && s.change(WatchSettings.SHOW_LAST_APP, "3") == null && s.change(WatchSettings.SHOW_LAST_APP, "-1") == null);
 
         WatchSettings d = new WatchSettings();
         String xml = fixture("advancedfeatures");

@@ -277,6 +277,10 @@
     <string name="wset_keypad_tone">Dialling keypad tone</string>
     <string name="wset_vibration_feedback">Vibration feedback</string>
     <string name="wset_charging_info">Show charging information</string>
+    <string name="wset_show_last_app">Show last app</string>
+    <string name="wset_last_app_20s">Within 20 seconds</string>
+    <string name="wset_last_app_2m">Within 2 minutes</string>
+    <string name="wset_last_app_1h">Within 1 hour</string>
     <string name="wset_status_icons">Status icons</string>
     <string name="wset_status_icons_detail">Show the status icons on the watch face</string>
     <string name="wset_ongoing_icon">Ongoing activity icon</string>

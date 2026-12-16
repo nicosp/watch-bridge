@@ -81,6 +81,7 @@ Also these, each a tag Samsung's Watch3 settings screens send (`Pg:` =
 | Call and notification vibration pattern | sound / soundSetting / `ringtoneVibration`, `notificationVibration` (`index`) | index | `HMSettingRadioButtonListAdapter.java:270-290` |
 | Long vibration, hourly chime, ticking, screen lock, charging, keypad sounds, vibration feedback | sound / soundSetting / `longVibration`, `hourlyChime`, `tickingSound`, `screenLockSound`, `chargingSound`, `dialingKeypadTone`, `vibrationFeedback` | true/false | `HMSoundSettingV2Fragment.java:195`, `HMSystemSounds.java:176-206` (hourly chime goes under sound, though watchface lists it too) |
 | Charging information | display / displaySetting / `showChargingInfo` | true/false | `HMDisplaySettingFragment.java:242` |
+| Show last app | display / displaySetting / `showLastApp` (text) | 0 within 20 s, 1 within 2 min, 2 within 1 h: the watch's own three options (`WDS_TPLATFORM_SBODY_WITHIN_*` in its display settings); the XML carries the number only | `HMSettingRadioButtonListAdapter.java:318`, `HostManagerUtils.java:1880-1886` |
 | Status icons, ongoing activity icon and where it sits | watchface / watchface / `showStatus`, `ongoingIcon`, `ongoingPosition` | true/false; 0 bottom centre, 1 right, 2 left | `watchface/control/ui/UiControlWatchfacesSettings.java:173-185` |
 
 A volume change makes the watch play a sample tone until it is told to stop (seen on the Watch3 with
@@ -110,7 +111,7 @@ notification sound set some other way would show as Beep. The watch's tone-list 
 "is user" flag, but offers to add only ringtones ("Double tap to add ringtone from watch"). Picking either plays a
 sample; Samsung's list screens stop it when they close with `{category: "sound", action: "prelisten",
 value: "finish"}`, without tag or parenttag (`HMRingToneListFragment.onStop`, `HMRadioButtonListFragment.onStop`).
-Watch Bridge sends that 4 s after the pick. `showLastApp` (a number into a list the XML doesn't carry) is left out.
+Watch Bridge sends that 4 s after the pick.
 
 ### Notifications and power saving (their own host-manager messages)
 
@@ -186,6 +187,3 @@ Each side is changed only when it differs, so nothing echoes. Tried with a Galax
 (`setValueDndTurnOnNow`) and sent nothing back. A change made on the watch is covered by the tests
 but not yet tried on the watch.
 
-## Not done yet
-
-* The double-press "last app" list (`showLastApp`).

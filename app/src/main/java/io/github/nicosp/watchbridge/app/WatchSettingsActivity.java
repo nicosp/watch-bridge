@@ -210,6 +210,13 @@ public final class WatchSettingsActivity extends Activity {
             Ui.navRow(this, display, 0, getString(R.string.wset_brightness), getString(R.string.wset_brightness_value, s.get(WatchSettings.BRIGHTNESS)), v -> pickBrightness(s));
         toggle(display, s, WatchSettings.AUTO_LOW_BRIGHTNESS, R.string.wset_auto_low, R.string.wset_auto_low_detail);
         indexed(display, s, WatchSettings.SCREEN_TIMEOUT, R.string.wset_timeout, this::seconds);
+        if (s.has(WatchSettings.SHOW_LAST_APP)) {
+            String[] within = { getString(R.string.wset_last_app_20s), getString(R.string.wset_last_app_2m), getString(R.string.wset_last_app_1h) };
+            int at; try { at = Integer.parseInt(s.get(WatchSettings.SHOW_LAST_APP).trim()); } catch (Exception e) { at = -1; }
+            final int chosen = at;
+            Ui.navRow(this, display, 0, getString(R.string.wset_show_last_app), chosen >= 0 && chosen < within.length ? within[chosen] : null,
+                v -> choose(R.string.wset_show_last_app, within, chosen, i -> set(WatchSettings.SHOW_LAST_APP, String.valueOf(i))));
+        }
         toggle(display, s, WatchSettings.ALWAYS_ON, R.string.wset_always_on, R.string.wset_always_on_detail);
         toggle(display, s, WatchSettings.NOTI_INDICATOR, R.string.wset_noti_indicator, R.string.wset_noti_indicator_detail);
         toggle(display, s, WatchSettings.CHARGING_INFO, R.string.wset_charging_info, 0);

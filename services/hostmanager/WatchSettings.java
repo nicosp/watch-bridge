@@ -65,7 +65,7 @@ public final class WatchSettings {
         NOTI_VIBRATION = "noti_vibration", RING_VIBRATION = "ring_vibration", LONG_VIBRATION = "long_vibration", HOURLY_CHIME = "hourly_chime",
         TICKING_SOUND = "ticking_sound", SCREEN_LOCK_SOUND = "screen_lock_sound", CHARGING_SOUND = "charging_sound", KEYPAD_TONE = "keypad_tone",
         VIBRATION_FEEDBACK = "vibration_feedback", CHARGING_INFO = "charging_info", STATUS_ICONS = "status_icons", ONGOING_ICON = "ongoing_icon",
-        ONGOING_POSITION = "ongoing_position", RINGTONE = "ringtone", NOTI_SOUND = "noti_sound";
+        ONGOING_POSITION = "ongoing_position", SHOW_LAST_APP = "show_last_app", RINGTONE = "ringtone", NOTI_SOUND = "noti_sound";
     /**
      * The notification sounds by number: a fixed table in each watch's setting-service (_setCurrentNotiTone), which differs
      * between generations, so Samsung's plugins carry one list each (HostManagerUtils): the Gear S plugin's (Gear S2, S3,
@@ -135,6 +135,9 @@ public final class WatchSettings {
             bool(KEYPAD_TONE, "sound", "dialingKeypadTone", "soundSetting"),
             bool(VIBRATION_FEEDBACK, "sound", "vibrationFeedback", "soundSetting"),
             bool(CHARGING_INFO, "display", "showChargingInfo", "displaySetting"),
+            // How long the watch reopens the last app when the screen comes back on: 0 within 20 s, 1 within 2 min,
+            // 2 within 1 h (the watch's own three options; the number is the text of showLastApp, no list is sent).
+            new Def(SHOW_LAST_APP, "display", "showLastApp", "displaySetting", null, Kind.LEVEL, List.of(), 0, 2),
             bool(STATUS_ICONS, "watchface", "showStatus", "watchface"),
             bool(ONGOING_ICON, "watchface", "ongoingIcon", "watchface"),
             // Where the ongoing-activity icon sits: 0 bottom centre, 1 bottom right, 2 bottom left.
