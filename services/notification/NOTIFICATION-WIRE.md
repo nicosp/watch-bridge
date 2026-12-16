@@ -267,6 +267,11 @@ watch to drop its cached name and icon for that appId.
                                    "choices":["OK","Later"]}]},
  "action_item2":{"TITLE":"Mark as read","ID":1,"ICON_URI":""}}
 ```
+- A notification without actions has no ACTIONS attribute, as from Samsung's app. The watch's
+  notification panel (`wnotiboard-popup`) then logs `WNOTI_ERROR_OPERATION_FAILED, action_type: 0`
+  (from `wnoti_fetch_notification_activity` in `libwnoti-client2.so`, which finds no action list)
+  and "No wearable_activity available" each time it fills in a phone notification's details. It
+  goes on without actions; the error is harmless (checked 2026-12-16, Watch3 firmware).
 - IDs run 0..2 in order. At most 3 actions are sent, and duplicate titles are skipped (`NotificationUnitBuilder.java:496-525`).
   `ICON_URI` is always present (`isSupportActionImage()` returns true, `NotiUtil.java:38-40`). Icon bytes go in IMAGE_LIST.
 - `choices` (the canned replies) come **from the app's `RemoteInput.getChoices()`**.

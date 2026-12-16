@@ -154,7 +154,8 @@ final class AssistantBridge {
         if (pendingLaunch == null) return;                                   // already launched, or stopped
         MAIN.removeCallbacks(pendingLaunch); pendingLaunch = null;
         AudioManager am = c.getSystemService(AudioManager.class);
-        if (am != null) {
+        if (viaCall) Log.i(TAG, "call audio through our own call, routed by Telecom");
+        else if (am != null) {
             AudioDeviceInfo cd = am.getCommunicationDevice();
             Log.i(TAG, "communication device now: " + (cd == null ? "none" : cd.getType() + " " + cd.getAddress()) + ", mode " + am.getMode());
         }
