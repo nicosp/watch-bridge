@@ -1,9 +1,9 @@
 /*
  * Assistant test: asks Watch Bridge on the phone to start the phone's voice assistant through
  * the watch, with a vendor AT command sent through the watch's hands-free agent (see README.md).
- * AT+BVRA=1 makes Android open the listening assistant and make the watch its active call-audio
- * device, but the assistant listens on the phone's microphone; Android hands the AT+XEVENT that
- * follows to apps, and Watch Bridge then opens the call-audio link to the watch.
+ * Android hands AT+XEVENT to apps, and Watch Bridge then waits for the AT+BVRA=1 that follows: it
+ * makes Android open the listening assistant and make the watch its active call-audio device, and
+ * Watch Bridge then opens the call-audio link to the watch.
  *
  * Copyright Watch Bridge contributors. Same licence as the rest of the repository.
  */
@@ -62,11 +62,12 @@ static void send_at(appdata_s *ad, const char *cmd)
 
 static void start_clicked(void *data, Evas_Object *obj, void *event_info)
 {
-    /* The voice request first: Android opens the listening assistant and makes the watch its
-     * active call-audio device, which it never does for a watch by itself. Then Watch Bridge opens
-     * the call audio. */
-    send_at(data, "AT+BVRA=1");
+    /* Watch Bridge first, then the voice request: Android opens the listening assistant and makes
+     * the watch its active call-audio device, which it never does for a watch by itself, and Watch
+     * Bridge, waiting for that, opens the call audio at once. The other way round the XEVENT waits
+     * about 5 s for Android's answer to AT+BVRA, and the assistant listens on the phone meanwhile. */
     send_at(data, "AT+XEVENT=WATCHBRIDGE,ASSIST");
+    send_at(data, "AT+BVRA=1");
 }
 
 static void stop_clicked(void *data, Evas_Object *obj, void *event_info)
@@ -127,10 +128,18 @@ static bool app_create(void *data)
     return true;
 }
 
+/* Every launch, the first and each one while running, starts the assistant: so the watch's
+ * "double press Home key" setting, set to this app, starts it with one gesture. */
+static void app_control(app_control_h app_control, void *data)
+{
+    start_clicked(data, NULL, NULL);
+}
+
 int main(int argc, char *argv[])
 {
     appdata_s ad = {0};
     ui_app_lifecycle_callback_s cb = {0};
     cb.create = app_create;
+    cb.app_control = app_control;
     return ui_app_main(argc, argv, &cb, &ad);
 }

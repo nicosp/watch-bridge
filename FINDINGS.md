@@ -1552,6 +1552,21 @@ the active call-audio device itself (`setActiveDevice` from the Bluetooth proces
 watch stays active afterwards. Only the call audio isn't opened: Android waits for the assistant to
 ask for it, which Google's app doesn't, so it listens on the phone's microphone (the first test).
 So the watch app now sends `AT+BVRA=1` and then `AT+XEVENT=WATCHBRIDGE,ASSIST`, and for that Watch
-Bridge only opens the call audio (0.0.31). Not yet tried. So 0.0.28 opens the call audio without voice
+Bridge only opens the call audio (0.0.31).
+
+0.0.31 from the debug shell: Gemini opened listening, and when the call audio came up Android moved
+its running microphone input from the phone to the watch (the audio policy's `setInputDevice`, from
+the built-in microphone to the Bluetooth headset). Two timing problems: the watch's agent sends
+nothing more until Android answers `AT+BVRA` (about 5 s, Android's wait for the assistant), so the
+`XEVENT` came late; and when Gemini stopped listening it put the audio mode back to normal, after
+which Android closed the call audio, so its spoken answer would play on the phone. 0.0.32: the watch
+sends the `XEVENT` first and Watch Bridge waits (up to 10 s) for the watch to become the active
+call-audio device; it puts communication mode back when another app changes it, and reopens the
+call audio if it closed right after such a change. Not yet tried.
+
+The Bixby key is no trigger: when Bixby starts, the watch asks the phone for
+`/system/BixbyVoiceSAPService2` (a capability query Watch Bridge sees), but the phone can't make the
+watch send `AT+BVRA=1`. The test watch app starts the assistant on every launch instead, so it can
+be set as the watch's double press of the Home key. So 0.0.28 opens the call audio without voice
 recognition: communication mode (as a VoIP call) and the watch's Bluetooth call audio as the
 communication device, then the assistant. Not yet tried.

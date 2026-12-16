@@ -9,6 +9,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.media.AudioDeviceCallback;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import android.os.Handler;
@@ -67,7 +68,14 @@ final class AssistantBridge {
     private static Context app;
     private static int savedMode = AudioManager.MODE_NORMAL;
     private static BroadcastReceiver audioReceiver;
-    private static Runnable pendingLaunch, pendingStop;
+    private static Runnable pendingLaunch, pendingStop, pendingWait;
+    private static AudioDeviceCallback deviceCallback;
+    private static AudioManager.OnModeChangedListener modeListener;
+    private static long lastModeLoss;
+    private static int reopened;
+    private static final int REOPEN_MAX = 3;
+    /** How long to wait for the watch's voice request to make it the active call-audio device. */
+    private static final long VOICE_REQUEST_WAIT_MS = 10_000;
 
     private AssistantBridge() {}
 
@@ -78,10 +86,12 @@ final class AssistantBridge {
     static String start(Context ctx) { return start(ctx, false); }
 
     /**
-     * As start(ctx); afterVoiceRequest: the watch has just sent AT+BVRA=1, so Android has opened the
-     * listening assistant and made the watch the active call-audio device (it does both for a
-     * headset's voice request; apps can do neither: Google's app takes VOICE_COMMAND only from the
-     * system, and opens a search page for ASSIST). Then only the call audio is opened here.
+     * As start(ctx); afterVoiceRequest: from the watch, which sends AT+BVRA=1 right after this
+     * request. For a headset's voice request Android opens the listening assistant and makes the
+     * watch the active call-audio device; apps can do neither (Google's app takes VOICE_COMMAND
+     * only from the system, and opens a search page for ASSIST). So here only the call audio is
+     * opened, as soon as the watch is active: Android then moves the assistant's microphone input,
+     * already running on the phone's microphone, to the watch (0.0.31's log).
      */
     static synchronized String start(Context ctx, boolean afterVoiceRequest) {
         Context c = ctx.getApplicationContext();
@@ -91,29 +101,15 @@ final class AssistantBridge {
         if (d == null) return c.getString(R.string.assist_no_call_audio);
         stopLocked(c, "restart");
         AudioManager am = c.getSystemService(AudioManager.class);
-        AudioDeviceInfo sco = null;
-        if (am != null) for (AudioDeviceInfo i : am.getAvailableCommunicationDevices())
-            if (i.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO && d.getAddress().equalsIgnoreCase(i.getAddress())) sco = i;
+        if (am == null) return c.getString(R.string.assist_refused);
+        AudioDeviceInfo sco = watchSco(am, d);
         app = c;
         active = d;
-        systemOpened = afterVoiceRequest && sco != null;
-        if (afterVoiceRequest && sco == null) Log.w(TAG, "the watch's voice request didn't make it the active call-audio device");
+        systemOpened = afterVoiceRequest;
+        reopened = 0;
         try {
             Log.i(TAG, "companion answer (+BSSF) to the watch: " + h.sendVendorSpecificResultCode(d, BluetoothHeadset.VENDOR_RESULT_CODE_COMMAND_ANDROID, BSSF_REPLY));
         } catch (SecurityException | IllegalArgumentException e) { Log.w(TAG, "companion answer: " + e); }
-        if (sco == null) {
-            // Android doesn't make a watch the active call-audio device by itself; Telecom does,
-            // for a call routed to it (AssistantCall).
-            Log.i(TAG, "the watch isn't the active call-audio device: placing our own call");
-            viaCall = true;
-            if (!AssistantCall.place(c, d)) { active = null; viaCall = false; return c.getString(R.string.assist_refused); }
-        } else {
-            viaCall = false;
-            savedMode = am.getMode();
-            am.setMode(AudioManager.MODE_IN_COMMUNICATION);
-            Log.i(TAG, "audio mode " + am.getMode() + " (was " + savedMode + "); watch as communication device: " + am.setCommunicationDevice(sco));
-        }
-        pendingLaunch = () -> launch(c, "call audio didn't come up within " + (viaCall ? CALL_WAIT_MS : LINK_WAIT_MS) + " ms");
         audioReceiver = new BroadcastReceiver() {
             @Override public void onReceive(Context x, Intent i) {
                 BluetoothDevice dev = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice.class);
@@ -121,14 +117,88 @@ final class AssistantBridge {
                 int st = i.getIntExtra(BluetoothProfile.EXTRA_STATE, -1);
                 Log.i(TAG, "call audio to the watch: " + audioState(i.getIntExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, -1)) + " -> " + audioState(st));
                 if (st == BluetoothHeadset.STATE_AUDIO_CONNECTED) launch(c, "call audio is up");
-                else if (st == BluetoothHeadset.STATE_AUDIO_DISCONNECTED && pendingLaunch == null) stop(c, "call audio went down");
+                else if (st == BluetoothHeadset.STATE_AUDIO_DISCONNECTED && pendingLaunch == null) callAudioDown(c);
             }
         };
         c.registerReceiver(audioReceiver, new IntentFilter(BluetoothHeadset.ACTION_AUDIO_STATE_CHANGED));
-        MAIN.postDelayed(pendingLaunch, viaCall ? CALL_WAIT_MS : LINK_WAIT_MS);
         pendingStop = () -> stop(c, "time limit");
         MAIN.postDelayed(pendingStop, STOP_AFTER_MS);
+        if (sco != null) { openDirect(c, am, sco); return null; }
+        if (afterVoiceRequest) {
+            // The watch sends this before its AT+BVRA=1: the voice request makes the watch the
+            // active call-audio device a moment later. Open the call audio as soon as it is.
+            Log.i(TAG, "waiting for the watch's voice request to make it the active call-audio device");
+            deviceCallback = new AudioDeviceCallback() {
+                @Override public void onAudioDevicesAdded(AudioDeviceInfo[] added) {
+                    synchronized (AssistantBridge.class) {
+                        if (active == null || deviceCallback != this) return;
+                        AudioDeviceInfo s2 = watchSco(am, active);
+                        if (s2 == null) return;
+                        am.unregisterAudioDeviceCallback(this); deviceCallback = null;
+                        MAIN.removeCallbacks(pendingWait); pendingWait = null;
+                        openDirect(c, am, s2);
+                    }
+                }
+            };
+            am.registerAudioDeviceCallback(deviceCallback, MAIN);
+            pendingWait = () -> stop(c, "the watch didn't become the active call-audio device within " + VOICE_REQUEST_WAIT_MS + " ms");
+            MAIN.postDelayed(pendingWait, VOICE_REQUEST_WAIT_MS);
+            return null;
+        }
+        // Android doesn't make a watch the active call-audio device by itself; Telecom does,
+        // for a call routed to it (AssistantCall).
+        Log.i(TAG, "the watch isn't the active call-audio device: placing our own call");
+        viaCall = true;
+        if (!AssistantCall.place(c, d)) { stopLocked(c, "own call refused"); return c.getString(R.string.assist_refused); }
+        pendingLaunch = () -> launch(c, "call audio didn't come up within " + CALL_WAIT_MS + " ms");
+        MAIN.postDelayed(pendingLaunch, CALL_WAIT_MS);
         return null;
+    }
+
+    /** The watch's call audio as a communication device; null unless the watch is Android's active call-audio device. */
+    private static AudioDeviceInfo watchSco(AudioManager am, BluetoothDevice d) {
+        for (AudioDeviceInfo i : am.getAvailableCommunicationDevices())
+            if (i.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO && d.getAddress().equalsIgnoreCase(i.getAddress())) return i;
+        return null;
+    }
+
+    /** Opens the watch's call audio ourselves: communication mode, the watch as the communication device. */
+    private static void openDirect(Context c, AudioManager am, AudioDeviceInfo sco) {
+        viaCall = false;
+        savedMode = am.getMode();
+        am.setMode(AudioManager.MODE_IN_COMMUNICATION);
+        Log.i(TAG, "audio mode " + am.getMode() + " (was " + savedMode + "); watch as communication device: " + am.setCommunicationDevice(sco));
+        if (modeListener == null) {
+            // The assistant puts the audio mode back to normal when it stops listening, and Android
+            // then closes the call audio, so its spoken answer would play on the phone (0.0.31).
+            modeListener = mode -> {
+                synchronized (AssistantBridge.class) {
+                    if (active == null || viaCall || mode == AudioManager.MODE_IN_COMMUNICATION) return;
+                    lastModeLoss = android.os.SystemClock.elapsedRealtime();
+                    Log.i(TAG, "audio mode changed to " + mode + " (by the assistant?): back to communication");
+                    am.setMode(AudioManager.MODE_IN_COMMUNICATION);
+                }
+            };
+            am.addOnModeChangedListener(c.getMainExecutor(), modeListener);
+        }
+        pendingLaunch = () -> launch(c, "call audio didn't come up within " + LINK_WAIT_MS + " ms");
+        MAIN.postDelayed(pendingLaunch, LINK_WAIT_MS);
+    }
+
+    /** The call audio closed. Right after another app changed the audio mode: open it again (up to
+     *  REOPEN_MAX times); otherwise the watch hung up, or the link was lost: stop. */
+    private static synchronized void callAudioDown(Context c) {
+        AudioManager am = c.getSystemService(AudioManager.class);
+        AudioDeviceInfo sco = am == null || active == null ? null : watchSco(am, active);
+        boolean afterModeLoss = android.os.SystemClock.elapsedRealtime() - lastModeLoss < 2_000;
+        if (sco != null && afterModeLoss && !viaCall && reopened < REOPEN_MAX) {
+            reopened++;
+            Log.i(TAG, "call audio closed after an audio-mode change: opening it again");
+            am.setMode(AudioManager.MODE_IN_COMMUNICATION);
+            Log.i(TAG, "watch as communication device: " + am.setCommunicationDevice(sco));
+            return;
+        }
+        stopLocked(c, "call audio went down");
     }
 
     /** ctx may be null (from the call, which has no context of ours): the one start() kept. */
@@ -140,13 +210,18 @@ final class AssistantBridge {
     private static void stopLocked(Context c, String why) {
         if (pendingLaunch != null) { MAIN.removeCallbacks(pendingLaunch); pendingLaunch = null; }
         if (pendingStop != null) { MAIN.removeCallbacks(pendingStop); pendingStop = null; }
+        if (pendingWait != null) { MAIN.removeCallbacks(pendingWait); pendingWait = null; }
         if (audioReceiver != null) { try { c.unregisterReceiver(audioReceiver); } catch (IllegalArgumentException ignored) {} audioReceiver = null; }
+        AudioManager am0 = c.getSystemService(AudioManager.class);
+        if (am0 != null && deviceCallback != null) { am0.unregisterAudioDeviceCallback(deviceCallback); deviceCallback = null; }
+        if (am0 != null && modeListener != null) { am0.removeOnModeChangedListener(modeListener); modeListener = null; }
         if (active == null) return;
         Log.i(TAG, "stopping (" + why + ")");
         active = null;
         if (viaCall) { viaCall = false; AssistantCall.end(); return; }
         AudioManager am = c.getSystemService(AudioManager.class);
-        if (am != null) { am.clearCommunicationDevice(); am.setMode(savedMode); }
+        // MODE_NORMAL, not the mode found at start: that may be the assistant's, given up since.
+        if (am != null) { am.clearCommunicationDevice(); am.setMode(AudioManager.MODE_NORMAL); }
     }
 
     /** The call audio is up (or the wait ran out): open the assistant. */

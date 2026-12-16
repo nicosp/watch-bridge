@@ -45,13 +45,24 @@ call the watch didn't dial or answer, unless the phone answered Samsung's `AT+BS
 and Google's app takes `VOICE_COMMAND` only from the system. 0.0.29 sends the `+BSSF` answer
 before each start and opens the assistant with `ACTION_ASSIST` (FINDINGS.md §77).
 
-From 0.0.31 the watch app sends `AT+BVRA=1` first and then the `XEVENT`: the voice request makes
-Android open the listening assistant and make the watch its active call-audio device, which apps
-can't do; Watch Bridge then opens the call audio. To try it from the debug shell, send the two in
-that order:
+From 0.0.32 the watch app sends the `XEVENT` and then `AT+BVRA=1`. The voice request makes Android
+open the listening assistant and make the watch its active call-audio device, which apps can't do;
+Watch Bridge, waiting for that, then opens the call audio, and Android moves the assistant's
+microphone input to the watch. (The other way round, as in 0.0.31, the `XEVENT` waits about 5 s for
+Android's answer to the voice request, and the assistant listens on the phone meanwhile.) To try it
+from the debug shell, send the two in that order:
 
-    sdb shell 'dbus-send --system --print-reply --dest=org.bluez.hf_agent /org/bluez/handsfree_agent org.tizen.HfApp.SendAtCmd string:"AT+BVRA=1"'
     sdb shell 'dbus-send --system --print-reply --dest=org.bluez.hf_agent /org/bluez/handsfree_agent org.tizen.HfApp.SendAtCmd string:"AT+XEVENT=WATCHBRIDGE,ASSIST"'
+    sdb shell 'dbus-send --system --print-reply --dest=org.bluez.hf_agent /org/bluez/handsfree_agent org.tizen.HfApp.SendAtCmd string:"AT+BVRA=1"'
+
+The app starts the assistant each time it is launched, not only from its button. Set it as the
+watch's double press of the Home key (in the watch's settings, under Advanced)
+and a double press starts the phone's assistant through the watch.
+
+The Bixby key can't do this. When Bixby starts, the watch asks the phone for Samsung's Bixby service
+(`/system/BixbyVoiceSAPService2` in a capability query), so Watch Bridge sees it, but only the
+watch's own `AT+BVRA=1` makes Android open the listening assistant and make the watch its active
+call-audio device; the phone can't make the watch send it, and Bixby's screen takes the microphone.
 
 ## Test 1: from the phone, then from the debug shell
 
