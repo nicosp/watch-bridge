@@ -446,7 +446,7 @@
     <string name="assist_no_headset">Android\'s call audio isn\'t ready yet. Try again in a moment.</string>
     <string name="assist_no_call_audio">Bluetooth call audio isn\'t connected to the watch. Turn on Calls for the watch in the phone\'s Bluetooth settings.</string>
     <string name="assist_no_permission">Watch Bridge needs the Nearby devices permission for this.</string>
-    <string name="assist_refused">Android refused to start voice recognition with the watch.</string>
+    <string name="assist_refused">Android doesn\'t offer the watch\'s call audio. Check that Calls is on for the watch in the phone\'s Bluetooth settings.</string>
     <string name="dev_record_frames">Record raw Bluetooth frames (includes message contents)</string>
     <string name="dev_delete_recordings">Delete recordings (%1$d, %2$s)</string>
     <string name="dev_delete_recordings_confirm">Delete the saved Bluetooth recordings from this phone? Any recording in progress is kept. Export diagnostics first if you need them.</string>

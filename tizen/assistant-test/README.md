@@ -32,11 +32,12 @@ answered the watch `ERROR` (then `+CME ERROR: 0`), and no call-audio link was op
 opens the assistant when a headset asks and then waits for the assistant to take the Bluetooth
 link; this assistant didn't.
 
-So Watch Bridge takes the link itself (`app/.../AssistantBridge.java`, Developer options >
-"Voice assistant through the watch (test)"): it starts voice recognition towards the watch
-(`BluetoothHeadset.startVoiceRecognition`, which opens the call-audio link), makes the watch the
-phone's communication device once the link is up, opens the assistant, and closes the link after
-30 seconds. The watch asks for it with a vendor AT command, which Android hands to apps:
+Watch Bridge can't start voice recognition towards the watch either: the Watch3 doesn't list it
+among its hands-free features (`AT+BRSF=695`, bit 3 not set), so Android refuses with "voice
+recognition not supported on the device" (0.0.27). So Watch Bridge opens the call audio itself (`app/.../AssistantBridge.java`, Developer options > "Voice assistant through the watch (test)"):
+it puts the phone's audio in communication mode, as a VoIP call does, and makes the watch's
+Bluetooth call audio the communication device, which opens the link; then it opens the
+assistant, and undoes both after 30 seconds. The watch asks for it with a vendor AT command, which Android hands to apps:
 `AT+XEVENT=WATCHBRIDGE,ASSIST` (and `,STOP`).
 
 ## Test 1: from the phone, then from the debug shell

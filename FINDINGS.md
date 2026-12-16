@@ -1497,5 +1497,13 @@ So Watch Bridge takes the link itself (Developer options, "Voice assistant throu
 link, the watch becomes the communication device, then the assistant opens; the link closes
 after 30 s. The watch asks with `AT+XEVENT=WATCHBRIDGE,ASSIST`, a vendor command Android hands
 to apps (category: Plantronics' company id); `tizen/assistant-test` has the shell command and a
-one-button watch app. Whether the assistant then listens and answers through the watch is not
-yet tried.
+one-button watch app.
+
+First try (0.0.27): Android refused `startVoiceRecognition` with "voice recognition not supported
+on the device". The Watch3 doesn't list voice recognition among its hands-free features: it sends
+`AT+BRSF=695` (echo cancelling, three-way calling, caller id, remote volume, enhanced call status,
+codec negotiation, eSCO S4; bit 3, voice recognition activation, is not set), while the test phone
+lists it (`0xF6F`). That also explains the phone's `ERROR` to `AT+BVRA=1`.
+The feature list is fixed in the watch's firmware. So 0.0.28 opens the call audio without voice
+recognition: communication mode (as a VoIP call) and the watch's Bluetooth call audio as the
+communication device, then the assistant. Not yet tried.

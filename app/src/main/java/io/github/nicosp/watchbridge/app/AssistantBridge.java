@@ -23,10 +23,14 @@ import io.github.nicosp.watchbridge.R;
  *
  * The watch asking with AT+BVRA=1 is not enough: Android then opens the assistant and waits for
  * it to take the Bluetooth link, which the assistant doesn't, so the phone answers ERROR and the
- * assistant listens on the phone's microphone (tried 2026-12-16). Here Watch Bridge takes the
- * link itself: it starts voice recognition towards the watch (BluetoothHeadset.startVoiceRecognition
- * opens the call-audio link), makes the watch the phone's communication device once the link is
- * up, and then opens the assistant. It is all stopped after STOP_AFTER_MS, or by stop().
+ * assistant listens on the phone's microphone (tried 2026-12-16). Nor can Watch Bridge start
+ * voice recognition towards the watch: the Watch3 doesn't list it among its hands-free features
+ * (AT+BRSF=695, no bit 3), so Android refuses ("voice recognition not supported on the device").
+ * So Watch Bridge opens the call-audio link itself: it puts the phone's audio in communication
+ * mode (as a VoIP call does, so playback follows the call route) and makes the watch's Bluetooth
+ * call audio the communication device, which opens the link; once it is up it opens the
+ * assistant. Voice recognition is still asked for first, for watches that list it. It is all
+ * undone after STOP_AFTER_MS, or by stop().
  *
  * Trigger from the watch: a vendor AT command Android hands to apps, AT+XEVENT=WATCHBRIDGE,ASSIST
  * (or ,STOP), sent through the watch's hands-free agent by the watch app in tizen/assistant-test.
@@ -44,6 +48,8 @@ final class AssistantBridge {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private static BluetoothDevice active;
+    private static boolean voiceRecognition;          // startVoiceRecognition was accepted
+    private static int savedMode = AudioManager.MODE_NORMAL;
     private static BroadcastReceiver audioReceiver;
     private static Runnable pendingLaunch, pendingStop;
 
@@ -60,11 +66,22 @@ final class AssistantBridge {
         BluetoothDevice d = watch(c, h);
         if (d == null) return c.getString(R.string.assist_no_call_audio);
         stopLocked(c, "restart");
-        boolean ok;
-        try { ok = h.startVoiceRecognition(d); } catch (SecurityException e) { return c.getString(R.string.assist_no_permission); }
-        Log.i(TAG, "startVoiceRecognition to the watch: " + ok);
-        if (!ok) return c.getString(R.string.assist_refused);
+        try { voiceRecognition = h.startVoiceRecognition(d); } catch (SecurityException e) { return c.getString(R.string.assist_no_permission); }
+        Log.i(TAG, "startVoiceRecognition to the watch: " + voiceRecognition + (voiceRecognition ? "" : " (the watch may not list it: see the phone's log)"));
+        AudioManager am = c.getSystemService(AudioManager.class);
+        AudioDeviceInfo sco = null;
+        if (am != null) for (AudioDeviceInfo i : am.getAvailableCommunicationDevices())
+            if (i.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO && d.getAddress().equalsIgnoreCase(i.getAddress())) sco = i;
+        if (sco == null) {
+            Log.w(TAG, "Android doesn't offer the watch's call audio as a communication device");
+            if (!voiceRecognition) return c.getString(R.string.assist_refused);
+        }
         active = d;
+        if (am != null && sco != null) {
+            savedMode = am.getMode();
+            am.setMode(AudioManager.MODE_IN_COMMUNICATION);
+            Log.i(TAG, "audio mode: communication (was " + savedMode + "); watch as communication device: " + am.setCommunicationDevice(sco));
+        }
         pendingLaunch = () -> launch(c, "call audio didn't come up within " + LINK_WAIT_MS + " ms");
         audioReceiver = new BroadcastReceiver() {
             @Override public void onReceive(Context x, Intent i) {
@@ -90,24 +107,26 @@ final class AssistantBridge {
         if (pendingStop != null) { MAIN.removeCallbacks(pendingStop); pendingStop = null; }
         if (audioReceiver != null) { try { c.unregisterReceiver(audioReceiver); } catch (IllegalArgumentException ignored) {} audioReceiver = null; }
         if (active == null) return;
+        Log.i(TAG, "stopping (" + why + ")");
         BluetoothHeadset h = Diag.headset(c);
-        try { if (h != null) Log.i(TAG, "stopVoiceRecognition (" + why + "): " + h.stopVoiceRecognition(active)); }
-        catch (SecurityException e) { Log.w(TAG, "stopVoiceRecognition: " + e); }
+        if (voiceRecognition) {
+            try { if (h != null) Log.i(TAG, "stopVoiceRecognition: " + h.stopVoiceRecognition(active)); }
+            catch (SecurityException e) { Log.w(TAG, "stopVoiceRecognition: " + e); }
+        }
         AudioManager am = c.getSystemService(AudioManager.class);
-        if (am != null) am.clearCommunicationDevice();
+        if (am != null) { am.clearCommunicationDevice(); am.setMode(savedMode); }
+        voiceRecognition = false;
         active = null;
     }
 
-    /** The call audio is up (or the wait ran out): route to the watch, then open the assistant. */
+    /** The call audio is up (or the wait ran out): open the assistant. */
     private static synchronized void launch(Context c, String why) {
         if (pendingLaunch == null) return;                                   // already launched, or stopped
         MAIN.removeCallbacks(pendingLaunch); pendingLaunch = null;
         AudioManager am = c.getSystemService(AudioManager.class);
-        if (am != null && active != null) {
-            AudioDeviceInfo sco = null;
-            for (AudioDeviceInfo i : am.getAvailableCommunicationDevices())
-                if (i.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO && active.getAddress().equalsIgnoreCase(i.getAddress())) sco = i;
-            Log.i(TAG, "watch as communication device: " + (sco == null ? "not offered by Android" : am.setCommunicationDevice(sco)));
+        if (am != null) {
+            AudioDeviceInfo cd = am.getCommunicationDevice();
+            Log.i(TAG, "communication device now: " + (cd == null ? "none" : cd.getType() + " " + cd.getAddress()) + ", mode " + am.getMode());
         }
         Intent i = new Intent(Intent.ACTION_VOICE_COMMAND);
         Log.i(TAG, "opening the voice assistant (" + why + ")");
