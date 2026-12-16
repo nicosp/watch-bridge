@@ -1575,7 +1575,11 @@ service for a token and gets "Account is not signed in" (the watch's Samsung acc
 Samsung's phone app); the screen stays blank, then shows "Samsung account failed to sync. Please
 try again." with an OK button. Meanwhile it looks for the phone's Bixby service
 every 16 s, up to 20 times; Watch Bridge answers that it has none, which doesn't end the search (the
-watch also does this for about 90 s after each connect). Ending it sooner would mean answering as
-Samsung's account or Bixby service, so it is left as is. So 0.0.28 opens the call audio without voice
+watch also does this for about 90 s after each connect). The blank screen is the watch's
+Samsung account app waiting about 25 s for the phone's answer to its sign-in request
+(`samsung_account_login`, tunnelled through the host manager); Samsung's phone app answers at once,
+without a result. Its callback treats any result other than "1" (or none) as "not available" and
+reports that to the app that asked at once, so Watch Bridge now answers with result "0" and no
+account data (HOSTMANAGER.md section 4). Not yet tried. So 0.0.28 opens the call audio without voice
 recognition: communication mode (as a VoIP call) and the watch's Bluetooth call audio as the
 communication device, then the assistant. Not yet tried.

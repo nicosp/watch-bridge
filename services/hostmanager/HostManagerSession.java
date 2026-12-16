@@ -468,6 +468,16 @@ public final class HostManagerSession {
                     guard("samsung_connect_eula_state_res");
                     out.add(new Out(tunnel(o.optString("from", null), "{\"msgId\":\"samsung_connect_eula_state_res\",\"result\":0}"), false));
                 }
+                if (accountLoginRequest(data)) {
+                    // The watch's Samsung account app asks the phone to sign it in (Bixby's setup,
+                    // for one). Samsung's phone app answers at once without a result, and the watch
+                    // goes on and waits about 25 s for a sign-in that can't come here. Any result
+                    // but "1" makes it report "not available" to the app that asked at once
+                    // (SessionRequestAuthcode's callback). Nothing about any account is sent.
+                    guard("samsung_account_login");
+                    out.add(new Out(tunnel(o.optString("from", null),
+                        "{\"msgId\":\"samsung_account_login\",\"result\":\"0\",\"reason\":\"no Samsung account on this phone\"}"), false));
+                }
                 hideAppsReport(o);
                 settingsReport(o);
                 String inner = launchWatchfaceRequest(o);
@@ -1096,6 +1106,12 @@ public final class HostManagerSession {
         if (platformVersion == null) return false;
         try { return Integer.parseInt(platformVersion.split("\\.")[0].trim()) >= major; } catch (Exception e) { return false; }
     }
+    /** The tunnelled data is the watch's Samsung account app asking the phone to sign it in. */
+    static boolean accountLoginRequest(String data) {
+        try { return "samsung_account_login".equals(new JSONObject(data).optString("msgId")); }
+        catch (Exception e) { return false; }
+    }
+
     static String tunnel(String to, String inner) {
         try { JSONObject o = new JSONObject().put("msgId", "mgr_app_message_delivery_res"); if (to != null) o.put("to", to); o.put("data", inner); return o.toString(); }
         catch (Exception e) { throw new RuntimeException(e); }

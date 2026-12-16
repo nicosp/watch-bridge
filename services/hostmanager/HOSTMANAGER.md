@@ -515,7 +515,8 @@ The watch reaches its connected point at the host-status exchange (§3, U1); the
 | `mgr-stopalert-rsq` | reason, deviceid | (watch stops find-my-watch alert) | optional | `ControlMyDeviceJSONReceiver.java:82` |
 | `mgr_setting_apps_order_type_req` | isSortByRecentsEnabled | none | ack | `ControlMyDeviceJSONReceiver.java:95-96` |
 | `mgr_account_info_req` | deviceid | `mgr_account_info_res {result:"success"/"failure", errorcode, deviceid}` (`HostManager.java` decompile, case 5048). Answer `"failure"`, errorcode 1 (meaning **U4**) | SA, server | `SAJSONReceiver.java:72-75` |
-| `mgr_push_*_req`, `samsung_account_login`, `mgr_samsung_account_login_req` | tokens | none / Samsung server | ignore | `PushJSONReceiver`, `SAJSONReceiver.java:76-106` |
+| `mgr_app_message_delivery_req` with inner `samsung_account_login` (from the watch's Samsung account app, e.g. for Bixby's setup) | from, data | Samsung: `mgr_app_message_delivery_res {to:<from>, data:{msgId:samsung_account_login, dsc, check_mobile_account_exist}}` at once, no `result`, then a sign-in on the phone. Watch Bridge: the same tunnel with `{msgId:samsung_account_login, result:"0", reason}` only | should: without an answer the watch waits about 25 s; a result other than `"1"` (or empty) makes its account app report "not available" at once (`SessionRequestAuthcode` callback, Watch3 firmware) | `SADeviceSecurityCodeMaker.java:68-71`; `SAJSONReceiver.java:76-79` |
+| `mgr_push_*_req`, `mgr_samsung_account_login_req` | tokens | none / Samsung server | ignore | `PushJSONReceiver`, `SAJSONReceiver.java:76-106` |
 
 ---
 

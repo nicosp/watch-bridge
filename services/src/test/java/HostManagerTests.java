@@ -117,6 +117,12 @@ public class HostManagerTests extends Checks {
             && x.last().contains("mgr_launch_watchface_res") && x.last().contains("success") && !x.last().contains("\"to\""));
         w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_app_message_delivery_req\",\"from\":\"x\",\"data\":\"{\\\"msgId\\\":\\\"mgr_launch_watchface_s_req\\\"}\"}"));
         ok("Edit on phone (settings) -> mgr_launch_watchface_s_res", x.last().contains("mgr_launch_watchface_s_res"));
+        w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_app_message_delivery_req\",\"from\":\"com.samsung.tizen.samsung-account.ui\",\"data\":\"{\\\"msgId\\\" : \\\"samsung_account_login\\\"}\"}"));
+        ok("account sign-in request -> \"not available\" (result 0) to the sender, no account data",
+            x.last().contains("mgr_app_message_delivery_res") && x.last().contains("\"to\":\"com.samsung.tizen.samsung-account.ui\"")
+            && x.last().contains("samsung_account_login") && x.last().contains("result") && !x.last().contains("dsc") && !x.last().contains("userid"));
+        n = x.sent.size(); w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_app_message_delivery_req\",\"from\":\"x\",\"data\":\"{\\\"msgId\\\":\\\"samsung_account_login_info\\\"}\"}"));
+        ok("account login-info request: no answer", x.sent.size() == n);
         n = x.sent.size(); w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_app_message_delivery_req\",\"from\":\"x\",\"data\":\"{\\\"msgId\\\":\\\"mgr_hide_apps_res\\\"}\"}"));
         ok("other tunnelled messages: no answer", x.sent.size() == n);
         n = x.sent.size(); w.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_something_new\"}")); ok("unknown msgId ignored", x.sent.size() == n);
