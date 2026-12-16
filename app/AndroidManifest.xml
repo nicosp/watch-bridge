@@ -7,6 +7,8 @@
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="34"/>
 
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+    <!-- Voice assistant through the watch (test): the phone's audio in communication mode (AssistantBridge). -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <!-- reminders from the watch, kept in Tasks.org (asked for when the switch is turned on) -->

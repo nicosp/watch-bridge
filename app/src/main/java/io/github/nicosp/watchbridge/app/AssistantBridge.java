@@ -32,6 +32,14 @@ import io.github.nicosp.watchbridge.R;
  * and makes the watch's Bluetooth call audio the communication device, which opens the link;
  * once it is up it opens the assistant. It is all undone after STOP_AFTER_MS, or by stop().
  *
+ * Android opens the link with a "virtual voice call", and the watch closes call audio that a
+ * non-Samsung phone opens within 1.6 s of a call it didn't dial or answer ("Unexpected SCO is
+ * opened", tried with 0.0.28) unless the phone answered its AT+BSSF=8 at connect, which marks a
+ * Samsung phone ("companion device"); the flag is used for nothing else. Android answers ERROR,
+ * and apps may send only +ANDROID result codes, so the +BSSF answer goes as a second line inside
+ * one (BSSF_REPLY): the watch splits results on CR LF and handles each line alone. The flag is
+ * cleared at every hands-free connect, so it is sent before each start. See FINDINGS.md §77.
+ *
  * Trigger from the watch: a vendor AT command Android hands to apps, AT+XEVENT=WATCHBRIDGE,ASSIST
  * (or ,STOP), sent through the watch's hands-free agent by the watch app in tizen/assistant-test.
  */
@@ -46,6 +54,8 @@ final class AssistantBridge {
     /** How long to wait for the call-audio link before opening the assistant anyway. */
     private static final long LINK_WAIT_MS = 4_000;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    /** "+ANDROID: 0", then a line the watch reads as Samsung's +BSSF answer. */
+    static final String BSSF_REPLY = "0\r\n\r\n+BSSF:8";
 
     private static BluetoothDevice active;
     private static int savedMode = AudioManager.MODE_NORMAL;
@@ -74,6 +84,9 @@ final class AssistantBridge {
             return c.getString(R.string.assist_refused);
         }
         active = d;
+        try {
+            Log.i(TAG, "companion answer (+BSSF) to the watch: " + h.sendVendorSpecificResultCode(d, BluetoothHeadset.VENDOR_RESULT_CODE_COMMAND_ANDROID, BSSF_REPLY));
+        } catch (SecurityException | IllegalArgumentException e) { Log.w(TAG, "companion answer: " + e); }
         savedMode = am.getMode();
         am.setMode(AudioManager.MODE_IN_COMMUNICATION);
         Log.i(TAG, "audio mode: communication (was " + savedMode + "); watch as communication device: " + am.setCommunicationDevice(sco));
@@ -117,7 +130,10 @@ final class AssistantBridge {
             AudioDeviceInfo cd = am.getCommunicationDevice();
             Log.i(TAG, "communication device now: " + (cd == null ? "none" : cd.getType() + " " + cd.getAddress()) + ", mode " + am.getMode());
         }
-        Intent i = new Intent(Intent.ACTION_VOICE_COMMAND);
+        // Not ACTION_VOICE_COMMAND: Google's app takes that only from the system (0.0.28).
+        // ASSIST goes to the default assistant (on the test phone Google's assist gateway);
+        // VOICE_ASSIST there brings up a chooser, several apps take it.
+        Intent i = new Intent(Intent.ACTION_ASSIST);
         Log.i(TAG, "opening the voice assistant (" + why + ")");
         if (!ContextLauncher.openOther(c, i, 0x5A55, "the voice assistant")) {
             Log.w(TAG, "no voice assistant on this phone");

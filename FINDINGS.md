@@ -1508,6 +1508,25 @@ The feature list is fixed in the watch's firmware: the hands-free agent sets 695
 (adding HF indicators) for some adapters, and never bit 3. The Gear S3's last firmware
 (R760XXU2FTD4) has the same code and values; the Gear S2 sport (R720XXU2AOJ3) has no hands-free
 client at all (no `BRSF` or `BVRA` anywhere; it has no speaker); only the unsupported 2014 Gear S
-sends 191, with bit 3. So Watch Bridge doesn't ask for voice recognition. So 0.0.28 opens the call audio without voice
+sends 191, with bit 3. So Watch Bridge doesn't ask for voice recognition.
+
+Second try (0.0.28), from the phone's and the watch's logs:
+- `setCommunicationDevice(<watch's bt_sco>)` was accepted, and Android opened the call audio with a
+  "virtual voice call" (`startScoUsingVirtualVoiceCall`: call setup dialing, alerting, active).
+- The watch closed it 25 ms later (disconnect reason 19, remote user terminated). Its hands-free
+  agent (`__bt_hf_check_and_close_unexpected_sco_for_non_samsung_dev`) closes call audio opened
+  within 1.6 s of a call setup the watch didn't dial or answer ("Unexpected SCO is opened"),
+  unless the phone is a "companion device". That flag is set only when the phone answers the
+  watch's `AT+BSSF=8` (sent at each hands-free connect, where the flag is cleared) with
+  `+BSSF:<n>`; nothing else reads it. Android answers `ERROR`.
+- `setMode(MODE_IN_COMMUNICATION)` was refused: the app lacked `MODIFY_AUDIO_SETTINGS`.
+- Google's app refused `ACTION_VOICE_COMMAND` from a third-party app ("not authorized"); it takes
+  it only from the system. On the test phone `ACTION_ASSIST` resolves to Google's assist gateway,
+  and `VOICE_ASSIST` to a chooser.
+
+0.0.29: the permission, `ACTION_ASSIST`, and the `+BSSF` answer before each start. Android lets
+apps send only `+ANDROID` result codes (`sendVendorSpecificResultCode`), so the answer goes as a
+second line inside one, `+ANDROID: 0\r\n\r\n+BSSF:8`: the watch splits results on CR LF and
+handles each line alone (`hf_handle_rx_at_buff`). Not yet tried. So 0.0.28 opens the call audio without voice
 recognition: communication mode (as a VoIP call) and the watch's Bluetooth call audio as the
 communication device, then the assistant. Not yet tried.

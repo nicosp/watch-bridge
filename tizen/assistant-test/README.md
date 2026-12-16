@@ -40,6 +40,11 @@ Bluetooth call audio the communication device, which opens the link; then it ope
 assistant, and undoes both after 30 seconds. The watch asks for it with a vendor AT command, which Android hands to apps:
 `AT+XEVENT=WATCHBRIDGE,ASSIST` (and `,STOP`).
 
+Two more obstacles, found with 0.0.28: the watch closes call audio a non-Samsung phone opens for a
+call the watch didn't dial or answer, unless the phone answered Samsung's `AT+BSSF=8` at connect;
+and Google's app takes `VOICE_COMMAND` only from the system. 0.0.29 sends the `+BSSF` answer
+before each start and opens the assistant with `ACTION_ASSIST` (FINDINGS.md §77).
+
 ## Test 1: from the phone, then from the debug shell
 
 1. In Watch Bridge: Developer options > Voice assistant through the watch (test) > **Start
