@@ -53,11 +53,16 @@ final class AssistantBridge {
     static final long STOP_AFTER_MS = 30_000;
     /** How long to wait for the call-audio link before opening the assistant anyway. */
     private static final long LINK_WAIT_MS = 4_000;
+    /** The same through our own call, which Telecom routes to the watch first. */
+    private static final long CALL_WAIT_MS = 8_000;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     /** "+ANDROID: 0", then a line the watch reads as Samsung's +BSSF answer. */
     static final String BSSF_REPLY = "0\r\n\r\n+BSSF:8";
 
     private static BluetoothDevice active;
+    /** The call audio comes through our own call (AssistantCall): Telecom sets the audio mode. */
+    private static boolean viaCall;
+    private static Context app;
     private static int savedMode = AudioManager.MODE_NORMAL;
     private static BroadcastReceiver audioReceiver;
     private static Runnable pendingLaunch, pendingStop;
@@ -79,18 +84,24 @@ final class AssistantBridge {
         AudioDeviceInfo sco = null;
         if (am != null) for (AudioDeviceInfo i : am.getAvailableCommunicationDevices())
             if (i.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO && d.getAddress().equalsIgnoreCase(i.getAddress())) sco = i;
-        if (sco == null) {
-            Log.w(TAG, "Android doesn't offer the watch's call audio as a communication device");
-            return c.getString(R.string.assist_refused);
-        }
+        app = c;
         active = d;
         try {
             Log.i(TAG, "companion answer (+BSSF) to the watch: " + h.sendVendorSpecificResultCode(d, BluetoothHeadset.VENDOR_RESULT_CODE_COMMAND_ANDROID, BSSF_REPLY));
         } catch (SecurityException | IllegalArgumentException e) { Log.w(TAG, "companion answer: " + e); }
-        savedMode = am.getMode();
-        am.setMode(AudioManager.MODE_IN_COMMUNICATION);
-        Log.i(TAG, "audio mode: communication (was " + savedMode + "); watch as communication device: " + am.setCommunicationDevice(sco));
-        pendingLaunch = () -> launch(c, "call audio didn't come up within " + LINK_WAIT_MS + " ms");
+        if (sco == null) {
+            // Android doesn't make a watch the active call-audio device by itself; Telecom does,
+            // for a call routed to it (AssistantCall).
+            Log.i(TAG, "the watch isn't the active call-audio device: placing our own call");
+            viaCall = true;
+            if (!AssistantCall.place(c, d)) { active = null; viaCall = false; return c.getString(R.string.assist_refused); }
+        } else {
+            viaCall = false;
+            savedMode = am.getMode();
+            am.setMode(AudioManager.MODE_IN_COMMUNICATION);
+            Log.i(TAG, "audio mode " + am.getMode() + " (was " + savedMode + "); watch as communication device: " + am.setCommunicationDevice(sco));
+        }
+        pendingLaunch = () -> launch(c, "call audio didn't come up within " + (viaCall ? CALL_WAIT_MS : LINK_WAIT_MS) + " ms");
         audioReceiver = new BroadcastReceiver() {
             @Override public void onReceive(Context x, Intent i) {
                 BluetoothDevice dev = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice.class);
@@ -102,13 +113,17 @@ final class AssistantBridge {
             }
         };
         c.registerReceiver(audioReceiver, new IntentFilter(BluetoothHeadset.ACTION_AUDIO_STATE_CHANGED));
-        MAIN.postDelayed(pendingLaunch, LINK_WAIT_MS);
+        MAIN.postDelayed(pendingLaunch, viaCall ? CALL_WAIT_MS : LINK_WAIT_MS);
         pendingStop = () -> stop(c, "time limit");
         MAIN.postDelayed(pendingStop, STOP_AFTER_MS);
         return null;
     }
 
-    static synchronized void stop(Context ctx, String why) { stopLocked(ctx.getApplicationContext(), why); }
+    /** ctx may be null (from the call, which has no context of ours): the one start() kept. */
+    static synchronized void stop(Context ctx, String why) {
+        Context c = ctx != null ? ctx.getApplicationContext() : app;
+        if (c != null) stopLocked(c, why);
+    }
 
     private static void stopLocked(Context c, String why) {
         if (pendingLaunch != null) { MAIN.removeCallbacks(pendingLaunch); pendingLaunch = null; }
@@ -116,9 +131,10 @@ final class AssistantBridge {
         if (audioReceiver != null) { try { c.unregisterReceiver(audioReceiver); } catch (IllegalArgumentException ignored) {} audioReceiver = null; }
         if (active == null) return;
         Log.i(TAG, "stopping (" + why + ")");
+        active = null;
+        if (viaCall) { viaCall = false; AssistantCall.end(); return; }
         AudioManager am = c.getSystemService(AudioManager.class);
         if (am != null) { am.clearCommunicationDevice(); am.setMode(savedMode); }
-        active = null;
     }
 
     /** The call audio is up (or the wait ran out): open the assistant. */

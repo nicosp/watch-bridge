@@ -1527,6 +1527,18 @@ Second try (0.0.28), from the phone's and the watch's logs:
 0.0.29: the permission, `ACTION_ASSIST`, and the `+BSSF` answer before each start. Android lets
 apps send only `+ANDROID` result codes (`sendVendorSpecificResultCode`), so the answer goes as a
 second line inside one, `+ANDROID: 0\r\n\r\n+BSSF:8`: the watch splits results on CR LF and
-handles each line alone (`hf_handle_rx_at_buff`). Not yet tried. So 0.0.28 opens the call audio without voice
+handles each line alone (`hf_handle_rx_at_buff`).
+
+Testing 0.0.29 hit another obstacle: Android doesn't make a watch the active call-audio
+(hands-free) device by itself. On connect it logs "Do not set hfp active for watch device" (by its
+Bluetooth class, wearable wrist watch); when a call ends it takes the role away ("release wearable
+watch active role"); the 0.0.28 test's virtual call counted. Without the role AudioManager offers no
+call audio for the watch, and only privileged code can set it (`BluetoothAdapter.setActiveDevice`;
+the shell can't either). On the test phone, tapping the watch in the Bluetooth panel only offers to
+disconnect it. Telecom is privileged: for a call routed to a Bluetooth device it makes the device
+active and opens its call audio. So when the watch isn't active, Watch Bridge places a call of its
+own (self-managed, `MANAGE_OWN_CALLS`), asks Telecom to route it to the watch
+(`Connection.requestBluetoothAudio`), opens the assistant once call audio is up, and ends the call
+afterwards (0.0.30). Not yet tried. So 0.0.28 opens the call audio without voice
 recognition: communication mode (as a VoIP call) and the watch's Bluetooth call audio as the
 communication device, then the assistant. Not yet tried.

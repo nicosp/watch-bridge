@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <!-- Voice assistant through the watch (test): the phone's audio in communication mode (AssistantBridge). -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+    <!-- Voice assistant through the watch (test): a call of our own, so Telecom routes call audio to the watch (AssistantCall). -->
+    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS"/>
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <!-- reminders from the watch, kept in Tasks.org (asked for when the switch is turned on) -->
@@ -149,6 +151,12 @@
         <service android:name=".app.WatchService"
                  android:exported="false"
                  android:foregroundServiceType="connectedDevice|location"/>
+
+        <service android:name=".app.AssistantCall"
+                 android:exported="true"
+                 android:permission="android.permission.BIND_TELECOM_CONNECTION_SERVICE">
+            <intent-filter><action android:name="android.telecom.ConnectionService"/></intent-filter>
+        </service>
 
         <service android:name=".app.PhoneNotificationListener"
                  android:exported="true"
