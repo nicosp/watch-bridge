@@ -129,9 +129,31 @@ public class SapConnection {
     /** Use a socket the watch opened to our SAP_DATA_UUID listener (or connect it). */
     public void attach(BluetoothSocket s, boolean needsConnect) throws Exception {
         socket = s; weOpened = needsConnect;
-        if (needsConnect) socket.connect();
+        if (needsConnect) connectTimed(s);
         in = socket.getInputStream(); out = socket.getOutputStream();
         Log.i(T, "RFCOMM link up with " + watchAddr);
+    }
+
+    /** Longest wait for the phone's connect to the watch. A connect normally ends within a few
+     *  seconds, connected or failed; it took 2.5 s on the test phone. */
+    static final long CONNECT_TIMEOUT_MS = 30_000;
+    /**
+     * socket.connect(), given up after CONNECT_TIMEOUT_MS. Android's Bluetooth stack can leave it
+     * waiting for ever: after an app update, a connect made while the old process's link to the
+     * watch was still closing was refused inside the stack ("RFCOMM_CreateConnection already
+     * opened") and never reported, success or failure, so the app stayed disconnected until
+     * restarted. Closing the socket from another thread ends the wait with an IOException.
+     */
+    private void connectTimed(BluetoothSocket s) throws IOException {
+        AtomicBoolean timedOut = new AtomicBoolean();
+        ScheduledFuture<?> watchdog = timers.schedule(() -> {
+            timedOut.set(true);
+            Log.w(T, "connect to " + watchAddr + " still waiting after " + CONNECT_TIMEOUT_MS + " ms: giving up");
+            try { s.close(); } catch (IOException ignored) {}
+        }, CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+        try { s.connect(); }
+        catch (IOException e) { if (timedOut.get()) throw new IOException("connect timed out after " + CONNECT_TIMEOUT_MS + " ms", e); throw e; }
+        finally { watchdog.cancel(false); }
     }
 
     /** Run over arbitrary streams (tests / simulated watch over a local socket). */
