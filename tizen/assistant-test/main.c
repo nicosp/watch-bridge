@@ -1,8 +1,9 @@
 /*
  * Assistant test: asks Watch Bridge on the phone to start the phone's voice assistant through
  * the watch, with a vendor AT command sent through the watch's hands-free agent (see README.md).
- * Android hands AT+XEVENT to apps; Watch Bridge then opens the call-audio link to the watch and
- * the assistant. (AT+BVRA=1 alone opens the assistant on the phone's own microphone.)
+ * AT+BVRA=1 makes Android open the listening assistant and make the watch its active call-audio
+ * device, but the assistant listens on the phone's microphone; Android hands the AT+XEVENT that
+ * follows to apps, and Watch Bridge then opens the call-audio link to the watch.
  *
  * Copyright Watch Bridge contributors. Same licence as the rest of the repository.
  */
@@ -61,6 +62,10 @@ static void send_at(appdata_s *ad, const char *cmd)
 
 static void start_clicked(void *data, Evas_Object *obj, void *event_info)
 {
+    /* The voice request first: Android opens the listening assistant and makes the watch its
+     * active call-audio device, which it never does for a watch by itself. Then Watch Bridge opens
+     * the call audio. */
+    send_at(data, "AT+BVRA=1");
     send_at(data, "AT+XEVENT=WATCHBRIDGE,ASSIST");
 }
 

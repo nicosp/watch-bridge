@@ -1539,6 +1539,19 @@ disconnect it. Telecom is privileged: for a call routed to a Bluetooth device it
 active and opens its call audio. So when the watch isn't active, Watch Bridge places a call of its
 own (self-managed, `MANAGE_OWN_CALLS`), asks Telecom to route it to the watch
 (`Connection.requestBluetoothAudio`), opens the assistant once call audio is up, and ends the call
-afterwards (0.0.30). Not yet tried. So 0.0.28 opens the call audio without voice
+afterwards (0.0.30).
+
+0.0.30 on the test phone: Telecom routed the call to the watch and opened its call audio, and the
+watch kept it open (with the `+BSSF` answer) until hung up on the watch. But `ACTION_ASSIST` from an
+app opens the Google app's search page, and so does `VOICE_ASSIST` aimed at it; Samsung's
+`com.samsung.android.intent.action.AI_ASSIST`, which the Google app also takes, wants a deep link.
+
+The watch's own `AT+BVRA=1` does both missing parts: Android's hands-free service makes the watch
+the active call-audio device itself (`setActiveDevice` from the Bluetooth process) and starts
+`VOICE_COMMAND` as the system, which opens the listening assistant (Gemini on the test phone). The
+watch stays active afterwards. Only the call audio isn't opened: Android waits for the assistant to
+ask for it, which Google's app doesn't, so it listens on the phone's microphone (the first test).
+So the watch app now sends `AT+BVRA=1` and then `AT+XEVENT=WATCHBRIDGE,ASSIST`, and for that Watch
+Bridge only opens the call audio (0.0.31). Not yet tried. So 0.0.28 opens the call audio without voice
 recognition: communication mode (as a VoIP call) and the watch's Bluetooth call audio as the
 communication device, then the assistant. Not yet tried.

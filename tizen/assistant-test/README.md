@@ -45,6 +45,14 @@ call the watch didn't dial or answer, unless the phone answered Samsung's `AT+BS
 and Google's app takes `VOICE_COMMAND` only from the system. 0.0.29 sends the `+BSSF` answer
 before each start and opens the assistant with `ACTION_ASSIST` (FINDINGS.md §77).
 
+From 0.0.31 the watch app sends `AT+BVRA=1` first and then the `XEVENT`: the voice request makes
+Android open the listening assistant and make the watch its active call-audio device, which apps
+can't do; Watch Bridge then opens the call audio. To try it from the debug shell, send the two in
+that order:
+
+    sdb shell 'dbus-send --system --print-reply --dest=org.bluez.hf_agent /org/bluez/handsfree_agent org.tizen.HfApp.SendAtCmd string:"AT+BVRA=1"'
+    sdb shell 'dbus-send --system --print-reply --dest=org.bluez.hf_agent /org/bluez/handsfree_agent org.tizen.HfApp.SendAtCmd string:"AT+XEVENT=WATCHBRIDGE,ASSIST"'
+
 ## Test 1: from the phone, then from the debug shell
 
 1. In Watch Bridge: Developer options > Voice assistant through the watch (test) > **Start

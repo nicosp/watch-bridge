@@ -62,6 +62,8 @@ final class AssistantBridge {
     private static BluetoothDevice active;
     /** The call audio comes through our own call (AssistantCall): Telecom sets the audio mode. */
     private static boolean viaCall;
+    /** The system opened the assistant (the watch's AT+BVRA=1): don't open another. */
+    private static boolean systemOpened;
     private static Context app;
     private static int savedMode = AudioManager.MODE_NORMAL;
     private static BroadcastReceiver audioReceiver;
@@ -73,7 +75,15 @@ final class AssistantBridge {
     static void setEnabled(Context c, boolean on) { c.getSharedPreferences("compat", Context.MODE_PRIVATE).edit().putBoolean("assistant_test", on).apply(); }
 
     /** Starts the assistant through the watch. Returns null when started, else why not (shown to the user). */
-    static synchronized String start(Context ctx) {
+    static String start(Context ctx) { return start(ctx, false); }
+
+    /**
+     * As start(ctx); afterVoiceRequest: the watch has just sent AT+BVRA=1, so Android has opened the
+     * listening assistant and made the watch the active call-audio device (it does both for a
+     * headset's voice request; apps can do neither: Google's app takes VOICE_COMMAND only from the
+     * system, and opens a search page for ASSIST). Then only the call audio is opened here.
+     */
+    static synchronized String start(Context ctx, boolean afterVoiceRequest) {
         Context c = ctx.getApplicationContext();
         BluetoothHeadset h = Diag.headset(c);
         if (h == null) return c.getString(R.string.assist_no_headset);
@@ -86,6 +96,8 @@ final class AssistantBridge {
             if (i.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO && d.getAddress().equalsIgnoreCase(i.getAddress())) sco = i;
         app = c;
         active = d;
+        systemOpened = afterVoiceRequest && sco != null;
+        if (afterVoiceRequest && sco == null) Log.w(TAG, "the watch's voice request didn't make it the active call-audio device");
         try {
             Log.i(TAG, "companion answer (+BSSF) to the watch: " + h.sendVendorSpecificResultCode(d, BluetoothHeadset.VENDOR_RESULT_CODE_COMMAND_ANDROID, BSSF_REPLY));
         } catch (SecurityException | IllegalArgumentException e) { Log.w(TAG, "companion answer: " + e); }
@@ -146,6 +158,7 @@ final class AssistantBridge {
             AudioDeviceInfo cd = am.getCommunicationDevice();
             Log.i(TAG, "communication device now: " + (cd == null ? "none" : cd.getType() + " " + cd.getAddress()) + ", mode " + am.getMode());
         }
+        if (systemOpened) { Log.i(TAG, "the assistant was opened by Android, for the watch's voice request (" + why + ")"); return; }
         // Not ACTION_VOICE_COMMAND: Google's app takes that only from the system (0.0.28).
         // ASSIST goes to the default assistant (on the test phone Google's assist gateway);
         // VOICE_ASSIST there brings up a chooser, several apps take it.
@@ -187,7 +200,7 @@ final class AssistantBridge {
         Log.i(TAG, "watch asked: " + what + (enabled(c) ? "" : " (ignored: the test is off in developer options)"));
         if (!enabled(c)) return;
         if (what.equals("ASSIST")) {
-            String err = start(c);
+            String err = start(c, true);
             if (err != null) { Log.w(TAG, "not started: " + err); Notify.post(c, c.getString(R.string.assist_title), err); }
         } else if (what.equals("STOP")) stop(c, "the watch asked");
     }
