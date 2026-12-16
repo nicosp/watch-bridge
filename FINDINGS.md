@@ -1504,6 +1504,10 @@ on the device". The Watch3 doesn't list voice recognition among its hands-free f
 `AT+BRSF=695` (echo cancelling, three-way calling, caller id, remote volume, enhanced call status,
 codec negotiation, eSCO S4; bit 3, voice recognition activation, is not set), while the test phone
 lists it (`0xF6F`). That also explains the phone's `ERROR` to `AT+BVRA=1`.
-The feature list is fixed in the watch's firmware. So 0.0.28 opens the call audio without voice
+The feature list is fixed in the watch's firmware: the hands-free agent sets 695, or 951
+(adding HF indicators) for some adapters, and never bit 3. The Gear S3's last firmware
+(R760XXU2FTD4) has the same code and values; the Gear S2 sport (R720XXU2AOJ3) has no hands-free
+client at all (no `BRSF` or `BVRA` anywhere; it has no speaker); only the unsupported 2014 Gear S
+sends 191, with bit 3. So Watch Bridge doesn't ask for voice recognition. So 0.0.28 opens the call audio without voice
 recognition: communication mode (as a VoIP call) and the watch's Bluetooth call audio as the
 communication device, then the assistant. Not yet tried.

@@ -24,13 +24,13 @@ import io.github.nicosp.watchbridge.R;
  * The watch asking with AT+BVRA=1 is not enough: Android then opens the assistant and waits for
  * it to take the Bluetooth link, which the assistant doesn't, so the phone answers ERROR and the
  * assistant listens on the phone's microphone (tried 2026-12-16). Nor can Watch Bridge start
- * voice recognition towards the watch: the Watch3 doesn't list it among its hands-free features
- * (AT+BRSF=695, no bit 3), so Android refuses ("voice recognition not supported on the device").
- * So Watch Bridge opens the call-audio link itself: it puts the phone's audio in communication
- * mode (as a VoIP call does, so playback follows the call route) and makes the watch's Bluetooth
- * call audio the communication device, which opens the link; once it is up it opens the
- * assistant. Voice recognition is still asked for first, for watches that list it. It is all
- * undone after STOP_AFTER_MS, or by stop().
+ * voice recognition towards the watch: Android refuses it ("voice recognition not supported on
+ * the device") because the watch doesn't list it among its hands-free features. The Watch3 and
+ * Gear S3 send AT+BRSF=695 (951 with HF indicators), without bit 3; the Gear S2 has no hands-free
+ * client at all (FINDINGS.md §77). So Watch Bridge opens the call-audio link itself: it puts the
+ * phone's audio in communication mode (as a VoIP call does, so playback follows the call route)
+ * and makes the watch's Bluetooth call audio the communication device, which opens the link;
+ * once it is up it opens the assistant. It is all undone after STOP_AFTER_MS, or by stop().
  *
  * Trigger from the watch: a vendor AT command Android hands to apps, AT+XEVENT=WATCHBRIDGE,ASSIST
  * (or ,STOP), sent through the watch's hands-free agent by the watch app in tizen/assistant-test.
@@ -48,7 +48,6 @@ final class AssistantBridge {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private static BluetoothDevice active;
-    private static boolean voiceRecognition;          // startVoiceRecognition was accepted
     private static int savedMode = AudioManager.MODE_NORMAL;
     private static BroadcastReceiver audioReceiver;
     private static Runnable pendingLaunch, pendingStop;
@@ -66,22 +65,18 @@ final class AssistantBridge {
         BluetoothDevice d = watch(c, h);
         if (d == null) return c.getString(R.string.assist_no_call_audio);
         stopLocked(c, "restart");
-        try { voiceRecognition = h.startVoiceRecognition(d); } catch (SecurityException e) { return c.getString(R.string.assist_no_permission); }
-        Log.i(TAG, "startVoiceRecognition to the watch: " + voiceRecognition + (voiceRecognition ? "" : " (the watch may not list it: see the phone's log)"));
         AudioManager am = c.getSystemService(AudioManager.class);
         AudioDeviceInfo sco = null;
         if (am != null) for (AudioDeviceInfo i : am.getAvailableCommunicationDevices())
             if (i.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO && d.getAddress().equalsIgnoreCase(i.getAddress())) sco = i;
         if (sco == null) {
             Log.w(TAG, "Android doesn't offer the watch's call audio as a communication device");
-            if (!voiceRecognition) return c.getString(R.string.assist_refused);
+            return c.getString(R.string.assist_refused);
         }
         active = d;
-        if (am != null && sco != null) {
-            savedMode = am.getMode();
-            am.setMode(AudioManager.MODE_IN_COMMUNICATION);
-            Log.i(TAG, "audio mode: communication (was " + savedMode + "); watch as communication device: " + am.setCommunicationDevice(sco));
-        }
+        savedMode = am.getMode();
+        am.setMode(AudioManager.MODE_IN_COMMUNICATION);
+        Log.i(TAG, "audio mode: communication (was " + savedMode + "); watch as communication device: " + am.setCommunicationDevice(sco));
         pendingLaunch = () -> launch(c, "call audio didn't come up within " + LINK_WAIT_MS + " ms");
         audioReceiver = new BroadcastReceiver() {
             @Override public void onReceive(Context x, Intent i) {
@@ -108,14 +103,8 @@ final class AssistantBridge {
         if (audioReceiver != null) { try { c.unregisterReceiver(audioReceiver); } catch (IllegalArgumentException ignored) {} audioReceiver = null; }
         if (active == null) return;
         Log.i(TAG, "stopping (" + why + ")");
-        BluetoothHeadset h = Diag.headset(c);
-        if (voiceRecognition) {
-            try { if (h != null) Log.i(TAG, "stopVoiceRecognition: " + h.stopVoiceRecognition(active)); }
-            catch (SecurityException e) { Log.w(TAG, "stopVoiceRecognition: " + e); }
-        }
         AudioManager am = c.getSystemService(AudioManager.class);
         if (am != null) { am.clearCommunicationDevice(); am.setMode(savedMode); }
-        voiceRecognition = false;
         active = null;
     }
 
