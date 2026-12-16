@@ -241,6 +241,7 @@ public final class HostManagerSession {
             }
             case "mgr_apps_info_res":
                 if (faces.setList(o.optString("clocklist", null)) > 0) facesChanged();
+                if (keepFaceFiles(o)) facesChanged();
                 apps.setNames(o.optString("wapplist", null), o.optString("widgetlist", null)); appsChanged();
                 // The icons come in one large message that holds up the link for about a minute on a
                 // Watch3: after connecting, an app-list refresh skips it when every app's icon is known.
@@ -363,6 +364,7 @@ public final class HostManagerSession {
             case "mgr_clocks_list_req":                                  // the watch's faces changed: it sends the new list (and icons)
                 faces.setList(o.optString("clocklist", null));
                 faces.addIcons(strings(o.optJSONArray("imagenamearray")), strings(o.optJSONArray("imagedataarray")));
+                keepFaceFiles(o);
                 out.add(msg(false, "mgr_clocks_list_res", "result", "success", "reason", 0));
                 facesChanged(); break;
             case "mgr_clockslist_res":
@@ -409,6 +411,23 @@ public final class HostManagerSession {
                 if (want != null && l != null) l.accept(true, apps.tilesAre(want));
                 break;
             }
+            case "mgr_watchface_modify_res": {                           // sent for any modify with a package: not a success flag
+                String pkg = o.optString("result", "");
+                Consumer<String> l = faceModified; if (l != null && !pkg.isEmpty()) l.accept(pkg);
+                break;
+            }
+            case "mgr_watchface_modify_req": {                           // the face was changed on the watch: keep its choices
+                String pkg = o.optString("PackageName", ""), data = o.optString("data", "");
+                if (!pkg.isEmpty() && !data.isEmpty()) { synchronized (this) { faceResults.put(pkg, data); } }
+                faceIcon(pkg, o.optString("imagedata", ""));
+                facesChanged();
+                // as Samsung (ClockDataJsonMessenger.handleWatchFaceModifyReq): result = the package, reason "1", secure
+                out.add(msg(true, "mgr_watchface_modify_res", "result", pkg, "reason", "1"));
+                break;
+            }
+            case "mgr_watchface_icon_update_req":                        // a new thumbnail for a face (no answer: as Samsung)
+                if (faceIcon(o.optString("PackageName", ""), o.optString("imagedata", ""))) facesChanged();
+                break;
             case "mgr_clock_set_idle_res": faces.setCurrent(o.optString("pkgName", null)); facesChanged(); break;
             case "mgr_clock_set_widget_req":                             // the user picked a face on the watch (no reply: as Samsung)
                 faces.setCurrent(o.optString("pkgName", null)); facesChanged(); break;
@@ -480,6 +499,7 @@ public final class HostManagerSession {
                 }
                 hideAppsReport(o);
                 settingsReport(o);
+                facePreviewReport(o);
                 String inner = launchWatchfaceRequest(o);
                 if (inner != null) {                                     // Samsung: open the watch faces tab, then answer success
                     guard(inner.replace("_req", "_res"));                // (ClockDataJsonMessenger.launchWatchFaceTab)
@@ -864,6 +884,89 @@ public final class HostManagerSession {
         pendingInstalls.add(reqId);
         return List.of(msg(false, "mgr_wapps_install_req", "packageName", "null", "appData", "null", "from_where", from, "filePath", phonePath, "reqID", reqId));
     }
+    // ------------------------------------------------------------ customising a built-in face (WATCHFACES.md)
+
+    /** &lt;pkg&gt;_settings.xml and &lt;pkg&gt;_result.xml of the built-in faces, by package, from mgr_apps_info_res. */
+    private final Map<String, String> faceSettings = new HashMap<>(), faceResults = new HashMap<>();
+    /** Runs (router thread) when the watch answers a modifyFace (mgr_watchface_modify_res): the package. */
+    public volatile Consumer<String> faceModified;
+    /** Runs (router thread) with the watch's picture of a face with unsaved choices (facePreview): package, JPEG bytes. */
+    public volatile BiConsumer<String, byte[]> facePreviewed;
+
+    /** Keeps the face files of a mgr_apps_info_res or mgr_clocks_list_req (whose name key is spelled settinganmearray). */
+    private synchronized boolean keepFaceFiles(JSONObject o) {
+        JSONArray sn = o.optJSONArray("settingnamearray"); if (sn == null) sn = o.optJSONArray("settinganmearray");
+        int n = keep(faceSettings, strings(sn), strings(o.optJSONArray("settingdataarray")), "_settings.xml")
+            + keep(faceResults, strings(o.optJSONArray("resultnamearray")), strings(o.optJSONArray("resultdataarray")), "_result.xml");
+        return n > 0;
+    }
+    private static int keep(Map<String, String> into, List<String> names, List<String> data, String suffix) {
+        int n = 0;
+        for (int i = 0; i < Math.min(names.size(), data.size()); i++) {
+            String name = names.get(i), xml = data.get(i);
+            if (!name.endsWith(suffix) || xml.isEmpty()) continue;
+            into.put(name.substring(0, name.length() - suffix.length()), xml); n++;
+        }
+        return n;
+    }
+    private boolean faceIcon(String pkg, String base64) {
+        if (pkg.isEmpty() || base64.isEmpty()) return false;
+        for (WatchFaces.Face f : faces.list())
+            if (f.packageName.equals(pkg) && f.imageFile != null) return faces.addIcons(List.of(f.imageFile), List.of(base64)) > 0;
+        return false;
+    }
+    /** Whether the watch sent the option files of its faces (they come with the app list: refreshApps asks for it). */
+    public synchronized boolean faceFilesKnown() { return !faceSettings.isEmpty(); }
+    /**
+     * The options of a built-in face (ClockType pre-watchface), or null when the face isn't one, isn't
+     * listed, or the watch hasn't sent its files. Samsung customises only the face showing; so does the app.
+     */
+    public synchronized FaceOptions faceOptions(String pkg) {
+        WatchFaces.Face face = null;
+        for (WatchFaces.Face f : faces.list()) if (f.packageName.equals(pkg)) face = f;
+        if (face == null || face.type == null || !face.type.startsWith("pre-watchface")) return null;
+        return FaceOptions.parse(pkg, faceSettings.get(pkg), faceResults.get(pkg));
+    }
+    /**
+     * Asks the watch for a picture of the face with these choices, unsaved (mgr_watchface_screenshot_req,
+     * tunnelled to its watch-face service); the answer comes to facePreviewed. resultXml: FaceOptions.changed.
+     */
+    public synchronized List<Out> facePreview(String pkg, String resultXml) {
+        FaceOptions f = faceOptions(pkg);
+        if (!isUp() || f == null || FaceOptions.parse(pkg, faceSettings.get(pkg), resultXml) == null) return new ArrayList<>();
+        guard("mgr_host_message_delivery_req");
+        try {
+            JSONObject inner = new JSONObject().put("msgId", "mgr_watchface_screenshot_req").put("deviceid", watchMac)
+                .put("PackageName", pkg).put("data", resultXml).put("label", f.displayName == null ? pkg : f.displayName);
+            return List.of(new Out(new JSONObject().put("msgId", "mgr_host_message_delivery_req").put("data", inner.toString()).toString(), false));
+        } catch (Exception e) { throw new RuntimeException(e); }
+    }
+    private void facePreviewReport(JSONObject o) {
+        try {
+            JSONObject in = new JSONObject(o.optString("data", "{}"));
+            if (!"mgr_watchface_screenshot_res".equals(in.optString("msgId"))) return;
+            String pkg = in.optString("PackageName", ""), img = in.optString("imagedata", "");
+            BiConsumer<String, byte[]> l = facePreviewed;
+            if (l != null && !pkg.isEmpty() && !img.isEmpty()) l.accept(pkg, java.util.Base64.getMimeDecoder().decode(img));
+        } catch (Exception ignored) {}
+    }
+    /**
+     * Saves new choices for a built-in face (mgr_watchface_modify_req, as Samsung's Save): the whole
+     * result file, the face's name and a PNG for its thumbnail, which the watch needs before it applies
+     * anything. Only for a face faceOptions offers, with a result file that parses against its settings
+     * (the watch stores it as it is, and uses the package name in its file paths). Then asks for the app
+     * list again, whose result files show what the watch kept.
+     */
+    public synchronized List<Out> modifyFace(String pkg, String resultXml, byte[] png) {
+        FaceOptions f = faceOptions(pkg);
+        if (!isUp() || f == null || png == null || png.length == 0 || FaceOptions.parse(pkg, faceSettings.get(pkg), resultXml) == null) return new ArrayList<>();
+        faceResults.put(pkg, resultXml);
+        List<Out> out = new ArrayList<>(List.of(msg(false, "mgr_watchface_modify_req", "PackageName", pkg, "data", resultXml,
+            "label", f.displayName == null ? pkg : f.displayName, "imagedata", java.util.Base64.getEncoder().encodeToString(png))));
+        out.addAll(refreshApps());
+        return out;
+    }
+
     /** Asks for the faces, their order and the icons (WatchFaceModelHost: mgr_clockslist_req; icons: sync "all", as Samsung). */
     public synchronized List<Out> refreshFaces() {
         if (!isUp()) return new ArrayList<>();

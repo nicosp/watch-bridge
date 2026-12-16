@@ -33,7 +33,7 @@ import java.util.List;
  * the last list the watch sent (FaceCache), read-only.
  */
 public final class WatchFacesActivity extends Activity {
-    private static final int ACT_UP = 1, ACT_DOWN = 2, ACT_REMOVE = 3, ACT_SHOW = 4;
+    private static final int ACT_UP = 1, ACT_DOWN = 2, ACT_REMOVE = 3, ACT_SHOW = 4, ACT_CUSTOMISE = 5;
     private LinearLayout list;
     private TextView status;
     private String pending;                                            // the face being shown or removed
@@ -174,11 +174,13 @@ public final class WatchFacesActivity extends Activity {
                     if (!first) info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.face_action_up, getString(R.string.faces_move_up)));
                     if (!last) info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.face_action_down, getString(R.string.faces_move_down)));
                     if (removable) info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.face_action_remove, getString(R.string.faces_remove)));
+                    if (customisable(f)) info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.face_action_customise, getString(R.string.faces_customise)));
                 }
                 @Override public boolean performAccessibilityAction(View host, int action, Bundle args) {
                     if (action == R.id.face_action_up) { act(f, ACT_UP); return true; }
                     if (action == R.id.face_action_down) { act(f, ACT_DOWN); return true; }
                     if (action == R.id.face_action_remove) { act(f, ACT_REMOVE); return true; }
+                    if (action == R.id.face_action_customise) { act(f, ACT_CUSTOMISE); return true; }
                     return super.performAccessibilityAction(host, action, args);
                 }
             });
@@ -186,10 +188,16 @@ public final class WatchFacesActivity extends Activity {
         }
     }
 
+    /** Samsung's built-in faces (ClockType pre-watchface) carry their options; the one showing can be customised. */
+    private boolean customisable(WatchFaces.Face f) {
+        return live() != null && f.type != null && f.type.startsWith("pre-watchface") && f.packageName.equals(faces().current());
+    }
+
     private void menu(View anchor, WatchFaces.Face f, boolean first, boolean last, boolean removable) {
         PopupMenu m = new PopupMenu(this, anchor);
         Menu mm = m.getMenu();
         mm.add(0, ACT_SHOW, 0, R.string.faces_show);
+        if (customisable(f)) mm.add(0, ACT_CUSTOMISE, 0, R.string.faces_customise);
         if (!first) mm.add(0, ACT_UP, 1, R.string.faces_move_up);
         if (!last) mm.add(0, ACT_DOWN, 2, R.string.faces_move_down);
         if (removable) mm.add(0, ACT_REMOVE, 3, R.string.faces_remove);
@@ -201,6 +209,9 @@ public final class WatchFacesActivity extends Activity {
         HostManagerSession hm = live();
         if (hm == null) { status.setText(R.string.faces_connect_first); return; }
         switch (what) {
+            case ACT_CUSTOMISE:
+                startActivity(new android.content.Intent(this, FaceOptionsActivity.class).putExtra(FaceOptionsActivity.EXTRA_PACKAGE, f.packageName));
+                return;
             case ACT_SHOW:
                 if (f.packageName.equals(hm.faces.current())) { status.setText(getString(R.string.faces_already_showing, f.name)); return; }
                 if (!WatchService.sendHostManager(hm.setFace(f.packageName))) { status.setText(R.string.faces_connect_first); return; }

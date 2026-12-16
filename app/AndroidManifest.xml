@@ -119,6 +119,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".app.WatchFacesActivity" android:exported="false" android:label="@string/main_watch_faces"/>
+        <activity android:name=".app.FaceOptionsActivity" android:exported="false" android:label="@string/faceopt_title"/>
         <activity android:name=".app.WeatherCitiesActivity" android:exported="false" android:label="@string/weather_cities_title"/>
         <activity android:name=".app.QuickRepliesActivity" android:exported="false" android:label="@string/main_quick_replies"/>
         <activity android:name=".app.AppOrderActivity" android:exported="false" android:label="@string/main_apps_tiles"/>

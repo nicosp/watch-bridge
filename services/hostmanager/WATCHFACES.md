@@ -54,8 +54,59 @@ showing, after the user confirms. `mgr_wapps_uninstall_req` stays in `HostManage
 setup's EULA message). Samsung's `mgr_watchface_uninstall_req` is only for its own preloaded
 "pre-watchface" instances (ClockDataJsonMessenger.uninstallWatchFace :917) and isn't used.
 
-Not implemented: customising faces (`mgr_watchface_stylize_*`, `_modify_req`, complications),
-photo faces (`mgr_watch_gallery_*`), hiding and unhiding faces.
+Not implemented: customising third-party faces (`mgr_watchface_stylize_*`, below), photo faces
+(`mgr_watch_gallery_*`), hiding and unhiding faces.
+
+## Customising a face
+
+**Customise** in a face's ⋮ menu (`FaceOptionsActivity`) changes the styles, colours and
+complications of Samsung's built-in faces (`ClockType` `pre-watchface`), and only of the face showing,
+as Samsung's app. Code: `FaceOptions.java` (the files), `HostManagerSession.faceOptions`,
+`facePreview`, `modifyFace`; tests in `FaceOptionsTests`. From the Watch3 plugin and firmware
+(R850XXU1DWK2: w-manager-service and watchface-service); **not yet tried on a real watch.**
+
+* **The options come with the app list.** `mgr_apps_info_res` carries two files per built-in face,
+  inline, in parallel arrays: `settingnamearray`/`settingdataarray` hold `<pkg>_settings.xml` (the
+  choices) and `resultnamearray`/`resultdataarray` hold `<pkg>_result.xml` (the current ones). The
+  watch's own `mgr_clocks_list_req` carries the same, with the name key spelled `settinganmearray`.
+  `mgr_clockslist_res` doesn't, so the screen asks for the app list when it has none.
+* **Settings file:** `Application/Settings/Item name=… setting_type=…` with a `Title` (often a
+  `@WDS_…` string id) and `Selection id=… [default="true"]` choices, shown by `DisplayContent`
+  (`name` a label, `icon_color` `#AARRGGBB`, images by name). On the Watch3's faces the types are
+  `layer_bigicon` (dial, hands), `layer_coloricon` (colours), `layer_smallicon_text` (complications),
+  and a few lists, switches and backgrounds.
+* **Result file:** `Application/Result version="2.0"/Item name=…/Selection id=…`, one per option;
+  an option it doesn't list has the settings file's default.
+* **Saving:** `mgr_watchface_modify_req {deviceid, PackageName, data: the whole result file, label:
+  the face's name, imagedata: base64 PNG}`, plain. The watch writes the file and the picture (as the
+  face's thumbnail) and only then tells its watch-face service, so **without `imagedata` nothing
+  changes**. It answers `mgr_watchface_modify_res {result: the package, reason}` whatever happened,
+  so Watch Bridge asks for the app list again, whose result file shows what the watch kept.
+* **The picture:** `mgr_watchface_screenshot_req {deviceid, PackageName, data, label}`, tunnelled
+  in `mgr_host_message_delivery_req {data}` to the watch-face service, renders the face with unsaved
+  choices; the answer comes back tunnelled (`mgr_app_message_delivery_req`) as
+  `mgr_watchface_screenshot_res {PackageName, imagedata: base64 JPEG}`. Watch Bridge shows it,
+  converts it to PNG and saves with it; without an answer in 8 s it saves with the face's current
+  thumbnail. (Samsung also turns a capture mode on and off around this,
+  `mgr_watchface_screenshot_prepare_req {status}`; whether the picture needs it is unknown.)
+* **Changed on the watch:** the watch sends `mgr_watchface_modify_req` with the new file and
+  picture; Samsung, and Watch Bridge, keep both and answer `mgr_watchface_modify_res {result: the
+  package, reason: "1"}`, secure. `mgr_watchface_icon_update_req {PackageName, imagedata}` is a new
+  thumbnail, not answered.
+* **What is offered:** list-type options (the types above but backgrounds, colour pickers and
+  switches) and of them only choices with no sub-options (`SubItem`), no text to enter
+  (`editable`) and no condition on the phone's apps (`conditional`: Samsung checks those against
+  what the phone has). Anything else in the result file is kept as the watch sent it.
+* **Care:** the watch uses `PackageName` as it is in its file paths, and stores the result file
+  as it is. So only a face from the watch's own list is sent, names and ids must be of
+  `[A-Za-z0-9._-]`, and every result file sent must parse against the face's settings file, with
+  only the changed `Selection` replaced.
+* **Third-party faces** made for Samsung's face engine (`ClockType` `3rd-edit`) use another path,
+  not implemented: `mgr_watchface_stylize_begin_req {PackageName}` (tunnelled) starts the watch's
+  editor without a screen and answers with a JSON list of `selections` and their `candidates`;
+  `mgr_watchface_stylize_req {PackageName, selectionIndex, candidateIndex}` picks one;
+  `mgr_watchface_stylize_end_req {PackageName, save}` ends it. Other third-party faces (`3rd`)
+  can't be customised from the phone.
 
 Unknowns: whether the watch also sends `mgr_clocks_list_req` after a removal; the root element and exact text of a real clocklist; whether `mgr_clock_set_idle_res`
 also arrives when the face is changed on the watch; how large `mgr_apps_icon_res` gets.

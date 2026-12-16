@@ -27,6 +27,18 @@
     <string name="faces_no_answer">The watch didn\'t answer about %1$s. Refresh to see what it has now.</string>
     <string name="faces_order_not_taken">The watch kept its own order: the list shows what the watch has.</string>
     <string name="faces_remove_failed">The watch didn\'t remove %1$s.</string>
+    <string name="faces_customise">Customise</string>
+    <string name="faceopt_title">Customise the face</string>
+    <string name="faceopt_intro">The styles, colours and complications the watch offers for this face. A change is saved on the watch at once.</string>
+    <string name="faceopt_asking">Asking the watch for the face\'s options…</string>
+    <string name="faceopt_not_showing">Show this face on the watch first: only the face showing can be customised.</string>
+    <string name="faceopt_none">The watch offers no options for this face that can be changed from the phone.</string>
+    <string name="faceopt_wait">Wait for the last change to finish.</string>
+    <string name="faceopt_previewing">Trying %1$s on the watch…</string>
+    <string name="faceopt_saving">Saving on the watch…</string>
+    <string name="faceopt_saved">Saved on the watch.</string>
+    <string name="faceopt_not_saved">Couldn\'t send the change. Check that the watch is connected.</string>
+    <string name="faceopt_no_answer">The watch didn\'t answer. Look at the watch to see whether the face changed.</string>
 
     <!-- Main screen -->
     <string name="find_watch_title">Find my watch</string>

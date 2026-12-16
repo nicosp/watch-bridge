@@ -11,4 +11,5 @@
     <item type="id" name="item_action_extra3"/>
     <item type="id" name="face_action_down"/>
     <item type="id" name="face_action_remove"/>
+    <item type="id" name="face_action_customise"/>
 </resources>

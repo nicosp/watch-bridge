@@ -129,6 +129,9 @@ public class WatchService extends Service {
     /** The Watch faces screen, while it shows (router thread). */
     static volatile Runnable facesUi;
     static volatile BiConsumer<String, Boolean> faceRemovedUi;
+    /** The Customise screen: the watch's picture of a face (package, JPEG), and its answer to a save (package). */
+    static volatile BiConsumer<String, byte[]> facePreviewUi;
+    static volatile Consumer<String> faceModifiedUi;
     /** Screens listening for the watch's apps/tiles, their order answers (tiles?, took), and its status (battery, worn, quick replies). */
     static volatile Runnable appsUi, statusUi;
     static volatile BiConsumer<Boolean, Boolean> appsOrderUi;
@@ -350,6 +353,8 @@ public class WatchService extends Service {
         };
         hm0.orderAnswered = took -> { Consumer<Boolean> ui = faceOrderUi; if (ui != null) ui.accept(took); };
         hm0.faceRemoved = (pkg, ok) -> { BiConsumer<String, Boolean> ui = faceRemovedUi; if (ui != null) ui.accept(pkg, ok); };
+        hm0.facePreviewed = (pkg, jpeg) -> { BiConsumer<String, byte[]> ui = facePreviewUi; if (ui != null) ui.accept(pkg, jpeg); };
+        hm0.faceModified = pkg -> { Consumer<String> ui = faceModifiedUi; if (ui != null) ui.accept(pkg); };
         hm0.appsChanged = () -> {                                      // keep the icons (AppIconCache), then tell the screen
             AppIconCache.saveLater(this, watchAddr, hm0.apps);
             Runnable ui = appsUi; if (ui != null) ui.run();
