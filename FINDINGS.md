@@ -1618,3 +1618,17 @@ service, on the phone maker's active-device rules and on how the assistant app u
 which an app can control. The developer option, `AssistantBridge`, `AssistantCall` and
 `tizen/assistant-test` were removed; they remain in the git history (last in 399790f). The answer
 to the watch's Samsung sign-in request (above) stays.
+
+## 78. The watch's test menu and battery calibration (2026-12-17)
+
+The Watch3 firmware (R850XXU1DWK2) has Samsung's test menu, `com.samsung.testmode`, with about
+100 `*#…#` codes. They are typed on the keypad of the watch's Phone app (`w-call`) or on the
+emergency keypad; both check the code with Samsung's `libkstr-parser` and launch the test menu
+with it. The test menu checks the code again against a licence (`testmode_check_reserved_kstr_with_license`,
+in the same library, which is not in our firmware extract), so which codes open on a retail watch
+is unknown until tried. Its items include battery status (`*#0228#` on Samsung phones: voltages,
+temperatures and "Quick start", which asks the fuel gauge to re-estimate the charge from the battery's
+resting voltage), accelerometer calibration, version and hardware information, debug and UART
+settings and log dumps. The host-manager protocol has no message that opens it, so Watch Bridge
+can't offer it; it is only reachable on the watch.
+

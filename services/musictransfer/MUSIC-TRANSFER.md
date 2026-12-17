@@ -277,6 +277,14 @@ the phone answers the watch's auto-sync setting and start requests as disabled
 sender takes the answer for the file in progress whatever its name, as Samsung's does.
 Over Wi-Fi Direct (A.3.4) it is not tried yet.
 
+**Removing tracks from the phone (not implemented).** No message deletes a track. Auto-sync is the
+only way the phone can remove one: the watch keeps auto-synced tracks in their own folder
+(`/opt/usr/media/AutoUpdate`), and when an auto-sync starts it compares that folder with the
+phone's list and deletes the files that are no longer on it (music-transfer-service,
+`mpt_auto_transfer_get_request_list` → `_mpt_auto_transfer_remove_excluded_files`, firmware
+R850XXU1DWK2). Tracks sent by hand are in the ordinary music folder and are never touched; only
+the watch's Music app can delete those.
+
 ## Part C — History: our first code (deleted), right / wrong (music)
 
 `services/media/MEDIA.md`, `services/media/MediaTransfer.java`, `services/filetransfer/SaftCodec.java`:
