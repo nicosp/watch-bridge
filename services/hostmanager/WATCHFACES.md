@@ -63,7 +63,8 @@ Not implemented: customising third-party faces (`mgr_watchface_stylize_*`, below
 complications of Samsung's built-in faces (`ClockType` `pre-watchface`), and only of the face showing,
 as Samsung's app. Code: `FaceOptions.java` (the files), `HostManagerSession.faceOptions`,
 `facePreview`, `modifyFace`; tests in `FaceOptionsTests`. From the Watch3 plugin and firmware
-(R850XXU1DWK2: w-manager-service and watchface-service); **not yet tried on a real watch.**
+(R850XXU1DWK2: w-manager-service and watchface-service). Works on the test watch (0.0.36): the
+change shows on the watch.
 
 * **The options come with the app list.** `mgr_apps_info_res` carries two files per built-in face,
   inline, in parallel arrays: `settingnamearray`/`settingdataarray` hold `<pkg>_settings.xml` (the

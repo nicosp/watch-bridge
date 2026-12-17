@@ -1200,7 +1200,7 @@ the user saw:
   watch is on (it had to be turned off and on again in the watch's Bluetooth settings). An
   incoming call shows on the watch, and when the caller hangs up the watch's call screen closes at
   once. Answering and rejecting on the watch are not tried yet.
-- **Watch faces on the real phone.** Switching and reordering work. Removing is not tried yet.
+- **Watch faces on the real phone.** Switching, reordering and customising a built-in face work. Removing is not tried yet.
 - **"Show on phone" from a notification** opens the app on the real phone.
 - **Phone restart:** the watch reconnected without opening Watch Bridge (BootReceiver on the Xiaomi phone).
 - **Calls.** The watch's call app refuses to call ("enable call audio") while Android's
