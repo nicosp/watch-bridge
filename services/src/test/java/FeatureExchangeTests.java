@@ -9,7 +9,7 @@ public class FeatureExchangeTests extends Checks {
     static byte[] h(String s) { byte[] b = new byte[s.length() / 2]; for (int i = 0; i < b.length; i++) b[i] = (byte) Integer.parseInt(s.substring(2 * i, 2 * i + 2), 16); return b; }
 
     @Test public void run() {
-        // Spec: docs/services/bcm/BCMSERVICE.md (Samsung DataBuilder.sendRequestData, getBluetoothVersion, getCOD, getSupportedServices).
+        // Spec: docs/services/BCMSERVICE.md (Samsung DataBuilder.sendRequestData, getBluetoothVersion, getCOD, getSupportedServices).
         System.out.println("Feature exchange (/system/bcmservice):");
         ok("channel 222", FeatureExchange.CHANNEL_ID == 222);
         ok("opening requests, version 1: BT version, supported services", hex(FeatureExchange.openingRequests(false)).equals("0402010104020501"));

@@ -47,7 +47,7 @@ Phone (host manager)                                          Watch
    PMJSONSender.sendFileForAppInstall :161). The phone doesn't read `reason`.
 3. `SAFileTransfer.send(peer, path)` on the host manager's binding (W3 HMSAPSASocket.java:395-411):
    SAFT `peerId` = the watch's host-manager agent, `containerId` = ours, `fileName` = the
-   basename, `filePath` = the phone path (docs/services/filetransfer/SAFT-WIRE.md). Samsung switches
+   basename, `filePath` = the phone path (docs/services/SAFT-WIRE.md). Samsung switches
    to Wi-Fi Direct above 10 MiB when the watch has it (a UI policy); Watch Bridge always uses
    Bluetooth for installs (its optional Wi-Fi Direct link carries only the gallery and music
    transfers, ../../re/WIFI-DIRECT.md §9). Nothing is sent when the transfer ends (PMFileTransListener.java:156-191).

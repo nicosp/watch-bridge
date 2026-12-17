@@ -41,7 +41,7 @@ public final class HostManagerSession {
         int batteryPercent(); int dataNetwork(); long[] ntp(); String hmVersion();
         /** A phone app's versionCode, or -1 if it isn't installed (mgr_validate_hostpackage_req). */
         int packageVersion(String pkg);
-        /** Smart relay ("open on phone" by picking the phone up, docs/services/context/CONTEXT.md): offered, and turned on. */
+        /** Smart relay ("open on phone" by picking the phone up, docs/services/CONTEXT.md): offered, and turned on. */
         default boolean smartRelaySupported() { return false; }
         default boolean smartRelayOn() { return false; }
         /** The watch's Store asked to show a store page on the phone (mgr_install_host_app_req): link is
@@ -85,7 +85,7 @@ public final class HostManagerSession {
     private final Host host;
 
     /**
-     * Experimental: installing a package file the user already has (docs/services/packages/INSTALL.md).
+     * Experimental: installing a package file the user already has (docs/services/INSTALL.md).
      * The phone asks (installRequest), the watch asks for the file (sendFile: send it over SAFT on the
      * host manager's own agent), installs it and reports (finished). Callbacks run on the router
      * thread: return quickly.

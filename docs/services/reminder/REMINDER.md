@@ -57,7 +57,7 @@ remembers are written once into Tasks.org; the OpenTasks list is left as it was.
   contacts, notifications, health, the store, firmware updates, location), so reporting "samsung"
   changes much more than reminders.
 * **Works with vendor "samsung" (2026-12-11, Galaxy Watch3 R850XXU1DWK2).** Watch Bridge now reports
-  "samsung" by default (the ECG/BP app also needs it: docs/services/ecg/ECG.md). Developer options →
+  "samsung" by default (the ECG/BP app also needs it: docs/services/ECG.md). Developer options →
   Compatibility options → "Phone maker told to the watch" can still pick this phone's maker or "Google".
   The watch reads the vendor when the device status arrives, after its reminder service has
   already checked it, so sync starts from the second connection on. Then the watch starts each sync

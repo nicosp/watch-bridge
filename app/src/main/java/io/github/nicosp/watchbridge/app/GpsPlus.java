@@ -18,7 +18,7 @@ import io.github.nicosp.watchbridge.services.Saft;
 import io.github.nicosp.watchbridge.services.WatchRouter;
 
 /**
- * GPS assistance data for the watch (lbs-gps-plus, docs/services/location/LOCATION.md): the GNSS chip
+ * GPS assistance data for the watch (lbs-gps-plus, docs/services/LOCATION.md): the GNSS chip
  * vendor's public file, fetched over the phone's network as Samsung does and sent to the watch by
  * file transfer. It helps the watch's own GPS find a position quickly. The watch asks on every
  * connect, so a file is reused for a few hours rather than downloaded each time.

@@ -10,7 +10,7 @@ import java.util.Map;
 
 import org.json.JSONObject;
 
-/** MessagesCodec against docs/services/messages/MESSAGES.md (§1 framing, §2.1 dispatch, §2.2 replies, §3.3 send). */
+/** MessagesCodec against docs/services/MESSAGES.md (§1 framing, §2.1 dispatch, §2.2 replies, §3.3 send). */
 public class MessagesTests extends Checks {
     static String s(byte[] b) { return new String(b, StandardCharsets.UTF_8); }
     static JSONObject j(byte[] b) { try { return new JSONObject(s(b)); } catch (Exception e) { return null; } }

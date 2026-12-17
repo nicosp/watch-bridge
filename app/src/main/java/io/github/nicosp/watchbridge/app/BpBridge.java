@@ -16,7 +16,7 @@ import org.json.JSONObject;
 import java.util.List;
 
 /**
- * The phone's end of the watch's blood-pressure app (docs/services/bp/BP.md, beta), in place of Samsung
+ * The phone's end of the watch's blood-pressure app (docs/services/BP.md, beta), in place of Samsung
  * Health Monitor: BpProtocol.Phone with the user's consent (BpConsent), storage (BpStore),
  * Health Connect when turned on, and the calibration screen. Logs never contain readings or the
  * date of birth.

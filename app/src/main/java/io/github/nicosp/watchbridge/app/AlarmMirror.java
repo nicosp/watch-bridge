@@ -11,7 +11,7 @@ import io.github.nicosp.watchbridge.services.AlarmCodec;
 import java.util.Locale;
 
 /**
- * Mirrors the phone's RINGING alarm to the watch (docs/services/alarm/ALARM.md). While an alarm
+ * Mirrors the phone's RINGING alarm to the watch (docs/services/ALARM.md). While an alarm
  * rings, the clock app shows a notification (start), removed when it stops. The clock apps we
  * know have a rule each (see isAlarm): the Xiaomi and ColorOS clocks set no category, and
  * Samsung's snoozed alarm has the alarm category too; any other app needs CATEGORY_ALARM.
@@ -25,7 +25,7 @@ final class AlarmMirror {
     private static int savedAlarmVolume = -1;
     private AlarmMirror() {}
 
-    // The clock apps we know (docs/services/alarm/ALARM.md has how each posts its notifications).
+    // The clock apps we know (docs/services/ALARM.md has how each posts its notifications).
     /** Google Clock (Pixel, Motorola, Nokia, ...; checked on Android 17 with the real Watch3, FINDINGS §71). */
     static final String GOOGLE_CLOCK = "com.google.android.deskclock";
     /** AOSP DeskClock, and the Xiaomi Clock, which has the same package name. */

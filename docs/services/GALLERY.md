@@ -207,7 +207,7 @@ list message, and `list` is mandatory unless `result=="disable"`.
 ### 2.4 Wi-Fi Direct (both directions). VERIFIED, optional
 * The heading said "TX only": that was the phone's sender. The watch uses Wi-Fi Direct for
   "Copy to phone" too, for 200 KiB or more (§2.5, FINDINGS §74). The protocol is in
-  [docs/re/WIFI-DIRECT.md](../../re/WIFI-DIRECT.md).
+  [docs/re/WIFI-DIRECT.md](../re/WIFI-DIRECT.md).
 * `isWiFiSupport(peer)`: peer profile version > 2.0 (TX:567-578). The phone then asks HostManager
   `IUHostManager.connectWifiDirect(btAddress, listener)` (TX:1489-1510).
 * On success it calls `findPeers(1,1)` and sends over the Wi-Fi peer. On failure it falls back to BT (TX:1430-1470).

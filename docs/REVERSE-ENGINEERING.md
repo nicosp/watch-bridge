@@ -15,7 +15,7 @@ Samsung ended support. This project is not affiliated with or endorsed by Samsun
   with a source reference, are fine in the specs. Everything Samsung's lives in
   `private/`, which git ignores.
 - **Code is written from the specs, never from decompiled code.** Samsung's
-  decompiled sources are read only to write the specs (`services/*/*.md`,
+  decompiled sources are read only to write the specs (`docs/services/`,
   FINDINGS.md); Watch Bridge's code is then written from the specs and does not
   copy Samsung's code, comments or structure. Samsung names appear in the code
   only where interoperability requires them: protocol message and field names,
@@ -35,7 +35,7 @@ Samsung ended support. This project is not affiliated with or endorsed by Samsun
    Galaxy Wearable (pairing and setup). They are decompiled with
    [jadx](https://github.com/skylot/jadx) (`re/decompile.sh`) and each service's
    messages, fields and flows are written down next to the code that implements
-   them, in `services/*/*.md`. Every statement there is marked **VERIFIED** (read
+   them, in `docs/services/`. Every statement there is marked **VERIFIED** (read
    in the code), **INFERRED** (follows from the code) or **UNKNOWN** (can't be
    determined from the phone side), and cites its source file and line.
    `re/open-questions.sh` lists what is still unknown.

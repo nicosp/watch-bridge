@@ -21,7 +21,7 @@ registers the test; the rest of the list is yours.
   frames*, use the feature on the watch, then *Export full diagnostics* and read it with
   `capture/decode-frames.sh frames-....txt -p /system/fmp`. Messages Watch Bridge doesn't handle yet
   are marked `unhandled(...)`.
-- Write it down in `services/<folder>/<NAME>.md`: framing, every message both ways with field
+- Write it down in `docs/services/<NAME>.md`: framing, every message both ways with field
   types, the order of a conversation, and what is still unconfirmed (`TODO(capture)`). Cite
   Samsung's class and line for each fact, but don't paste long code.
 
@@ -68,7 +68,7 @@ cases are known on a real Watch3 (in a decoded watch log, a failed decrypt is
   Health, ECG/BP and contacts do this, with 30 s (after a cold boot a Watch3 opened health 22 s after the link) ([health/HEALTH-WIRE.md](health/HEALTH-WIRE.md) §2).
 - **A watch app that has only just started** loses the first message. If that message
   matters (a key, a setting), wait for the watch app to answer it and send it again if it
-  doesn't. Contacts does this ([contacts/CONTACTS.md](contacts/CONTACTS.md) §1.3).
+  doesn't. Contacts does this ([CONTACTS.md](CONTACTS.md) §1.3).
 
 Other messages, such as notifications, calendar and weather, are pushed as soon as there's
 something to send; none of them were lost on a Watch3 in the logs checked.

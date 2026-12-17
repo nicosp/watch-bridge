@@ -58,32 +58,32 @@ How the phone and watch talk, one service at a time. Each states what was read i
 | [services/hostmanager/OOBE.md](services/hostmanager/OOBE.md) | First-time setup of a factory-fresh watch |
 | [services/hostmanager/OOBE-WEARABLE.md](services/hostmanager/OOBE-WEARABLE.md) | How Galaxy Wearable sets up a new watch |
 | [services/hostmanager/SOS.md](services/hostmanager/SOS.md) | SOS and emergency contacts (not implemented, and why) |
-| [services/bcm/BCMSERVICE.md](services/bcm/BCMSERVICE.md) | Bluetooth feature exchange |
+| [services/BCMSERVICE.md](services/BCMSERVICE.md) | Bluetooth feature exchange |
 | [services/notification/NOTIFICATION.md](services/notification/NOTIFICATION.md) | Notifications |
 | [services/notification/NOTIFICATION-WIRE.md](services/notification/NOTIFICATION-WIRE.md) | Notifications: the wire format |
-| [services/messages/MESSAGES.md](services/messages/MESSAGES.md) | Messages (SMS) |
-| [services/contacts/CONTACTS.md](services/contacts/CONTACTS.md) | Contacts |
-| [services/calendar/CALENDAR.md](services/calendar/CALENDAR.md) | Calendar |
+| [services/MESSAGES.md](services/MESSAGES.md) | Messages (SMS) |
+| [services/CONTACTS.md](services/CONTACTS.md) | Contacts |
+| [services/CALENDAR.md](services/CALENDAR.md) | Calendar |
 | [services/reminder/REMINDER.md](services/reminder/REMINDER.md) | Reminders |
 | [services/reminder/REMINDER-APP.md](services/reminder/REMINDER-APP.md) | Reminders: Samsung's phone app side |
-| [services/alarm/ALARM.md](services/alarm/ALARM.md) | Alarms |
-| [services/email/EMAIL.md](services/email/EMAIL.md) | Email (not implemented) |
-| [services/weather/WEATHER.md](services/weather/WEATHER.md) | Weather |
-| [services/location/LOCATION.md](services/location/LOCATION.md) | Phone GPS for the watch |
-| [services/webproxy/WEBPROXY.md](services/webproxy/WEBPROXY.md) | Internet for the watch through the phone |
-| [services/context/CONTEXT.md](services/context/CONTEXT.md) | "Open on phone" and smart relay |
-| [services/music/MUSIC-CONTROL.md](services/music/MUSIC-CONTROL.md) | Music control |
-| [services/musictransfer/MUSIC-TRANSFER.md](services/musictransfer/MUSIC-TRANSFER.md) | Sending music, and keeping a folder in sync |
-| [services/media/MEDIA.md](services/media/MEDIA.md) | Media transfer overview |
-| [services/gallery/GALLERY.md](services/gallery/GALLERY.md) | Photos to and from the watch |
-| [services/voicememo/VOICEMEMO.md](services/voicememo/VOICEMEMO.md) | Voice memos from the watch |
-| [services/filetransfer/SAFT-WIRE.md](services/filetransfer/SAFT-WIRE.md) | File transfer, the protocol under music, photos and voice memos |
-| [services/camera/CAMERA.md](services/camera/CAMERA.md) | Camera remote |
-| [services/packages/INSTALL.md](services/packages/INSTALL.md) | Installing watch faces and apps from a file |
+| [services/ALARM.md](services/ALARM.md) | Alarms |
+| [services/EMAIL.md](services/EMAIL.md) | Email (not implemented) |
+| [services/WEATHER.md](services/WEATHER.md) | Weather |
+| [services/LOCATION.md](services/LOCATION.md) | Phone GPS for the watch |
+| [services/WEBPROXY.md](services/WEBPROXY.md) | Internet for the watch through the phone |
+| [services/CONTEXT.md](services/CONTEXT.md) | "Open on phone" and smart relay |
+| [services/MUSIC-CONTROL.md](services/MUSIC-CONTROL.md) | Music control |
+| [services/MUSIC-TRANSFER.md](services/MUSIC-TRANSFER.md) | Sending music, and keeping a folder in sync |
+| [services/MEDIA.md](services/MEDIA.md) | Media transfer overview |
+| [services/GALLERY.md](services/GALLERY.md) | Photos to and from the watch |
+| [services/VOICEMEMO.md](services/VOICEMEMO.md) | Voice memos from the watch |
+| [services/SAFT-WIRE.md](services/SAFT-WIRE.md) | File transfer, the protocol under music, photos and voice memos |
+| [services/CAMERA.md](services/CAMERA.md) | Camera remote |
+| [services/INSTALL.md](services/INSTALL.md) | Installing watch faces and apps from a file |
 | [services/health/HEALTH.md](services/health/HEALTH.md) | Health sync overview |
 | [services/health/HEALTH-WIRE.md](services/health/HEALTH-WIRE.md) | Health sync: the wire format |
 | [services/health/HEALTH-PROFILE.md](services/health/HEALTH-PROFILE.md) | Health: profile, goals and settings sent to the watch |
 | [services/health/SHEALTH-SIDE.md](services/health/SHEALTH-SIDE.md) | Health: Samsung Health's side |
 | [services/health/CYCLE.md](services/health/CYCLE.md) | Cycle tracking (beta) |
-| [services/ecg/ECG.md](services/ecg/ECG.md) | ECG |
-| [services/bp/BP.md](services/bp/BP.md) | Blood pressure (beta) |
+| [services/ECG.md](services/ECG.md) | ECG |
+| [services/BP.md](services/BP.md) | Blood pressure (beta) |

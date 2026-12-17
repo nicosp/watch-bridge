@@ -11,7 +11,7 @@ import org.json.JSONObject;
 
 /**
  * /app/minimessage (ch 674): the watch's Messages app. Plain UTF-8 JSON keyed by "action"
- * (SASapServiceManager). Spec: docs/services/messages/MESSAGES.md. We implement what Samsung's plugin
+ * (SASapServiceManager). Spec: docs/services/MESSAGES.md. We implement what Samsung's plugin
  * does on a non-Samsung phone: handshake, send_message (reply/compose from the watch) with
  * status, show-on-phone; incoming SMS reach the watch as notifications.
  */

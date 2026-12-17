@@ -11,7 +11,7 @@ import io.github.nicosp.watchbridge.R;
 
 /**
  * The file transfer under way in each direction, shown as a progress notification and on the main
- * screen. SAFT moves one file at a time per direction (docs/services/filetransfer/SAFT-WIRE.md).
+ * screen. SAFT moves one file at a time per direction (docs/services/SAFT-WIRE.md).
  */
 final class Transfers {
     private Transfers() {}

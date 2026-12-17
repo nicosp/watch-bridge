@@ -22,7 +22,7 @@ import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
 /**
- * The ECG service between a Tizen watch's ECG app and the phone (docs/services/ecg/ECG.md). On the watch
+ * The ECG service between a Tizen watch's ECG app and the phone (docs/services/ECG.md). On the watch
  * the ECG app records; on Samsung phones "Samsung Health Monitor" is the other end. Plain JSON
  * over SAP profile /app/health/samd/ecg (channel 992; the phone is the consumer).
  *

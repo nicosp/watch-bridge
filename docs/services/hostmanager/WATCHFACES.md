@@ -6,7 +6,7 @@ for a face the user installed, remove it. Without a connection the screen shows 
 the watch sent (`app/.../FaceCache.java`, in the app's files), read-only.
 Code: `WatchFaces.java` (the state and parsing), `HostManagerSession` (the messages),
 `app/.../WatchFacesActivity.java`. Installing faces is separate and experimental:
-`../packages/INSTALL.md`. Status: matches the Watch3 plugin and the simulated watch. On a real
+`INSTALL.md`. Status: matches the Watch3 plugin and the simulated watch. On a real
 Galaxy Watch3: listing, switching, reordering and "Edit on phone" work, and so does installing a
 face from a file; removing not tried.
 

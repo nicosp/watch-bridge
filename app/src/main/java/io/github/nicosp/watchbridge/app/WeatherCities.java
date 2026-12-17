@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * The weather locations the user added, after the current location (docs/services/weather/WEATHER.md
+ * The weather locations the user added, after the current location (docs/services/WEATHER.md
  * §8): kept on the phone, sent to the watch as extra cities. A Galaxy Watch3 counts itself full
  * above 10 cities (weather `MainViewData::GetIsReachedMaxNumberOfCities`), so 9 plus the current one.
  */

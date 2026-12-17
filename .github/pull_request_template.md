@@ -12,4 +12,4 @@
 - [ ] New codec behaviour has tests (in a module's `src/test/java`, where Gradle finds them)
 - [ ] No Samsung material: no APKs, `.so` files, decompiled sources or long code excerpts
 - [ ] Nothing sends reset, lock, reactivation-lock, account or wipe messages (`HostManagerSession.FORBIDDEN`)
-- [ ] Specs (`services/*/*.md`) and `FINDINGS.md` updated if protocol knowledge changed
+- [ ] Specs (`docs/services/`) and `docs/FINDINGS.md` updated if protocol knowledge changed

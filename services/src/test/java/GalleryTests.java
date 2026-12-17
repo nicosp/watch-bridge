@@ -8,7 +8,7 @@ import java.util.List;
 
 import org.json.JSONObject;
 
-/** GalleryCodec against docs/services/gallery/GALLERY.md (§1 framing, §1b catalogue, §4 minimum set). */
+/** GalleryCodec against docs/services/GALLERY.md (§1 framing, §1b catalogue, §4 minimum set). */
 public class GalleryTests extends Checks {
     static String s(byte[] b) { return new String(b, StandardCharsets.UTF_8); }
     static JSONObject j(byte[] b) { try { return new JSONObject(s(b)); } catch (Exception e) { return null; } }

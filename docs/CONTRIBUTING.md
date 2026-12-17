@@ -142,14 +142,14 @@ Each of these is marked `TODO(capture)` or "unconfirmed" in the code and specs
 - Contacts and call log: whether they appear on the watch.
 - Installing a watch face or app file (main screen, experimental):
   whether the watch accepts it, and the watch's result and error code
-  (open questions in `docs/services/packages/INSTALL.md` §4). Record frames
+  (open questions in `docs/services/INSTALL.md` §4). Record frames
   while you try it.
 - Health: which tables and fields the watch sends (`health-*` dumps; share
   these privately only).
 - ECG (off by default; on after accepting its terms): whether the watch's ECG
   app records with Watch Bridge and its recordings arrive (`EcgBridge` lines:
   `information`, `sync: 1 recording(s)`). Share the log, never the recordings
-  (open questions in `docs/services/ecg/ECG.md`).
+  (open questions in `docs/services/ECG.md`).
 - The open-source WSM (the default, **Use the open-source WSM** in Developer
   options): whether the watch logs in and reconnects (`WSM identities: ...
   (open-source WSM)`, then `WSM auth complete` on every connection). A watch

@@ -285,7 +285,7 @@ Over Wi-Fi Direct (A.3.4) it is not tried yet.
 
 ## Part C — History: our first code (deleted), right / wrong (music)
 
-`docs/services/media/MEDIA.md`, `services/media/MediaTransfer.java`, `services/filetransfer/SaftCodec.java`:
+`docs/services/MEDIA.md`, `services/media/MediaTransfer.java`, `services/filetransfer/SaftCodec.java`:
 * RIGHT: channel 1001 for musictransfer control; JSON `{"msgId":...}` envelope (`HmJsonCodec` matches
   plain `send()` of UTF-8 JSON); "control message then SAFT file transfer" overall shape.
 * WRONG: the music msgIds in MEDIA.md (`music_auto_transfer_*`, `key_send_item_info`, `key_playlist_ids`,

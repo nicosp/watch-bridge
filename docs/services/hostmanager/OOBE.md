@@ -29,7 +29,7 @@ a new watch") runs §7's sequence as the states `OOBE_EXCHANGE` → `OOBE_WAIT_U
 (called by `WatchService`). Tested in `HostManagerTests` and by the simulated watch's `oobe`
 mode, and it set up a factory-reset Galaxy Watch3 on 2026-12-10 (FINDINGS §71). The vendor the
 phone reports during setup matters: some watch apps disable themselves for good unless it is
-`samsung` (the ECG/BP app, docs/services/ecg/ECG.md).
+`samsung` (the ECG/BP app, docs/services/ECG.md).
 
 ---
 
@@ -440,4 +440,4 @@ Implementation notes. Do not change the normal mode.
    Steps 2 and 3 done on 2026-12-10 with a Galaxy Watch3 (FINDINGS §71): setup restarted, and
    after EULA-finished the watch reconnected as a set-up watch. The watch only opened the host
    manager once the phone had run the `/system/bcmservice` feature exchange
-   (docs/services/bcm/BCMSERVICE.md).
+   (docs/services/BCMSERVICE.md).

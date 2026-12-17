@@ -325,7 +325,7 @@ public class HostManagerTests extends Checks {
                tz.size() == 1 && tz.get(0).json.contains("mgr_sync_time_zone_req") && dt.size() == 2 && dt.get(0).json.contains("mgr_only_sync_date_time_req")
                && dt.get(1).json.contains("mgr_sync_time_1224_time") && lc.size() == 1 && lc.get(0).json.contains("\"msgId\":\"mgr_only_sync_locale_req\"") && lc.get(0).json.contains("\"data\":\"en_GB\""));
         }
-        {   // installing a package file (docs/services/packages/INSTALL.md)
+        {   // installing a package file (docs/services/INSTALL.md)
             Rec ir = new Rec(); WatchRouter iw = new WatchRouter(ir, ir); iw.onServiceConnected(WatchRouter.P_HOSTMANAGER);
             boolean refused = false;
             try { ir.hm.installRequest("/data/x/tizenapp_1_face.tpk", "requestId_1", HostManagerSession.FROM_STORE); } catch (IllegalStateException e) { refused = true; }

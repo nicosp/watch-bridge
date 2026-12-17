@@ -11,7 +11,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * /system/context, channel 100 (docs/services/context/CONTEXT.md): "open on phone". Plain UTF-8 JSON
+ * /system/context, channel 100 (docs/services/CONTEXT.md): "open on phone". Plain UTF-8 JSON
  * both ways, as Samsung's SAContextProviderImpl / SAContextModel. Pure Java, no Android classes.
  * The watch asks the phone to open something; the phone answers
  * {"msgId":"...-rsp","result":"success","reason":"none"} or "failure" with a reason.

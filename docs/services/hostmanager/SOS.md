@@ -14,7 +14,7 @@ VERIFIED = read in the decompiled watch code; INFERRED = follows from it but not
 **Watch Bridge does not implement SOS.** On connecting it tells the watch that SOS is off
 (`safety` `"false"` in `mgr_sync_init_setting_req`, `HostManagerSession.java:811`), answers none
 of the messages below, and ignores the contacts service's `Request_Sync_Emergency_Contact`, as
-Samsung does on non-Samsung phones (`docs/services/contacts/CONTACTS.md`). SOS is safety-critical:
+Samsung does on non-Samsung phones (`docs/services/CONTACTS.md`). SOS is safety-critical:
 a version that fails silently is worse than none, because the watch would show SOS as working.
 This file records the protocol so that a later version can be designed and tested properly.
 Nothing here is built or enabled.
@@ -152,7 +152,7 @@ fall-detection states, then the parameters; `mgr_setting_safety_req` again after
    `body_text` (`__emg_msg_send_message`). VERIFIED. `msg-send` hands it to the watch's Messages
    service, which sends it through the phone ("Change sendBy [GEAR -> PHONE]" without a network of
    its own), so each text reaches the phone as an ordinary `send_message` on `/app/minimessage`
-   ([MESSAGES.md](../messages/MESSAGES.md)) with `recipients` `a;b;c` (INFERRED: the step from
+   ([MESSAGES.md](../MESSAGES.md)) with `recipients` `a;b;c` (INFERRED: the step from
    `msg-send` to `msg-consumer-service` was not decompiled; it is the path watch-composed texts take).
    In order (string ids; the English text is not in the image):
    - fall only: `WDS_EMM_BODY_SOS_E_MY_WATCH_DETECTED_THAT_IVE_FALLEN_AND_IM_NOT_RESPONDING_ABB`

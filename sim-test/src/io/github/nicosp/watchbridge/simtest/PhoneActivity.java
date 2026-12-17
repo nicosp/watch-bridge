@@ -107,7 +107,7 @@ public class PhoneActivity extends Activity {
     }
 
     /**
-     * Installs a package as the app does (docs/services/packages/INSTALL.md), once the host manager is
+     * Installs a package as the app does (docs/services/INSTALL.md), once the host manager is
      * connected: the real HostManagerSession asks, the watch asks for the file, it goes over SAFT from
      * the host manager's agent, the watch reports. (Not in first-time setup mode.)
      */

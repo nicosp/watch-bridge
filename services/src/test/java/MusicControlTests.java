@@ -5,7 +5,7 @@ import java.nio.charset.StandardCharsets;
 
 import org.json.JSONObject;
 
-/** MusicControlCodec against docs/services/music/MUSIC-CONTROL.md (§1 header, §3 messages, §6 example frames). */
+/** MusicControlCodec against docs/services/MUSIC-CONTROL.md (§1 header, §3 messages, §6 example frames). */
 public class MusicControlTests extends Checks {
     static String s(byte[] b) { return new String(b, StandardCharsets.UTF_8); }
     static JSONObject j(byte[] b) { try { return new JSONObject(s(b)); } catch (Exception e) { return null; } }

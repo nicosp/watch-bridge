@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.zip.GZIPOutputStream;
 
-/** The ECG service (docs/services/ecg/ECG.md): envelope, control messages, data sync, waveform. */
+/** The ECG service (docs/services/ECG.md): envelope, control messages, data sync, waveform. */
 public class EcgTests extends Checks {
 
     /** An envelope as Samsung's app builds it (gzip + Base64 body). */

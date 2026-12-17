@@ -14,7 +14,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** The blood-pressure service (docs/services/bp/BP.md, beta): ids, control messages, calibration, sync. */
+/** The blood-pressure service (docs/services/BP.md, beta): ids, control messages, calibration, sync. */
 public class BpTests extends Checks {
     static final String W_COMMON = BpProtocol.WATCH + BpProtocol.COMMON, P_COMMON = BpProtocol.PHONE + BpProtocol.COMMON;
     static final String W_MEAS = BpProtocol.WATCH + BpProtocol.MEASURING, P_MEAS = BpProtocol.PHONE + BpProtocol.MEASURING;

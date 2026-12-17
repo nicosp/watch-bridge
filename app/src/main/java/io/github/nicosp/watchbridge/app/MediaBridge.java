@@ -24,7 +24,7 @@ import java.io.ByteArrayOutputStream;
 import java.util.List;
 
 /**
- * Music remote control (docs/services/music/MUSIC-CONTROL.md) on the public API:
+ * Music remote control (docs/services/MUSIC-CONTROL.md) on the public API:
  * MediaSessionManager.getActiveSessions (allowed because we are a notification
  * listener), MediaController for state + commands. Pushes only while the watch is
  * subscribed (music-mediachanged-req value=true), as Samsung.

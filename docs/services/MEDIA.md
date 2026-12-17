@@ -1,5 +1,5 @@
-> **SUPERSEDED (2026-11-22):** everything below was guessed and is wrong. Real specs: ../filetransfer/SAFT-WIRE.md,
-> ../gallery/GALLERY.md, ../voicememo/VOICEMEMO.md, ../musictransfer/MUSIC-TRANSFER.md. Code: filetransfer/Saft.java.
+> **SUPERSEDED (2026-11-22):** everything below was guessed and is wrong. Real specs: SAFT-WIRE.md,
+> GALLERY.md, VOICEMEMO.md, MUSIC-TRANSFER.md. Code: filetransfer/Saft.java.
 
 # Media transfer — music / gallery / voice (medium tier)
 

@@ -8,7 +8,7 @@ import org.json.JSONObject;
 
 /**
  * /system/lbs-server (ch 169): phone location for the watch. Plain UTF-8 JSON, no header,
- * dispatch by msgId substring (SALbsServerProviderImpl). Spec: docs/services/location/LOCATION.md.
+ * dispatch by msgId substring (SALbsServerProviderImpl). Spec: docs/services/LOCATION.md.
  */
 public final class LbsCodec {
     public static final String LOC_REQ = "lbs-tracking-location-req", LOC_RSP = "lbs-tracking-location-rsp",

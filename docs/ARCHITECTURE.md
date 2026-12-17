@@ -2,7 +2,7 @@
 
 A one-page map of the code: how a watch connects, how a message travels in each
 direction, where each layer lives, and what the protocol words mean. Protocol
-details are in the specs (`services/*/*.md`); the research history is in
+details are in the specs (`docs/services/`); the research history is in
 `FINDINGS.md`.
 
 ## The layers
@@ -88,7 +88,7 @@ switch is off, and then Samsung's library in the isolated process.
    services; the phone opens some itself (the pedometer and ECG services it
    consumes, or alarm and weather pushes). One of these, the Bluetooth feature
    exchange on `/system/bcmservice`, has to run before a real watch opens the
-   host manager (docs/services/bcm/BCMSERVICE.md). Each connection gets one or more
+   host manager (docs/services/BCMSERVICE.md). Each connection gets one or more
    sessions, each with a channel id and a QoS (reliable QoS adds sequence
    numbers, acks and NAKs). Both sides pick session numbers at random from the
    same space, so two requests at the same moment can clash: the receiver

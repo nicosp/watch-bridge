@@ -281,7 +281,7 @@ a root the watch lacks stops working over TLS from the watch. The proxy only tun
 help, and neither Watch Bridge nor the debug shell can write the file. The watch's certificate
 service (`cert-server`) can disable and add roots and then rebuilds the bundle, but a test client
 run from the debug shell could not connect to it: only Samsung's platform-signed apps can, and new
-watch apps can't be signed any more (../packages/INSTALL.md). VERIFIED on the watch, 2026-12-14.
+watch apps can't be signed any more (INSTALL.md). VERIFIED on the watch, 2026-12-14.
 
 Distrusted roots the watch still trusts (same bundle, 2026-12-14): 36 roots of CA operators that
 browsers have distrusted, so the watch would still accept a certificate from them: DigiNotar

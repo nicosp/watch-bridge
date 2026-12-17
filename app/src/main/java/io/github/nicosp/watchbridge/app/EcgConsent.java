@@ -12,7 +12,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * The ECG feature's switch and the user's consent (docs/services/ecg/ECG.md). Off by default; it can be
+ * The ECG feature's switch and the user's consent (docs/services/ECG.md). Off by default; it can be
  * turned on only after the user accepted the terms (EcgConsentActivity) and gave a date of birth
  * that makes them 22 or older. Withdrawing consent turns ECG off; recordings already received stay
  * until the user deletes them.

@@ -17,7 +17,7 @@ when they change while connected (`phoneTimeZoneChanged` / `phoneDateTimeChanged
 `phoneLocaleChanged`), and the phone's GPS and network-location switches (`phoneGpsChanged` /
 `phoneWpsChanged`, §3.10), and reads the watch's platform version and `deviceFeature` map
 (`platformVersion`, `appFeatures`) for other services. First-time setup: OOBE.md; watch faces:
-WATCHFACES.md; package install: ../packages/INSTALL.md.
+WATCHFACES.md; package install: INSTALL.md.
 
 ### Citation conventions
 
@@ -113,7 +113,7 @@ WATCHFACES.md; package install: ../packages/INSTALL.md.
 * That reaches `ConnectionExchangeJSONReceiver.onWearableConnected`, which sets `isReConnected = true; getWatchInformation(deviceId);` (`P:jsoncontroller/ConnectionExchangeJSONReceiver.java:492-496`).
 * **The phone speaks first.**
 * **Seen on a real Watch3 (FINDINGS §71):** the watch opens this connection only after the phone
-  has run the Bluetooth feature exchange on `/system/bcmservice` (docs/services/bcm/BCMSERVICE.md).
+  has run the Bluetooth feature exchange on `/system/bcmservice` (docs/services/BCMSERVICE.md).
   Without it, the watch never connects.
 * Every connection-exchange step runs on one serial `CommandQueue` (`P:jsoncontroller/commands/CommandQueue.java:21-32`). Steps never overlap.
 
@@ -263,7 +263,7 @@ The `data` XML has these values (`R:hm-HostDevice` `HostDevice.java` `requestGet
 
 * `telephony` and `messaging` are `"true"`.
 * `tablet` and `vendor` (`samsung` / `samsungMass` / `samsungGED` / manufacturer; `HostDevice.java getVendor`).
-* `smartrelay`, `safetyassistance`, `autolock`. Watch Bridge reports `smartrelay` true while "Open on phone" is on, and turns it on or off with `mgr-smartrelay-req` (context/CONTEXT.md, smart relay).
+* `smartrelay`, `safetyassistance`, `autolock`. Watch Bridge reports `smartrelay` true while "Open on phone" is on, and turns it on or off with `mgr-smartrelay-req` (CONTEXT.md, smart relay).
 * `phonenumber` (optional).
 * `support.ime.wordstransfer`.
 * `support.callforward` (`"true"`), `support.callforward.multisim` (`"false"`), `.primary` (`"false"`), `.carrier` (`"open"`), `.primarynum` (`"none"`). These are the defaults the code uses when no CF table matches.
@@ -275,7 +275,7 @@ The `data` XML has these values (`R:hm-HostDevice` `HostDevice.java` `requestGet
 The `apps` section lists only packages that the watch's own status names as `RequiredPackage` (`HostDevice.java:68-131`). An empty `<apps/>` is acceptable to the writer.
 
 * **(inferred)** If the watch never gets this answer, it never sends `mgr_status_exchange_done`, and the handshake stalls. **VERIFIED** in the firmware (Watch3 firmware R850XXU1DWK2, w-manager-service, `handle_mgr_host_status_res`): it needs `type` and `data`, and `data` must parse; otherwise it drops the message without an answer. It applies the host status only when `preinstalled` is missing or `"true"`. No timer was found around this step (**U1**).
-* Watch Bridge sends `vendor` from its "Phone maker told to the watch" setting (`"samsung"` by default, else this phone's manufacturer or `"Google"`; `AndroidHost.manufacturer`), `tablet` `"false"`, `support.samsungpay`/`support.push`/`support.esim.activation`/`support.callforward` `"false"`, and echoes `release.version` ("solis" or "unknown") (`HostManagerSession.hostStatusXml`). The watch stores the values in `db/wms/host_status/*` (`wms_status_manager_sync_host_status`: telephony, messaging, autolock, smartrelay, support.callforward*, support.esim.activation, support.push, support.samsungpay, support.email.sync, ...; `"true"` means on), and enables or disables watch apps whose metadata names a required `vendor` or `requiredDeviceFeature` ("vendor[...] does not match - disable app"). `telephony` other than `"false"` turns on the host's phone features. Which app reads which key is per app (for vendor: ../reminder/REMINDER.md and ../ecg/ECG.md) (**U9**, answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2, w-manager-service).
+* Watch Bridge sends `vendor` from its "Phone maker told to the watch" setting (`"samsung"` by default, else this phone's manufacturer or `"Google"`; `AndroidHost.manufacturer`), `tablet` `"false"`, `support.samsungpay`/`support.push`/`support.esim.activation`/`support.callforward` `"false"`, and echoes `release.version` ("solis" or "unknown") (`HostManagerSession.hostStatusXml`). The watch stores the values in `db/wms/host_status/*` (`wms_status_manager_sync_host_status`: telephony, messaging, autolock, smartrelay, support.callforward*, support.esim.activation, support.push, support.samsungpay, support.email.sync, ...; `"true"` means on), and enables or disables watch apps whose metadata names a required `vendor` or `requiredDeviceFeature` ("vendor[...] does not match - disable app"). `telephony` other than `"false"` turns on the host's phone features. Which app reads which key is per app (for vendor: ../reminder/REMINDER.md and ECG.md) (**U9**, answered 2026-12-14 from the Watch3 firmware R850XXU1DWK2, w-manager-service).
 
 * **`<connectivity>` is required (2026-12-15, from the watch's own logs and w-manager-service).** The watch stores the
   phone's XML as `HostStatus.xml` and loads it in `wms_status_manager_get_device_status`; for any vendor but "LO" a
@@ -506,8 +506,8 @@ The watch reaches its connected point at the host-status exchange (§3, U1); the
 | `mgr_update_checklist_ind` | clocklist, wapplist, fontlist (XML) | none (store) | ack | `ConnectionExchangeJSONReceiver.java:841-862` |
 | `mgr_wapps_list_req`, `mgr_font_list_req`, `mgr_tts_list_req`, `mgr_ime_list_req` | XML lists | `mgr_*_list_res {deviceid, result, reason}`; Watch Bridge answers `result:"success", reason:0`, as Samsung does once it stored the list (other result values **U4**) | should (after app install/locale) | `JSONUtil.java:221-237` |
 | `mgr_android_intent_req` | remote_app_id, host_package_name, host_class_name, extra_data, reply_requested, request_type | `mgr_android_intent_res {deviceid, remote_app_id, remote_extra_data, result, error_code}` when reply_requested | optional (watch wants to open a phone app) | `JSONUtil.java:304-305`; `AndroidIntent.java:77-83` |
-| `mgr_launch_remote_browser_req` | deviceid, url | none (opens the URL on the phone). Watch Bridge opens only `shealthmonitor://` links, as its own ECG or blood-pressure screen (`docs/services/bp/BP.md` §10) | optional | `ConnectionExchangeJSONReceiver.java:527-538` |
-| `mgr_validate_hostpackage_req` | deviceid, packagename | `mgr_validate_hostpackage_res {deviceid, installed, versioncode, packagename}`, not secure; versioncode -1 when not installed. Watch Bridge answers from the package manager, and counts Samsung Health Monitor as installed while ECG or blood pressure is on (`docs/services/ecg/ECG.md`) | should: the watch's ECG and BP apps show "install on your phone" without it | `P:message/modules/PMMessage.java:9-10`; `PMJSONReceiver.java:241-253` |
+| `mgr_launch_remote_browser_req` | deviceid, url | none (opens the URL on the phone). Watch Bridge opens only `shealthmonitor://` links, as its own ECG or blood-pressure screen (`docs/services/BP.md` §10) | optional | `ConnectionExchangeJSONReceiver.java:527-538` |
+| `mgr_validate_hostpackage_req` | deviceid, packagename | `mgr_validate_hostpackage_res {deviceid, installed, versioncode, packagename}`, not secure; versioncode -1 when not installed. Watch Bridge answers from the package manager, and counts Samsung Health Monitor as installed while ECG or blood pressure is on (`docs/services/ECG.md`) | should: the watch's ECG and BP apps show "install on your phone" without it | `P:message/modules/PMMessage.java:9-10`; `PMJSONReceiver.java:241-253` |
 | `mgr_app_message_delivery_req` with inner `mgr_launch_watchface_req` / `mgr_launch_watchface_s_req` ("Edit on phone") | from, data | `mgr_host_message_delivery_req {data:"{msgId:mgr_launch_watchface_res / _s_res, result:\"success\"}"}` after opening the phone's watch faces screen | should (the watch waits for it) | `watchface/messenger/ClockDataJsonMessenger.java` (WATCHFACES.md) |
 | `mgr_show_on_device_req`, `mgr_startactivity_req`, `mgr_tts_show_on_device_req` | data / package, class | `mgr_show_on_device_res` / `mgr_startactivity_res {result, reason}` | optional | `JSONUtil.java:97-100,269-270` |
 | `mgr_app_message_delivery_req` with inner `samsung_connect_eula_state_req` | from, data | `mgr_app_message_delivery_res {to:<from>, data:"{msgId:samsung_connect_eula_state_res, result:<int 0/1>}"}` | should (send 0) | `ConnectionExchangeJSONReceiver.java:338-340` |
@@ -535,7 +535,7 @@ The watch reaches its connected point at the host-status exchange (§3, U1); the
 | Notifications settings (implemented: SETTINGS.md) | `mgr_noti_onoff_req`, `mgr_noti_screen_onoff_req`, `mgr_noti_detail_gesture_req`, `mgr_noti_indicator_req`, `mgr_show_noti_while_wearing_gear_req`, `mgr_notification_gear_app_block/unblock_req` (`:121-130,309-316`) | OK (notification *content* uses another service) |
 | App list / order / launch / hide | Order: implemented (§5.1). `mgr_apps_order_req/res`, `mgr_wappslist_req/res`, `mgr_application_launch_req {packageName, className}`, `mgr_hide_apps_res`, `mgr_setting_apps_order_type_req` (`:47-54`) | OK |
 | Widgets (tiles) | Order, adding and removing: implemented (§5.1). `mgr_widgets_order_req/res`, `mgr_widget_install_req`, `mgr_edit_widgets_req/res` (`:55-60,171-172`) | OK |
-| Watch faces | `mgr_clocks_order_req/res`, `mgr_clockslist_req/res`, `mgr_clock_set_idle_req {deviceid, pkgName}`, `mgr_clocks_get_datestring_req`, `mgr_watchface_*` (`P:message/modules/Watchfaces.java:9-101`) | Listing, switching, reordering, "Edit on phone" and removing a face the user installed: implemented (WATCHFACES.md). Installing from the store is SRV; from a file: ../packages/INSTALL.md. |
+| Watch faces | `mgr_clocks_order_req/res`, `mgr_clockslist_req/res`, `mgr_clock_set_idle_req {deviceid, pkgName}`, `mgr_clocks_get_datestring_req`, `mgr_watchface_*` (`P:message/modules/Watchfaces.java:9-101`) | Listing, switching, reordering, "Edit on phone" and removing a face the user installed: implemented (WATCHFACES.md). Installing from the store is SRV; from a file: INSTALL.md. |
 | Watch-face gallery (photo face) | `mgr_watch_gallery_add/del/sync/img_send_req/res` (`:181-188`) | OK: add and delete implemented, both ways (§5.4); sync and img_send don't exist on the Watch3 |
 | Fonts / IME / TTS | `mgr_font_set_req`, `mgr_ime_set_req`, `mgr_ime_*_file_*`, `mgr_tts_list_*` (`:223-245`) | OK (Swift language files SRV) |
 | Text templates (quick replies) | `mgr_text_template_update_req {quick_response[], call_decline[]}`, `mgr_text_template_in_edit_*` (`:250-254`) | OK: implemented (§5.1) |
@@ -558,7 +558,7 @@ The watch reaches its connected point at the host-status exchange (§3, U1); the
 | CMC (call & message continuity) | `mgr_watch_cmc_*` (`:368-370`) | SRV |
 | SmartThings / Tracker | `iot-gearAsThing-req`, `geofinder-activate-req` (`:354-358`) | SRV |
 | Weather / news | `mgr-weather-res`, `mgr-news-req/res` (`:118-120`) | separate providers |
-| Package manager (install/uninstall watch apps) | `PMMessage.MGR_WAPPS_INSTALL_*`, `MGR_WAPPS_UNINSTALL_*` (PMJSONReceiver) | Store downloads: SRV. Installing a file the user has: implemented, experimental (../packages/INSTALL.md). Uninstall is RISK: forbidden, except removing a watch face the user installed, after a confirmation (WATCHFACES.md). |
+| Package manager (install/uninstall watch apps) | `PMMessage.MGR_WAPPS_INSTALL_*`, `MGR_WAPPS_UNINSTALL_*` (PMJSONReceiver) | Store downloads: SRV. Installing a file the user has: implemented, experimental (INSTALL.md). Uninstall is RISK: forbidden, except removing a watch face the user installed, after a confirmation (WATCHFACES.md). |
 
 ### 5.1 Implemented: battery and storage, worn state, quick replies, app and tile order
 
@@ -762,7 +762,7 @@ Not tried on a watch yet.
   its logs in `/opt/usr/media/debug` (`_wms_event_handler_dump_finish_cb`; over 50 MB: failure, reason 2; no
   folder: reason 1), then answers `mgr_wearable_dumpfile_res {filename, result: "success"}` *before* sending the file
   (`filename` is the zip's path on the watch). It sends the file with SAP file transfer (libsap `sendFile`, the
-  `/system/filetransfer` protocol of ../filetransfer/SAFT-WIRE.md) from its host-manager agent: first it asks for a
+  `/system/filetransfer` protocol of SAFT-WIRE.md) from its host-manager agent: first it asks for a
   Wi-Fi Direct link (`initWeconn`: `weconn_connect_service(…, 23, …)`, sending on the bearer-4 service connection),
   and if that fails or the phone has no peer there, over the Bluetooth link (`resendWFResourceUsingBT`). A 300 s
   timer cleans up after. So Watch Bridge would see a SAFT setup for that zip, whose `peerId` is its own host-manager

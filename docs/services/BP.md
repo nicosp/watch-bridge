@@ -1,7 +1,7 @@
 # BP: the watch's blood-pressure app and the phone
 
 **Status: beta, untested.** Watch Bridge takes Samsung Health Monitor's (SHM) place on the Galaxy
-Watch3's blood-pressure (BP) link, as it does for ECG (`docs/services/ecg/ECG.md`). Everything below was
+Watch3's blood-pressure (BP) link, as it does for ECG (`docs/services/ECG.md`). Everything below was
 read from SHM and the watch's strings; no calibration or reading has gone through Watch Bridge yet.
 Code: `BpProtocol.java` (pure Java, tests in `services/src/test/java/BpTests.java`); the app side is
 `BpBridge`, `BpConsent`, `BpStore`, `BpHealthConnect` and the `Bp*Activity` screens.

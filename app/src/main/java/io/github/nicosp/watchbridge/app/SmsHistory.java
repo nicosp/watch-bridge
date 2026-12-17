@@ -33,7 +33,7 @@ import java.util.concurrent.Executors;
  * "Message history on the watch" (off by default; GitHub build only: Google Play allows READ_SMS
  * outside the default SMS app only with an approved permissions declaration, under its "connected
  * device companion" exception, not filed yet): the phone's texts in the watch's Messages app, as Samsung's
- * phone does on Samsung phones (docs/services/messages/MESSAGES.md §3.1-3.2).
+ * phone does on Samsung phones (docs/services/MESSAGES.md §3.1-3.2).
  * <ul>
  *   <li>The watch attaches: the texts (received and sent) of the last {@link #DAYS} days, at most
  *       {@link #MAX} of the latest, or only those newer than what the watch acknowledged before.</li>

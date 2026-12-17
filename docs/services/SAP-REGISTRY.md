@@ -9,7 +9,7 @@ the service connection, so for phone-side *providers* the **watch connects to us
 |---|---|---|---|---|---|---|
 | /System/Reserved/ServiceCapabilityDiscovery | capability (sapd) | both | 255 | restricted | high/high | 1 |
 | /system/hostmanager | HostManager | provider | 103 | **disable** | low/high | 1 |
-| /system/bcmservice | Bluetooth feature exchange (docs/services/bcm/BCMSERVICE.md) | **consumer** | 222 | disable | low/high | 2 |
+| /system/bcmservice | Bluetooth feature exchange (docs/services/BCMSERVICE.md) | **consumer** | 222 | disable | low/high | 2 |
 | /system/NotificationService | NotificationService | provider | 104 | enable | low/low | 2 |
 | /system/callhandler | callhandler | provider | 104 | enable | low/low | 2 |
 | /system/fmp | find my phone | provider | 103 | enable | low/low | 2 |
@@ -57,8 +57,8 @@ Declared by other Samsung apps (not the plugin):
 
 | Profile ID | Name | Phone role | Channel(s) | Reliability | Rate/Prio | Ver | Source |
 |---|---|---|---|---|---|---|---|
-| /app/health/samd/ecg | ECG (Samsung Health Monitor) | **consumer** | 992 | disable | low/low | 2 | `com.samsung.android.shealthmonitor` `res/xml/accessoryservices.xml`; docs/services/ecg/ECG.md |
-| /app/health/samd/bp | blood pressure (same app) | consumer | 991 | disable | low/low | 2 | same; docs/services/bp/BP.md (beta, untested) |
+| /app/health/samd/ecg | ECG (Samsung Health Monitor) | **consumer** | 992 | disable | low/low | 2 | `com.samsung.android.shealthmonitor` `res/xml/accessoryservices.xml`; docs/services/ECG.md |
+| /app/health/samd/bp | blood pressure (same app) | consumer | 991 | disable | low/low | 2 | same; docs/services/BP.md (beta, untested) |
 
 Corrections to earlier notes: camera control is channel **127** (4444 is gallery);
 host manager is reliability **disable**; health from the watch arrives on

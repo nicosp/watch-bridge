@@ -6,7 +6,7 @@ import java.util.*;
 
 import org.json.JSONObject;
 
-/** CalendarCodec against docs/services/calendar/CALENDAR.md (expected bytes come from the spec, not the code). */
+/** CalendarCodec against docs/services/CALENDAR.md (expected bytes come from the spec, not the code). */
 public class CalendarTests extends Checks {
     static String s(byte[] b) { return new String(b, StandardCharsets.UTF_8); }
     interface Body { void run() throws Exception; }

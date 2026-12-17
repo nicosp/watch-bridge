@@ -16,7 +16,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 /**
- * Reading Tizen packages (docs/services/packages/INSTALL.md). The distributor certificates are made with
+ * Reading Tizen packages (docs/services/INSTALL.md). The distributor certificates are made with
  * keytool at run time, named like the real ones (no Samsung material in the repository).
  */
 public class TizenPackageTests extends Checks {

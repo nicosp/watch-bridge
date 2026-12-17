@@ -3,7 +3,7 @@
 Wire spec for the PHONE side of the Watch3 "music control" SAP service, recovered
 from the Samsung companion plugin (jadx output). This is the media remote:
 the watch shows what the phone is playing and sends play/pause/next/prev/volume.
-It has nothing to do with `/system/musictransfer` (file transfer, see `../musictransfer/MUSIC-TRANSFER.md`) or
+It has nothing to do with `/system/musictransfer` (file transfer, see `MUSIC-TRANSFER.md`) or
 `/system/samsungmusic` (channel 1000). Nothing in the `samusic` package references
 either of them. The only code that calls `onCallFindPeerAgents` is the default
 no-op and the listener impl.

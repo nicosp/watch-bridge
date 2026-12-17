@@ -7,7 +7,7 @@ import org.json.JSONObject;
 /**
  * /system/voicememo: the watch's voice recordings to the phone (SAVoiceRecorderProviderImpl).
  * UTF-8 JSON {"msgId":...}, plain send(), replies on ch 2738; dispatch by substring in Samsung's
- * order. The file itself comes over SAFT. Spec: docs/services/voicememo/VOICEMEMO.md.
+ * order. The file itself comes over SAFT. Spec: docs/services/VOICEMEMO.md.
  */
 public final class VoiceMemoCodec {
     public static final int CHANNEL = 2738;

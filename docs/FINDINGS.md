@@ -173,7 +173,7 @@ codec guessed integer commands; corrected in §42. Registry: docs/services/SAP-R
 ## 16. Medium tier: SAFT file-transfer engine (2026-11-22)
 
 First file-transfer codec, using Samsung's internal names (OpCode JSON 500–509). Wrong for
-the wire; replaced in §52 (docs/services/filetransfer/SAFT-WIRE.md §0 lists what was wrong).
+the wire; replaced in §52 (docs/services/SAFT-WIRE.md §0 lists what was wrong).
 
 ## 17. Medium tier complete: media transfer glue (2026-11-22)
 
@@ -358,7 +358,7 @@ deliver duplicates).
 
 ## 40. Weather, alarm, calendar, music control (2026-11-22)
 
-Specs: docs/services/weather/WEATHER.md, alarm/ALARM.md, calendar/CALENDAR.md, music/MUSIC-CONTROL.md.
+Specs: docs/services/WEATHER.md, ALARM.md, CALENDAR.md, MUSIC-CONTROL.md.
 All plain JSON, plain `send`. Weather from Open-Meteo (no key; location rounded to 0.01°), mapped
 to Samsung's icons. The alarm mirrors a ringing phone alarm from any clock app's notification.
 Samsung's phone also opens provider connections itself to push (§41).
@@ -443,22 +443,22 @@ the real router.
 
 ## 48. Location for the watch (/system/lbs-server) (2026-11-22)
 
-docs/services/location/LOCATION.md; `LbsCodec`, `LocationBridge` (platform LocationManager). Opt-in,
+docs/services/LOCATION.md; `LbsCodec`, `LocationBridge` (platform LocationManager). Opt-in,
 off by default. Needs ACCESS_BACKGROUND_LOCATION ("allow all the time"): without it Android
 withholds fixes from the background app.
 
 ## 49. Internet for the watch (/system/webproxy) (2026-11-22)
 
-docs/services/webproxy/WEBPROXY.md; `WebProxy` (8-byte frames, CONNECT tunnels, HTTP rewritten to
+docs/services/WEBPROXY.md; `WebProxy` (8-byte frames, CONNECT tunnels, HTTP rewritten to
 origin form). Samsung's proxy is an open proxy; ours allows only public unicast destinations on
 ports 80 and 443 and refuses TRACE, with connection limits (WEBPROXY.md §6). Mobile-data requests
 (sub 2) are treated as normal ones.
 
 ## 50. Messages: reply/compose SMS from the watch (/app/minimessage) (2026-11-22)
 
-docs/services/messages/MESSAGES.md. On a non-Samsung phone Samsung's plugin only honours sending; SMS
+docs/services/MESSAGES.md. On a non-Samsung phone Samsung's plugin only honours sending; SMS
 alerts reach the watch as notifications. Watch Bridge does the same. Email
-(docs/services/email/EMAIL.md): Samsung disables it off Samsung phones, and mail notifications already
+(docs/services/EMAIL.md): Samsung disables it off Samsung phones, and mail notifications already
 reach the watch, so it isn't implemented.
 
 ## 51. Notifications: Samsung's real wire format (binary TLV v2), rewritten (2026-11-22)
@@ -473,7 +473,7 @@ service. Unknown until a real watch: which attributes it requires.
 ## 52. File transfer (SAFT) and the services on it (2026-11-22)
 
 Corrects §16–§17: SAFT is its own connection to `/system/filetransfer` with two channels (100
-JSON `filetransfer-*`, 101 data), sender = provider; spec docs/services/filetransfer/SAFT-WIRE.md,
+JSON `filetransfer-*`, 101 data), sender = provider; spec docs/services/SAFT-WIRE.md,
 engine `Saft.java`, `SaftHub`, `MediaSaver`. The transport gained extra channels per service and
 the `initiate` flag. Voice memo, gallery and music transfer use it (VOICEMEMO.md, GALLERY.md,
 MUSIC-TRANSFER.md); music auto-sync is answered as disabled, gallery auto-sync is not answered
@@ -482,7 +482,7 @@ answer (REMINDER.md).
 
 ## 53. Contacts (2026-11-22)
 
-docs/services/contacts/CONTACTS.md: Samsung's plugin syncs contacts on non-Samsung phones too (AES key
+docs/services/CONTACTS.md: Samsung's plugin syncs contacts on non-Samsung phones too (AES key
 per watch, JSON files over SAFT, live deltas). Unknown: whether the watch's requests carry
 `crypt` (it decides the file mode).
 
@@ -767,7 +767,7 @@ Read statically (unpacked, not run); neither touches pairing or WSM.
   runs `pkgcmd -i -t tpk|wgt -p <file> -w` ("mount install"), falling back to `pkgcmd -i`,
   `pkgcmd -i -G` and uninstall + reinstall. Nothing bypasses signatures (its own messages: -32
   "Certificate not registered for this watch DUID", -3 "Invalid Root CA chain"), so it installs
-  store-signed packages only, as our Bluetooth install does (docs/services/packages/INSTALL.md). It
+  store-signed packages only, as our Bluetooth install does (docs/services/INSTALL.md). It
   shows a face with `launch_app com.samsung.w-home watchface wf_set wf_id "<id>"`.
 - **WatcherManager++ 1.5.1** (`fi.fluid.watchermanager`): Fluid's "Watcher" phone companion
   re-signed by a third party. It gives a watch face calendar, weather (forecast.io, long dead) and
@@ -837,7 +837,7 @@ the simulated watch had not caught:
 - **The feature exchange on `/system/bcmservice`.** The watch opens the host-manager
   connection only after the phone has opened `/system/bcmservice` (channel 222) and exchanged a
   few Bluetooth facts. Until then it waits on "Continue on your phone". Spec:
-  `docs/services/bcm/BCMSERVICE.md`.
+  `docs/services/BCMSERVICE.md`.
 - **Open our services only after answering the watch.** Watch Bridge opened its consumer services
   (feature exchange, health sync) as soon as the watch's discovery answer arrived, a few
   milliseconds before its own answer to the watch's query. The watch then got a request naming a
@@ -1081,7 +1081,7 @@ fails: the store asks the watch's Samsung Account app for a token, and there is 
 watch ("Samsung account not signed in host"), so it asks to connect the phone over Bluetooth,
 although the watch is connected. With Samsung's apps, the phone's Samsung account is signed in on
 the watch; Watch Bridge doesn't do that, as it would mean signing in to Samsung's account servers.
-Faces can be installed from a file instead (docs/services/packages/INSTALL.md).
+Faces can be installed from a file instead (docs/services/INSTALL.md).
 
 **Watch faces.** Work: the list comes from the watch (`mgr_apps_info_res` clock list), and a
 tap switches the face (`mgr_clock_set_idle_req`, confirmed by `mgr_clock_set_idle_res`).
@@ -1093,7 +1093,7 @@ the SAFT send for `/system/hostmanager` was taken at once, and `mgr_wapps_instal
 (`returncode` 1) arrived about 9 s later, followed by the updated face list with the new face
 first. The watch shows nothing while installing; the face could then be chosen on the watch.
 So the watch ignores certificate expiry, and phone-to-watch SAFT works: the photo and music
-failure above is specific to those profiles (docs/services/packages/INSTALL.md). The web face's
+failure above is specific to those profiles (docs/services/INSTALL.md). The web face's
 older Gear category (`com.samsung.wmanager.WATCH_CLOCK`) is now recognised as a face.
 
 **Music control.** Works on the real watch. With a player that publishes a MediaSession (a
@@ -1266,7 +1266,7 @@ the user saw:
   how the Xiaomi Clock (`com.android.deskclock`) posts its notifications: the ringing alarm has
   no category, so `AlarmMirror` ignored it and the watch never rang. Its rule is now package,
   channel `channel_id_deskclock_alarm` and a full-screen intent, and every known clock app has
-  a rule of its own (docs/services/alarm/ALARM.md, which also has Samsung Clock and the ColorOS
+  a rule of its own (docs/services/ALARM.md, which also has Samsung Clock and the ColorOS
   Clock, read from their APKs). On 0.0.8 a Xiaomi Clock alarm showed on the watch, and
   dismissing it on the watch stopped it on the phone. The watch offered no snooze, as with
   Google Clock (§71), although the Clock has a Snooze button and Watch Bridge sends `snz` 1.

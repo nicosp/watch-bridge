@@ -48,29 +48,29 @@ Higher-bandwidth or streaming features have their own provider + wire format:
 
 | Service | Function | Format | Status (2026-12-14) |
 |---|---|---|---|
-| hostmanager | setup handshake, time, settings, first-time setup, watch faces, package install | 2-byte frame + JSON | **implemented** (hostmanager/HOSTMANAGER.md, OOBE.md, WATCHFACES.md; packages/INSTALL.md); never-send guard |
-| bcmservice | Bluetooth feature exchange the watch waits for before it opens the host manager; also sets up Wi-Fi Direct for file transfers | binary records | **implemented** (bcm/BCMSERVICE.md); Wi-Fi Direct off by default (docs/re/WIFI-DIRECT.md) |
+| hostmanager | setup handshake, time, settings, first-time setup, watch faces, package install | 2-byte frame + JSON | **implemented** (hostmanager/HOSTMANAGER.md, OOBE.md, WATCHFACES.md; INSTALL.md); never-send guard |
+| bcmservice | Bluetooth feature exchange the watch waits for before it opens the host manager; also sets up Wi-Fi Direct for file transfers | binary records | **implemented** (BCMSERVICE.md); Wi-Fi Direct off by default (docs/re/WIFI-DIRECT.md) |
 | sanotificationservice | notifications | binary TLV v2 (+ v4 JSON control) | **implemented** to Samsung's wire format (notification/NOTIFICATION-WIRE.md) |
 | sacallhandler | call control | JSON, string commands | **implemented** (call/) |
 | safindmyphone (fmp) | ring the phone | JSON msgId | **implemented** (findphone/) |
-| saalarm | alarm mirror | JSON msgId | **implemented** (alarm/ALARM.md) |
-| samusic | music control | JSON msgId | **implemented** (music/MUSIC-CONTROL.md) |
-| weather2 | weather | JSON, ~90 keys | **implemented**, Open-Meteo (weather/WEATHER.md) |
-| sacalendar | calendar sync, edits, alerts | JSON + vcs | **implemented** (calendar/CALENDAR.md) |
+| saalarm | alarm mirror | JSON msgId | **implemented** (ALARM.md) |
+| samusic | music control | JSON msgId | **implemented** (MUSIC-CONTROL.md) |
+| weather2 | weather | JSON, ~90 keys | **implemented**, Open-Meteo (WEATHER.md) |
+| sacalendar | calendar sync, edits, alerts | JSON + vcs | **implemented** (CALENDAR.md) |
 | shealthproviders | health sync | WearableMessage JSON (gzip) | **implemented** → Health Connect (health/) |
 | samusictransfer | music file transfer | JSON + SAFT | **implemented** (manual send) (musictransfer/) |
-| samessage | SMS reply/compose from the watch | JSON ("action") | **implemented** as Samsung on non-Samsung phones (messages/MESSAGES.md) |
-| saemail | email | JSON | spec only; Samsung disables it on non-Samsung phones (email/EMAIL.md) |
-| webproxy | internet for watch apps | 8-byte binary frame | **implemented**, hardened (webproxy/WEBPROXY.md) |
-| salbsserver | phone location for the watch | JSON | **implemented**, opt-in (location/LOCATION.md) |
-| sacontact | contacts; also the favourites list ("buddies", the plugin's sabuddy) | JSON/bare tokens + AES files over SAFT | **implemented** (contacts/CONTACTS.md) |
+| samessage | SMS reply/compose from the watch | JSON ("action") | **implemented** as Samsung on non-Samsung phones (MESSAGES.md) |
+| saemail | email | JSON | spec only; Samsung disables it on non-Samsung phones (EMAIL.md) |
+| webproxy | internet for watch apps | 8-byte binary frame | **implemented**, hardened (WEBPROXY.md) |
+| salbsserver | phone location for the watch | JSON | **implemented**, opt-in (LOCATION.md) |
+| sacontact | contacts; also the favourites list ("buddies", the plugin's sabuddy) | JSON/bare tokens + AES files over SAFT | **implemented** (CONTACTS.md) |
 | sareminder | reminders | JSON msgId | **implemented**, off by default, kept in Tasks.org (reminder/REMINDER.md) |
-| SAFT | file transfer for all the above | JSON ch 100 + data ch 101 | **implemented** (filetransfer/SAFT-WIRE.md) |
+| SAFT | file transfer for all the above | JSON ch 100 + data ch 101 | **implemented** (SAFT-WIRE.md) |
 | sagallery / savoicerecorder | photos / voice memos | JSON + SAFT | **implemented** (gallery/, voicememo/) |
-| sacontext | "open on phone": calendar event, call log, contacts, an app | JSON msgId | **implemented** with standard Android intents, and smart relay (context/CONTEXT.md) |
+| sacontext | "open on phone": calendar event, call log, contacts, an app | JSON msgId | **implemented** with standard Android intents, and smart relay (CONTEXT.md) |
 | sacameracontrolprovider | remote shutter | JSON msgId (+ Wi-Fi Display preview) | implemented without the preview (camera/CameraRemote.java, CAMERA.md) |
-| ECG (Samsung Health Monitor's service, not the plugin's) | ECG recordings from the watch's ECG app | JSON envelope, gzip+Base64 body | **implemented**, off by default, behind consent (ecg/ECG.md) |
-| Blood pressure (the same app's other service) | calibration with a cuff, readings from the watch | ECG's envelope, its own ids | **beta, untested**: off by default, behind consent (bp/BP.md) |
+| ECG (Samsung Health Monitor's service, not the plugin's) | ECG recordings from the watch's ECG app | JSON envelope, gzip+Base64 body | **implemented**, off by default, behind consent (ECG.md) |
+| Blood pressure (the same app's other service) | calibration with a cuff, readings from the watch | ECG's envelope, its own ids | **beta, untested**: off by default, behind consent (BP.md) |
 | Outlook (Microsoft's watch app; its phone side was Microsoft's Outlook app) | mail and calendar in the watch's Outlook app | JSON "command" | **not supported**: without a mailbox, Watch Bridge could only offer what Outlook's notifications show |
 | savrcontroller / sasticker | Gear VR notifications / AR Emoji and Bitmoji stickers | JSON msgId | not planned |
 

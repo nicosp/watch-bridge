@@ -6,7 +6,7 @@ import io.github.nicosp.watchbridge.testing.Checks;
 import org.junit.Test;
 import java.nio.charset.StandardCharsets;
 
-/** /system/context (docs/services/context/CONTEXT.md). ok() records a named check; all failures are listed at the end. */
+/** /system/context (docs/services/CONTEXT.md). ok() records a named check; all failures are listed at the end. */
 public class ContextTests extends Checks {
     static byte[] u(String s) { return s.getBytes(StandardCharsets.UTF_8); }
     static String s(byte[] b) { return new String(b, StandardCharsets.UTF_8); }

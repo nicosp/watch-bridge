@@ -17,7 +17,7 @@ import org.json.JSONObject;
 
 /**
  * SAP File Transfer (/system/filetransfer) as Samsung's Accessory Service does it
- * (spec: docs/services/filetransfer/SAFT-WIRE.md). One engine per SAFT connection; it plays the
+ * (spec: docs/services/SAFT-WIRE.md). One engine per SAFT connection; it plays the
  * sender role (SAFT provider: we opened the connection) and/or the receiver role (consumer).
  *
  * ch 100: flat UTF-8 JSON keyed by "msgId" (plain send). ch 101: [0x01][file bytes].

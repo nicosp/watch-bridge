@@ -18,7 +18,7 @@ import java.util.zip.ZipInputStream;
 
 /**
  * What a Tizen watch package file is, and whether a watch is likely to install it, read before
- * Watch Bridge sends it (docs/services/packages/INSTALL.md). A package is a zip: a .tpk (native) with
+ * Watch Bridge sends it (docs/services/INSTALL.md). A package is a zip: a .tpk (native) with
  * tizen-manifest.xml, or a .wgt (web) with config.xml; watch faces are both kinds.
  *
  * The watch checks the package's distributor signature (signature1.xml) and refuses what it doesn't

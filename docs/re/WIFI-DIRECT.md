@@ -27,7 +27,7 @@ VERIFIED = read in code; INFERRED = reasoned, not read or seen.
 ## 1. Messages: the feature exchange, main 6 (Wi-Fi P2P)
 
 The control messages are feature-exchange records on `/system/bcmservice`, channel 222, over
-the Bluetooth SAP link ([docs/services/bcm/BCMSERVICE.md](../services/bcm/BCMSERVICE.md)): `len, main,
+the Bluetooth SAP link ([docs/services/BCMSERVICE.md](../services/BCMSERVICE.md)): `len, main,
 sub, type, data`, `len` counting the 4 header bytes. Types: 1 request, 2 response (OK), 3 error
 response, 4 notification. Sub-commands (DB:69-75; watch `wc_pdu_sub_command_to_string`), VERIFIED:
 1 version, 2 MAC address, 3 IP address, 17 connect, 18 disconnect, 19 cancel connect,
@@ -115,7 +115,7 @@ link comes up (§4).
 
 ## 5. File transfer on Wi-Fi
 
-SAFT ([docs/services/filetransfer/SAFT-WIRE.md](../services/filetransfer/SAFT-WIRE.md)) is unchanged: the
+SAFT ([docs/services/SAFT-WIRE.md](../services/SAFT-WIRE.md)) is unchanged: the
 same JSON control messages on channel 100 and `[0x01][bytes]` data on channel 101, on the TCP
 link's own SAP sessions. Only the sender's numbers change (`FileTransferUtil`), VERIFIED:
 
