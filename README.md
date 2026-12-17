@@ -206,7 +206,7 @@ remove personal data from them, and read the watch's own log.
 
 ## Documentation
 
-Everything else is in [docs/INDEX.md](docs/INDEX.md): features, supported
+Everything else is in [docs/](docs/README.md): features, supported
 watches, building the app, the code's architecture, how the protocols were
 worked out, and the protocol notes for each watch service.
 
