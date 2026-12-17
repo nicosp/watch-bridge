@@ -1631,4 +1631,5 @@ temperatures and "Quick start", which asks the fuel gauge to re-estimate the cha
 resting voltage), accelerometer calibration, version and hardware information, debug and UART
 settings and log dumps. The host-manager protocol has no message that opens it, so Watch Bridge
 can't offer it; it is only reachable on the watch.
+The full code list, grouped by what each opens, is in [docs/WATCH-SECRET-CODES.md](docs/WATCH-SECRET-CODES.md).
 

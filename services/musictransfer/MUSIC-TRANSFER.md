@@ -268,22 +268,20 @@ Nothing is written to phone storage by this service (VERIFIED).
 
 **Implemented:** `services/musictransfer/MusicTransferCodec.java` (tests `MusicTransferTests`),
 routed by `WatchRouter`; files go over SAFT (`filetransfer/Saft.java`, `app/.../SaftHub`,
-`MediaPush`; picked in the app or shared from another app, `ShareActivity`). Manual sends only:
-the phone answers the watch's auto-sync setting and start requests as disabled
-(`settingInd(false)`, `startRspDisabled`), as with auto-sync off.
+`MediaPush`; picked in the app or shared from another app, `ShareActivity`). Manual sends;
+auto-sync mirrors one folder the user picks (`app/.../MusicSync`, main screen "Keep a folder on
+the watch"): the setting is answered as on, `start-req` gets `start-rsp` with the folder's tracks
+(`reason:"enable"`, `playlist:[]`, as Samsung's plugin without Samsung Music) and a change of folder
+sends `setting-ind` plus `start-ind`; `send-req` is answered with those tracks over SAFT, then
+`send-stop-ind` (`MediaPush.sendSynced`). The watch runs it only while it charges above 14 %
+(`_request_auto_transfer`), matches tracks by file name (`ecore_file_file_get` of `filename`), and
+deletes from its auto-sync folder what is no longer listed (A.3.3). Without a folder it is answered
+as off (`settingInd(false)`, `startRspDisabled`). Auto-sync is not tried on a watch yet.
 
 **On a real Watch3 it works** (FINDINGS §71). The watch's Music app answers the track's
 `filetransfer-setup-req` with the hidden name it saves to (`".song.mp3"` for `"song.mp3"`); the
 sender takes the answer for the file in progress whatever its name, as Samsung's does.
 Over Wi-Fi Direct (A.3.4) it is not tried yet.
-
-**Removing tracks from the phone (not implemented).** No message deletes a track. Auto-sync is the
-only way the phone can remove one: the watch keeps auto-synced tracks in their own folder
-(`/opt/usr/media/AutoUpdate`), and when an auto-sync starts it compares that folder with the
-phone's list and deletes the files that are no longer on it (music-transfer-service,
-`mpt_auto_transfer_get_request_list` → `_mpt_auto_transfer_remove_excluded_files`, firmware
-R850XXU1DWK2). Tracks sent by hand are in the ordinary music folder and are never touched; only
-the watch's Music app can delete those.
 
 ## Part C — History: our first code (deleted), right / wrong (music)
 

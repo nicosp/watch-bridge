@@ -167,6 +167,9 @@ final class WatchActions implements WatchRouter.Actions {
     @Override public void pushEnded(String profile) { MediaPush.onEnded(); }
     @Override public void pushCancelled(String profile, String reason) { MediaPush.onCancelled(reason); }
     @Override public void musicWatchInfo(String json) { handled("music transfer: " + trim(json)); }
+    @Override public boolean musicAutoSync() { return MusicSync.on(ctx); }
+    @Override public byte[] musicAutoStart() { return MusicSync.startRsp(ctx); }
+    @Override public void musicSendRequest(List<String> f) { MusicSync.requested(ctx, f); }
     @Override public void webProxy(byte[] frame) { WatchService.webProxy(frame); }
     @Override public void lbsStart(int m, int i, int b) { LocationBridge.start(ctx, m, i, b); }
     @Override public void lbsStop(int m) { LocationBridge.stop(ctx, m); }

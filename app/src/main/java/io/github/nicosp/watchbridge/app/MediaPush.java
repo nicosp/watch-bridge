@@ -49,6 +49,56 @@ final class MediaPush {
     /** Audio files picked by the user. */
     static void sendMusic(Context ctx, List<Uri> uris) { start(ctx, WatchRouter.P_MUSIC, uris); }
 
+    /** Music auto-sync: the tracks the watch asked for (MusicSync). Busy: skipped; the watch asks again at its next sync. */
+    static void sendSynced(Context ctx, List<MusicSync.Entry> wanted) {
+        if (running) { Log.i(TAG, "busy: auto-sync request skipped"); return; }
+        running = true;
+        Context app = ctx.getApplicationContext();
+        new Thread(() -> {
+            try { runSynced(app, wanted); }
+            catch (Exception e) { Log.w(TAG, "auto-sync: " + e); }
+            finally {
+                running = false;
+                releaseFastLink();
+                Transfers.end(app, true);
+                File[] left = new File(app.getCacheDir(), "push").listFiles();
+                if (left != null) for (File f : left) f.delete();
+            }
+        }, "music-sync-push").start();
+    }
+
+    private static void runSynced(Context ctx, List<MusicSync.Entry> l) throws Exception {
+        ServiceChannel ch = WatchService.channelFor(WatchRouter.P_MUSIC);
+        if (ch == null) throw new IllegalStateException("watch not connected");
+        File dir = new File(ctx.getCacheDir(), "push"); dir.mkdirs();
+        cancelReason = null;
+        long total = 0; for (MusicSync.Entry e : l) total += e.size;
+        if (total >= WifiDirect.MIN_BATCH_BYTES) acquireFastLink();
+        int ok = 0, fail = 0, index = 0; boolean aborted = false;
+        for (MusicSync.Entry e : l) {
+            index++;
+            if (cancelReason != null) break;
+            File f = new File(dir, e.name);
+            try { copy(ctx, e.uri, f); } catch (Exception x) { Log.w(TAG, "auto-sync: can't read " + e.name + ": " + x); f.delete(); fail++; continue; }
+            CompletableFuture<int[]> done = new CompletableFuture<>();
+            Transfers.start(ctx, true, e.name, index, l.size(), f.length());
+            SaftHub.send(WatchRouter.P_MUSIC, f, e.filename, new Saft.SendListener() {
+                public void done(boolean k, int reason) { done.complete(new int[]{ k ? 1 : 0, reason }); }
+                @Override public void progress(long bytes) { Transfers.progress(ctx, true, bytes); }
+            });
+            int[] r = done.get(30, TimeUnit.MINUTES);
+            f.delete();
+            if (r[0] == 1) { ok++; continue; }
+            fail++; Log.w(TAG, "auto-sync: SAFT failed for " + e.name + ": reason " + r[1]);
+            if (r[1] == Saft.R_SPACE) { cancelReason = "no-space"; Notify.post(ctx, ctx.getString(R.string.media_full), ""); }
+            ch.send(MusicTransferCodec.cancelReq("sending-error", ok, fail)); aborted = true; break;
+        }
+        if (cancelReason == null && !aborted) ch.send(MusicTransferCodec.sendStopInd(ok));
+        Log.i(TAG, "auto-sync: " + ok + " sent, " + fail + " failed" + (cancelReason != null ? ", stopped: " + cancelReason : ""));
+        if (ok > 0) Notify.post(ctx, ctx.getString(R.string.music_sync_done), ctx.getString(R.string.media_result, ok)
+            + (fail > 0 ? ctx.getString(R.string.media_result_failed, fail) : ""));
+    }
+
     private static void start(Context ctx, String profile, List<Uri> uris) {
         if (running) { Notify.post(ctx, ctx.getString(R.string.media_busy), ""); return; }
         running = true;

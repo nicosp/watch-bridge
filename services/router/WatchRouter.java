@@ -184,6 +184,11 @@ public final class WatchRouter {
         default void pushEnded(String profile) {}
         default void pushCancelled(String profile, String reason) {}
         default void musicWatchInfo(String json) {}
+        /** Music auto-sync: whether it is on, the start-rsp to answer the watch's start-req
+         *  (null: answer as switched off), and the watch's request for tracks. */
+        default boolean musicAutoSync() { return false; }
+        default byte[] musicAutoStart() { return null; }
+        default void musicSendRequest(List<String> filenames) {}
         /** Contacts: the per-watch AES key, the file mode set by the watch's last message, sync requests. */
         default byte[] contactsKey() { return new byte[32]; }
         default void contactsCrypt(boolean crypt) {}
@@ -690,16 +695,20 @@ public final class WatchRouter {
             default: actions.unhandled(P_GALLERY_TX, "unknown gallery message " + id, s.getBytes(StandardCharsets.UTF_8));
         }
     }
-    /** samusictransfer TransferService: auto-sync off; manual sends are driven by the app. */
+    /** samusictransfer TransferService: manual sends are driven by the app; auto-sync mirrors the
+     *  app's chosen folder (MUSIC-TRANSFER.md A.3.3). */
     private void musicTransfer(String s) throws Exception {
         String id = strField(s, "msgId"); if (id == null) return;
         switch (id) {
-            case MusicTransferCodec.CAPABILITY: actions.musicWatchInfo(s); replier.reply(P_MUSIC, MusicTransferCodec.settingInd(false)); break;
-            case MusicTransferCodec.SETTING_REQ: replier.reply(P_MUSIC, MusicTransferCodec.settingRsp(false)); break;
+            case MusicTransferCodec.CAPABILITY: actions.musicWatchInfo(s); replier.reply(P_MUSIC, MusicTransferCodec.settingInd(actions.musicAutoSync())); break;
+            case MusicTransferCodec.SETTING_REQ: replier.reply(P_MUSIC, MusicTransferCodec.settingRsp(actions.musicAutoSync())); break;
             case MusicTransferCodec.SPACE_RSP: actions.musicWatchInfo(s); break;
             case MusicTransferCodec.MANUAL_START_RSP: actions.pushDuplicates(P_MUSIC, MusicTransferCodec.filenames(s)); break;
-            case MusicTransferCodec.START_REQ: replier.reply(P_MUSIC, MusicTransferCodec.startRspDisabled()); break;
-            case MusicTransferCodec.SEND_REQ: break;                        // auto-sync: nothing offered
+            case MusicTransferCodec.START_REQ: { byte[] r = actions.musicAutoSync() ? actions.musicAutoStart() : null;
+                replier.reply(P_MUSIC, r != null ? r : MusicTransferCodec.startRspDisabled()); break; }
+            case MusicTransferCodec.SEND_REQ:                               // the auto-synced tracks the watch is missing
+                if (actions.musicAutoSync() && MusicTransferCodec.sendReqWanted(s)) { List<String> f = MusicTransferCodec.filenames(s); if (!f.isEmpty()) actions.musicSendRequest(f); }
+                break;
             case MusicTransferCodec.CANCEL_REQ: actions.pushCancelled(P_MUSIC, strField(s, "reason")); break;
             case MusicTransferCodec.LAUNCH_SETTING_REQ: actions.galleryOpenSendUi(); break;
             default: actions.unhandled(P_MUSIC, "unknown music transfer message " + id, s.getBytes(StandardCharsets.UTF_8));

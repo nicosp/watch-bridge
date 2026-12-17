@@ -53,7 +53,7 @@ import java.util.regex.Pattern;
  * Developer options (DeveloperActivity).
  */
 public class MainActivity extends Activity {
-    private static final int REQ_ASSOCIATE = 8, REQ_PHOTOS = 9, REQ_MUSIC = 10;
+    private static final int REQ_ASSOCIATE = 8, REQ_PHOTOS = 9, REQ_MUSIC = 10, REQ_SYNC_FOLDER = 11;
     private static final int MENU_NEW_WATCH = 1, MENU_REPORT = 2, MENU_DEVELOPER = 3, MENU_WATCHES = 4, MENU_SETTINGS = 5;
     private LinearLayout statusCard, transfersBox, checklist, cycleSlot;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -103,6 +103,7 @@ public class MainActivity extends Activity {
         Ui.navRow(this, files, R.drawable.ic_library_music, getString(R.string.main_music), getString(R.string.main_music_detail),
             v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), REQ_MUSIC));
+        musicSyncRow = Ui.navRow(this, files, R.drawable.ic_library_music, getString(R.string.music_sync), musicSyncDetail(), v -> musicSyncMenu());
         Ui.actionRow(this, files, R.drawable.ic_mic, getString(R.string.main_voice_memos), getString(R.string.main_voice_detail),
             v -> { WatchService.voiceMemosNow(); Ui.toast(this, getString(R.string.main_asked_watch)); });
 
@@ -115,7 +116,29 @@ public class MainActivity extends Activity {
         }
     }
 
-    @Override protected void onResume() { super.onResume(); ensureServiceRunning(); renderChecklist(); renderCycle(); ui.post(tick); }
+    @Override protected void onResume() { super.onResume(); ensureServiceRunning(); renderChecklist(); renderCycle(); ui.post(tick);
+        if (musicSyncRow != null) Ui.setDetail(musicSyncRow, musicSyncDetail()); }
+
+    // ---------------------------------------------------------------- music auto-sync (MusicSync)
+    private LinearLayout musicSyncRow;
+    private String musicSyncDetail() {
+        String f = MusicSync.folderName(this);
+        return f == null ? getString(R.string.music_sync_off) : getString(R.string.music_sync_on, f);
+    }
+    private void pickSyncFolder() { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_SYNC_FOLDER); }
+    private void musicSyncMenu() {
+        if (!MusicSync.on(this)) {
+            new AlertDialog.Builder(this).setTitle(R.string.music_sync).setMessage(R.string.music_sync_explain)
+                .setPositiveButton(R.string.music_sync_choose, (d, w) -> pickSyncFolder()).setNegativeButton(android.R.string.cancel, null).show();
+            return;
+        }
+        String[] items = { getString(R.string.music_sync_now), getString(R.string.music_sync_change), getString(R.string.music_sync_stop) };
+        new AlertDialog.Builder(this).setTitle(getString(R.string.music_sync_on, MusicSync.folderName(this))).setItems(items, (d, w) -> {
+            if (w == 0) Ui.toast(this, getString(MusicSync.announce(this) ? R.string.music_sync_told : R.string.music_sync_not_connected));
+            else if (w == 1) pickSyncFolder();
+            else { MusicSync.off(this); Ui.setDetail(musicSyncRow, musicSyncDetail()); Ui.toast(this, getString(R.string.music_sync_stopped)); }
+        }).show();
+    }
 
     /**
      * Opening the app starts the connection service if a watch is set up and it isn't running.
@@ -489,6 +512,12 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_SYNC_FOLDER && res == RESULT_OK && data != null && data.getData() != null) {
+            MusicSync.choose(this, data.getData());
+            Ui.setDetail(musicSyncRow, musicSyncDetail());
+            Ui.toast(this, getString(R.string.music_sync_chosen));
+            return;
+        }
         if ((req == REQ_PHOTOS || req == REQ_MUSIC) && res == RESULT_OK && data != null) {
             List<Uri> uris = new ArrayList<>();
             if (data.getClipData() != null) for (int i = 0; i < data.getClipData().getItemCount(); i++) uris.add(data.getClipData().getItemAt(i).getUri());

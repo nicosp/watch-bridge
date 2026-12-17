@@ -14,7 +14,7 @@ import org.json.JSONObject;
 public final class MusicTransferCodec {
     public static final String CAPABILITY = "capability-feature-ind", SETTING_IND = "musictransfer-setting-ind", SETTING_REQ = "musictransfer-setting-req",
         SETTING_RSP = "musictransfer-setting-rsp", SPACE_REQ = "musictransfer-available-space-req", SPACE_RSP = "musictransfer-available-space-rsp",
-        MANUAL_START_IND = "musictransfer-manual-start-ind", MANUAL_START_RSP = "musictransfer-manual-start-rsp", START_REQ = "musictransfer-start-req",
+        MANUAL_START_IND = "musictransfer-manual-start-ind", MANUAL_START_RSP = "musictransfer-manual-start-rsp", START_REQ = "musictransfer-start-req", START_IND = "musictransfer-start-ind",
         START_RSP = "musictransfer-start-rsp", SEND_REQ = "musictransfer-send-req", SEND_STOP_IND = "musictransfer-send-stop-ind",
         CANCEL_REQ = "musictransfer-cancel-req", LAUNCH_SETTING_REQ = "musictransfer-launch-setting-req";
     private MusicTransferCodec() {}
@@ -28,11 +28,23 @@ public final class MusicTransferCodec {
             b.append("{\"size\":").append(t.size).append(",\"filename\":").append(AlarmCodec.quote(t.filename)).append(",\"title\":").append(AlarmCodec.quote(t.title == null ? "" : t.title)).append(",\"albumid\":").append(t.albumId).append('}'); }
         return b.append(']').toString();
     }
-    /** Auto-sync is off on our side. */
     public static byte[] settingInd(boolean auto) { return u("{\"msgId\":\"" + SETTING_IND + "\",\"auto\":\"" + (auto ? "on" : "off") + "\"}"); }
     public static byte[] settingRsp(boolean auto) { return u("{\"msgId\":\"" + SETTING_RSP + "\",\"auto\":\"" + (auto ? "on" : "off") + "\"}"); }
     public static byte[] spaceReq() { return u("{\"msgId\":\"" + SPACE_REQ + "\"}"); }
     public static byte[] manualStartInd(List<Track> l) { return u("{\"msgId\":\"" + MANUAL_START_IND + "\",\"list\":" + list(l) + "}"); }
+    /** Auto-sync (A.3.3): start-ind (phone's choice changed) or start-rsp (the watch asked), with the
+     *  whole mirrored list. "enable" makes the watch delete the auto-synced tracks not in it and ask
+     *  for the missing ones; an empty list is sent as "disable", as Samsung (nothing is deleted then).
+     *  No playlist objects, as Samsung's plugin without Samsung Music. */
+    public static byte[] start(boolean rsp, List<Track> l) {
+        return u("{\"msgId\":\"" + (rsp ? START_RSP : START_IND) + "\",\"result\":\"success\",\"reason\":\"" + (l.isEmpty() ? "disable" : "enable")
+            + "\",\"list\":" + list(l) + ",\"playlist\":[],\"version\":2}");
+    }
+    /** send-req is honoured only for result success or retry (SendRequestMessage); a missing result counts as success. */
+    public static boolean sendReqWanted(String json) {
+        try { String r = new JSONObject(json).optString("result", "success"); return r.equals("success") || r.equals("retry"); }
+        catch (Exception e) { return false; }
+    }
     public static byte[] startRspDisabled() { return u("{\"msgId\":\"" + START_RSP + "\",\"result\":\"success\",\"reason\":\"disable\",\"list\":[],\"playlist\":[],\"version\":2}"); }
     /** success is a string, fail an int (SendStopMessage). */
     public static byte[] sendStopInd(int success) { return u("{\"msgId\":\"" + SEND_STOP_IND + "\",\"reason\":\"complete\",\"success\":\"" + success + "\",\"fail\":0}"); }

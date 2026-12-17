@@ -89,6 +89,10 @@ public class WatchRouterTests extends Checks {
         public void pushDuplicates(String p, List<String> f) { push += p + ":dup" + f + ";"; }
         public void pushEnded(String p) { push += p + ":end;"; }
         public void pushCancelled(String p, String r) { push += p + ":cancel:" + r + ";"; }
+        boolean musicAuto; String musicWant = "";
+        public boolean musicAutoSync() { return musicAuto; }
+        public byte[] musicAutoStart() { return MusicTransferCodec.start(true, Arrays.asList(new MusicTransferCodec.Track("/m/a.mp3", "A", 10, 0))); }
+        public void musicSendRequest(List<String> f) { musicWant += f + ";"; }
         String vmExpect, vmEv = ""; int vmState = 1;
         public int voiceMemoTransferState() { return vmState; }
         public long voiceMemoFreeBytes() { return 100_000_000L; }
@@ -438,6 +442,20 @@ public class WatchRouterTests extends Checks {
         ok("music duplicates + watch cancel", r.push.contains("/system/musictransfer:dup[/m/a.mp3];") && r.push.contains("/system/musictransfer:cancel:cooldown;"));
         w.route(WatchRouter.P_MUSIC, u("{\"msgId\":\"musictransfer-start-req\"}"));
         ok("music auto-sync -> start-rsp disable", r.replies.get(r.replies.size() - 1).equals(M + "{\"msgId\":\"musictransfer-start-rsp\",\"result\":\"success\",\"reason\":\"disable\",\"list\":[],\"playlist\":[],\"version\":2}"));
+        int nm = r.replies.size();
+        w.route(WatchRouter.P_MUSIC, u("{\"msgId\":\"musictransfer-send-req\",\"list\":[{\"filename\":\"/m/a.mp3\"}],\"result\":\"success\"}"));
+        ok("music send-req ignored while auto-sync is off", r.musicWant.isEmpty() && r.replies.size() == nm);
+        r.musicAuto = true;
+        w.route(WatchRouter.P_MUSIC, u("{\"msgId\":\"musictransfer-setting-req\"}"));
+        ok("music auto-sync on -> setting-rsp on", r.replies.get(r.replies.size() - 1).equals(M + "{\"msgId\":\"musictransfer-setting-rsp\",\"auto\":\"on\"}"));
+        w.route(WatchRouter.P_MUSIC, u("{\"msgId\":\"musictransfer-start-req\"}"));
+        ok("music auto-sync on -> start-rsp enable with the list", r.replies.get(r.replies.size() - 1).equals(M
+            + "{\"msgId\":\"musictransfer-start-rsp\",\"result\":\"success\",\"reason\":\"enable\",\"list\":[{\"size\":10,\"filename\":\"/m/a.mp3\",\"title\":\"A\",\"albumid\":0}],\"playlist\":[],\"version\":2}"));
+        w.route(WatchRouter.P_MUSIC, u("{\"msgId\":\"musictransfer-send-req\",\"list\":[{\"filename\":\"/m/a.mp3\"}],\"totalCount\":1,\"result\":\"success\"}"));
+        w.route(WatchRouter.P_MUSIC, u("{\"msgId\":\"musictransfer-send-req\",\"list\":[],\"exceedStorageLimit\":\"true\"}"));
+        w.route(WatchRouter.P_MUSIC, u("{\"msgId\":\"musictransfer-send-req\",\"result\":\"disable\"}"));
+        ok("music send-req -> tracks asked for; empty and disable ignored", r.musicWant.equals("[/m/a.mp3];"));
+        r.musicAuto = false;
         ok("music manual-start-ind track json; stop/cancel", new String(MusicTransferCodec.manualStartInd(Arrays.asList(new MusicTransferCodec.Track("/m/a.mp3", "A", 10, 3))), StandardCharsets.UTF_8)
                 .equals("{\"msgId\":\"musictransfer-manual-start-ind\",\"list\":[{\"size\":10,\"filename\":\"/m/a.mp3\",\"title\":\"A\",\"albumid\":3}]}")
             && new String(MusicTransferCodec.sendStopInd(2), StandardCharsets.UTF_8).equals("{\"msgId\":\"musictransfer-send-stop-ind\",\"reason\":\"complete\",\"success\":\"2\",\"fail\":0}")

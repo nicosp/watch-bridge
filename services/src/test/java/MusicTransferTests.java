@@ -60,6 +60,15 @@ public class MusicTransferTests extends Checks {
         ok("start-rsp: list/playlist arrays, version int 2", sr != null && sr.optJSONArray("list") != null && sr.optJSONArray("playlist") != null
             && sr.opt("version") instanceof Integer && sr.optInt("version") == 2);
 
+        // auto-sync start-ind / start-rsp (MUSIC-TRANSFER.md A.3.3)
+        List<MusicTransferCodec.Track> one = Arrays.asList(new MusicTransferCodec.Track("/storage/emulated/0/Music/a.mp3", "a", 7, 0));
+        ok("start-ind enable exact", s(MusicTransferCodec.start(false, one)).equals("{\"msgId\":\"musictransfer-start-ind\",\"result\":\"success\",\"reason\":\"enable\","
+            + "\"list\":[{\"size\":7,\"filename\":\"/storage/emulated/0/Music/a.mp3\",\"title\":\"a\",\"albumid\":0}],\"playlist\":[],\"version\":2}"));
+        ok("start-rsp with no tracks = disable (nothing deleted)", s(MusicTransferCodec.start(true, new ArrayList<>())).equals(s(MusicTransferCodec.startRspDisabled())));
+        ok("send-req wanted: success, retry, missing result", MusicTransferCodec.sendReqWanted("{\"result\":\"success\"}") && MusicTransferCodec.sendReqWanted("{\"result\":\"retry\"}")
+            && MusicTransferCodec.sendReqWanted("{\"list\":[]}"));
+        ok("send-req not wanted: disable, garbage", !MusicTransferCodec.sendReqWanted("{\"result\":\"disable\"}") && !MusicTransferCodec.sendReqWanted("nope"));
+
         // send-stop-ind {reason:"complete", success:"<n>" string, fail:0 int} (MUSIC-TRANSFER.md:68,164,199)
         ok("send-stop-ind exact (MUSIC-TRANSFER.md:199)", s(MusicTransferCodec.sendStopInd(5))
             .equals("{\"msgId\":\"musictransfer-send-stop-ind\",\"reason\":\"complete\",\"success\":\"5\",\"fail\":0}"));
