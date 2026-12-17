@@ -1626,7 +1626,7 @@ The Watch3 firmware (R850XXU1DWK2) has Samsung's test menu, `com.samsung.testmod
 emergency keypad; both check the code with Samsung's `libkstr-parser` and launch the test menu
 with it. The test menu checks the code again against a licence (`testmode_check_reserved_kstr_with_license`,
 in the same library, which is not in our firmware extract), so which codes open on a retail watch
-is unknown until tried. Its items include battery status (`*#0228#` on Samsung phones: voltages,
+is unknown until tried; on a retail Watch3 `*#0228#` and `*#1234#` open (2026-12-17), so the licence check is not a blanket block. Its items include battery status (`*#0228#` on Samsung phones: voltages,
 temperatures and "Quick start", which asks the fuel gauge to re-estimate the charge from the battery's
 resting voltage), accelerometer calibration, version and hardware information, debug and UART
 settings and log dumps. The host-manager protocol has no message that opens it, so Watch Bridge

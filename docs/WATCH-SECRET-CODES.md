@@ -4,9 +4,9 @@ Samsung's test menu (`com.samsung.testmode`) on the Galaxy Watch3 recognises the
 one on the keypad of the watch's **Phone** app (or the emergency keypad). Read from the firmware
 R850XXU1DWK2 (the code table in `testmode`, 139 entries); other watches and firmware may differ.
 
-**Not tried on a watch.** Each code is checked against a factory licence first (in Samsung's
-`libkstr-parser`, not in our firmware copy), so on a retail watch some or all of them may simply do
-nothing. Watch Bridge can't open these: the phone protocol has no message for it.
+**Tried on a retail Watch3 (2026-12-17): `*#0228#` and `*#1234#` open.** The others are not tried
+yet. Each code is checked against a factory licence first (in Samsung's `libkstr-parser`, not in our
+firmware copy), so on a retail watch some may still do nothing. Watch Bridge can't open these: the phone protocol has no message for it.
 
 **Careful.** The test menu is for Samsung's factory and service centres. Codes marked ⚠ change the
 watch (wipe, reboot, factory or debug modes, identifiers); don't use them unless you know what they
@@ -16,12 +16,12 @@ do. The first group is safe to look at.
 
 | Code | Opens |
 |---|---|
-| `*#1234#` | Software versions (AP, CP, CSC) |
+| `*#1234#` | Software versions (AP, CP, CSC). Works on a retail Watch3 |
 | `*#12580*369#` | Software and hardware versions |
 | `*#1111#` | Factory test software version |
 | `*#2222#` | Factory test hardware version |
 | `*#2663#` | Firmware versions (Bluetooth, Wi-Fi, touch); has a touch firmware update ⚠ |
-| `*#0228#`, `*#2218#` | **Battery status**: voltage, average voltage, resting voltage (FOCV), temperatures, wireless charger state, and **Quick start** (the battery gauge re-estimates the charge from the resting voltage) |
+| `*#0228#`, `*#2218#` | **Battery status**: voltage, average voltage, resting voltage (FOCV), temperatures, wireless charger state, and **Quick start** (the battery gauge re-estimates the charge from the resting voltage). `*#0228#` works on a retail Watch3 |
 | `*#06#` | Serial number |
 | `*#03#` | Unique number (CID) |
 | `*#7676#` | Serial and other numbers |
