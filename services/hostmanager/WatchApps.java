@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
 
 /**
  * The watch's app order and tile (widget) order, and setting them, as Samsung's phone does
- * (services/hostmanager/HOSTMANAGER.md, "Apps and tiles"):
+ * (docs/services/hostmanager/HOSTMANAGER.md, "Apps and tiles"):
  * <pre>
  *   W mgr_apps_order_res    {data: &lt;data&gt;&lt;itemperPage/&gt;&lt;item&gt;&lt;packageName/&gt;&lt;className/&gt;...&lt;/item&gt;...&lt;/data&gt;}
  *   P mgr_apps_order_res    {deviceid, data: &lt;data&gt;&lt;item&gt;&lt;packageName/&gt;&lt;className/&gt;&lt;/item&gt;...&lt;/data&gt;}

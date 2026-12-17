@@ -40,7 +40,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Phone contacts for the watch (/system/b2contacts), as SAContactB2ContactProviderImpl on a
- * non-Samsung phone (spec: services/contacts/CONTACTS.md). Bulk data goes as files over SAFT;
+ * non-Samsung phone (spec: docs/services/contacts/CONTACTS.md). Bulk data goes as files over SAFT;
  * state = {last contact_last_updated_timestamp, raw-contact ids the watch has}, committed when a
  * file is queued (as Samsung).
  */
@@ -74,7 +74,7 @@ final class ContactsBridge {
      * Samsung's app, which sends files only on an open connection and opens one first. A key sent
      * within about a second of the watch starting its contacts app can't be decrypted there; the
      * app gets an empty message and every file after it fails ("decryptData failed"). With no
-     * request after the key, it is sent again (services/contacts/CONTACTS.md §1.3).
+     * request after the key, it is sent again (docs/services/contacts/CONTACTS.md §1.3).
      */
     private static volatile boolean keyRead;
     private static final int KEY_CHECK_MS = 2000, KEY_TRIES = 3;

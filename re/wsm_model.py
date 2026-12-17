@@ -2,7 +2,7 @@
 """WSM protocol v2, reconstructed: a reference model checked against Samsung's libwsm2.so.
 
 Built from traces of the library's own crypto calls (re/wsm-cli/trace.sh; method and findings:
-re/WSM-PROTOCOL.md). `verify` recomputes a traced run from its two private keys alone and
+docs/re/WSM-PROTOCOL.md). `verify` recomputes a traced run from its two private keys alone and
 compares every byte with what the library produced.
 
     .venv/bin/python re/wsm_model.py verify private/wsm-trace/<run>     # a handshake or encrypt run
@@ -105,7 +105,7 @@ def appcipher_v2(key, iv16, plaintext, counter4):
 # message 3 (client -> server): [0][1][102] Pc (65) | Nc (2) | HMAC-SHA-256(K1, Ns | Nc | S | C)
 # message 4 (server -> client): [0][2][35] HMAC-SHA-256(K2, Nc | Ns | C | S)
 # K1 = SHA-256(Z | T(Ns) | S | C), K2 = SHA-256(Z | T(Nc) | S | C), where T maps a 2-byte nonce to
-# 16 bytes through the library's secret table (not modelled: re/WSM-PROTOCOL.md).
+# 16 bytes through the library's secret table (not modelled: docs/re/WSM-PROTOCOL.md).
 CURVE_V1 = ec.SECP256R1()       # NID 415
 
 
@@ -131,7 +131,7 @@ def v1_app_key(sk, provider, consumer):
 
 def appcipher_v1(app_key, plaintext):
     """AES-128-CBC with an all-zero AES key and the IV = app_key[0:16], PKCS#7 padding; no MAC.
-    (As wsmcli's call sequence produces it: re/WSM-PROTOCOL.md, "AppCipher v1".)"""
+    (As wsmcli's call sequence produces it: docs/re/WSM-PROTOCOL.md, "AppCipher v1".)"""
     from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
     pad = 16 - len(plaintext) % 16
     e = Cipher(algorithms.AES(bytes(16)), modes.CBC(app_key[:16])).encryptor()

@@ -7,7 +7,7 @@ import java.util.Set;
 
 /**
  * A phone-side SAP service we register + advertise in capability discovery.
- * Values come from Samsung's own declarations (services/SAP-REGISTRY.md, decoded
+ * Values come from Samsung's own declarations (docs/services/SAP-REGISTRY.md, decoded
  * from the plugin's binary XML). The watch (consumer) opens connections to our
  * providers; agentId is the componentId we advertise and the acceptorId the
  * watch will address.
@@ -24,8 +24,8 @@ public final class SapService {
      * Services the watch opens itself after a reconnect (0 = not). The phone never opens one at
      * connect; an open the phone needs within this long of discovery waits for the watch's
      * instead, and only then opens it itself. Opened from both ends at once, the watch's own
-     * attempt fails and what we send around it can be lost (services/health/HEALTH-WIRE.md §2,
-     * services/ADD-A-SERVICE.md). Samsung's phone opens these only when it has something to send.
+     * attempt fails and what we send around it can be lost (docs/services/health/HEALTH-WIRE.md §2,
+     * docs/services/ADD-A-SERVICE.md). Samsung's phone opens these only when it has something to send.
      */
     public long watchOpensMs;
     /** How long a send waits for the watch to accept the phone's open of this service (SapConnection.OPEN_TIMEOUT_MS;
@@ -107,15 +107,15 @@ public final class SapService {
         s.add(new SapService(componentId("/wearable/cameracontrol", P, t), "/wearable/cameracontrol", "cameracontrol", P, 127, REL, L, PL, BIN, SapProtocol.aspVersion(1, 0), 0));
         // Samsung's choice per provider (plugin: count of send() vs secureSend()); hostmanager is per message.
         for (SapService x : s) x.secure = false;
-        // Bluetooth connection manager "feature exchange" (services/bcm/BCMSERVICE.md): we consume and
+        // Bluetooth connection manager "feature exchange" (docs/services/bcm/BCMSERVICE.md): we consume and
         // open it; a real Watch3 asks for it in discovery and waits. Plugin: ch 222, unreliable, high priority, v2.
         SapService bcm = new SapService(componentId("/system/bcmservice", C, t), "/system/bcmservice", "bcmservice", C, 222, NOREL, L, PH, BIN, SapProtocol.aspVersion(2, 0), 0);
         bcm.secure = false; s.add(bcm);
         s.add(new SapService(componentId("/system/watch_pedometer", C, t), "/system/watch_pedometer", "pedometer", C, 999, NOREL, L, PL, BIN, SapProtocol.aspVersion(2, 0), 0));
-        // ECG (services/ecg/ECG.md): the watch's ECG app provides, we consume and open the connection
+        // ECG (docs/services/ecg/ECG.md): the watch's ECG app provides, we consume and open the connection
         // (Samsung Health Monitor's res/xml/accessoryservices.xml). WatchService leaves it out unless ECG is on.
         s.add(new SapService(componentId("/app/health/samd/ecg", C, t), "/app/health/samd/ecg", "health.samd.ecg", C, 992, NOREL, L, PL, BIN, SapProtocol.aspVersion(2, 0), 0));
-        // Blood pressure (services/bp/BP.md, beta): the same app's other service. WatchService leaves it out unless BP is on.
+        // Blood pressure (docs/services/bp/BP.md, beta): the same app's other service. WatchService leaves it out unless BP is on.
         s.add(new SapService(componentId("/app/health/samd/bp", C, t), "/app/health/samd/bp", "health.samd.bp", C, 991, NOREL, L, PL, BIN, SapProtocol.aspVersion(2, 0), 0));
         for (SapService x : s) if (x.profile.equals("/system/watch_pedometer") || x.profile.startsWith("/app/health/samd/")) x.secure = true;   // health, ECG, BP: secureSend
         // The Watch3 opens these itself after every reconnect (see watchOpensMs): within seconds when it

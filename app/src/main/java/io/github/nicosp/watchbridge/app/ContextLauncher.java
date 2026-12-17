@@ -22,7 +22,7 @@ import io.github.nicosp.watchbridge.services.ContextCodec;
 import java.util.function.BooleanSupplier;
 
 /**
- * "Open on phone" (/system/context, services/context/CONTEXT.md): opens what the watch asked for
+ * "Open on phone" (/system/context, docs/services/context/CONTEXT.md): opens what the watch asked for
  * with standard Android intents, so it works with whichever calendar, contacts, messages or
  * browser app the user has. Android lets a companion app (our watch association) start a screen
  * from the background; without the association the user gets a notification to tap instead.

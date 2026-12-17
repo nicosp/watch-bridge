@@ -1,7 +1,7 @@
 // wsmcli tracing: log the crypto primitives Samsung's libwsm2.so calls, with their inputs and
 // outputs, so its protocol can be reconstructed (re/wsm-cli/README.md, "Tracing").
 //
-// libwsm2.so calls its own exported BoringSSL functions through its PLT (re/WSM-CALLSITES.md),
+// libwsm2.so calls its own exported BoringSSL functions through its PLT (docs/re/WSM-CALLSITES.md),
 // and isn't linked -Bsymbolic, so the dynamic linker resolves those calls in lookup order: the
 // executable first. This file, linked into wsmcli with --export-dynamic, defines the same
 // functions; each logs and forwards to the library's own through dlsym(RTLD_NEXT).
@@ -187,7 +187,7 @@ int SHA256_Init(void *c) { ENTER(); LOG("SHA256_Init ctx=%p", c); return real_SH
 int SHA256_Update(void *c, const void *d, size_t n) { ENTER(); LOG("SHA256_Update ctx=%p len=%zu data=%s", c, n, hex(d, n)); return real_SHA256_Update(c, d, n); }
 int SHA256_Final(uint8_t o[32], void *c) { ENTER(); int r = real_SHA256_Final(o, c); LOG("SHA256_Final ctx=%p out=%s", c, hex(o, 32)); return r; }
 // Protocol v1 hashes the 32-byte shared secret followed by 16 bytes from Samsung's white-box-protected
-// table (re/WSM-PROTOCOL.md, "Protocol v1"). Those 16 bytes are masked (xx) so traces never hold the
+// table (docs/re/WSM-PROTOCOL.md, "Protocol v1"). Those 16 bytes are masked (xx) so traces never hold the
 // table: any SHA-256 input that starts with the last 32-byte ECDH result has bytes 32..48 masked.
 uint8_t *SHA256(const uint8_t *d, size_t n, uint8_t o[32]) {
     ENTER(); uint8_t *r = real_SHA256(d, n, o);
@@ -268,7 +268,7 @@ void AES_cbc_encrypt(const uint8_t *in, uint8_t *o, size_t n, const AES_KEY_ *s,
 
 // ---------------------------------------------------------------- white-box (calls only)
 // Logged without any data: what these return in protocol v1 is Samsung's embedded secret table
-// (re/WSM-PROTOCOL.md, "Protocol v1"), which this tool must not record. Forwarded unchanged.
+// (docs/re/WSM-PROTOCOL.md, "Protocol v1"), which this tool must not record. Forwarded unchanged.
 typedef long (*wb_fn)(long, long, long, long, long, long, long, long);
 static long wb_forward(const char *name, wb_fn *real, void *ra, long a0, long a1, long a2, long a3, long a4, long a5, long a6, long a7) {
     ENTER();

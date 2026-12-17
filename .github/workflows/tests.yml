@@ -84,7 +84,7 @@ jobs:
           echo "name=$name" >> "$GITHUB_OUTPUT"
           {
             echo "### Test APK: \`$name\`"
-            echo "No Samsung code: add \`libwsm2.so\` in the app ([GET-SAMSUNG-LIBRARY.md](https://github.com/${{ github.repository }}/blob/main/GET-SAMSUNG-LIBRARY.md))."
+            echo "No Samsung code: add \`libwsm2.so\` in the app ([GET-SAMSUNG-LIBRARY.md](https://github.com/${{ github.repository }}/blob/main/docs/GET-SAMSUNG-LIBRARY.md))."
             echo "Signed with the public CI test key: it installs over other test builds and keeps the watch's pairing, but not over a release or your own build (uninstall that first; that deletes Watch Bridge's saved session key, so the next connection does the full WSM pairing again)."
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Keep the test APK

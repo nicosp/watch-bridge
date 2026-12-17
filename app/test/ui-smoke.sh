@@ -256,7 +256,7 @@ if [ -n "$seq" ] && nlog | >/dev/null grep -cE "\(no watch connected\) v2 type 2
 else failm "notifications: no READ after dismissing"; fi
 adb_ shell cmd notification disallow_listener "$PKG/$PKG.app.PhoneNotificationListener"
 
-# 7. ECG (services/ecg/ECG.md): off by default, consent gate, a recording "from the watch", withdrawal
+# 7. ECG (docs/services/ecg/ECG.md): off by default, consent gate, a recording "from the watch", withdrawal
 # ecg <DebugInject extras>: broadcast and wait until DebugInject has handled it (am broadcast -W
 # isn't there: the receiver logs each broadcast it finishes)
 ecg() { adb_ logcat -c; adb_ shell "am broadcast -n $PKG/.app.DebugInject $1" >/dev/null; logwait WBInject "done|ecg" 15 || true; }

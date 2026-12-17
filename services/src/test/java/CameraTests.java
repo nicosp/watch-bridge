@@ -7,7 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Camera remote protocol (services/camera/CAMERA.md) against a fake phone. */
+/** Camera remote protocol (docs/services/camera/CAMERA.md) against a fake phone. */
 public class CameraTests extends Checks {
 
     static final class Fake implements CameraRemote.Phone {

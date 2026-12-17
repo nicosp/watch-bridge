@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
 
 /**
  * Camera remote (/wearable/cameracontrol, ch 127, phone = provider): the watch's Camera Controller
- * app drives the phone's camera. Spec: services/camera/CAMERA.md.
+ * app drives the phone's camera. Spec: docs/services/camera/CAMERA.md.
  *
  * Samsung's plugin relays the watch to Samsung Camera, which doesn't exist on other phones; here
  * the phone's camera is our own screen (the app's CameraActivity, behind {@link Phone}). This class

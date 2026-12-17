@@ -16,7 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Blood-pressure readings and the watch's calibration records (services/bp/BP.md), kept in the
+ * Blood-pressure readings and the watch's calibration records (docs/services/bp/BP.md), kept in the
  * app's private storage exactly as the watch sent them: files/bp/<id>.json and
  * files/bp-calibration/<id>.json. Not part of diagnostics exports.
  */

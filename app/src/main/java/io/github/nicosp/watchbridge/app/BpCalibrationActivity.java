@@ -20,7 +20,7 @@ import org.json.JSONObject;
 import java.util.Locale;
 
 /**
- * Blood-pressure calibration with a cuff (services/bp/BP.md §3, beta, untested): 3 rounds. In each,
+ * Blood-pressure calibration with a cuff (docs/services/bp/BP.md §3, beta, untested): 3 rounds. In each,
  * the watch measures while the user measures with an upper-arm cuff, then the user types the cuff's
  * two numbers. Watch Bridge only relays what the user typed; it never fills in or adjusts values.
  * Rounds 2 and 3 must finish within 30 minutes of round 1.

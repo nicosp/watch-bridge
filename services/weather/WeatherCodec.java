@@ -12,7 +12,7 @@ import java.util.TimeZone;
 
 /**
  * Weather (/system/weather2, channel 109), as the plugin's saweather provider
- * (services/weather/WEATHER.md): plain UTF-8 JSON, no msgId — messages are told
+ * (docs/services/weather/WEATHER.md): plain UTF-8 JSON, no msgId — messages are told
  * apart by top-level keys. Builds the full DATA message the stock phone sends
  * (every key it writes unconditionally, -999 for extras we don't have) from an
  * Open-Meteo forecast. Icons: SETTING_CP_TYPE "TWC" with TWC codes in *_ICON_NUM

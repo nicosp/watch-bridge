@@ -27,7 +27,7 @@ public final class FeatureExchange {
     public static final int GEN_PLATFORM_NAME = 1, GEN_PLATFORM_VERSION = 2, GEN_MANUFACTURER = 3, GEN_PDU_VERSION = 4, GEN_NETWORK_TYPES = 5;
     // MAIN_BLUETOOTH subs
     public static final int BT_VERSION = 1, BT_MAC = 2, BT_COD = 4, BT_SUPPORTED_SERVICES = 5, BT_RANDOM_LE = 6, BT_RSSI = 7;
-    // MAIN_WIFIP2P subs (re/WIFI-DIRECT.md §1)
+    // MAIN_WIFIP2P subs (docs/re/WIFI-DIRECT.md §1)
     public static final int P2P_MAC = 2, P2P_IP = 3, P2P_CONNECT = 17, P2P_DISCONNECT = 18, P2P_CANCEL = 19, P2P_IP_ASSIGNED = 20;
 
     public static final class Record {
@@ -65,14 +65,14 @@ public final class FeatureExchange {
      * keeps it on the phone's device (mod_p2p `wc_device_set_mac_address`) and finds the phone by it
      * when the TCP link comes up: without it weconn can't tie the link to the phone ("can't found
      * device"), the watch's app never hears the link is up and falls back to Bluetooth after 60 s
-     * (re/WIFI-DIRECT.md §9). Otherwise only its cancel uses it, so a placeholder serves.
+     * (docs/re/WIFI-DIRECT.md §9). Otherwise only its cancel uses it, so a placeholder serves.
      */
     public static byte[] p2pMac(String mac) { return record(MAIN_WIFIP2P, P2P_MAC, TYPE_RESPONSE, utf8(mac.toLowerCase(Locale.ROOT))); }
 
-    /** A Wi-Fi P2P record of ours (re/WIFI-DIRECT.md §1): connect 6/17/1, IP 6/3/1, disconnect 6/18/1, cancel 6/19/1. */
+    /** A Wi-Fi P2P record of ours (docs/re/WIFI-DIRECT.md §1): connect 6/17/1, IP 6/3/1, disconnect 6/18/1, cancel 6/19/1. */
     public static byte[] p2pRequest(int sub) { return record(MAIN_WIFIP2P, sub, TYPE_REQUEST, new byte[0]); }
 
-    /** The watch's Wi-Fi P2P records (re/WIFI-DIRECT.md §1) as events, after replies() has answered them. */
+    /** The watch's Wi-Fi P2P records (docs/re/WIFI-DIRECT.md §1) as events, after replies() has answered them. */
     public interface P2pListener {
         /** 6/2/2: the watch's Wi-Fi Direct MAC, the address to connect to. */
         default void watchMac(String mac) {}
@@ -180,7 +180,7 @@ public final class FeatureExchange {
             case BT_SUPPORTED_SERVICES: return record(MAIN_BLUETOOTH, r.sub, TYPE_RESPONSE, new byte[]{ 7 });   // BLE autoconnect, auto-lock, power save; no random LE address
             default: return null;
         }
-        // The watch asks for Wi-Fi Direct before sending pictures (re/WIFI-DIRECT.md §3). "Yes" only
+        // The watch asks for Wi-Fi Direct before sending pictures (docs/re/WIFI-DIRECT.md §3). "Yes" only
         // when the phone can do it now; otherwise "can't", as Samsung does without the watch's P2P
         // address (WifiP2pHandler.onConnectRequested). Unanswered, the watch waits 60 s before using
         // Bluetooth; on the error it switches Wi-Fi Direct off at once (weconn mod_p2p, FINDINGS §74).

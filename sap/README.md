@@ -16,13 +16,13 @@ ARCHITECTURE.md shows where it sits; FINDINGS.md has the research history.
 | Connection control, capability discovery, service connections | `SapMessages.java`, `SapConnection.java` |
 | Reliable sessions: sequence numbers, acks, NAKs, duplicates | `SapReliability.java` |
 | Fragments and compression | `SapFragments.java`, `SapCompression.java` |
-| The phone's services (profiles, channels, roles, QoS, secure) | `SapService.java` (from services/SAP-REGISTRY.md) |
+| The phone's services (profiles, channels, roles, QoS, secure) | `SapService.java` (from docs/services/SAP-REGISTRY.md) |
 | Watch-initiated connections (listener) | `SapListener.java` |
 | WSM: the interface, AppCipher channels, the open-source v2 implementation | `secure/WsmCrypto.java`, `secure/CipherChannel.java`, `secure/JavaWsmCrypto.java` |
 
 Samsung's own WSM library is reached through `WsmCrypto` from the app
 (`app/src/.../app/secure/`); `JavaWsmCrypto` implements WSM v2 without it
-(re/WSM-PROTOCOL.md).
+(docs/re/WSM-PROTOCOL.md).
 
 Code in `src/main/java`; tests (JUnit, `./gradlew :sap:test`) in `src/test/java`: `SapTests`,
 `SapMessagesTests`, `PeerHandshakeTests`, `SapReliabilityTests`,

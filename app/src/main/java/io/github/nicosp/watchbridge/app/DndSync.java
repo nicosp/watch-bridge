@@ -9,7 +9,7 @@ import io.github.nicosp.watchbridge.services.WatchSettings;
 
 /**
  * Do Not Disturb on the phone and the watch's "Turn on now" follow each other (off by default),
- * as Samsung's SyncDNDManager does on Samsung phones (services/hostmanager/SETTINGS.md):
+ * as Samsung's SyncDNDManager does on Samsung phones (docs/services/hostmanager/SETTINGS.md):
  * <ul>
  *   <li>the phone's filter changes (PhoneNotificationListener): the watch's setting follows;</li>
  *   <li>the watch changes it: the phone's filter follows, through the notification listener

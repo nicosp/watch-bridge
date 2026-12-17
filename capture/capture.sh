@@ -56,7 +56,7 @@ end_phase(){ kill "$LOGCAT_PID" 2>/dev/null; [ -f "$OUT/.frida.pid" ] && kill "$
 say "=== Galaxy Watch 3 protocol capture (LAB WATCH ONLY) ==="
 printf '\033[1;31mThis pairs the watch with the emulator. On a Galaxy watch that means a FACTORY RESET,\n'
 printf 'and a reset watch cannot be set up again (Samsung servers are gone). For your own watch,\n'
-printf 'use capture/FIRST-SESSION.md instead.\033[0m\n'
+printf 'use docs/capture/FIRST-SESSION.md instead.\033[0m\n'
 read -r -p "Type LAB WATCH to continue: " ok
 [ "$ok" = "LAB WATCH" ] || { echo "Stopped. Nothing was done."; exit 1; }
 echo "You will pair your real watch with the emulator, then use each feature once."

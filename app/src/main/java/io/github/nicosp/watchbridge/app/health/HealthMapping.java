@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Maps the watch's health record field values (see services/health/HEALTH.md:
+ * Maps the watch's health record field values (see docs/services/health/HEALTH.md:
  * PedoResultRecord, SHeartRateResultRecord, SleepResultRecord, StressResultRecord)
  * to neutral HealthSamples for Android Health Connect. Pure value/unit/timestamp
  * logic — unit-testable without a device or androidx. Field extraction from the

@@ -51,7 +51,7 @@ import io.github.nicosp.watchbridge.services.ShealthSync;
 import io.github.nicosp.watchbridge.services.WatchRouter;
 
 /**
- * Cycle tracking for the watch's Women's Health (services/health/CYCLE.md), beta. The periods are
+ * Cycle tracking for the watch's Women's Health (docs/services/health/CYCLE.md), beta. The periods are
  * kept in Health Connect, so any cycle app that writes there (and reads there) shares them with
  * the watch: Watch Bridge reads the bleeding days of the last year, estimates only the next
  * periods (CycleSync.predict) and sends both to the watch; what is logged on the watch (flow,

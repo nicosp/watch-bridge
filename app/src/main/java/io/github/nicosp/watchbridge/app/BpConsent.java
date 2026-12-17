@@ -10,7 +10,7 @@ import java.util.Calendar;
 
 /**
  * The blood-pressure feature's switch, the user's consent and the calibration state
- * (services/bp/BP.md, beta). Off by default; it can be turned on only after the user accepted the
+ * (docs/services/bp/BP.md, beta). Off by default; it can be turned on only after the user accepted the
  * terms (BpConsentActivity) with a date of birth that makes them 22 or older, as for ECG.
  */
 final class BpConsent {

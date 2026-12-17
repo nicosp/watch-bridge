@@ -17,7 +17,7 @@ import java.util.zip.Inflater;
 
 /**
  * Health channel (/system/watch_pedometer, ch 999; phone = consumer) as the plugin's
- * shealthproviders (services/health/HEALTH-WIRE.md): UTF-8 JSON, optionally wrapped
+ * shealthproviders (docs/services/health/HEALTH-WIRE.md): UTF-8 JSON, optionally wrapped
  * in a "COMP" header (gzip/zlib); the message kind is decided by which key field is
  * present (SyncManager.parseIncomingMessage order). Implements the parts the plugin
  * handles itself: capability answer for receiver "wearable_manager", and the

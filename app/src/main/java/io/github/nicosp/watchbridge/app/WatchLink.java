@@ -5,7 +5,7 @@ import io.github.nicosp.watchbridge.transport.SapConnection;
 
 /**
  * One SAP link to the watch, whatever carries it. The Bluetooth link is always there while the
- * watch is connected; others (Wi-Fi Direct, re/WIFI-DIRECT.md) come and go for file transfers.
+ * watch is connected; others (Wi-Fi Direct, docs/re/WIFI-DIRECT.md) come and go for file transfers.
  * Code that moves files asks SaftHub for the preferred link and never needs to know which it is.
  */
 interface WatchLink {

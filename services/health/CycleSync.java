@@ -17,7 +17,7 @@ import org.json.JSONObject;
 
 /**
  * Cycle tracking ("Women's Health" on the watch) as Samsung Health does it on channel 999
- * (services/health/CYCLE.md): the capability that turns it on, the cycle tables in the ordinary
+ * (docs/services/health/CYCLE.md): the capability that turns it on, the cycle tables in the ordinary
  * SYNC_DATA, and the watch's "period started" message. Pure Java; the app keeps the days in
  * Health Connect.
  *

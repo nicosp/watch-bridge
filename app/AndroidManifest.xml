@@ -41,7 +41,7 @@
     <uses-permission android:name="android.permission.READ_CALENDAR"/>
     <uses-permission android:name="android.permission.WRITE_CALENDAR"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
-    <!-- Wi-Fi Direct for file transfers (re/WIFI-DIRECT.md), off by default: asked when it's switched on.
+    <!-- Wi-Fi Direct for file transfers (docs/re/WIFI-DIRECT.md), off by default: asked when it's switched on.
          Only finds and connects to the user's own watch; no location is derived from it. -->
     <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation"/>
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>

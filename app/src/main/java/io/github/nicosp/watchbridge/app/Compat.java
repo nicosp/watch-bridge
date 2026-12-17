@@ -17,7 +17,7 @@ final class Compat {
         // The phone's maker as the watch sees it (device status "vendor"). Many watch apps behave
         // differently unless it is "samsung": reminder sync works only then (services/reminder/
         // REMINDER.md), and the ECG/BP app disables itself for good if it starts with any other vendor
-        // (services/ecg/ECG.md). So "samsung" is the default; "Google" is what a Pixel reports. Takes
+        // (docs/services/ecg/ECG.md). So "samsung" is the default; "Google" is what a Pixel reports. Takes
         // effect at the next connection. Stored as the value's index, so values are only appended
         // (the key "vendor" replaced "host_vendor", whose order differed: see p()).
         // Also sent as the manufacturer in the SAP peer description and the bcmservice feature exchange.

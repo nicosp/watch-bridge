@@ -37,7 +37,7 @@ final class WsmLibrary {
 
     static final String SAMSUNG_PACKAGE = "com.samsung.accessory";
     /** How to get the library, for people (linked from the app). */
-    static final String HELP_URL = "https://github.com/nicosp/watch-bridge/blob/main/GET-SAMSUNG-LIBRARY.md";
+    static final String HELP_URL = "https://github.com/nicosp/watch-bridge/blob/main/docs/GET-SAMSUNG-LIBRARY.md";
     static final String ENGINE = "libwsm2.so", BRIDGE = "libwsm2_jni.so";
     /** sha256 -> file name. Keep in sync with WSM_AUDITED in env.sh (run-all-tests.sh checks). */
     static final Map<String, String> AUDITED;

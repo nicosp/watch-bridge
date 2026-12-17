@@ -48,7 +48,7 @@ Compare `DETAILS.md` with the specs and codecs:
 - channel payloads: confirm or correct the field names in the codecs
   (`services/<name>/`, e.g. NotificationCodec, SaCallCodec, `filetransfer/Saft.java`,
   `musictransfer/MusicTransferCodec.java`).
-- channel and profile ids: `SapService.defaults()` (from services/SAP-REGISTRY.md).
+- channel and profile ids: `SapService.defaults()` (from docs/services/SAP-REGISTRY.md).
 
 Values that differ go into the codec (or `app/.../CaptureConfig.java` for the few
 collected there), with the spec updated.

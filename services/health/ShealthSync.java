@@ -13,7 +13,7 @@ import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
 /**
- * Samsung Health's side of the Watch3 health sync (services/health/SHEALTH-SIDE.md):
+ * Samsung Health's side of the Watch3 health sync (docs/services/health/SHEALTH-SIDE.md):
  * capability exchange, WearableMessage envelopes (type "DATA"), body codec, the
  * SYNC_REQUEST/SYNC_RESPONSE conversation, and table rows -> neutral records.
  * Pure Java + org.json; one instance per connected watch.

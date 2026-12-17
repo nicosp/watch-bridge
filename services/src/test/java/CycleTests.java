@@ -12,7 +12,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
-/** Cycle tracking (services/health/CYCLE.md, beta): capability, periods, the estimate, rows both ways. */
+/** Cycle tracking (docs/services/health/CYCLE.md, beta): capability, periods, the estimate, rows both ways. */
 public class CycleTests extends Checks {
     static List<long[]> starts(long... s) { List<long[]> l = new ArrayList<>(); for (long x : s) l.add(new long[]{ x, 5 }); return l; }
 

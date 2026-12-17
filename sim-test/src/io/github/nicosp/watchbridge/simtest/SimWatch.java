@@ -50,7 +50,7 @@ public class SimWatch implements Runnable {
     private final Set<Integer> refused = new HashSet<>();
     /** Camera remote: the watch's Camera Controller is the consumer of the phone's /wearable/cameracontrol (ch 127). */
     static final int WATCH_CAM_CONSUMER = 31341;
-    /** ECG: the watch's ECG app provides /app/health/samd/ecg (ch 992); the phone consumes and opens it (services/ecg/ECG.md). */
+    /** ECG: the watch's ECG app provides /app/health/samd/ecg (ch 992); the phone consumes and opens it (docs/services/ecg/ECG.md). */
     static final int WATCH_ECG_PROVIDER = 4343;
     // From version 771 (reserved-session discovery) the simulated watch behaves like a real SM-R850:
     // it offers /system/bcmservice, refuses connection requests that arrive before the phone has
@@ -85,7 +85,7 @@ public class SimWatch implements Runnable {
     private final InputStream in; private final OutputStream out;
     private WsmCrypto wsm; private final boolean javaWsm; private int fmpAgent = -1, hmAgent = -1, camAgent = -1; private boolean fmpOk, camOk, camShot;
     private final List<String> camSeen = new ArrayList<>(); private boolean camPlain = true;
-    /** Package install (services/packages/INSTALL.md): the phone's request id, the file it named, and the end result. */
+    /** Package install (docs/services/packages/INSTALL.md): the phone's request id, the file it named, and the end result. */
     private String instReqId, instPath; private boolean instOk, instFile, faceSet, faceOrdered, faceRemoved; private String faceOrder; private Sess hmSess;
     static final String INSTALL_PKG = "com.example.face";
     /** Watch faces: two installed, the first showing; the phone switches to the second. */

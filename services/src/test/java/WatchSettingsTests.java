@@ -10,7 +10,7 @@ import java.util.List;
 
 import org.json.JSONObject;
 
-/** The watch's settings mirrored from a real Galaxy Watch3 (WatchSettings; services/hostmanager/SETTINGS.md). */
+/** The watch's settings mirrored from a real Galaxy Watch3 (WatchSettings; docs/services/hostmanager/SETTINGS.md). */
 public class WatchSettingsTests extends Checks {
     static String fixture(String cat) throws Exception {
         return new String(Files.readAllBytes(Paths.get(root(), "services/hostmanager/fixtures/settings/" + cat + ".xml")), "UTF-8");

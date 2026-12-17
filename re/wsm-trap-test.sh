@@ -16,7 +16,7 @@
 #   2. the WSM crypto test (wsm-test: client and server roles, both protocol versions' calls)
 #   3. the simulated watch with Samsung's bridge, then with ours (sim-test: every model's
 #      handshake, re-authentication with stored keys, encryption both ways)
-# The proof covers the paths those tests run (see re/WSM-CALLSITES.md for what they cover).
+# The proof covers the paths those tests run (see docs/re/WSM-CALLSITES.md for what they cover).
 # Needs: the emulator with ARM translation, Samsung's library (as the other WSM tests), and
 # the Python tools (re/requirements.txt in .venv). Writes results to private/wsm-callsites/.
 set -uo pipefail

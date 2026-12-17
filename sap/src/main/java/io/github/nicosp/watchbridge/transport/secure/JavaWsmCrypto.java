@@ -26,7 +26,7 @@ import javax.crypto.spec.SecretKeySpec;
  * A clean-room WSM implementation in pure Java (no Samsung library), for protocol v2. It covers
  * first-pairing, the confirmation code, re-authentication from a stored key, and AppCipher v2 —
  * everything the app needs for a modern watch. The protocol was recovered by tracing Samsung's
- * own BoringSSL calls and verified byte for byte (re/WSM-PROTOCOL.md); this class reimplements
+ * own BoringSSL calls and verified byte for byte (docs/re/WSM-PROTOCOL.md); this class reimplements
  * it with Android's standard crypto, which is BoringSSL underneath, so there is no JNI and no
  * isolated process.
  *
@@ -183,7 +183,7 @@ public final class JavaWsmCrypto implements WsmCrypto {
     private byte[] macKey2(byte[] zz) throws Exception { return Arrays.copyOf(sha512(concat(zz, sid(), cid())), 32); }
     private static byte[] reauthKey(byte[] sk, byte[] ids) throws Exception { return Arrays.copyOf(sha512(concat(sk, ids)), 32); }
 
-    /** The 6-letter confirmation code from a 32-byte key (re/WSM-PROTOCOL.md). */
+    /** The 6-letter confirmation code from a 32-byte key (docs/re/WSM-PROTOCOL.md). */
     static String code(byte[] key32) {
         BigInteger r = new BigInteger(1, key32).mod(CODE_MOD);
         byte[] be = r.toByteArray();

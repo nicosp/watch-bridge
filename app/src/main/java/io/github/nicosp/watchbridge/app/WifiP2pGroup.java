@@ -14,7 +14,7 @@ import android.util.Log;
 
 /**
  * A Wi-Fi Direct group with one peer, the watch, using Android's public WifiP2pManager the way
- * Samsung's phone app does (re/WIFI-DIRECT.md §2): discover, wait for the watch's address in the
+ * Samsung's phone app does (docs/re/WIFI-DIRECT.md §2): discover, wait for the watch's address in the
  * peer list, connect with push-button setup and group-owner intent 15 (the phone owns the group;
  * the watch only listens and accepts). Callbacks come on the main thread.
  */

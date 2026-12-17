@@ -17,7 +17,7 @@ to check guesses about them.
 **What it can't do:** decrypt traffic captured from a real watch. AppCipher keys
 are derived from a live session's secret, which a capture doesn't contain; the
 session key the library exports for reconnecting (`WSM_getESAPKey`) is wrapped by
-its white-box and stays on the phone that paired (re/WSM-CALLSITES.md). For real
+its white-box and stays on the phone that paired (docs/re/WSM-CALLSITES.md). For real
 sessions, use Watch Bridge's diagnostics (CONTRIBUTING.md): most services don't
 encrypt their messages (§46), so the raw frame capture shows them in clear;
 messages that are encrypted (flag `0x04`, e.g. health) appear encrypted there,
@@ -102,7 +102,7 @@ it gets its own copy of the library's global state.
 inputs, outputs and call site: elliptic-curve keys and ECDH, SHA-256/512, HMAC, AES-GCM/CTR/CBC,
 random bytes, big-number division. It works by defining those BoringSSL functions in the
 executable, which the library's PLT calls then reach first (`trace.c`). That's how the protocol
-in `re/WSM-PROTOCOL.md` was reconstructed.
+in `docs/re/WSM-PROTOCOL.md` was reconstructed.
 
 ```sh
 re/wsm-cli/trace.sh -n 1 handshake               # -> private/wsm-trace/<time>-<pid>/
@@ -112,6 +112,6 @@ re/wsm-cli/trace.sh -n 1 encrypt -t 'hello'      # AppCipher
 ```
 
 The logs contain the keys of these made-up test sessions, and go to `private/`. They never
-contain Samsung's protocol v1 table (`re/WSM-PROTOCOL.md`): the tracer logs white-box calls
+contain Samsung's protocol v1 table (`docs/re/WSM-PROTOCOL.md`): the tracer logs white-box calls
 without their data and masks the 16 table-derived bytes in v1 hashes.
 

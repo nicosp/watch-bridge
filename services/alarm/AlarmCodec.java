@@ -5,7 +5,7 @@ import java.util.Calendar;
 
 /**
  * Alarm (/system/alarm, channel 100), as the plugin's saalarm provider
- * (services/alarm/ALARM.md): plain UTF-8 JSON, "msgId", plain send (not secure).
+ * (docs/services/alarm/ALARM.md): plain UTF-8 JSON, "msgId", plain send (not secure).
  * This service MIRRORS A RINGING PHONE ALARM to the watch; it does not sync the list.
  */
 public final class AlarmCodec {

@@ -15,7 +15,7 @@ import org.json.JSONObject;
 
 /**
  * Notification service (/system/NotificationService, ch 104) as Samsung's plugin actually sends it
- * (spec: services/notification/NOTIFICATION-WIRE.md). New notifications are binary TLV with version
+ * (spec: docs/services/notification/NOTIFICATION-WIRE.md). New notifications are binary TLV with version
  * nibble 2 ("B3"); version 4 JSON is only for msgId control messages; the watch opens with an INIT
  * (version 15). Plain send(), one SAP message per packet. Big-endian throughout.
  *

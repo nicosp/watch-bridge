@@ -10,7 +10,7 @@
 // bytes its MAC covers.
 //
 // It cannot decrypt traffic captured from a real watch: the keys come from that
-// session's secret, which a capture doesn't contain (re/WSM-PROTOCOL.md).
+// session's secret, which a capture doesn't contain (docs/re/WSM-PROTOCOL.md).
 //
 // Interface: ../../app/wsm-jni/wsm.h. Build and run: re/wsm-cli/README.md.
 
@@ -26,7 +26,7 @@
 #include "wsm.h"
 
 // Re-authentication from a stored key. The client side is in wsm.h (the app uses it); the watch
-// (server) side is these two, which only Samsung's bridge imports (re/WSM-CALLSITES.md). key_updated
+// (server) side is these two, which only Samsung's bridge imports (docs/re/WSM-CALLSITES.md). key_updated
 // is an out-param on the "checkAndGenerate" calls (as the client ones have); passing it is harmless
 // if a call ignores it.
 extern int WSM_Reauth_Server_generateClientChallenge(wsm_session_t s, uint8_t *buf);

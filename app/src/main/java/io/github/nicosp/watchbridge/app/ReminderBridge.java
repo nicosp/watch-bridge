@@ -35,7 +35,7 @@ import io.github.nicosp.watchbridge.services.WatchRouter;
 /**
  * Watch reminders kept as tasks in Tasks.org (org.tasks), through its API (content://org.tasks.api/v0,
  * Tasks.org 15.12 or later), in a task list of their own, "Watch reminders"
- * (services/reminder/REMINDER.md). The watch's own format of each reminder is kept in the app's
+ * (docs/services/reminder/REMINDER.md). The watch's own format of each reminder is kept in the app's
  * files (reminders.json), so what Tasks.org has no field for (colour, alarm ids, place alerts) goes
  * back to the watch unchanged. Reminders kept in OpenTasks by earlier versions are copied over once.
  */

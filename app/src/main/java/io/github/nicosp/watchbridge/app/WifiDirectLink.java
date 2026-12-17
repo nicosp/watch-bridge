@@ -13,7 +13,7 @@ import java.net.Socket;
 /**
  * The SAP link over Wi-Fi Direct: a TCP connection to the watch's port 8230 carrying a second,
  * complete SAP connection (peer description, WSM, service discovery), for file transfers only
- * (re/WIFI-DIRECT.md §4).
+ * (docs/re/WIFI-DIRECT.md §4).
  */
 final class WifiDirectLink implements WatchLink {
     private static final String TAG = "WifiDirectLink";

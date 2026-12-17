@@ -662,7 +662,7 @@
     <string name="camera_title">Camera remote</string>
     <string name="dev_wsm_java">Use the open-source WSM (no Samsung library)</string>
     <string name="dev_wsm_java_note">On by default. Watches that speak WSM v2, which is nearly all of them, log in with Watch Bridge\'s own open-source WSM and need no Samsung library. Turn it off to use Samsung\'s library instead. Applies from the next connection. Older (v1) watches always use Samsung\'s library.</string>
-    <!-- ECG (services/ecg/ECG.md) -->
+    <!-- ECG (docs/services/ecg/ECG.md) -->
     <string name="main_ecg">ECG recordings</string>
     <string name="ecg_title">ECG</string>
     <string name="ecg_disclaimer">Watch Bridge is not a medical device. It does not analyse ECGs: it stores and shows what your watch\'s ECG app recorded, with the watch\'s own result. It cannot detect a heart attack. If you think you have a medical emergency, call emergency services.</string>
@@ -724,7 +724,7 @@
     <string name="ecg_pdf_details">Average heart rate %1$d bpm · %2$s Hz · %3$s s</string>
     <string name="ecg_pdf_symptoms">Symptoms: %1$s</string>
     <string name="ecg_pdf_scale">25 mm/s, 10 mm/mV, lead I; 10 seconds per row.</string>
-    <!-- blood pressure (services/bp/BP.md), beta -->
+    <!-- blood pressure (docs/services/bp/BP.md), beta -->
     <string name="main_bp">Blood pressure (beta)</string>
     <string name="main_cycle">Cycle tracking on the watch (beta)</string>
     <string name="main_cycle_note">Women\'s Health on the watch, with your periods kept in Health Connect (shared with cycle apps that use it). Watch Bridge estimates only your next periods, from the average of your recent cycles: no fertile window or ovulation. It is an estimate, not a method of contraception. Needs the full health sync on.</string>

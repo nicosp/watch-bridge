@@ -225,9 +225,9 @@ public final class WatchRouter {
         default void calendarAlertAcked() {}
         /** Camera remote: one message from the watch's Camera Controller (CameraRemote handles the protocol). */
         default void camera(byte[] message) { unhandled(P_CAMERA, "camera remote not available", message); }
-        /** The watch's ECG app (services/ecg/ECG.md): a JSON envelope; replies go out on the same service. */
+        /** The watch's ECG app (docs/services/ecg/ECG.md): a JSON envelope; replies go out on the same service. */
         default void ecg(byte[] message) { unhandled(P_ECG, "ECG not available", message); }
-        /** The watch's blood-pressure app (services/bp/BP.md, beta): ECG's envelope, its own ids. */
+        /** The watch's blood-pressure app (docs/services/bp/BP.md, beta): ECG's envelope, its own ids. */
         default void bp(byte[] message) { unhandled(P_BP, "blood pressure not available", message); }
     }
 

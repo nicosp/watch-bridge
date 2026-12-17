@@ -19,7 +19,7 @@ import java.util.List;
 /**
  * Phone location for the watch (/system/lbs-server), as SALbsServerLocationInfoSender, on the
  * platform LocationManager (no Play Services): method 1 = GPS, 2 = network (or the platform fused
- * provider when there is no network provider). Spec: services/location/LOCATION.md.
+ * provider when there is no network provider). Spec: docs/services/location/LOCATION.md.
  */
 final class LocationBridge {
     private static final String TAG = "LocationBridge";

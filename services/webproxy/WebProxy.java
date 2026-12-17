@@ -22,7 +22,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * /system/webproxy: internet for the watch through the phone, as Samsung's sawebproxy (spec:
- * services/webproxy/WEBPROXY.md). The watch is an HTTP proxy client: CONNECT host:port (TLS passes
+ * docs/services/webproxy/WEBPROXY.md). The watch is an HTTP proxy client: CONNECT host:port (TLS passes
  * through untouched) or absolute-form plain HTTP (request line rewritten to origin-form).
  *
  * Frame (both ways, big-endian): [main=1][sub][type][tid][u32 len][payload]

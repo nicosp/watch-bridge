@@ -13,7 +13,7 @@ import io.github.nicosp.watchbridge.services.EcgProtocol.Recording;
 import java.util.List;
 
 /**
- * The phone's end of the watch's ECG app (services/ecg/ECG.md), in place of Samsung Health Monitor:
+ * The phone's end of the watch's ECG app (docs/services/ecg/ECG.md), in place of Samsung Health Monitor:
  * EcgProtocol.Phone with the user's consent (EcgConsent), storage (EcgStore), a notification, and
  * Health Connect when turned on. Logs never contain health data or the date of birth.
  */

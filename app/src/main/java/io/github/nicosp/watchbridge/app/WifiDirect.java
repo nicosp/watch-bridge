@@ -17,7 +17,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Wi-Fi Direct for file transfers (re/WIFI-DIRECT.md), off unless the user turns it on. The link
+ * Wi-Fi Direct for file transfers (docs/re/WIFI-DIRECT.md), off unless the user turns it on. The link
  * exists only around a transfer: the watch asks for it before sending pictures, the phone before
  * sending photos or music; it is torn down when both are done, and after a quiet minute anyway.
  * Watch Bridge says it can do Wi-Fi Direct only while the setting is on, the phone's Wi-Fi is on,

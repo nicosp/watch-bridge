@@ -9,7 +9,7 @@ import org.json.JSONObject;
 
 /**
  * Calendar (/system/calendar, channel 101), as the plugin's sacalendar provider
- * (services/calendar/CALENDAR.md): plain UTF-8 JSON with "msgId"; event bodies are
+ * (docs/services/calendar/CALENDAR.md): plain UTF-8 JSON with "msgId"; event bodies are
  * vCalendar-like text in "vcs"/"deleted_vcs" built EXACTLY like VCalComposer
  * (property order, CRLF, local wall-clock time with a literal Z, 101-char texts).
  * Plus the pure sync state (window, sequence, snapshot diff).

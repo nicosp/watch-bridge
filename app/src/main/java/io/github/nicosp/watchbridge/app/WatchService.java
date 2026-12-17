@@ -285,10 +285,10 @@ public class WatchService extends Service {
 
     private SapConnection newConnection(String watchAddr) {
         // The ECG service is advertised only while ECG is on (after consent): with it off the watch's
-        // ECG app sees no phone app, as without Samsung Health Monitor (services/ecg/ECG.md).
+        // ECG app sees no phone app, as without Samsung Health Monitor (docs/services/ecg/ECG.md).
         List<SapService> services = new ArrayList<>(SapService.defaults());
         if (!EcgConsent.active(this)) services.removeIf(sv -> sv.profile.equals(EcgProtocol.PROFILE));
-        if (!BpConsent.active(this)) services.removeIf(sv -> sv.profile.equals(BpProtocol.PROFILE));   // likewise (services/bp/BP.md)
+        if (!BpConsent.active(this)) services.removeIf(sv -> sv.profile.equals(BpProtocol.PROFILE));   // likewise (docs/services/bp/BP.md)
         SapConnection c = sapConnection(watchAddr, services, cause -> { ExtraChecks.down(WatchService.this, cause); WatchService.this.onDisconnected(watchAddr); });
         if (Compat.frameCapture(this)) c.setFrameTap(FrameRecorder.start(this));   // before the first byte (handshake + auth)
         c.setGated(CaptureConfig.FORCE_AUTH_MODE, CaptureConfig.PEER_VERSION_OFFSET, CaptureConfig.PEER_AUTHMODE_OFFSET);
@@ -459,7 +459,7 @@ public class WatchService extends Service {
     /** Weather and health on a schedule while connected. */
     private final PeriodicPushes pushes = new PeriodicPushes(this, () -> connectedAddr != null);
 
-    // ---- /system/bcmservice feature exchange (services/bcm/BCMSERVICE.md); system plumbing, no feature switch
+    // ---- /system/bcmservice feature exchange (docs/services/bcm/BCMSERVICE.md); system plumbing, no feature switch
     private static boolean bcmV2(SapConnection c) {
         Integer v = c.remoteProviderVersion(FeatureExchange.PROFILE);
         return v != null && v == SapProtocol.aspVersion(2, 0);
@@ -494,7 +494,7 @@ public class WatchService extends Service {
         FeatureExchange.dispatchP2p(in, me, wd);
     }
 
-    // ---- Wi-Fi Direct for file transfers (re/WIFI-DIRECT.md): a second SAP link, only around a transfer
+    // ---- Wi-Fi Direct for file transfers (docs/re/WIFI-DIRECT.md): a second SAP link, only around a transfer
     private WifiDirect wifiDirect;
     synchronized WifiDirect wifiDirect() {
         if (wifiDirect == null) wifiDirect = new WifiDirect(this, new WifiDirect.Control() {

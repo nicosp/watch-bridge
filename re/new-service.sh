@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Starts a new watch service (services/ADD-A-SERVICE.md): a codec, its test and a spec in
-# services/<folder>/ (its test in services/src/test/java, run by ./gradlew test). Prints the rest of the
+# Starts a new watch service (docs/services/ADD-A-SERVICE.md): a codec in services/<folder>/, its
+# spec in docs/services/<folder>/ (its test in services/src/test/java, run by ./gradlew test). Prints the rest of the
 # checklist (registration, routing, the app side).
 #   re/new-service.sh <folder> <Name> <profile>
 #   re/new-service.sh findphone Fmp /system/fmp
@@ -12,11 +12,12 @@ DIR="$1" NAME="$2" PROFILE="$3"
 [[ "$NAME" =~ ^[A-Z][A-Za-z0-9]*$ ]] || { echo "Name: a Java class-name start, like Fmp" >&2; exit 2; }
 [[ "$PROFILE" =~ ^/[A-Za-z0-9_/.-]+$ ]] || { echo "profile: the SAP profile, like /system/fmp" >&2; exit 2; }
 D="$ROOT/services/$DIR"
+SD="$ROOT/docs/services/$DIR"
 TD="$ROOT/services/src/test/java"
 for f in "$D/${NAME}Codec.java" "$TD/${NAME}Tests.java"; do [ ! -e "$f" ] || { echo "already there: ${f#"$ROOT"/}" >&2; exit 1; }; done
-mkdir -p "$D"
+mkdir -p "$D" "$SD"
 UPPER="$(echo "$DIR" | tr '[:lower:]' '[:upper:]')"
-REG="$(grep -F "| $PROFILE |" "$ROOT/services/SAP-REGISTRY.md" | head -1 || true)"
+REG="$(grep -F "| $PROFILE |" "$ROOT/docs/services/SAP-REGISTRY.md" | head -1 || true)"
 
 cat > "$D/${NAME}Codec.java" <<EOF
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -25,7 +26,7 @@ package io.github.nicosp.watchbridge.services;
 import java.nio.charset.StandardCharsets;
 
 /**
- * $PROFILE (services/$DIR/$UPPER.md): what the watch sends and what the phone answers, built
+ * $PROFILE (docs/services/$DIR/$UPPER.md): what the watch sends and what the phone answers, built
  * exactly as Samsung's phone does. Pure Java, no Android classes.
  */
 public final class ${NAME}Codec {
@@ -48,7 +49,7 @@ import io.github.nicosp.watchbridge.testing.Checks;
 import org.junit.Test;
 import java.nio.charset.StandardCharsets;
 
-/** $PROFILE (services/$DIR/$UPPER.md). ok() records a named check; all failures are listed at the end. */
+/** $PROFILE (docs/services/$DIR/$UPPER.md). ok() records a named check; all failures are listed at the end. */
 public class ${NAME}Tests extends Checks {
     static byte[] u(String s) { return s.getBytes(StandardCharsets.UTF_8); }
 
@@ -60,10 +61,10 @@ public class ${NAME}Tests extends Checks {
 }
 EOF
 
-[ -e "$D/$UPPER.md" ] || cat > "$D/$UPPER.md" <<EOF
+[ -e "$SD/$UPPER.md" ] || cat > "$SD/$UPPER.md" <<EOF
 # $PROFILE
 
-Registry: ${REG:-not in services/SAP-REGISTRY.md yet}
+Registry: ${REG:-not in docs/services/SAP-REGISTRY.md yet}
 
 Source: Samsung's phone side (class and line for each fact), and recordings from a real watch
 (model, date).
@@ -82,9 +83,9 @@ Source: Samsung's phone side (class and line for each fact), and recordings from
 - TODO(capture):
 EOF
 
-echo "Made services/$DIR/${NAME}Codec.java, $UPPER.md and services/src/test/java/${NAME}Tests.java (./gradlew test --tests ${NAME}Tests)."
+echo "Made services/$DIR/${NAME}Codec.java, docs/services/$DIR/$UPPER.md and services/src/test/java/${NAME}Tests.java (./gradlew test --tests ${NAME}Tests)."
 cat <<EOF
-Next (services/ADD-A-SERVICE.md):
+Next (docs/services/ADD-A-SERVICE.md):
   4. sap/src/main/java/io/github/nicosp/watchbridge/transport/SapService.java: register $PROFILE in defaults()
   5. services/router/WatchRouter.java: a P_ constant, a case in route(), the handler, Actions methods;
      tests in services/src/test/java/WatchRouterTests.java

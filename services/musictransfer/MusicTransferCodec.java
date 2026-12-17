@@ -9,7 +9,7 @@ import org.json.JSONObject;
 
 /**
  * /system/musictransfer (ch 1001): sending tracks to the watch. UTF-8 JSON {"msgId",...}, plain
- * send(); the files go over SAFT. Spec: services/musictransfer/MUSIC-TRANSFER.md.
+ * send(); the files go over SAFT. Spec: docs/services/musictransfer/MUSIC-TRANSFER.md.
  */
 public final class MusicTransferCodec {
     public static final String CAPABILITY = "capability-feature-ind", SETTING_IND = "musictransfer-setting-ind", SETTING_REQ = "musictransfer-setting-req",

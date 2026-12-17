@@ -13,7 +13,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * The watch's blood-pressure app (services/bp/BP.md), phone side, in place of Samsung Health Monitor.
+ * The watch's blood-pressure app (docs/services/bp/BP.md), phone side, in place of Samsung Health Monitor.
  * BETA: protocol worked out from Samsung's phone app and the watch's strings, not yet tried on a real watch.
  *
  * SAP profile /app/health/samd/bp (channel 991; the phone is the consumer). The envelope is ECG's

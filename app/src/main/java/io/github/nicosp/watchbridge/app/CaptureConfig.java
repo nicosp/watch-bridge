@@ -47,7 +47,7 @@ public final class CaptureConfig {
             "USING UNCONFIRMED DEFAULTS — run capture/ and fill CaptureConfig (see out/DETAILS.md)";
     }
 
-    /** Play Samsung Health's role (services/health/SHEALTH-SIDE.md): report it installed
+    /** Play Samsung Health's role (docs/services/health/SHEALTH-SIDE.md): report it installed
      *  (versionCode 6241031) and run the full history sync. false = daily summary only. */
     public static final boolean HEALTH_REPORT_SHEALTH_INSTALLED = true;
 }

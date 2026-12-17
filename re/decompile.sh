@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Decompile Samsung's APKs with jadx into private/re/ (gitignored), the layout the
 # protocol docs refer to: `$RE/re/plugin-src/...` means private/re/plugin-src/...
-# (set RE=private when reading the services/*.md specs).
+# (set RE=private when reading the docs/services/*/*.md specs).
 #
 #   re/decompile.sh            # needs jadx on PATH (https://github.com/skylot/jadx)
 set -euo pipefail

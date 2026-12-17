@@ -30,7 +30,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
 
-/** Calendar for the watch on the public CalendarContract API (services/calendar/CALENDAR.md). */
+/** Calendar for the watch on the public CalendarContract API (docs/services/calendar/CALENDAR.md). */
 final class CalendarBridge {
     private static final String TAG = "CalendarBridge";
     static final CalendarCodec.Sync SYNC = new CalendarCodec.Sync();

@@ -22,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Experimental: install a watch face or app file (.tpk/.wgt) the user already has, the way Galaxy
- * Wearable installed Galaxy Store downloads (services/packages/INSTALL.md):
+ * Wearable installed Galaxy Store downloads (docs/services/packages/INSTALL.md):
  *   phone mgr_wapps_install_req (plain) -> watch mgr_wapps_install_data_req -> phone sends the file
  *   over SAFT from the host manager's agent -> watch installs it -> mgr_wapps_install_res.
  * The watch checks the package's signature and decides; nothing is ever uninstalled from here.

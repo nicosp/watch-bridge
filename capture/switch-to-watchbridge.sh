@@ -30,6 +30,6 @@ run "$ADB" shell pm enable "$WB" >/dev/null 2>&1 || true         # if restore-sa
 run "$ADB" shell am start -n "$WB/.app.MainActivity"
 cat <<'MSG'
 
-Done. On the phone: tap "Set up your Galaxy watch", then follow capture/FIRST-SESSION.md.
+Done. On the phone: tap "Set up your Galaxy watch", then follow docs/capture/FIRST-SESSION.md.
 To undo everything at any time:  capture/restore-samsung.sh
 MSG

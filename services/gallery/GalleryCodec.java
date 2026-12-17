@@ -10,7 +10,7 @@ import org.json.JSONObject;
 /**
  * Gallery (ch 4444): /app/gallery/transfer (phone photos -> watch) and /app/gallery/receiver
  * (watch photos -> phone). UTF-8 JSON {"msgId",...}, plain send(), optional int "tID".
- * Files go over SAFT. Spec: services/gallery/GALLERY.md.
+ * Files go over SAFT. Spec: docs/services/gallery/GALLERY.md.
  */
 public final class GalleryCodec {
     // receiver (watch -> phone)

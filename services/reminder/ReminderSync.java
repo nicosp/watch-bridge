@@ -10,7 +10,7 @@ import org.json.JSONObject;
 
 /**
  * The phone's side of reminder sync with a Tizen watch (/system/reminder, channel 103), playing
- * Samsung Reminder (services/reminder/REMINDER-APP.md). Pure Java: the reminders themselves live
+ * Samsung Reminder (docs/services/reminder/REMINDER-APP.md). Pure Java: the reminders themselves live
  * behind {@link Store}, which keeps each one in the watch's own item format ("wire item", §3).
  *
  * The phone starts it once: {@link #onConnected()} sends mobile-sync-supported-ind until the first

@@ -17,7 +17,7 @@ import org.json.JSONObject;
 
 /**
  * SAP File Transfer (/system/filetransfer) as Samsung's Accessory Service does it
- * (spec: services/filetransfer/SAFT-WIRE.md). One engine per SAFT connection; it plays the
+ * (spec: docs/services/filetransfer/SAFT-WIRE.md). One engine per SAFT connection; it plays the
  * sender role (SAFT provider: we opened the connection) and/or the receiver role (consumer).
  *
  * ch 100: flat UTF-8 JSON keyed by "msgId" (plain send). ch 101: [0x01][file bytes].
@@ -45,7 +45,7 @@ public final class Saft {
         public Settings(int chunk, long pacingMs, long answerTimeoutMs) { this.chunk = chunk; this.pacingMs = pacingMs; this.answerTimeoutMs = answerTimeoutMs; }
         /** Bluetooth: 32767-byte chunks every 180 ms, 10 s for the setup and completion answers. */
         public static final Settings BLUETOOTH = new Settings(CHUNK_BT, 180, 10_000);
-        /** Wi-Fi Direct (transport 1): 61608-byte chunks every 20 ms, 30 s (re/WIFI-DIRECT.md §5). */
+        /** Wi-Fi Direct (transport 1): 61608-byte chunks every 20 ms, 30 s (docs/re/WIFI-DIRECT.md §5). */
         public static final Settings WIFI = new Settings(CHUNK_WIFI, 20, 30_000);
     }
     public Saft with(Settings s) { chunk = s.chunk; pacingMs = s.pacingMs; setupTimeoutMs = s.answerTimeoutMs; completeTimeoutMs = s.answerTimeoutMs; return this; }

@@ -41,7 +41,7 @@ CI_TEST_CERT_SHA256=c387cc7ebdc37ea0b4f51adbcb25f9e7c3f097a8074654c992a077f617a0
 need_samsung_apk() {
   [ -f "$SAMSUNG_ACCESSORY_APK" ] && return 0
   echo "Samsung Accessory Service APK not found at: $SAMSUNG_ACCESSORY_APK" >&2
-  echo "See README.md, section 'Samsung libraries', or set SAMSUNG_ACCESSORY_APK." >&2
+  echo "See docs/GET-SAMSUNG-LIBRARY.md, or set SAMSUNG_ACCESSORY_APK." >&2
   return 1
 }
 

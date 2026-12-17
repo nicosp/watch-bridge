@@ -7,7 +7,7 @@ import java.util.*;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** LbsCodec against services/location/LOCATION.md (expected bytes come from the spec, not the code). */
+/** LbsCodec against docs/services/location/LOCATION.md (expected bytes come from the spec, not the code). */
 public class LbsTests extends Checks {
     static String s(byte[] b) { return new String(b, StandardCharsets.UTF_8); }
     interface Body { void run() throws Exception; }

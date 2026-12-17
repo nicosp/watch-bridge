@@ -21,7 +21,7 @@ import java.util.Set;
 import javax.xml.parsers.DocumentBuilderFactory;
 
 /**
- * The watch's own settings, as Samsung's phone mirrors them (services/hostmanager/SETTINGS.md):
+ * The watch's own settings, as Samsung's phone mirrors them (docs/services/hostmanager/SETTINGS.md):
  * one XML file per category, which the watch's settings app (com.samsung.clocksetting.service)
  * sends whole after the phone asks, and changes one value at a time.
  * <pre>

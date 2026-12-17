@@ -8,7 +8,7 @@ import java.util.*;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Reminder sync (services/reminder/REMINDER-APP.md) against an in-memory store. */
+/** Reminder sync (docs/services/reminder/REMINDER-APP.md) against an in-memory store. */
 public class ReminderSyncTests extends Checks {
     static JSONObject j(ReminderSync.Out o) { try { return new JSONObject(new String(o.payload, StandardCharsets.UTF_8)); } catch (Exception e) { return null; } }
     static String s(ReminderSync.Out o) { return new String(o.payload, StandardCharsets.UTF_8); }

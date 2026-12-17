@@ -88,15 +88,19 @@ if step "App manifest declares the permissions its code needs"; then
   else fail "$missing permission(s) missing from app/AndroidManifest.xml"; fi
 fi
 
-if step "Every remote host in the code is listed in REMOTE-SERVICES.md"; then
+if step "Every remote host in the code is listed in docs/REMOTE-SERVICES.md"; then
   # Hosts of the URLs, and the NTP server, in the app and services code (tests excluded).
   mapfile -t HOSTS < <(grep -rhoE '"https?://[A-Za-z0-9.-]+|"[a-z0-9.-]+\.ntp\.org"' "$HERE/app/src" "$HERE/services" --include='*.java' --exclude='*Tests.java' \
     | sed -E 's#^"(https?://)?##; s#"$##' | sort -u)
   unlisted=()
-  for h in "${HOSTS[@]}"; do grep -qF "\`$h\`" "$HERE/REMOTE-SERVICES.md" || unlisted+=("$h"); done
+  for h in "${HOSTS[@]}"; do grep -qF "\`$h\`" "$HERE/docs/REMOTE-SERVICES.md" || unlisted+=("$h"); done
   if [ ${#HOSTS[@]} -eq 0 ]; then fail "found no hosts: the pattern is broken"
   elif [ ${#unlisted[@]} -eq 0 ]; then echo "RESULT: ${#HOSTS[@]} hosts, all listed"
-  else printf 'not in REMOTE-SERVICES.md: %s\n' "${unlisted[@]}"; fail "list each host above in REMOTE-SERVICES.md"; fi
+  else printf 'not in docs/REMOTE-SERVICES.md: %s\n' "${unlisted[@]}"; fail "list each host above in docs/REMOTE-SERVICES.md"; fi
+fi
+
+if step "Docs: every relative link resolves (re/doc-links.py)"; then
+  python3 -I "$HERE/re/doc-links.py" "$HERE" || fail "fix the links above"
 fi
 
 if step "Shell scripts pass shellcheck (warnings and errors)"; then

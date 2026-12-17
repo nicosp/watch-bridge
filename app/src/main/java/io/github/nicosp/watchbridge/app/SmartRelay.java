@@ -13,7 +13,7 @@ import io.github.nicosp.watchbridge.services.ContextCodec;
 import io.github.nicosp.watchbridge.services.WatchRouter;
 
 /**
- * Smart relay (services/context/CONTEXT.md): while the watch shows a phone notification it asks
+ * Smart relay (docs/services/context/CONTEXT.md): while the watch shows a phone notification it asks
  * to hear, for about 30 s, whether the phone is picked up; then it asks the phone to open that
  * app. Samsung's phone detects the pick-up with its own motion algorithm. Watch Bridge counts the
  * phone's screen turning on, or the phone being unlocked, in that window: a change the user

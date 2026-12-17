@@ -6,7 +6,7 @@ import java.util.List;
 
 /**
  * Music remote control (/system/music, channel 100), as the plugin's samusic
- * provider (services/music/MUSIC-CONTROL.md): plain UTF-8 JSON with "msgId";
+ * provider (docs/services/music/MUSIC-CONTROL.md): plain UTF-8 JSON with "msgId";
  * every phone message carries result / reason:0 / appId. Plain send (not secure).
  */
 public final class MusicControlCodec {
