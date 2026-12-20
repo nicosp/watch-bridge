@@ -19,6 +19,13 @@ This is a volunteer project, so there's no fixed response time. Expect an
 acknowledgement within about a week; fixes are released as soon as they are
 ready, with credit unless you'd rather not be named.
 
+## Supported versions
+
+Only the latest release on the
+[Releases](https://github.com/nicosp/watch-bridge/releases) page gets security
+fixes: they go into the next release, not into older ones. Check that a problem
+is still there in the latest release (or on `main`) before reporting it.
+
 ## In scope
 
 - Other apps on the phone reaching data or actions through Watch Bridge's

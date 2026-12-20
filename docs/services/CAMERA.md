@@ -208,7 +208,7 @@ Bitmap.createBitmap(createScaledBitmap, 0, 0, ..., matrix, false).compress(Bitma
   `saFileTransfer.send(peerAgent, path)` on a background thread (`:933`).
 * SAFT is bound to this agent (`new SAFileTransfer(this.providerServiceImpl, listener)`,
   `:303`). It runs over `/system/filetransfer` (see
-  `services/filetransfer/SaftCodec.java`).
+  `services/filetransfer/Saft.java`).
 * The `on-update-thumbnail` message is sent **before** the file.
 * The source bitmap size is whatever Samsung Camera supplies (UNKNOWN). Our version
   should produce a small JPEG; 1/2 of a camera-thumbnail-sized bitmap is probably about
