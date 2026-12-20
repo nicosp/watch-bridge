@@ -47,30 +47,21 @@ app/build-app.sh                           # -> app/build/app.apk
 adb install -r app/build/app.apk
 ```
 
-| `WSM_LIBS=` | APK contents | Share it? |
-|---|---|---|
-| `bundle` (default when the Samsung APK is present) | Samsung's two libraries included | No, for your own use |
-| `none` (default otherwise; needs the NDK) | no Samsung code: our bridge and loader built in; `libwsm2.so` is added in the app, only for WSM v1 watches | Yes: this is the release build |
-| `play` (no NDK needed) | for Google Play, which doesn't allow loading native code from outside the APK: no Samsung code, no native code and no way to add the library (`app/src/play` replaces `app/src/samsung`). Every watch uses the open-source WSM; WSM v1 watches (Gear S2) can't connect | Yes, but not published yet |
+`app/build-app.sh` has Gradle build the APK unsigned
+(`./gradlew :app:assemble<Flavor>Release`, one flavor per build), then signs it
+with `apksigner`. Which build is `WSM_LIBS`:
 
-Releases are built by `.github/workflows/release.yml` when a GitHub release is
-published: it runs the tests, builds `WSM_LIBS=none` with the version from the
-tag (`v1.2.3`), checks that the APK contains our bridge and loader and no
-Samsung library, and attaches the APK and its SHA-256 to the release. The
-signing key is kept as secrets of the repository's `release` environment, which
-only that workflow uses, and only for a published release from a `v*` tag (see
-the top of the workflow).
+| `WSM_LIBS=` | Gradle flavor | APK contents | Share it? |
+|---|---|---|---|
+| `bundle` (default when the Samsung APK is present) | `bundle` | Samsung's two libraries included | No, for your own use |
+| `none` (default otherwise; needs the NDK) | `github` | no Samsung code: our bridge and loader built in; `libwsm2.so` is added in the app, only for WSM v1 watches | Yes: the GitHub release, `watchbridge-<version>.apk` |
+| `fdroid` (no NDK needed) | `fdroid` | only free software, for F-Droid: no native code and no way to add the library (`app/src/nolib` replaces `app/src/samsung`; `app/src/fdroid/AndroidManifest.xml` removes the library's process and screen). Every watch uses the open-source WSM; WSM v1 watches (Gear S2 launch firmware) can't connect | Yes: `watchbridge-fdroid-<version>.apk`, and F-Droid ([below](#f-droid)) |
+| `play` (no NDK needed) | `play` | as `fdroid`, for Google Play, which doesn't allow loading native code from outside the APK; also no `READ_SMS` until Google approves its SMS permissions declaration | Yes, but not published yet |
 
-The build is reproducible: the same commit, version and pinned tool versions
-give the same APK apart from its signature. Anyone can check that a release
-was built from this source:
-
-```sh
-git checkout v1.2.3
-re/verify-release.sh watchbridge-1.2.3.apk   # rebuilds it, compares every file inside
-```
-
-CI checks this on every run by rebuilding the APK in a second directory.
+The version is `app/version.properties` (`VERSION_NAME` and `VERSION_CODE` in
+the environment override it). The signing key is `SIGN_KEYSTORE`,
+`SIGN_STOREPASS`, `SIGN_ALIAS` and `SIGN_KEYPASS`; without them a throwaway debug
+key is generated on the first build (gitignored).
 
 `WSM_LIBS=none` builds two small open-source libraries from `app/wsm-jni/`:
 the bridge (`wsm_jni.c`, linked against a stub `libwsm2.so` that is never
@@ -82,8 +73,62 @@ through Android's translation layer.
 Machine-specific settings can go in `private/env.local.sh` (sourced by
 `env.sh`, gitignored). `env.sh` uses the pinned versions when they are
 installed, else the newest installed; override with `BUILD_TOOLS=` /
-`ANDROID_JAR=` / `ANDROID_NDK_HOME=`. A throwaway debug signing key is generated on
-the first build (gitignored).
+`ANDROID_JAR=` / `ANDROID_NDK_HOME=`.
+
+### Making a release
+
+1. Set `app/version.properties` to the new version: `versionName` like `1.2.3`,
+   and `versionCode` = major × 1000000 + minor × 1000 + patch (1.2.3 → 1002003).
+   Add `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`, what's
+   new in at most 500 characters, which F-Droid shows. Commit and push.
+2. Publish a GitHub release with the tag `v<versionName>`.
+
+`.github/workflows/release.yml` then runs the tests, checks that the tag and
+the version file agree, builds `WSM_LIBS=none` and `WSM_LIBS=fdroid`, checks what
+each contains, rebuilds both in a second directory to check they are
+reproducible, and attaches both APKs and their SHA-256 to the release. The
+signing key is kept as secrets of the repository's `release` environment, which
+only that workflow uses, and only for a published release from a `v*` tag (see
+the top of the workflow).
+
+### Reproducible builds
+
+The same commit, version and pinned tool versions (env.sh, and JDK 17: javac's
+output differs between JDK versions) give the same unsigned APK, byte for byte.
+`app/build/app-unsigned.apk` is that APK, and `app/build/app.apk` is it signed:
+v2/v3 signing adds only a signing block (`apksigner --alignment-preserved`), so
+taking it out (`re/apk-unsign.py`) gives the unsigned APK back. Anyone can check
+that a release was built from this source:
+
+```sh
+git checkout v1.2.3
+re/verify-release.sh watchbridge-1.2.3.apk   # rebuilds it, compares it without its signature
+```
+
+CI checks this on every run by rebuilding the APK in a second directory. To keep
+the Gradle build reproducible, `app/build.gradle` leaves out what depends on the
+machine or the checkout: no version-control file (`vcsInfo`), no dependency
+list in the signing block (`dependenciesInfo`), no minifying, and our native
+libraries as `env.sh` builds them (`keepDebugSymbols`: not stripped again).
+Releases up to 0.1.0 were built without Gradle: check those with the
+`re/verify-release.sh` of their own tag.
+
+### F-Droid
+
+F-Droid builds the `fdroid` flavor from each release's tag with the recipe in
+`fdroid/io.github.nicosp.watchbridge.yml` (a copy of the one in
+[fdroiddata](https://gitlab.com/fdroid/fdroiddata)), checks that it matches the
+release's `watchbridge-fdroid-<version>.apk` without its signature, and then
+ships that APK as it is, signed with the release key. So the F-Droid and GitHub
+builds install over each other, keeping the watch's pairing. Its store listing
+(descriptions, icon, screenshots, changelogs) is `fastlane/metadata/android/en-US/`.
+
+It finds new releases from the tags and reads their versions from
+`app/version.properties`, so a release needs nothing more for F-Droid. A change
+to how the app is built (a new SDK, NDK or JDK version, or a new build step)
+also needs the recipe changed: change the copy here and send the same change to
+fdroiddata. The first submission is a merge request there that adds the recipe
+as `metadata/io.github.nicosp.watchbridge.yml`.
 
 ### Optional: open-source WSM bridge
 
@@ -100,15 +145,12 @@ Then the only closed-source code in the app is Samsung's WSM engine,
 `libwsm2.so`, and every line that interacts with Java or Android is ours. See
 [SAMSUNG-BLOB.md](SAMSUNG-BLOB.md#the-open-source-bridge).
 
-Releases are built only by `app/build-app.sh`: it calls `javac`, `d8`, `aapt2`
-and `apksigner` directly, so a release can be rebuilt byte for byte
-(`re/verify-release.sh`) and is checked for what goes in. For development,
-Gradle (with the Android Gradle Plugin) builds debug APKs from the same sources,
-and Android Studio's Run uses them:
+For development, Gradle builds debug APKs of the same flavors, and Android
+Studio's Run uses them:
 
 ```sh
 ./gradlew :app:installGithubDebug   # as the GitHub release: our WSM bridge and loader (needs the NDK)
-./gradlew :app:installPlayDebug     # as the Google Play build: no native code, no NDK needed
+./gradlew :app:installFdroidDebug   # as the F-Droid build: no native code, no NDK needed
 ```
 
 The native code is needed only for WSM v1 watches, which use Samsung's
@@ -127,6 +169,7 @@ before committing them:
 ```sh
 ./gradlew --write-verification-metadata sha256 --rerun-tasks test :services:testClasses \
   :services:androidTestLibs :app:assemblePlayDebug :app:assembleGithubDebug \
+  :app:assembleGithubRelease :app:assembleFdroidRelease :app:assemblePlayRelease \
   :sap:animalsnifferMain :services:animalsnifferMain :app:lintGithubDebug
 ```
 

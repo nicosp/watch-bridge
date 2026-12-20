@@ -1,0 +1,4 @@
+First release on F-Droid.
+
+* The F-Droid build holds only free software: every watch logs in with the open-source WSM (watches on very old WSM v1 firmware can't connect).
+* Releases are now built with Gradle and stay reproducible: F-Droid checks each one against the GitHub release and ships the same signed APK.

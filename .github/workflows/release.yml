@@ -1,10 +1,14 @@
 name: Release APK
 
-# Builds the shareable APK when a GitHub release is published, and attaches it to
-# the release. The APK contains no Samsung code: our open-source bridge
-# (app/wsm-jni/wsm_jni.c) and loader are built in. WSM v2 watches use the open-source
-# WSM; only for v1 watches do users add Samsung's libwsm2.so in the app
-# (GET-SAMSUNG-LIBRARY.md), which then runs in an isolated process.
+# Builds the two shareable APKs when a GitHub release is published, and attaches them
+# to the release:
+#   watchbridge-<version>.apk         no Samsung code: our open-source bridge
+#     (app/wsm-jni/wsm_jni.c) and loader are built in. WSM v2 watches use the open-source
+#     WSM; only for v1 watches do users add Samsung's libwsm2.so in the app
+#     (GET-SAMSUNG-LIBRARY.md), which then runs in an isolated process.
+#   watchbridge-fdroid-<version>.apk  only free software (WSM_LIBS=fdroid): F-Droid
+#     rebuilds it from the tag, checks that it matches, and ships this signed APK.
+# The version is app/version.properties: a release's tag must be v<versionName>.
 #
 # Signing: a release must be signed with the same key every time, or users can't
 # update. The key is kept as secrets of the "release" environment (Settings >
@@ -68,17 +72,23 @@ jobs:
       - name: Run tests
         run: STRICT=1 ./run-all-tests.sh
 
-      - name: Version
+      - name: Version (app/version.properties)
         id: version
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
+          name="$(sed -n 's/^versionName=//p' app/version.properties)"
+          code="$(sed -n 's/^versionCode=//p' app/version.properties)"
+          if [[ ! "$name" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "::error::versionName '$name' in app/version.properties is not a version like 1.2.3"; exit 1
+          fi
+          want=$(( BASH_REMATCH[1] * 1000000 + BASH_REMATCH[2] * 1000 + BASH_REMATCH[3] ))
+          if [ "$code" != "$want" ]; then
+            echo "::error::versionCode in app/version.properties is '$code'; for $name it must be $want"; exit 1
+          fi
           if [ -n "$TAG" ]; then
-            name="${TAG#v}"
-            if [[ "$name" =~ ^([0-9]+)\.([0-9]+)(\.([0-9]+))? ]]; then
-              code=$(( BASH_REMATCH[1] * 1000000 + BASH_REMATCH[2] * 1000 + ${BASH_REMATCH[4]:-0} ))
-            else
-              echo "::error::release tag '$TAG' is not a version like v1.2.3"; exit 1
+            if [ "$TAG" != "v$name" ]; then
+              echo "::error::release tag '$TAG', but app/version.properties says $name: set it to the release's version before tagging"; exit 1
             fi
           else
             name="0.0.0-test.${GITHUB_RUN_NUMBER}"; code="$GITHUB_RUN_NUMBER"
@@ -108,56 +118,69 @@ jobs:
             echo "SIGN_KEYPASS=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
           } >> "$GITHUB_ENV"
 
-      - name: Build (no Samsung code, our WSM bridge built in)
+      - name: Build (GitHub's, no Samsung code, our WSM bridge built in; F-Droid's, only free software)
         env:
-          WSM_LIBS: none
           VERSION_NAME: ${{ steps.version.outputs.name }}
           VERSION_CODE: ${{ steps.version.outputs.code }}
+          NAME: ${{ steps.version.outputs.name }}
         run: |
-          app/build-app.sh
+          WSM_LIBS=none app/build-app.sh
+          cp app/build/app.apk "watchbridge-$NAME.apk"
+          WSM_LIBS=fdroid app/build-app.sh
+          cp app/build/app.apk "watchbridge-fdroid-$NAME.apk"
           rm -f "$RUNNER_TEMP/release.jks"
 
-      - name: Check the APK
+      - name: Check the APKs
+        env:
+          NAME: ${{ steps.version.outputs.name }}
         run: |
           . ./env.sh
-          apk=app/build/app.apk
+          apk="watchbridge-$NAME.apk"; fd="watchbridge-fdroid-$NAME.apk"
           unzip -l "$apk" | tee "$RUNNER_TEMP/contents.txt" | grep 'lib/'
           grep -q 'lib/arm64-v8a/libwsm2_jni.so' "$RUNNER_TEMP/contents.txt" || { echo "::error::our WSM bridge is missing"; exit 1; }
           grep -q 'lib/arm64-v8a/libwsm2_loader.so' "$RUNNER_TEMP/contents.txt" || { echo "::error::our WSM loader is missing"; exit 1; }
           if grep -q 'lib/arm64-v8a/libwsm2.so' "$RUNNER_TEMP/contents.txt"; then echo "::error::the APK contains Samsung's libwsm2.so"; exit 1; fi
-          "$BT/apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/signer.txt" | grep -E 'Signer.*certificate (DN|SHA-256)'
-          if [ "${{ github.event_name }}" = release ] && grep -q "$CI_TEST_CERT_SHA256" "$RUNNER_TEMP/signer.txt"; then
-            echo "::error::a release must not be signed with the public CI test key"; exit 1
+          if unzip -Z1 "$fd" | grep -q '^lib/'; then echo "::error::the F-Droid APK contains native code"; exit 1; fi
+          if "$BT/aapt2" dump xmltree --file AndroidManifest.xml "$fd" | grep -q 'WsmService\|WsmLibraryActivity'; then
+            echo "::error::the F-Droid APK's manifest names Samsung's library's process or screen"; exit 1
           fi
-          "$BT/aapt2" dump badging "$apk" | head -1
+          for f in "$apk" "$fd"; do
+            "$BT/apksigner" verify --print-certs "$f" | tee "$RUNNER_TEMP/signer.txt" | grep -E 'Signer.*certificate (DN|SHA-256)'
+            if [ "${{ github.event_name }}" = release ] && grep -q "$CI_TEST_CERT_SHA256" "$RUNNER_TEMP/signer.txt"; then
+              echo "::error::a release must not be signed with the public CI test key"; exit 1
+            fi
+            "$BT/aapt2" dump badging "$f" | head -1
+          done
 
-      - name: The APK is reproducible (rebuilt elsewhere, compared file by file)
+      - name: The APKs are reproducible (rebuilt elsewhere, compared byte for byte without the signature)
+        env:
+          NAME: ${{ steps.version.outputs.name }}
         run: |
-          cp app/build/app.apk "$RUNNER_TEMP/built.apk"
           mkdir "$RUNNER_TEMP/rebuild"
           git ls-files -z | tar --null -T - -cf - | tar -xf - -C "$RUNNER_TEMP/rebuild"
-          "$RUNNER_TEMP/rebuild/re/verify-release.sh" "$RUNNER_TEMP/built.apk"
-      - name: Name and checksum
-        id: out
+          "$RUNNER_TEMP/rebuild/re/verify-release.sh" "watchbridge-$NAME.apk"
+          "$RUNNER_TEMP/rebuild/re/verify-release.sh" "watchbridge-fdroid-$NAME.apk"
+      - name: Checksums
+        env:
+          NAME: ${{ steps.version.outputs.name }}
         run: |
-          f="watchbridge-${{ steps.version.outputs.name }}.apk"
-          cp app/build/app.apk "$f"
-          sha256sum "$f" > "$f.sha256"; cat "$f.sha256"
-          echo "file=$f" >> "$GITHUB_OUTPUT"
+          for f in "watchbridge-$NAME.apk" "watchbridge-fdroid-$NAME.apk"; do sha256sum "$f" > "$f.sha256"; cat "$f.sha256"; done
 
       - name: Attach to the release
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
-          FILE: ${{ steps.out.outputs.file }}
-        run: gh release upload "$TAG" "$FILE" "$FILE.sha256" --clobber
+          NAME: ${{ steps.version.outputs.name }}
+        run: |
+          gh release upload "$TAG" --clobber "watchbridge-$NAME.apk" "watchbridge-$NAME.apk.sha256" \
+            "watchbridge-fdroid-$NAME.apk" "watchbridge-fdroid-$NAME.apk.sha256"
 
       - name: Keep the test build
         if: github.event_name != 'release'
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ steps.out.outputs.file }}
+          name: watchbridge-${{ steps.version.outputs.name }}
           path: |
-            ${{ steps.out.outputs.file }}
-            ${{ steps.out.outputs.file }}.sha256
+            watchbridge-*.apk
+            watchbridge-*.apk.sha256

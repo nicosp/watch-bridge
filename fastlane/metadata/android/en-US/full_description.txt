@@ -1,0 +1,24 @@
+<p>Samsung has ended support for its Tizen watches (Galaxy Watch3 and earlier). On current Android versions Galaxy Wearable can no longer install the watch plugins, and their cloud services are gone. <b>Watch Bridge</b> is an independent companion app: it talks to the watch directly over Bluetooth, replacing Galaxy Wearable, the watch plugin and Samsung Accessory Service.</p>
+
+<p>What it does:</p>
+<ul>
+<li>Sets up a new or reset watch, and keeps it connected in the background</li>
+<li>Notifications with replies and dismiss sync, calls, SMS, contacts and calendar</li>
+<li>Weather, music control, photo and music transfer (or a folder of songs kept on the watch), phone GPS and internet for the watch</li>
+<li>Health data to Health Connect; ECG, blood pressure and cycle tracking, each off until you turn it on</li>
+<li>Watch faces, apps and tiles: switch, reorder, customise built-in faces, add and remove tiles, photos for photo faces, install .tpk/.wgt files; backup and restore (beta)</li>
+<li>The watch's own settings, power saving, storage clean-up, and locating the watch</li>
+<li>Find my phone, phone alarms on the watch, reminders (with Tasks.org), and "Open on phone"</li>
+</ul>
+
+<p><b>Watches.</b> The Galaxy Watch3 is the reference model, and the 2018 Galaxy Watch is reported working. The Galaxy Watch Active and Active2 and the Gear S2, S3 and Sport are expected to work but not tried yet. The Galaxy Watch4 and later run Wear OS and are not supported.</p>
+
+<p><b>This build holds only free software.</b> Watches log in with Watch Bridge's own open-source implementation of Samsung's security protocol. A few watches on very old firmware (such as a Gear S2 that was never updated) speak an older version of it that only Samsung's closed-source library can, so they can't connect with this build. The build on the project's GitHub releases can use that library, which you add yourself; it is signed with the same key, so you can install it over this one.</p>
+
+<p><b>On a Samsung phone</b>, remove or disable Galaxy Wearable, the watch's plugin and Samsung Accessory Service first: only one app can hold the watch's connection.</p>
+
+<p><b>Safety.</b> Samsung's servers are gone, so a watch that gets factory-reset or reactivation-locked may not be recoverable. Watch Bridge never sends the messages that reset, lock or wipe the watch. The watch's SOS doesn't work: don't rely on Watch Bridge in an emergency. ECG and blood pressure are not a medical device.</p>
+
+<p>Your data stays on the phone. Watch Bridge has no server and no account. It contacts Open-Meteo for the weather, pool.ntp.org for the time, and the GPS chip makers' servers for the watch's GPS assistance data; the watch's own internet connections go through the phone.</p>
+
+<p>Not affiliated with or endorsed by Samsung. "Samsung", "Galaxy" and "Tizen" are trademarks of their owners.</p>

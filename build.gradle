@@ -1,12 +1,12 @@
 // Shared settings for the modules (settings.gradle lists them). app uses the Android Gradle Plugin
-// (debug APKs only; releases come from app/build-app.sh), sap and services are plain Java.
+// (debug APKs, and the unsigned release APKs app/build-app.sh signs), sap and services are plain Java.
 plugins {
     id 'com.android.application' version '9.5.3' apply false
     id 'ru.vyarus.animalsniffer' version '2.0.1' apply false
 }
 
-/** The oldest Android the app runs on (as app/AndroidManifest.xml for build-app.sh): the app's
- *  minSdk, and the API level sap and services are checked against. */
+/** The oldest Android the app runs on: the app's minSdk, and the API level sap and services are
+ *  checked against. */
 ext.minSdk = 33
 
 /** android.jar, for the two transport classes that use Android's Bluetooth (compile only): as env.sh finds it. */
@@ -30,7 +30,7 @@ subprojects {
     if (name != 'app') {                        // app: Java 17 set in app/build.gradle
         apply plugin: 'java-library'
         tasks.withType(JavaCompile).configureEach {
-            options.release = 17                // as app/build-app.sh (-source 17 -target 17)
+            options.release = 17                // as the app (app/build.gradle)
             options.encoding = 'UTF-8'
         }
         // No Android or Java API newer than minSdk: sap and services run in the app, have no version

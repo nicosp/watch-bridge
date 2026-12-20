@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Gradle's Play variant only (./gradlew :app:assemblePlayDebug): removes what build-app.sh's
-     WSM_LIBS=play leaves out of AndroidManifest.xml. Keep the two in step. -->
+<!-- The Google Play build (WSM_LIBS=play): no way to Samsung's WSM library (its process and screen),
+     and no READ_SMS until Google approves its SMS permissions declaration. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
           xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.READ_SMS" tools:node="remove"/>

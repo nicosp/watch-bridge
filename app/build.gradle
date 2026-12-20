@@ -1,28 +1,28 @@
-// The app, with the Android Gradle Plugin: debug APKs for development and the app's unit tests.
-//   ./gradlew :app:assembleGithubDebug   as the GitHub release (WSM_LIBS=none): our WSM bridge and
-//                                        loader built with the NDK, no Samsung code
-//   ./gradlew :app:assemblePlayDebug     as the Google Play build (WSM_LIBS=play): no native code
+// The app, with the Android Gradle Plugin. One flavor per build (WSM_LIBS in app/build-app.sh):
+//   github   the GitHub release (WSM_LIBS=none): our WSM bridge and loader built with the NDK, no
+//            Samsung code; WSM v1 watches need libwsm2.so added in the app
+//   fdroid   F-Droid's (WSM_LIBS=fdroid): only free software, no native code, no way to Samsung's library
+//   play     Google Play's (WSM_LIBS=play): as fdroid, and no READ_SMS
+//   bundle   Samsung's libraries bundled (WSM_LIBS=bundle), for your own use only; only with
+//            -Pwsm.bundle, which build-app.sh passes
+//   ./gradlew :app:assembleGithubDebug   a debug APK, as the GitHub release
 //   ./gradlew :app:installGithubDebug    builds and installs it on the connected phone
-// Android Studio's Run uses the same variants. Gradle builds debug APKs only: releases are built by
-// app/build-app.sh, which makes them reproducible and checks what goes in (re/verify-release.sh).
-// Same sources as build-app.sh: src/main/java, res, AndroidManifest.xml, sap and services.
+// Android Studio's Run uses the debug variants. Releases: app/build-app.sh, which runs
+// :app:assemble<Flavor>Release (unsigned, reproducible) and signs the APK with apksigner;
+// F-Droid builds the same task and copies the release's signature onto its build
+// (re/verify-release.sh checks a release the same way).
 import com.android.build.api.variant.HostTestBuilder
 
 import javax.inject.Inject
 
 apply plugin: 'com.android.application'
 
-// AndroidManifest.xml is also build-app.sh's, for aapt2, which needs the package and the SDK levels
-// in it; the plugin takes those, and extractNativeLibs (useLegacyPackaging), from below, so it gets
-// a copy without them.
-def gradleManifest = layout.buildDirectory.file('gradle-manifest/AndroidManifest.xml').get().asFile
-gradleManifest.parentFile.mkdirs()
-gradleManifest.text = file('AndroidManifest.xml').text
-    .replaceFirst(/\s+package="[^"]*"/, '')
-    .replaceFirst(/\s*<uses-sdk [^>]*\/>/, '')
-    .replaceFirst(/\s+android:extractNativeLibs="true"/, '')
-
 def env = file("$rootDir/env.sh").text
+// The version: app/version.properties, or VERSION_NAME and VERSION_CODE from the environment
+def appVersion = new Properties()
+file('version.properties').withInputStream { appVersion.load(it) }
+def versionNameOf = System.getenv('VERSION_NAME') ?: appVersion.getProperty('versionName')
+def versionCodeOf = Integer.parseInt(System.getenv('VERSION_CODE') ?: appVersion.getProperty('versionCode'))
 def debugKeystore = {
     def ks = file('debug.keystore')
     if (!ks.exists()) providers.exec {
@@ -37,10 +37,10 @@ android {
     buildToolsVersion = (env =~ /BUILD_TOOLS_VERSION=(\S+)/)[0][1]
     defaultConfig {
         applicationId = 'io.github.nicosp.watchbridge'
-        minSdk = rootProject.ext.minSdk             // as build-app.sh
+        minSdk = rootProject.ext.minSdk
         targetSdk = 34
-        versionCode = 1
-        versionName = 'dev'
+        versionCode = versionCodeOf
+        versionName = versionNameOf
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -50,59 +50,87 @@ android {
     flavorDimensions = ['wsm']
     productFlavors {
         github { dimension = 'wsm' }
-        play { dimension = 'wsm' }                 // src/play: SamsungWsm without the library, manifest removals
+        fdroid { dimension = 'wsm' }               // src/fdroid: manifest removals
+        play { dimension = 'wsm' }                 // src/play: manifest removals
+        bundle { dimension = 'wsm' }
     }
     sourceSets {
         main {
-            manifest.srcFile(gradleManifest)
+            manifest.srcFile('AndroidManifest.xml')
             res.srcDirs = ['res']
             java.srcDirs = ['src/main/java']
         }
+        // adding and running Samsung's library (app/src/samsung), and its minimal Java surface
         github { java.srcDirs = ['wsm-min', 'src/samsung/java'] }
+        bundle { java.srcDirs = ['wsm-min', 'src/samsung/java'] }
+        // SamsungWsm without the library
+        fdroid { java.srcDirs = ['src/nolib/java'] }
+        play { java.srcDirs = ['src/nolib/java'] }
     }
     signingConfigs {
-        // the key build-app.sh signs local builds with (made as it does when missing; gitignored), so
-        // the two install over each other
+        // debug APKs: the key build-app.sh signs local builds with (made when missing; gitignored),
+        // so the two install over each other
         local {
             storeFile = debugKeystore(); storePassword = 'android'; keyAlias = 'd'; keyPassword = 'android'
         }
     }
     buildTypes {
-        debug { signingConfig = signingConfigs.local }
+        debug { signingConfig = signingConfigs.local; versionNameSuffix = '-dev' }
+        // Unsigned: build-app.sh signs it. Nothing in it may depend on the machine, the checkout or
+        // the time, so that anyone can rebuild a release and get the same files (re/verify-release.sh).
+        release {
+            minifyEnabled = false
+            vcsInfo { include = false }               // no META-INF/version-control-info.textproto
+        }
     }
-    packaging { jniLibs.useLegacyPackaging = true }  // extractNativeLibs="true", as the manifest
+    // No Google-encrypted dependency list in the signing block (F-Droid refuses it); there are no
+    // dependencies to list anyway
+    dependenciesInfo { includeInApk = false; includeInBundle = false }
+    packaging {
+        jniLibs.useLegacyPackaging = true            // extractNativeLibs="true": Samsung's library needs it
+        jniLibs.keepDebugSymbols += '**/*.so'        // our libraries as env.sh builds them (no stripping)
+    }
     // Lint here only checks that no API newer than minSdk is used without a version check
     // (./gradlew :app:lintGithubDebug); sap and services: Animal Sniffer (build.gradle)
     lint { checkOnly += 'NewApi'; abortOnError = true; checkReleaseBuilds = false }
     testOptions { unitTests.all { it.maxHeapSize = '512m' } }
 }
-layout.buildDirectory = rootProject.layout.buildDirectory.dir('app')   // build-app.sh empties app/build
+layout.buildDirectory = rootProject.layout.buildDirectory.dir('app')   // app/build is build-app.sh's output
 
 androidComponents {
-    // debug only; the app's unit tests once (they cover the GitHub build's classes)
     beforeVariants(selector().all()) { v ->
-        if (v.buildType == 'release') v.enable = false
-        else if (v.flavorName != 'github') v.hostTests.get(HostTestBuilder.UNIT_TEST_TYPE).enable = false
+        // bundle: only when asked (it needs Samsung's APK, and must not be built by accident)
+        if (v.flavorName == 'bundle' && !project.hasProperty('wsm.bundle')) v.enable = false
+        // the app's unit tests once (they cover the GitHub build's classes)
+        else if (v.flavorName != 'github' || v.buildType != 'debug') v.hostTests.get(HostTestBuilder.UNIT_TEST_TYPE).enable = false
     }
-    onVariants(selector().withFlavor('wsm', 'github')) { v ->
-        def jni = tasks.register("wsmJni${v.name.capitalize()}", WsmJniTask) {
-            it.root.set(rootDir)
-            it.inputs.dir("$projectDir/wsm-jni")
-        }
-        v.sources.jniLibs.addGeneratedSourceDirectory(jni, { it.outputDir })
+    onVariants(selector().withFlavor('wsm', 'github')) { v -> v.sources.jniLibs.addGeneratedSourceDirectory(wsmJni(v, 'open'), { it.outputDir }) }
+    onVariants(selector().withFlavor('wsm', 'bundle')) { v -> v.sources.jniLibs.addGeneratedSourceDirectory(wsmJni(v, 'bundle'), { it.outputDir }) }
+}
+
+def wsmJni(v, String mode) {
+    tasks.register("wsmJni${v.name.capitalize()}", WsmJniTask) {
+        it.root.set(rootDir)
+        it.mode.set(mode)
+        it.inputs.dir("$projectDir/wsm-jni")
+        if (mode == 'bundle') it.outputs.upToDateWhen { false }   // Samsung's APK is outside the repository
     }
 }
 
-/** Our open-source WSM bridge and loader for arm64 (env.sh's wsm_open_bridge and wsm_loader, NDK). */
+/** The native libraries for arm64, built by env.sh with the pinned NDK: mode 'open', our WSM bridge
+ *  and loader (wsm_open_bridge, wsm_loader); mode 'bundle', Samsung's libraries (wsm_libs). */
 abstract class WsmJniTask extends DefaultTask {
     @Internal abstract DirectoryProperty getRoot()
+    @Input abstract Property<String> getMode()
     @OutputDirectory abstract DirectoryProperty getOutputDir()
     @Inject abstract ExecOperations getExec()
     @TaskAction void build() {
         def abi = outputDir.get().dir('arm64-v8a').asFile
+        abi.deleteDir()                        // nothing left from the other mode
         abi.mkdirs()
+        def script = mode.get() == 'bundle' ? 'wsm_libs "$2"' : 'wsm_open_bridge "$2" && wsm_loader "$2"'
         exec.exec {
-            it.commandLine 'bash', '-c', '. "$1/env.sh" && wsm_open_bridge "$2" && wsm_loader "$2"', 'wsm-jni',
+            it.commandLine 'bash', '-c', '. "$1/env.sh" && ' + script, 'wsm-jni',
                 root.get().asFile.absolutePath, abi.absolutePath
         }
     }

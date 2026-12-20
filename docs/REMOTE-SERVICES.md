@@ -33,9 +33,11 @@ belong to their providers), so the formats stay known if a service disappears.
   decoder's (JUnit, Hamcrest, org.json) from Maven Central (`repo.maven.apache.org`) and, for the
   debug APKs and Lint, the Android Gradle Plugin from Google's Maven repository (`dl.google.com`) and
   Maven Central, and for the API level check Animal Sniffer's Gradle plugin from the Gradle Plugin
-  Portal (`plugins.gradle.org`) and its Android API data (Gummy Bears) from Maven Central; release
-  builds (`app/build-app.sh`) download nothing. CI also checks the wrapper jar
-  against Gradle's published checksum.
+  Portal (`plugins.gradle.org`) and its Android API data (Gummy Bears) from Maven Central. Release
+  builds (`app/build-app.sh`) use Gradle too, so they fetch the Android Gradle Plugin and its aapt2
+  the same way, and nothing else. Gradle checks everything it downloads against
+  gradle/verification-metadata.xml, and CI checks the wrapper jar against Gradle's published
+  checksum.
 - **Identifiers, not servers.** `loinc.org`, `unitsofmeasure.org` and `terminology.hl7.org` appear in
   the ECG export as standard code-system names (`http://loinc.org` and so on) inside the exported
   data; nothing connects to them.

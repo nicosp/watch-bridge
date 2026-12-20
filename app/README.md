@@ -21,13 +21,16 @@ health data, diagnostics and keys out of backups.
 
     app/build-app.sh                  # -> app/build/app.apk (DEVELOPMENT.md, "Building"); releases
     adb install -r app/build/app.apk
-    ./gradlew :app:installGithubDebug # or Run in Android Studio: a debug APK (installPlayDebug: no NDK)
+    ./gradlew :app:installGithubDebug # or Run in Android Studio: a debug APK (installFdroidDebug: no NDK)
     app/test/ui-smoke.sh              # the app's screens on the emulator (also in run-all-tests.sh)
 
 `src/test/java` holds `HealthMappingTests` and `WsmLibraryTests` (desktop JVM, `./gradlew :app:test`).
-`build.gradle` builds debug APKs only, into `build/app` at the top of the repository
-(`build-app.sh` empties `app/build`); `src/play/AndroidManifest.xml` removes there what
-`build-app.sh` leaves out of the Play build.
+`build.gradle` builds into `build/app` at the top of the repository: debug APKs, and the
+unsigned release APKs that `build-app.sh` signs into `app/build`. One flavor per build:
+`github` (`wsm-min` and `src/samsung`: adding and running Samsung's library), `fdroid` and `play`
+(`src/nolib`: no way to the library; their `AndroidManifest.xml` removes its process and screen,
+and Play's READ_SMS too), and `bundle` (Samsung's libraries in the APK, for your own use).
+`version.properties` is the app's version.
 The simulated watch (`../sim-test`) drives the real transport and codecs on the
 emulator.
 

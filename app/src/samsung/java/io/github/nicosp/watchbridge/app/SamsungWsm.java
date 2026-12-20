@@ -9,8 +9,8 @@ import io.github.nicosp.watchbridge.transport.secure.WsmCrypto;
 
 /**
  * The app's only way to Samsung's WSM library (WsmLibrary, the isolated WsmService). This copy is
- * in the builds that can use it (app/src/samsung: WSM_LIBS=bundle|none); the Play build
- * (WSM_LIBS=play) has app/src/play's instead, without the library code.
+ * in the builds that can use it (app/src/samsung: WSM_LIBS=bundle|none); the F-Droid and Play
+ * builds (WSM_LIBS=fdroid|play) have app/src/nolib's instead, without the library code.
  */
 final class SamsungWsm {
     private SamsungWsm() {}

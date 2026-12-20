@@ -93,7 +93,12 @@ puts them back (both accept `--dry-run`).
    manager; if Play Protect blocks it, see [Known problems](#known-problems)).
    Optional: compare its SHA-256 with the `.sha256` file next to it,
    or rebuild it from this source with `re/verify-release.sh` to confirm they
-   match (see [DEVELOPMENT.md](docs/DEVELOPMENT.md#building), which also explains building it yourself).
+   match (see [DEVELOPMENT.md](docs/DEVELOPMENT.md#reproducible-builds), which also explains building it yourself).
+   From 0.1.1 each release also has `watchbridge-fdroid-<version>.apk`, the build
+   for F-Droid: only free software, so watches on very old firmware that need
+   Samsung's library ([docs/GET-SAMSUNG-LIBRARY.md](docs/GET-SAMSUNG-LIBRARY.md))
+   can't connect with it. Both are signed with the same key and install over
+   each other.
 2. **Pair.** Open Watch Bridge and tap **Set up your watch**. Android's
    companion-device dialog finds the watch and grants the needed permissions.
    If the watch doesn't know this phone yet (it is new or reset and says "Check

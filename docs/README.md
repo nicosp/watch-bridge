@@ -21,7 +21,7 @@ watch. Everything else is here.
 | Document | What it covers |
 |---|---|
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to help: watch reports, diagnostics, the watch's own log |
-| [DEVELOPMENT.md](DEVELOPMENT.md) | Building the app, the project layout, the tests and test emulators |
+| [DEVELOPMENT.md](DEVELOPMENT.md) | Building the app, making a release, reproducible builds and F-Droid, the project layout, the tests and test emulators |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | How the code fits together, and the protocol terms |
 | [REMOTE-SERVICES.md](REMOTE-SERVICES.md) | Every server the app contacts (checked by the tests) |
 | [services/ADD-A-SERVICE.md](services/ADD-A-SERVICE.md) | Adding support for another watch service |

@@ -242,7 +242,8 @@ if step "Release APK build (WSM_LIBS=none: no Samsung code)"; then
     L="$(unzip -l "$HERE/app/build/app.apk")"
     if <<<"$L" grep -q 'lib/arm64-v8a/libwsm2.so'; then fail "release APK contains Samsung's libwsm2.so"
     elif ! <<<"$L" grep -q 'lib/arm64-v8a/libwsm2_jni.so' || ! <<<"$L" grep -q 'lib/arm64-v8a/libwsm2_loader.so'; then fail "release APK lacks our WSM bridge or loader"
-    elif ! "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -d "$HERE/app/build/lib/arm64-v8a/libwsm2_jni.so" | >/dev/null grep -c 'NEEDED.*\[libwsm2.so\]'; then
+    elif ! unzip -p "$HERE/app/build/app.apk" lib/arm64-v8a/libwsm2_jni.so > "$HERE/app/build/libwsm2_jni.so" \
+        || ! "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -d "$HERE/app/build/libwsm2_jni.so" | >/dev/null grep -c 'NEEDED.*\[libwsm2.so\]'; then
       fail "our bridge doesn't declare its dependency on libwsm2.so"
     else echo "RESULT: release APK built OK: our bridge and loader, no Samsung code"; fi
   else
@@ -250,36 +251,38 @@ if step "Release APK build (WSM_LIBS=none: no Samsung code)"; then
   fi
 fi
 
-if step "Google Play APK build (WSM_LIBS=play: no way to load Samsung's library)"; then
-  # Play doesn't allow loading native code from outside the APK: this build must hold no native code,
-  # none of Samsung's classes, no library screen or process, and no call that loads code.
+if step "F-Droid and Google Play APK builds (WSM_LIBS=fdroid, play: no way to load Samsung's library)"; then
+  # F-Droid ships only free software, and Play doesn't allow loading native code from outside the
+  # APK: these builds must hold no native code, none of Samsung's classes, no library screen or
+  # process, and no call that loads code. F-Droid's keeps READ_SMS; Play's doesn't (not approved yet).
   if [ ! -x "$BT/d8" ]; then
     skip "Android build-tools not found (see DEVELOPMENT.md)" optional
   else
-    # The build writes app/build/app.apk: keep the release APK built above (the emulator steps
-    # install it, and CI compares it with a rebuild) and put the Play one next to it.
-    SAVED=""; if [ -f "$HERE/app/build/app.apk" ]; then SAVED="$(mktemp)"; cp "$HERE/app/build/app.apk" "$SAVED"; fi
-    if BUILDOUT="$(WSM_LIBS=play bash "$HERE/app/build-app.sh" 2>&1)"; then PLAYRC=0; else PLAYRC=1; fi
-    if [ $PLAYRC -eq 0 ]; then mv "$HERE/app/build/app.apk" "$HERE/app/build/app-play.apk"; fi
-    if [ -n "$SAVED" ]; then mv "$SAVED" "$HERE/app/build/app.apk"; fi
-  fi
-  if [ ! -x "$BT/d8" ]; then :
-  elif [ $PLAYRC -eq 0 ]; then
-    PAPK="$HERE/app/build/app-play.apk"; L="$(unzip -l "$PAPK")"
-    M="$("$BT/aapt2" dump xmltree --file AndroidManifest.xml "$PAPK")"
-    D="$("$BT/dexdump" -d "$PAPK" 2>/dev/null)"
-    if <<<"$L" grep -q ' lib/'; then fail "Play APK contains native code: $(<<<"$L" grep -o 'lib/.*' | paste -sd' ')"
-    elif <<<"$M" grep -qi 'WsmService\|WsmLibraryActivity'; then fail "Play APK's manifest names the WSM library's process or screen"
-    elif [ "$(<<<"$D" grep -c 'Lcom/sec/android/WSM/\|/app/WsmLibrary;\|/secure/WsmService;')" != 0 ]; then fail "Play APK contains Samsung's WSM classes or the library code"
-    elif [ "$(<<<"$D" grep -cE 'Ljava/lang/(System|Runtime);\.load|DexClassLoader|PathClassLoader|InMemoryDexClassLoader')" != 0 ]; then fail "Play APK contains a call that loads code"
-    else echo "RESULT: Play APK built OK (app/build/app-play.apk): no native code, no Samsung classes, nothing that loads code"; fi
-  else
-    echo "$BUILDOUT" | tail -30; fail "Play APK build"
+    # Each build empties app/build: keep the release APK built above (the emulator steps install
+    # it, and CI compares it with a rebuild) and put these next to it once both are built.
+    KEEP="$(mktemp -d)"; [ -f "$HERE/app/build/app.apk" ] && cp "$HERE/app/build/app.apk" "$KEEP/app.apk"
+    FREEOK=()
+    for b in fdroid play; do
+      if ! BUILDOUT="$(WSM_LIBS=$b bash "$HERE/app/build-app.sh" 2>&1)"; then echo "$BUILDOUT" | tail -30; fail "$b APK build"; continue; fi
+      mv "$HERE/app/build/app.apk" "$KEEP/app-$b.apk"
+      FAPK="$KEEP/app-$b.apk"; L="$(unzip -l "$FAPK")"
+      M="$("$BT/aapt2" dump xmltree --file AndroidManifest.xml "$FAPK")"
+      D="$("$BT/dexdump" -d "$FAPK" 2>/dev/null)"
+      if <<<"$L" grep -q ' lib/'; then fail "$b APK contains native code: $(<<<"$L" grep -o 'lib/.*' | paste -sd' ')"
+      elif <<<"$M" grep -qi 'WsmService\|WsmLibraryActivity'; then fail "$b APK's manifest names the WSM library's process or screen"
+      elif [ "$(<<<"$D" grep -c 'Lcom/sec/android/WSM/\|/app/WsmLibrary;\|/secure/WsmService;')" != 0 ]; then fail "$b APK contains Samsung's WSM classes or the library code"
+      elif [ "$(<<<"$D" grep -cE 'Ljava/lang/(System|Runtime);\.load|DexClassLoader|PathClassLoader|InMemoryDexClassLoader')" != 0 ]; then fail "$b APK contains a call that loads code"
+      elif [ $b = fdroid ] && ! <<<"$M" grep -q 'android.permission.READ_SMS'; then fail "F-Droid APK lacks READ_SMS (Message history on the watch)"
+      elif [ $b = play ] && <<<"$M" grep -q 'android.permission.READ_SMS'; then fail "Play APK asks for READ_SMS"
+      else FREEOK+=("app/build/app-$b.apk"); fi
+    done
+    mkdir -p "$HERE/app/build"; cp "$KEEP"/*.apk "$HERE/app/build/" 2>/dev/null || true; rm -rf "$KEEP"
+    [ ${#FREEOK[@]} = 2 ] && echo "RESULT: F-Droid and Play APKs built OK (${FREEOK[*]}): no native code, no Samsung classes, nothing that loads code"
   fi
 fi
 
-if step "Gradle debug APKs (Android Studio's Run; releases come only from build-app.sh)"; then
-  # ./gradlew :app:assemble{Github,Play}Debug must keep building, with what build-app.sh puts in:
+if step "Gradle debug APKs (Android Studio's Run; release APKs come from build-app.sh)"; then
+  # ./gradlew :app:assemble{Github,Play}Debug must keep building, with what the release builds put in:
   # our bridge and loader in the GitHub one; no native code, READ_SMS or WSM library entries in the
   # Play one; nothing from outside the repository in either (no Kotlin library).
   if [ ! -x "$BT/aapt2" ]; then skip "Android build-tools not found (see DEVELOPMENT.md)" optional
@@ -304,10 +307,8 @@ fi
 if step "Android versions: no API newer than minSdk without a version check (Lint, Animal Sniffer)"; then
   # The app: Lint's NewApi check, which follows version checks. sap and services (no version checks;
   # Lint doesn't check plain Java modules): Animal Sniffer against Android's API at minSdk.
-  MINSDK="$(sed -nE 's/.*<uses-sdk android:minSdkVersion="([0-9]+)".*/\1/p' "$HERE/app/AndroidManifest.xml")"
-  GMINSDK="$(sed -nE 's/^ext\.minSdk = ([0-9]+).*/\1/p' "$HERE/build.gradle")"
-  if [ "$MINSDK" != "$GMINSDK" ]; then fail "minSdk differs: $MINSDK in app/AndroidManifest.xml (build-app.sh), $GMINSDK in build.gradle"
-  elif [ ! -f "$JAR" ]; then skip "android.jar not found (see ./doctor.sh)" optional
+  MINSDK="$(sed -nE 's/^ext\.minSdk = ([0-9]+).*/\1/p' "$HERE/build.gradle")"
+  if [ ! -f "$JAR" ]; then skip "android.jar not found (see ./doctor.sh)" optional
   elif "$HERE/gradlew" --no-daemon --console=plain -q -p "$HERE" :sap:animalsnifferMain :services:animalsnifferMain :app:lintGithubDebug; then
     echo "RESULT: nothing newer than Android API $MINSDK without a version check (app: Lint; sap, services: Animal Sniffer)"
   else fail "Android API levels (Lint: build/app/reports/lint-results-githubDebug.html; Animal Sniffer: above)"; fi

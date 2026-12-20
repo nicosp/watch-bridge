@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   unit-tests:
-    # The pure-Java tests, and the shareable APK (WSM_LIBS=none: no Samsung code;
+    # The pure-Java tests, and the shareable APKs (WSM_LIBS=none: no Samsung code;
     # the runner's NDK builds our bridge), kept as a download so a change can be
     # tried on a phone without building it. Samsung's library is never available
     # here, so the emulator tests and the bundled build are skipped; run
@@ -70,12 +70,15 @@ jobs:
         env:
           VERSION_NAME: ci-${{ github.run_number }}   # shown in the app and in reports
         run: STRICT=1 ./run-all-tests.sh
-      - name: The APK is reproducible (rebuilt elsewhere, compared file by file)
+      - name: The APKs are reproducible (rebuilt elsewhere, compared byte for byte without the signature)
+        # The GitHub build, and F-Droid's, which F-Droid checks the same way before it ships a release
         run: |
           cp app/build/app.apk "$RUNNER_TEMP/built.apk"
+          cp app/build/app-fdroid.apk "$RUNNER_TEMP/built-fdroid.apk"
           mkdir "$RUNNER_TEMP/rebuild"
           git ls-files -z | tar --null -T - -cf - | tar -xf - -C "$RUNNER_TEMP/rebuild"
           "$RUNNER_TEMP/rebuild/re/verify-release.sh" "$RUNNER_TEMP/built.apk"
+          "$RUNNER_TEMP/rebuild/re/verify-release.sh" "$RUNNER_TEMP/built-fdroid.apk"
       - name: Name the test APK
         id: apk
         run: |
