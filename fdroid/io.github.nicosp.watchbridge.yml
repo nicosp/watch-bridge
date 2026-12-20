@@ -6,9 +6,13 @@
 # release's tag with Gradle and JDK 17, checks that it is byte for byte the release's
 # watchbridge-fdroid-<version>.apk without its signature, and then ships that APK, signed with the
 # project's release key (AllowedAPKSigningKeys). New releases are found from the tags, and their
-# versions read from app/version.properties.
+# versions read from app/version.properties. prebuild installs env.sh's BUILD_TOOLS_VERSION and
+# PLATFORM_VERSION; scandelete removes app/ci-test.keystore, the public key CI test builds are signed
+# with, which this build doesn't use. The fields are in the order `fdroid rewritemeta` writes them,
+# and fdroiddata takes no comments (copy it without this header).
 Categories:
   - Connectivity
+  - Sports & Health
 License: GPL-3.0-or-later
 AuthorName: Nicos Panayides
 SourceCode: https://github.com/nicosp/watch-bridge
@@ -29,13 +33,11 @@ Builds:
       - apt-get update
       - apt-get install -y openjdk-17-jdk-headless
       - update-java-alternatives -a java-1.17.0-openjdk-amd64
-    # app/ci-test.keystore: the public key CI test builds are signed with; not used by this build
+    output: build/app/outputs/apk/fdroid/release/app-fdroid-release-unsigned.apk
+    prebuild: sdkmanager 'build-tools;37.0.0' 'platforms;android-37.0'
     scandelete:
       - app/ci-test.keystore
-    # the versions in env.sh (BUILD_TOOLS_VERSION, PLATFORM_VERSION)
-    prebuild: sdkmanager 'build-tools;37.0.0' 'platforms;android-37.0'
     build: gradle --no-daemon --no-build-cache :app:assembleFdroidRelease
-    output: build/app/outputs/apk/fdroid/release/app-fdroid-release-unsigned.apk
 
 AllowedAPKSigningKeys: 6abd3a60ed68d784bd23f82f451b2f93b3d7a3afc5766930710aa3c5eeaebadf
 
