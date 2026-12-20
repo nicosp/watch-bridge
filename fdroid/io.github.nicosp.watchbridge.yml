@@ -10,6 +10,7 @@
 Categories:
   - Connectivity
 License: GPL-3.0-or-later
+AuthorName: Nicos Panayides
 SourceCode: https://github.com/nicosp/watch-bridge
 IssueTracker: https://github.com/nicosp/watch-bridge/issues
 Changelog: https://github.com/nicosp/watch-bridge/releases
