@@ -22,15 +22,6 @@ What it does:
 This project is not affiliated with or endorsed by Samsung. "Samsung", "Galaxy"
 and "Tizen" are trademarks of their owners.
 
-> **Status: alpha, pre-releases only.** There is no stable release yet and
-> nothing on Google Play: each build on the
-> [Releases](https://github.com/nicosp/watch-bridge/releases) page is a
-> pre-release for testing. The maintainer's Galaxy Watch3 has run with it on a
-> real phone since December 2026: setup, staying connected, notifications,
-> calls, messages, calendar, alarms, health sync, watch faces and most other
-> features work. A user reports a 2018 Galaxy Watch working too. Expect rough
-> edges, and read [Safety](#safety) before connecting a watch you care about.
-
 ## Screenshots
 
 <table>
@@ -168,7 +159,7 @@ puts them back (both accept `--dry-run`).
   shows whether call audio to the watch is connected.
 
 If Samsung's watch apps are still on the phone, remove or disable them first
-([Samsung phones](#samsung-phones)). `docs/capture/FIRST-SESSION.md` walks through
+([On a Samsung phone](#on-a-samsung-phone)). `docs/capture/FIRST-SESSION.md` walks through
 a first connection in detail.
 
 ## Safety
