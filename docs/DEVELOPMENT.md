@@ -128,7 +128,35 @@ It finds new releases from the tags and reads their versions from
 to how the app is built (a new SDK, NDK or JDK version, or a new build step)
 also needs the recipe changed: change the copy here and send the same change to
 fdroiddata. The first submission is a merge request there that adds the recipe
-as `metadata/io.github.nicosp.watchbridge.yml`.
+as `metadata/io.github.nicosp.watchbridge.yml`, without its header comment, and
+with `commit:` set to the full hash of the release's tag (fdroiddata takes no tag
+names there).
+
+Check a recipe change with [fdroidserver](https://gitlab.com/fdroid/fdroidserver)
+before sending it, in a copy of fdroiddata's configuration. `fdroid build` runs
+the recipe as F-Droid's build server does (it skips the `sudo:` lines, so give it
+JDK 17 yourself) and compares its APK with the release's:
+
+```sh
+git clone --depth 1 --filter=blob:none --sparse https://gitlab.com/fdroid/fdroiddata.git
+cd fdroiddata && git sparse-checkout set config && mkdir metadata
+sed -n '/^Categories:/,$p' ../watch-bridge/fdroid/io.github.nicosp.watchbridge.yml \
+  | sed "s/^    commit: v.*/    commit: $(git -C ../watch-bridge rev-parse 'v1.2.3^{commit}')/" \
+  > metadata/io.github.nicosp.watchbridge.yml
+fdroid lint io.github.nicosp.watchbridge
+fdroid rewritemeta io.github.nicosp.watchbridge && git status --short metadata   # must not change it
+fdroid checkupdates --allow-dirty io.github.nicosp.watchbridge    # finds the newest tag's version
+JAVA_HOME=/path/to/jdk-17 fdroid build -v -l io.github.nicosp.watchbridge
+```
+
+`fdroid build` needs `gradle` (F-Droid's server runs the Gradle version the
+wrapper names, without the wrapper jar) and `sdkmanager` on the `PATH`, and
+`ANDROID_HOME`. It removes signing settings from `app/build.gradle` before
+building, the `signingConfigs` block and each line that is only a `signingConfig`
+setting, so those must stay on their own lines. It ends with "compared built
+binary to supplied reference binary successfully" when the release's APK
+matches. Releases before 0.1.2 can't be built by F-Droid: their debug signing
+setting shared a line with another one.
 
 ### Optional: open-source WSM bridge
 
