@@ -42,7 +42,7 @@ Only these, listed with what each receives in
   download of a public file; nothing about you or the watch is sent.
 - **pool.ntp.org** for the time: a standard time request.
 
-Links you tap (Google Play, F-Droid, GitHub) open in your browser or store.
+Links you tap (Google Play, F-Droid, GitHub, dontkillmyapp.com) open in your browser or store.
 
 ## Kept on the phone
 

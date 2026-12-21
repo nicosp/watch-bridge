@@ -10,7 +10,7 @@ up. **Never your current watch.** Spec: docs/services/hostmanager/OOBE.md, OOBE-
 - [ ] Watch Bridge installed (capture/switch-to-watchbridge.sh), "Record raw Bluetooth frames" ON (menu -> Developer options); leave "Log every watch message Watch Bridge handles" on (the default).
 
 ## Steps
-1. Watch Bridge menu -> **Set up a new watch…** -> Continue -> allow "nearby devices".
+1. Watch Bridge menu -> **Set up a watch…** -> allow "nearby devices" -> **A watch that isn't paired with this phone yet** (not asked when nothing is paired) -> Continue.
 2. The system dialog lists the watch in pairing mode: pick it.
 3. Confirm the pairing code on the phone AND on the watch.
 4. Watch Bridge connects in setup mode and exchanges data (status line: "New-watch setup: ...").

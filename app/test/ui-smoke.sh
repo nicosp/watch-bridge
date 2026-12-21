@@ -206,6 +206,12 @@ home; menu "Send a report…" "[0-9]+ KB\\.|Preparing the report" || failm "Send
 waitfor "[0-9]+ KB\\." 60 || true                                    # building the report can take a while
 check "Send a report: the report is built (its size shown, Share enabled)" "[0-9]+ KB\\." 3
 
+# 4b. Help (menu): the topics
+home; menu "Help" "The watch disconnects" || failm "Help: the menu didn't open it (screen: $(seen))"
+check "Help: background settings" "keep running in the background" 1
+check "Help: notification access" "Open notification access" 3
+check "Help: calls" "The watch can't make or answer calls" 4
+
 # 5. Camera screen, as the watch drives it (DebugInject = the app's real router)
 home
 inj() { adb_ shell "am broadcast -n $PKG/.app.DebugInject --es profile /wearable/cameracontrol --es json '$1'" >/dev/null; }

@@ -325,6 +325,24 @@ Sources: `GW:UW/setupwizard/searching/WearableDeviceController.java:101-149, 163
 
 ---
 
+### 1.11 What Watch Bridge does
+
+`WatchDetector` decides which paired devices are a supported watch:
+
+1. **Name**, as §1.3: the model without its bracket ending, for the Tizen models only.
+2. **Manufacturer data** in the §1.2 format, on Samsung phones (`semGetManufacturerData()`, by
+   reflection). Not tried on a Samsung phone.
+3. **Service**: the paired device offers Samsung Accessory Service's RFCOMM service
+   (`a49eb41e-cb06-495c-9f4f-bb80a90cdf00`, which it connects to: `SABtRfConnection.java:473`).
+   Galaxy Wearable has no such check: by its code, on a non-Samsung phone it doesn't recognise a
+   paired watch whose name was changed. Android does
+   list the service among a paired Galaxy Watch3's stored UUIDs (`dumpsys bluetooth_manager`,
+   2026-12-21); not tried with a watch that was actually renamed.
+
+A device named as another Samsung model (Wear OS watch, Buds, Fit) is refused before 2 and 3. A watch
+none of them recognises can be picked from all paired devices. An unpaired watch is searched for by
+name only.
+
 ## 2. Plugin choice and installation
 
 ### 2.1 Device to plugin package. **VERIFIED**

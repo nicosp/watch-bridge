@@ -43,7 +43,6 @@ import io.github.nicosp.watchbridge.services.HostManagerSession;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.regex.Pattern;
 
 /**
  * Main screen, for everyday use: a plain-language status (with Find my watch), what's still
@@ -53,11 +52,11 @@ import java.util.regex.Pattern;
  * Developer options (DeveloperActivity).
  */
 public class MainActivity extends Activity {
-    private static final int REQ_ASSOCIATE = 8, REQ_PHOTOS = 9, REQ_MUSIC = 10, REQ_SYNC_FOLDER = 11;
-    private static final int MENU_NEW_WATCH = 1, MENU_REPORT = 2, MENU_DEVELOPER = 3, MENU_WATCHES = 4, MENU_SETTINGS = 5;
+    private static final int REQ_ASSOCIATE = 8, REQ_PHOTOS = 9, REQ_MUSIC = 10, REQ_SYNC_FOLDER = 11, REQ_BT_ON_SETUP = 12, REQ_BT_ON = 13;
+    private static final int MENU_NEW_WATCH = 1, MENU_REPORT = 2, MENU_DEVELOPER = 3, MENU_WATCHES = 4, MENU_SETTINGS = 5, MENU_HELP = 6;
     private LinearLayout statusCard, transfersBox, checklist, cycleSlot;
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final Runnable tick = new Runnable() { @Override public void run() { renderStatus(); renderTransfers(); ui.postDelayed(this, Transfers.active() ? 500 : 2000); } };
+    private final Runnable tick = new Runnable() { @Override public void run() { renderStatus(); renderTransfers(); watchCallAudio(); ui.postDelayed(this, Transfers.active() ? 500 : 2000); } };
 
     @Override protected void onCreate(Bundle b) {
         Ui.applyTheme(this);
@@ -158,14 +157,16 @@ public class MainActivity extends Activity {
         Ui.barIcon(m, MENU_SETTINGS, R.string.settings_title, R.drawable.ic_settings);
         m.add(0, MENU_NEW_WATCH, 1, R.string.menu_new_watch);
         m.add(0, MENU_WATCHES, 2, R.string.main_watches);
-        m.add(0, MENU_REPORT, 3, R.string.menu_report);
-        m.add(0, MENU_DEVELOPER, 4, R.string.menu_developer);
+        m.add(0, MENU_HELP, 3, R.string.help_title);
+        m.add(0, MENU_REPORT, 4, R.string.menu_report);
+        m.add(0, MENU_DEVELOPER, 5, R.string.menu_developer);
         return true;
     }
     @Override public boolean onOptionsItemSelected(MenuItem item) {
         switch (item.getItemId()) {
             case MENU_SETTINGS: startActivity(new Intent(this, SettingsActivity.class)); return true;
-            case MENU_NEW_WATCH: startNewWatch(); return true;
+            case MENU_NEW_WATCH: startSetup(); return true;
+            case MENU_HELP: startActivity(new Intent(this, HelpActivity.class)); return true;
             case MENU_WATCHES: startActivity(new Intent(this, WatchesActivity.class)); return true;
             case MENU_REPORT: startActivity(new Intent(this, ReportActivity.class)); return true;
             case MENU_DEVELOPER: startActivity(new Intent(this, DeveloperActivity.class)); return true;
@@ -210,10 +211,14 @@ public class MainActivity extends Activity {
                 && !ai.getDisplayName().toString().equals(ai.getDeviceProfile());
         String name = named ? ai.getDisplayName().toString() : getString(R.string.status_your_watch);
         String nameStart = named ? name : getString(R.string.status_your_watch_start);   // at the start of a sentence
-        String title, detail = null; int color = Ui.NEUTRAL; boolean needsLibrary = false;
+        String title, detail = null; int color = Ui.NEUTRAL; boolean needsLibrary = false, bluetoothOff = false, away = false;
         if (ai == null && addr == null) {
             title = getString(R.string.status_no_watch);
             detail = getString(R.string.status_no_watch_detail);
+        } else if (addr == null && bluetoothOff()) {
+            title = getString(R.string.status_bluetooth_off);
+            detail = getString(R.string.status_bluetooth_off_detail);
+            color = Ui.WARN; bluetoothOff = true;
         } else if (WatchService.needsLibrary() && !SamsungWsm.SUPPORTED) {   // a WSM v1 watch on the Play build
             title = getString(R.string.status_needs_library, nameStart);
             detail = getString(R.string.status_needs_library_play);
@@ -245,6 +250,7 @@ public class MainActivity extends Activity {
         } else {
             title = getString(R.string.status_not_connected, nameStart);
             detail = getString(R.string.status_not_connected_detail);
+            away = true;
         }
         boolean canFind = addr != null && hm != null && hm.connected() && hm.state != HostManagerSession.State.OOBE_WAIT_USER;
         String key = title + "|" + detail + "|" + color + "|" + canFind;
@@ -254,6 +260,8 @@ public class MainActivity extends Activity {
         TextView t = Ui.text(this, statusCard, title); t.setTextSize(19); t.setTypeface(null, Typeface.BOLD);
         if (detail != null) Ui.text(this, statusCard, detail);
         if (ai == null && addr == null) Ui.primaryButton(this, statusCard, getString(R.string.status_set_up_watch), v -> startSetup());
+        if (bluetoothOff) Ui.primaryButton(this, statusCard, getString(R.string.status_bluetooth_turn_on), v -> turnBluetoothOn(REQ_BT_ON));
+        if (away) Ui.button(this, statusCard, getString(R.string.status_not_connected_help), v -> startActivity(new Intent(this, HelpActivity.class)));
         if (needsLibrary) Ui.primaryButton(this, statusCard, getString(R.string.status_add_library), v -> startActivity(SamsungWsm.libraryScreen(this)));
         if (addr != null && hm != null && hm.canOfferSetup())
             Ui.primaryButton(this, statusCard, getString(R.string.status_reset_watch_set_up), v -> confirmSetUpResetWatch(addr));
@@ -304,14 +312,32 @@ public class MainActivity extends Activity {
     /** Only what's still missing; nothing when all is set. */
     private void renderChecklist() {
         checklist.removeAllViews();
-        if (watchAssociation() == null) return;                              // the setup button comes first
         List<Runnable> rows = new ArrayList<>();
+        List<String> samsung = HelpActivity.samsungApps(this);               // before setup too: they'd take the watch's connection
+        if (WatchService.needsLibrary()) samsung.remove("com.samsung.accessory");   // needed until its library is added
+        String samsungKey = "samsung:" + String.join(",", samsung);
+        if (!samsung.isEmpty() && !dismissed(samsungKey)) {
+            List<String> names = new ArrayList<>();
+            for (String p : samsung) names.add(HelpActivity.appName(this, p));
+            rows.add(() -> tip(getString(R.string.check_samsung_apps, String.join(", ", names)), R.string.check_samsung_apps_action, samsungKey,
+                v -> startActivity(new Intent(this, HelpActivity.class))));
+        }
+        if (watchAssociation() != null) addSetupRows(rows);                  // else the setup button comes first
+        if (rows.isEmpty()) return;
+        Ui.header(this, checklist, getString(R.string.check_header));
+        for (Runnable r : rows) r.run();
+    }
+    private void addSetupRows(List<Runnable> rows) {
         // Only when the user chose Samsung's library (Developer options): the open-source WSM, the
         // default, needs none. A v1 watch that needs it says so on the status card instead.
         if (!Compat.wsmJava(this) && !SamsungWsm.available(this) && !WatchService.needsLibrary())
             rows.add(() -> item(R.string.check_needs_library, R.string.status_add_library,
                 v -> startActivity(SamsungWsm.libraryScreen(this))));
-        if (!notificationAccess()) rows.add(() -> item(R.string.check_notifications, R.string.check_notifications_action, v -> requestNotificationAccess()));
+        if (!notificationAccess()) rows.add(() -> {
+            LinearLayout c = item(R.string.check_notifications, R.string.check_notifications_action, v -> requestNotificationAccess());
+            Ui.note(this, c, getString(R.string.check_notifications_restricted));
+            Ui.button(this, c, getString(R.string.help_open_app_info), v -> HelpActivity.openAppInfo(this, getPackageName()));
+        });
         PowerManager pm = getSystemService(PowerManager.class);
         if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName()))
             rows.add(() -> item(R.string.check_background, R.string.check_background_action,
@@ -330,17 +356,52 @@ public class MainActivity extends Activity {
                 rows.add(() -> item(R.string.check_location_background, R.string.check_location_background_action,   // a separate step on Android
                     v -> requestPermissions(new String[]{ Manifest.permission.ACCESS_BACKGROUND_LOCATION }, 3)));
         }
-        if (rows.isEmpty()) return;
-        Ui.header(this, checklist, getString(R.string.check_header));
-        for (Runnable r : rows) r.run();
+        if (callAudioCard && !dismissed("call_audio"))
+            rows.add(() -> tip(getString(R.string.check_call_audio), R.string.help_open_bluetooth, "call_audio",
+                v -> HelpActivity.open(this, new Intent(Settings.ACTION_BLUETOOTH_SETTINGS))));
+        if (HelpActivity.makerStopsApps() && !dismissed("maker"))            // apps can't see these settings: shown until dismissed
+            rows.add(() -> tip(getString(R.string.check_maker) + "\n\n" + getString(HelpActivity.makerText()), R.string.help_open_app_info, "maker",
+                v -> HelpActivity.openAppInfo(this, getPackageName())));
     }
-    private void item(int why, int action, View.OnClickListener l) {
+    private LinearLayout item(int why, int action, View.OnClickListener l) { return item(getString(why), action, l); }
+    private LinearLayout item(String why, int action, View.OnClickListener l) {
         LinearLayout c = Ui.card(this, checklist, Ui.WARN);
-        Ui.text(this, c, getString(why));
+        Ui.text(this, c, why);
         Ui.primaryButton(this, c, getString(action), l);
+        return c;
+    }
+    /** An item Watch Bridge can't tell is settled: "Don't show again" puts it away (Help keeps the text). */
+    private void tip(String why, int action, String key, View.OnClickListener l) {
+        Ui.button(this, item(why, action, l), getString(R.string.check_dismiss), v -> {
+            getSharedPreferences("ui", MODE_PRIVATE).edit().putBoolean("dismissed_" + key, true).apply();
+            renderChecklist();
+        });
+    }
+    private boolean dismissed(String key) { return getSharedPreferences("ui", MODE_PRIVATE).getBoolean("dismissed_" + key, false); }
+
+    /** Call audio normally connects a little after the watch does: the card shows once it has been missing for 30 s. */
+    private long callAudioMissingSince;
+    private boolean callAudioCard;
+    private void watchCallAudio() {
+        boolean missing = Features.enabled(this, "/system/callhandler") && Boolean.FALSE.equals(Diag.callAudio(this));
+        long now = SystemClock.elapsedRealtime();
+        if (!missing) callAudioMissingSince = 0;
+        else if (callAudioMissingSince == 0) callAudioMissingSince = now;
+        boolean show = missing && now - callAudioMissingSince >= 30_000;
+        if (show != callAudioCard) { callAudioCard = show; renderChecklist(); }
     }
 
-    private static final int REQ_BT = 11, REQ_BT_NEW = 12;
+    private static boolean bluetoothOff() {
+        BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
+        return a != null && !a.isEnabled();
+    }
+    /** Android's own "turn on Bluetooth?" dialog; without the permission it needs, the Bluetooth settings. */
+    private void turnBluetoothOn(int req) {
+        try { startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), req); }
+        catch (RuntimeException e) { HelpActivity.open(this, new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); }
+    }
+
+    private static final int REQ_BT = 11;
     private boolean newWatchFlow;
 
     /** Brand-new watch: explain, then find it in pairing mode (system dialog), associate, bond, connect in setup mode. */
@@ -349,9 +410,7 @@ public class MainActivity extends Activity {
             .setMessage(R.string.new_watch_message)
             .setPositiveButton(R.string.action_continue, (d, w) -> {
                 newWatchFlow = true;
-                if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED)
-                    requestPermissions(new String[]{ Manifest.permission.BLUETOOTH_CONNECT }, REQ_BT_NEW);
-                else associate(null);                                       // scan by name: finds a watch in pairing mode
+                associate(null);                                            // scan by name: finds a watch in pairing mode
             })
             .setNegativeButton(android.R.string.cancel, null).show();
     }
@@ -387,21 +446,42 @@ public class MainActivity extends Activity {
     /**
      * The system dialog only lists an already-paired (bonded/connected) watch when asked for that
      * exact address (CompanionDeviceDiscoveryService: singleDevice + address filter). So: Bluetooth
-     * permission (one prompt) -> bonded Galaxy watch -> associate(address). No bonded watch: scan by name.
+     * permission (one prompt) -> Bluetooth on -> which watch: a paired one -> associate(address), or
+     * one that isn't paired yet -> startNewWatch, which scans by name.
      */
     private void startSetup() {
         if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{ Manifest.permission.BLUETOOTH_CONNECT }, REQ_BT); return;
         }
-        List<BluetoothDevice> watches = new ArrayList<>();
+        if (bluetoothOff()) { turnBluetoothOn(REQ_BT_ON_SETUP); return; }     // the paired devices can't be read while it's off
+        List<BluetoothDevice> watches = new ArrayList<>(), others = new ArrayList<>();
         BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
-        try { if (a != null) for (BluetoothDevice d : a.getBondedDevices()) { String n = safeName(d); if (n != null && n.toLowerCase().matches(".*(galaxy watch|gear|watch3|watch 3).*")) watches.add(d); } }
+        try { if (a != null) for (BluetoothDevice d : a.getBondedDevices()) (WatchDetector.isWatch(d) ? watches : others).add(d); }
         catch (SecurityException ignored) {}
-        if (watches.isEmpty()) { toast(getString(R.string.setup_no_paired_watch)); associate(null); return; }
-        if (watches.size() == 1) { associate(watches.get(0).getAddress()); return; }
-        String[] names = new String[watches.size()];
-        for (int i = 0; i < names.length; i++) names[i] = safeName(watches.get(i)) + "  (" + watches.get(i).getAddress() + ")";
-        new AlertDialog.Builder(this).setTitle(R.string.setup_which_watch).setItems(names, (dl, w) -> associate(watches.get(w).getAddress())).show();
+        if (watches.isEmpty() && others.isEmpty()) { startNewWatch(); return; }
+        List<String> labels = new ArrayList<>(); List<Runnable> picks = new ArrayList<>();
+        for (BluetoothDevice d : watches) { labels.add(getString(R.string.setup_paired_watch, label(d, watches))); picks.add(() -> setUpPaired(d)); }
+        labels.add(getString(R.string.setup_not_paired)); picks.add(this::startNewWatch);
+        if (!others.isEmpty()) { labels.add(getString(R.string.setup_not_listed)); picks.add(() -> pickOther(others)); }
+        new AlertDialog.Builder(this).setTitle(R.string.setup_which_watch)
+            .setItems(labels.toArray(new String[0]), (dl, w) -> picks.get(w).run())
+            .setNegativeButton(android.R.string.cancel, null).show();
+    }
+    /** The paired devices that don't look like a watch, for one that WatchDetector doesn't recognise. */
+    private void pickOther(List<BluetoothDevice> others) {
+        String[] names = new String[others.size()];
+        for (int i = 0; i < names.length; i++) names[i] = label(others.get(i), others);
+        new AlertDialog.Builder(this).setTitle(R.string.setup_pick_device)
+            .setItems(names, (dl, w) -> setUpPaired(others.get(w)))
+            .setNegativeButton(android.R.string.cancel, null).show();
+    }
+    private void setUpPaired(BluetoothDevice d) { newWatchFlow = false; associate(d.getAddress()); }
+    /** The device's name; with its address when it has none or shares it with another in the list. */
+    private String label(BluetoothDevice d, List<BluetoothDevice> list) {
+        String n = safeName(d);
+        if (n == null || n.isEmpty()) return d.getAddress();
+        for (BluetoothDevice o : list) if (!o.equals(d) && n.equals(safeName(o))) return n + "  (" + d.getAddress() + ")";
+        return n;
     }
     static final String[] HEALTH_PERMISSIONS = {
         "android.permission.health.WRITE_STEPS", "android.permission.health.WRITE_HEART_RATE",
@@ -433,11 +513,6 @@ public class MainActivity extends Activity {
                 catch (Exception e) { Ui.toast(this, getString(R.string.check_health_unavailable, e.getMessage())); }
             }
             renderChecklist();
-            return;
-        }
-        if (req == REQ_BT_NEW) {
-            if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) associate(null);
-            else toast(getString(R.string.setup_needs_nearby_new));
             return;
         }
         if (req == REQ_BT) {
@@ -476,7 +551,7 @@ public class MainActivity extends Activity {
         if (cdm == null) { toast(getString(R.string.setup_no_companion)); return; }
         BluetoothDeviceFilter.Builder f = new BluetoothDeviceFilter.Builder();
         if (addr != null) f.setAddress(addr);
-        else f.setNamePattern(Pattern.compile("(?i).*(galaxy watch|gear|watch3|watch 3).*"));
+        else f.setNamePattern(WatchDetector.NAME);
         AssociationRequest req = new AssociationRequest.Builder()
             .addDeviceFilter(f.build())
             .setSingleDevice(addr != null)
@@ -512,6 +587,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_BT_ON_SETUP) { if (res == RESULT_OK) startSetup(); return; }
         if (req == REQ_SYNC_FOLDER && res == RESULT_OK && data != null && data.getData() != null) {
             MusicSync.choose(this, data.getData());
             Ui.setDetail(musicSyncRow, musicSyncDetail());

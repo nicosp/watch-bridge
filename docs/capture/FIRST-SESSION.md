@@ -37,7 +37,7 @@ On the phone, in Watch Bridge:
       WSM v2 watches. Only if the status card asks for it (a WSM v1 watch), tap **Add the library** ->
       **Use Samsung Accessory Service on this phone** (or another option in GET-SAMSUNG-LIBRARY.md).
       This works even after `switch-to-watchbridge.sh` disabled that app;
-- [ ] tap **Set up your watch** -> allow "nearby devices" -> the system dialog shows your
+- [ ] tap **Set up your watch** -> allow "nearby devices" -> pick the watch -> the system dialog shows your
       paired watch -> select it and allow. This one dialog makes Watch Bridge the phone's watch
       app: it reconnects by itself and gets calls, call log, contacts, SMS, calendar and
       notification access (no separate prompts or Settings screens);

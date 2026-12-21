@@ -34,7 +34,6 @@ import io.github.nicosp.watchbridge.R;
  */
 public class WatchesActivity extends Activity {
     private static final String TAG = "Watches";
-    private static final String WATCH_NAME = "(?i).*(galaxy watch|gear|watch3|watch 3).*";
     private LinearLayout root;
 
     /** One watch, from any of the three places it can be known. */
@@ -92,10 +91,9 @@ public class WatchesActivity extends Activity {
         if (a != null && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) {
             try {
                 for (BluetoothDevice d : a.getBondedDevices()) {
-                    String n = d.getName();
-                    if (n == null || !n.matches(WATCH_NAME)) continue;
+                    if (!WatchDetector.isWatch(d)) continue;
                     Watch w = m.computeIfAbsent(d.getAddress().toUpperCase(Locale.ROOT), Watch::new);
-                    w.name = n; w.bonded = true;
+                    w.name = d.getName(); w.bonded = true;
                 }
             } catch (SecurityException e) { Log.w(TAG, "bonded devices: " + e); }
         }

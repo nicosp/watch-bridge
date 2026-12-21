@@ -82,10 +82,10 @@ public class DeveloperActivity extends Activity {
         try {
             if (a != null) for (BluetoothDevice d : a.getBondedDevices()) {
                 String name = d.getName();
-                if (name == null || !name.toLowerCase(Locale.ROOT).matches(".*(galaxy|watch|gear).*")) continue;
+                if (!WatchDetector.isWatch(d) && (name == null || !name.toLowerCase(Locale.ROOT).matches(".*(galaxy|watch|gear).*"))) continue;
                 any = true;
                 LinearLayout c = Ui.section(this, root, null);
-                Ui.infoRow(this, c, name, d.getAddress());
+                Ui.infoRow(this, c, name != null ? name : getString(R.string.watches_unnamed), d.getAddress());
                 Ui.actionRow(this, c, 0, getString(R.string.dev_connect), null, v -> {
                     startForegroundService(new Intent(this, WatchService.class).putExtra("watch_addr", d.getAddress()));
                     Ui.toast(this, getString(R.string.connecting_to, d.getAddress()));

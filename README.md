@@ -99,13 +99,16 @@ puts them back (both accept `--dry-run`).
    Samsung's library ([docs/GET-SAMSUNG-LIBRARY.md](docs/GET-SAMSUNG-LIBRARY.md))
    can't connect with it. Both are signed with the same key and install over
    each other.
-2. **Pair.** Open Watch Bridge and tap **Set up your watch**. Android's
-   companion-device dialog finds the watch and grants the needed permissions.
+2. **Pair.** Open Watch Bridge and tap **Set up your watch**. It asks you to turn
+   Bluetooth on if it is off, then which watch: one already paired with this phone,
+   or one that isn't paired yet. A paired watch with a changed name is recognised
+   too; if it isn't, choose **My watch is paired, but isn't listed here**. Android's
+   companion-device dialog then finds the watch and grants the needed permissions.
    If the watch doesn't know this phone yet (it is new or reset and says "Check
    your phone", or it was set up with another phone or app), the
    main screen says so and offers **Set up**: Watch Bridge never sets a watch up
-   from scratch unless you tap it, and you confirm once more at the end. For a
-   watch in pairing mode that isn't paired yet, use ⋮ ▸ **Set up a new watch…**.
+   from scratch unless you tap it, and you confirm once more at the end. For
+   another watch later, use ⋮ ▸ **Set up a watch…**.
    Setting up with a new phone resets the watch, so note your faces, apps and
    settings first. `docs/capture/NEW-WATCH.md` covers the new-watch setup in detail.
 3. **Choose features.** The main screen shows the connection and a checklist
@@ -117,7 +120,7 @@ puts them back (both accept `--dry-run`).
    stay connected. Pairing exempts it from Android's own battery optimisation,
    and Developer options ▸ Health check says if that or background use is
    restricted. Phone makers add their own app killers on top, which apps can't
-   see, so check these once:
+   see, so check these once (they are also in the app, under ⋮ ▸ **Help**):
    - Xiaomi: Settings ▸ Apps ▸ Manage apps ▸ Watch Bridge: turn **Autostart**
      on and set **Battery saver** to **No restrictions**.
    - Samsung: Settings ▸ Apps ▸ Watch Bridge ▸ Battery: **Unrestricted**; and

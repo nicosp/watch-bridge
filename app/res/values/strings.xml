@@ -120,7 +120,7 @@
     <string name="main_voice_memos">Voice memos</string>
     <string name="main_voice_auto">Copy voice memos to the phone automatically</string>
     <string name="main_asked_watch">Asked the watch</string>
-    <string name="menu_new_watch">Set up a new watch…</string>
+    <string name="menu_new_watch">Set up a watch…</string>
     <string name="menu_report">Send a report…</string>
     <string name="menu_developer">Developer options</string>
     <string name="status_your_watch">your watch</string>
@@ -404,9 +404,7 @@
     <string name="finish_setup_finishing">Finishing setup…</string>
     <string name="finish_setup_not_ready">The watch isn\'t ready yet</string>
     <string name="action_not_now">Not now</string>
-    <string name="setup_no_paired_watch">No paired Galaxy watch found: looking for one in pairing mode</string>
     <string name="setup_which_watch">Which watch?</string>
-    <string name="setup_needs_nearby_new">Watch Bridge needs the nearby-devices permission to find the watch</string>
     <string name="setup_needs_nearby">Watch Bridge needs the nearby-devices permission to find your paired watch</string>
     <string name="setup_no_companion">Companion devices not supported</string>
     <string name="setup_association_error">Association: %1$s</string>
@@ -917,4 +915,43 @@
     <string name="bp_row_detail">%1$d/%2$d mmHg · %3$d bpm</string>
     <string name="bp_row_detail_no_pulse">%1$d/%2$d mmHg</string>
     <string name="item_more">More for %1$s</string>
+    <!-- Setup: Bluetooth off, and which watch -->
+    <string name="status_bluetooth_off">Bluetooth is off</string>
+    <string name="status_bluetooth_off_detail">Watch Bridge talks to the watch over Bluetooth. It reconnects by itself once Bluetooth is on.</string>
+    <string name="status_bluetooth_turn_on">Turn on Bluetooth</string>
+    <string name="status_not_connected_help">It doesn\'t reconnect?</string>
+    <string name="setup_paired_watch">%1$s, already paired with this phone</string>
+    <string name="setup_not_paired">A watch that isn\'t paired with this phone yet</string>
+    <string name="setup_not_listed">My watch is paired, but isn\'t listed here</string>
+    <string name="setup_pick_device">Which of the paired devices is your watch?</string>
+
+    <!-- Main screen checklist: things Watch Bridge can only point out -->
+    <string name="check_notifications_restricted">If the switch is greyed out (\"Restricted setting\"): tap it once, then open App info, tap ⋮ and choose Allow restricted settings. Then try again.</string>
+    <string name="check_samsung_apps">Samsung\'s watch apps are on this phone and can take over the watch\'s connection: %1$s. Uninstall or disable them, unless you use them for another device.</string>
+    <string name="check_samsung_apps_action">Show how</string>
+    <string name="check_call_audio">The watch can\'t make or answer calls: its call audio isn\'t connected. In Bluetooth settings, open the watch and turn Calls off and on again. If that doesn\'t help, turn Bluetooth off and on.</string>
+    <string name="check_maker">This phone may stop Watch Bridge in the background, and apps can\'t check that. Look at these settings once:</string>
+    <string name="check_dismiss">Don\'t show again</string>
+
+    <!-- Help screen -->
+    <string name="help_title">Help</string>
+    <string name="help_connection">The watch disconnects or doesn\'t reconnect</string>
+    <string name="help_connection_text">Watch Bridge has to keep running in the background. Many phones stop background apps with settings of their own.</string>
+    <string name="help_maker_xiaomi">On Xiaomi, Redmi and POCO phones: in the phone\'s Settings, open Apps, Manage apps, Watch Bridge. Turn Autostart on and set Battery saver to No restrictions.</string>
+    <string name="help_maker_samsung">On Samsung phones: open App info, Battery, and choose Unrestricted. Then in Settings, Battery, Background usage limits, keep Watch Bridge out of Sleeping apps and Deep sleeping apps, or add it to Never sleeping apps.</string>
+    <string name="help_maker_other">Open App info, then Battery, and allow background use without restrictions. If the phone has an autostart or auto-launch setting, turn it on for Watch Bridge.</string>
+    <string name="help_other_phones">Settings for each phone maker</string>
+    <string name="help_notifications">Notifications don\'t reach the watch</string>
+    <string name="help_notifications_text">Watch Bridge needs notification access. If its switch is greyed out (\"Restricted setting\"), tap it once, then open App info, tap ⋮ and choose Allow restricted settings. Then turn notification access on.</string>
+    <string name="help_calls">The watch can\'t make or answer calls</string>
+    <string name="help_calls_text">Calls need the watch\'s call audio, which Android connects, not Watch Bridge. In Bluetooth settings, open the watch and turn Calls off and on again. If that doesn\'t help, turn Bluetooth off and on.</string>
+    <string name="help_samsung">Samsung\'s watch apps</string>
+    <string name="help_samsung_text">Only one app can hold the watch\'s connection. Uninstall these, or disable the ones that can\'t be uninstalled. Samsung Health and Galaxy Store can stay. Galaxy Buds and newer Galaxy watches need Galaxy Wearable.</string>
+    <string name="help_samsung_none">None of Samsung\'s apps that connect to the watch are active on this phone.</string>
+    <string name="help_samsung_open">Open App info to uninstall or disable it</string>
+    <string name="help_more">Find out more</string>
+    <string name="help_open_app_info">Open App info</string>
+    <string name="help_open_notification_access">Open notification access</string>
+    <string name="help_open_bluetooth">Open Bluetooth settings</string>
+    <string name="help_cant_open">This phone doesn\'t have that settings screen</string>
 </resources>

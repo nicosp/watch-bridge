@@ -570,6 +570,13 @@ public class WatchService extends Service {
     private void registerAclReceiver() {
         aclReceiver = new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) {
+                if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(i.getAction())) {
+                    if (i.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1) == BluetoothAdapter.STATE_ON) {
+                        synchronized (bondLock) { bondLock.notifyAll(); }   // bonds read as "none" while Bluetooth is off
+                        kick("Bluetooth turned on", BURST);
+                    }
+                    return;
+                }
                 BluetoothDevice d = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
                 if (d == null || !WatchStore.remembered(c).contains(d.getAddress())) return;
                 if (BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(i.getAction()))
@@ -584,6 +591,7 @@ public class WatchService extends Service {
         f.addAction(BluetoothDevice.ACTION_ACL_CONNECTED);
         f.addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED);
         f.addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
+        f.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
         f.addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED);   // call audio: logged for the health check
         registerReceiver(aclReceiver, f);
         // The screen turning on: one attempt if the watch isn't connected (the phone is awake anyway).
