@@ -120,9 +120,13 @@ puts them back (both accept `--dry-run`).
    stay connected. Pairing exempts it from Android's own battery optimisation,
    and Developer options ▸ Health check says if that or background use is
    restricted. Phone makers add their own app killers on top, which apps can't
-   see, so check these once (they are also in the app, under ⋮ ▸ **Help**):
-   - Xiaomi: Settings ▸ Apps ▸ Manage apps ▸ Watch Bridge: turn **Autostart**
-     on and set **Battery saver** to **No restrictions**.
+   see, so check these once (they are also in the app, under ⋮ ▸ **Help**).
+   If the phone keeps Watch Bridge from starting after an update or a restart,
+   the main screen says so the next time you open it:
+   - Xiaomi: turn **Autostart** on for Watch Bridge (**Open Autostart** in
+     Help, or the phone's Security app; on older versions also in App info), and
+     in Settings ▸ Apps ▸ Manage apps ▸ Watch Bridge set **Battery saver** to
+     **No restrictions**.
    - Samsung: Settings ▸ Apps ▸ Watch Bridge ▸ Battery: **Unrestricted**; and
      in Settings ▸ Battery ▸ Background usage limits, keep Watch Bridge out of
      Sleeping and Deep sleeping apps (or add it to Never sleeping apps).

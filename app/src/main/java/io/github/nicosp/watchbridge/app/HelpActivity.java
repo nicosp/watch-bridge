@@ -8,6 +8,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.util.Log;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 
@@ -44,6 +45,7 @@ public class HelpActivity extends Activity {
     private void render() {
         root.removeAllViews();
         LinearLayout s = topic(R.string.help_connection, getString(R.string.help_connection_text) + "\n\n" + getString(makerText()));
+        if (hasAutostart(this)) Ui.navRow(this, s, 0, getString(R.string.help_open_autostart), null, v -> openAutostart(this));
         Ui.navRow(this, s, 0, getString(R.string.help_open_app_info), null, v -> openAppInfo(this, getPackageName()));
         Ui.navRow(this, s, 0, getString(R.string.help_other_phones), "dontkillmyapp.com", v -> open(this, new Intent(Intent.ACTION_VIEW, Uri.parse("https://dontkillmyapp.com"))));
 
@@ -99,6 +101,15 @@ public class HelpActivity extends Activity {
     static String appName(Context c, String pkg) {
         try { return c.getPackageManager().getApplicationLabel(c.getPackageManager().getApplicationInfo(pkg, 0)).toString(); }
         catch (PackageManager.NameNotFoundException e) { return pkg; }
+    }
+    /** Xiaomi's list of apps that may start by themselves (its Security app). HyperOS 4 no longer has the switch in App info. */
+    private static final Intent AUTOSTART = new Intent("miui.intent.action.OP_AUTO_START").setPackage("com.miui.securitycenter");
+    static boolean hasAutostart(Context c) { return AUTOSTART.resolveActivity(c.getPackageManager()) != null; }
+    /** The phone's autostart screen, or App info on a phone without one we know. */
+    static void openAutostart(Activity a) {
+        if (hasAutostart(a))
+            try { a.startActivity(new Intent(AUTOSTART)); return; } catch (RuntimeException e) { Log.w("HelpActivity", "autostart screen: " + e); }
+        openAppInfo(a, a.getPackageName());
     }
     static void openAppInfo(Activity a, String pkg) { open(a, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + pkg))); }
     static void open(Activity a, Intent i) {

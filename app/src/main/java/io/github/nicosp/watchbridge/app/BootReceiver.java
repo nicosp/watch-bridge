@@ -20,6 +20,7 @@ public class BootReceiver extends BroadcastReceiver {
             // the ring stays muted if the phone restarted while the watch had muted a call (RingerMute);
             // its setting is in credential-protected storage, readable once the phone is unlocked
             if (!Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(a)) {
+                SelfStart.settled(ctx);
                 try { RingerMute.restore(ctx); } catch (RuntimeException e) { Log.w("BootReceiver", "ring volume: " + e); }
             }
             if (!WatchStore.hasRemembered(ctx)) return;

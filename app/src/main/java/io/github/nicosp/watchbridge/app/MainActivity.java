@@ -370,9 +370,13 @@ public class MainActivity extends Activity {
         if (callAudioCard && !dismissed("call_audio"))
             rows.add(() -> tip(getString(R.string.check_call_audio), R.string.help_open_bluetooth, "call_audio",
                 v -> HelpActivity.open(this, new Intent(Settings.ACTION_BLUETOOTH_SETTINGS))));
-        if (HelpActivity.makerStopsApps() && !dismissed("maker"))            // apps can't see these settings: shown until dismissed
-            rows.add(() -> tip(getString(R.string.check_maker) + "\n\n" + getString(HelpActivity.makerText()), R.string.help_open_app_info, "maker",
-                v -> HelpActivity.openAppInfo(this, getPackageName())));
+        int autostart = HelpActivity.hasAutostart(this) ? R.string.help_open_autostart : R.string.help_open_app_info;
+        if (SelfStart.blocked(this))                                         // comes back if the phone does it again
+            rows.add(() -> Ui.button(this, item(getString(R.string.check_self_start) + "\n\n" + getString(HelpActivity.makerText()), autostart,
+                v -> HelpActivity.openAutostart(this)), getString(R.string.check_self_start_done), v -> { SelfStart.settled(this); renderChecklist(); }));
+        else if (HelpActivity.makerStopsApps() && !dismissed("maker"))       // apps can't see these settings: shown until dismissed
+            rows.add(() -> tip(getString(R.string.check_maker) + "\n\n" + getString(HelpActivity.makerText()), autostart, "maker",
+                v -> HelpActivity.openAutostart(this)));
     }
     private LinearLayout item(int why, int action, View.OnClickListener l) { return item(getString(why), action, l); }
     private LinearLayout item(String why, int action, View.OnClickListener l) {

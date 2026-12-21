@@ -930,13 +930,15 @@
     <string name="check_samsung_apps_action">Show how</string>
     <string name="check_call_audio">The watch can\'t make or answer calls: its call audio isn\'t connected. In Bluetooth settings, open the watch and turn Calls off and on again. If that doesn\'t help, turn Bluetooth off and on.</string>
     <string name="check_maker">This phone may stop Watch Bridge in the background, and apps can\'t check that. Look at these settings once:</string>
+    <string name="check_self_start">The phone didn\'t let Watch Bridge start by itself after an update or a restart. When that happens, the watch may stay disconnected until you open the app.</string>
+    <string name="check_self_start_done">I\'ve changed it</string>
     <string name="check_dismiss">Don\'t show again</string>
 
     <!-- Help screen -->
     <string name="help_title">Help</string>
     <string name="help_connection">The watch disconnects or doesn\'t reconnect</string>
     <string name="help_connection_text">Watch Bridge has to keep running in the background. Many phones stop background apps with settings of their own.</string>
-    <string name="help_maker_xiaomi">On Xiaomi, Redmi and POCO phones: in the phone\'s Settings, open Apps, Manage apps, Watch Bridge. Turn Autostart on and set Battery saver to No restrictions.</string>
+    <string name="help_maker_xiaomi">On Xiaomi, Redmi and POCO phones: turn Autostart on for Watch Bridge. Depending on the phone, it\'s in the Security app or in App info. Then, in App info, set Battery saver to No restrictions.</string>
     <string name="help_maker_samsung">On Samsung phones: open App info, Battery, and choose Unrestricted. Then in Settings, Battery, Background usage limits, keep Watch Bridge out of Sleeping apps and Deep sleeping apps, or add it to Never sleeping apps.</string>
     <string name="help_maker_other">Open App info, then Battery, and allow background use without restrictions. If the phone has an autostart or auto-launch setting, turn it on for Watch Bridge.</string>
     <string name="help_other_phones">Settings for each phone maker</string>
@@ -949,6 +951,7 @@
     <string name="help_samsung_none">None of Samsung\'s apps that connect to the watch are active on this phone.</string>
     <string name="help_samsung_open">Open App info to uninstall or disable it</string>
     <string name="help_more">Find out more</string>
+    <string name="help_open_autostart">Open Autostart</string>
     <string name="help_open_app_info">Open App info</string>
     <string name="help_open_notification_access">Open notification access</string>
     <string name="help_open_bluetooth">Open Bluetooth settings</string>
