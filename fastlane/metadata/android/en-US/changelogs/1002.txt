@@ -1,0 +1,6 @@
+Easier to set up and to fix when something doesn't work.
+
+* One way to set up a watch, which also finds a paired watch with a changed name.
+* Says when Bluetooth is off, turns it on for you and reconnects.
+* New Help screen: disconnects, notifications, calls and Samsung's apps.
+* Setup problems explain what to do, and the first screen shows only setup.
