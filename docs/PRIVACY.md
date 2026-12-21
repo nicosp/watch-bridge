@@ -41,6 +41,8 @@ Only these, listed with what each receives in
 - **GPS assistance files** (Broadcom, Qualcomm or LSI, by watch model): a plain
   download of a public file; nothing about you or the watch is sent.
 - **pool.ntp.org** for the time: a standard time request.
+- **GitHub**, only when you tap *Check for updates*: a request for the latest release, with
+  nothing about you, the phone or the watch. Not in the F-Droid and Google Play versions.
 
 Links you tap (Google Play, F-Droid, GitHub, dontkillmyapp.com) open in your browser or store.
 

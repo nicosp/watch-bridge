@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.MenuItem;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -112,8 +113,33 @@ public class SettingsActivity extends Activity {
     private void about(LinearLayout root) {
         LinearLayout g = Ui.section(this, root, getString(R.string.about_title));
         Ui.infoRow(this, g, getString(R.string.about_version), version(this));
+        if (getResources().getBoolean(R.bool.check_updates))
+            updates = Ui.actionRow(this, g, 0, getString(R.string.updates_check), getString(R.string.updates_check_detail), v -> checkForUpdates());
         Ui.navRow(this, g, 0, getString(R.string.about_source), PROJECT_URL, v -> openStore(PROJECT_URL, null));
         Ui.infoRow(this, g, getString(R.string.about_licence), getString(R.string.about_licence_detail));
+    }
+    private LinearLayout updates;
+    private void checkForUpdates() {
+        Ui.setRowEnabled(updates, false);
+        Ui.setDetail(updates, getString(R.string.updates_checking));
+        new Thread(() -> {
+            String latest = null;
+            try { latest = Updates.latest(); } catch (Exception e) { Log.w("Updates", "check for updates: " + e); }
+            final String found = latest;
+            runOnUiThread(() -> { if (!isFinishing() && !isDestroyed()) updatesAnswer(found); });
+        }, "updates").start();
+    }
+    /** latest: the newest release's version, or null when the check failed. */
+    private void updatesAnswer(String latest) {
+        Ui.setRowEnabled(updates, true);
+        String mine = version(this);
+        if (latest == null) { Ui.setDetail(updates, getString(R.string.updates_failed)); return; }
+        if (!Updates.newer(latest, mine)) { Ui.setDetail(updates, getString(R.string.updates_none)); return; }
+        Ui.setDetail(updates, getString(R.string.updates_available, latest));
+        new AlertDialog.Builder(this).setTitle(getString(R.string.updates_available, latest))
+            .setMessage(getString(R.string.updates_available_detail, mine, latest))
+            .setPositiveButton(R.string.updates_open, (d, w) -> openStore(Updates.LATEST, null))
+            .setNegativeButton(android.R.string.cancel, null).show();
     }
     static final String PROJECT_URL = "https://github.com/nicosp/watch-bridge";
     /** The version a release was built as (the tag, without "v"); "dev" in a local build. */

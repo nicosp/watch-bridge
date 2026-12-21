@@ -15,6 +15,7 @@ belong to their providers), so the formats stay known if a service disappears.
 | Weather | `api.open-meteo.com` | The watch's weather app asks for an update | The phone's location rounded to 2 decimals (about 1 km), and the weather locations you added (their coordinates, rounded the same way), all in one request | Free, no key (services/weather). |
 | City search for weather locations | `geocoding-api.open-meteo.com` | You search for a city under Settings, Weather locations, and the phone has no geocoder or it fails | The name you typed and the phone's language | Free, no key (docs/services/WEATHER.md §8). |
 | Time | `pool.ntp.org` (UDP 123) | The watch sends `lbs-ntp-time-req` | An SNTP request | As Samsung's plugin. |
+| Check for updates | `github.com` | You tap "Check for updates" in Settings (not in the F-Droid and Google Play versions) | A request for this project's latest release page, with nothing about you, the phone or the watch | GitHub sees the phone's internet address, as with any visit. The page opens in your browser if you choose to |
 | Place name for the weather | The phone's own geocoder (Android `Geocoder`, usually provided by Google) | With a weather update, and when you search for a city to add | The location, or the name you typed, through the phone's system | Skipped if the phone has no geocoder. |
 
 ## Not contacted by Watch Bridge itself

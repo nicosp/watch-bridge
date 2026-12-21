@@ -132,7 +132,8 @@ puts them back (both accept `--dry-run`).
      Sleeping and Deep sleeping apps (or add it to Never sleeping apps).
    - Other makers: [dontkillmyapp.com](https://dontkillmyapp.com) lists the
      settings per phone.
-5. **Update.** Install a newer APK from Releases over the old one; the pairing
+5. **Update.** Settings, About, *Check for updates* says if there is a newer version and
+   opens its page. Install a newer APK from Releases over the old one; the pairing
    and your settings are kept.
 
 ## Known problems

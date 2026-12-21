@@ -857,6 +857,14 @@
     <string name="about_title">About</string>
     <string name="about_version">Version</string>
     <string name="about_version_dev">Development build</string>
+    <string name="updates_check">Check for updates</string>
+    <string name="updates_check_detail">Asks GitHub for the latest release</string>
+    <string name="updates_checking">Checking…</string>
+    <string name="updates_none">You have the latest version</string>
+    <string name="updates_failed">Couldn\'t check for updates. Check the phone\'s internet connection and try again.</string>
+    <string name="updates_available">Version %1$s is available</string>
+    <string name="updates_available_detail">You have version %1$s. On the release page, download watchbridge-%2$s.apk and open it to install it over this one. Your settings are kept.</string>
+    <string name="updates_open">Open release page</string>
     <string name="about_source">Source code and help</string>
     <string name="about_licence">Licence</string>
     <string name="about_licence_detail">Free software under the GNU GPL version 3 or later</string>

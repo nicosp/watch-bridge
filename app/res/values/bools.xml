@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Whether Settings offers "Check for updates": not in the store builds (src/fdroid, src/play) -->
+    <bool name="check_updates">true</bool>
+</resources>
