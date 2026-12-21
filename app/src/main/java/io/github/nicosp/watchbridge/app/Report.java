@@ -28,14 +28,25 @@ import java.util.zip.ZipOutputStream;
  * A report that is safe to share: the status and Watch Bridge's log with personal data masked
  * (Redactor), each frame recording decoded in privacy mode (FrameDecoder.redact: message structure
  * only, no contents), and the watch messages Watch Bridge didn't understand reduced to their
- * structure. Health records and the raw recordings are left out; the full, unredacted export stays
+ * structure. Only the newest recordings are decoded (recent), as one is saved per connection and
+ * they add up. Health records and the raw recordings are left out; the full, unredacted export stays
  * in Developer options for sharing privately.
  */
 final class Report {
     private Report() {}
     private static final int MAX_PART = 3 << 20;              // per decoded recording / log, in bytes
 
-    static final class Result { File zip; String preview; int recordings, unhandled; boolean recordingOn; }
+    private static final int MAX_RECORDINGS = 30;             // the newest ones, and about this much of them, in bytes
+    private static final long MAX_RECORDED = 10L << 20;
+
+    static final class Result { File zip; String preview; int recordings, olderRecordings, unhandled; boolean recordingOn; }
+
+    /** How many of the recordings to include, from their sizes, newest first: always the newest one. */
+    static int recent(long[] sizes) {
+        int n = 0; long sum = 0;
+        while (n < sizes.length && n < MAX_RECORDINGS && (n == 0 || sum + sizes[n] <= MAX_RECORDED)) sum += sizes[n++];
+        return n;
+    }
 
     static Result build(Context ctx) throws Exception {
         Result r = new Result();
@@ -64,11 +75,17 @@ final class Report {
         File[] data = new File(ctx.getFilesDir(), "watch-data").listFiles();
         StringBuilder unhandled = new StringBuilder();
         if (data != null) {
-            Arrays.sort(data);
+            Arrays.sort(data);                                               // recordings by their time, oldest first
+            File[] frames = Arrays.stream(data).filter(f -> f.isFile() && f.getName().startsWith("frames-")).toArray(File[]::new);
+            long[] sizes = new long[frames.length];
+            for (int i = 0; i < sizes.length; i++) sizes[i] = frames[frames.length - 1 - i].length();
+            r.olderRecordings = frames.length - recent(sizes);
+            int skip = r.olderRecordings;
             for (File f : data) {
                 if (!f.isFile()) continue;
                 String n = f.getName();
                 if (n.startsWith("frames-")) {                               // decode in privacy mode
+                    if (skip > 0) { skip--; continue; }
                     ByteArrayOutputStream out = new ByteArrayOutputStream();
                     PrintStream ps = new PrintStream(new Capped(out, MAX_PART), true, "UTF-8");
                     FrameDecoder d = new FrameDecoder(ps); d.redact = true;
@@ -93,6 +110,7 @@ final class Report {
             + "  healthcheck.txt  permissions and access each feature needs, messages and errors per feature, watch requests not answered\n"
             + (hasCrashes ? "  crashes.txt    crashes and unexpected process ends: stack traces, Android's exit records\n" : "")
             + (r.recordings > 0 ? "  recording-*    the watch connection, decoded: message types and field names only, no contents\n" : "")
+            + (r.olderRecordings > 0 ? "                 (" + r.olderRecordings + " older recordings left out)\n" : "")
             + (r.unhandled > 0 ? "  unhandled.txt  watch messages Watch Bridge didn't understand: field names only\n" : "")
             + "\nLeft out: message contents, health records, the raw recordings.\n"
             + "This is a best-effort filter. Read the report before posting it publicly.\n";

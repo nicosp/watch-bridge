@@ -48,6 +48,7 @@ public class ReportActivity extends Activity {
                     report = r;
                     String rec = r.recordings > 0 ? getResources().getQuantityString(R.plurals.report_recordings, r.recordings, r.recordings)
                         : getString(r.recordingOn ? R.string.report_no_recording_yet : R.string.report_no_recording);
+                    if (r.olderRecordings > 0) rec += " " + getResources().getQuantityString(R.plurals.report_older_recordings, r.olderRecordings, r.olderRecordings);
                     state.setText(getString(R.string.report_size, rec, (int) (r.zip.length() / 1024 + 1)));
                     preview.setText(r.preview);
                     Ui.setButtonEnabled(share, true);

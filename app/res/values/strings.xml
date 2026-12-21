@@ -604,6 +604,10 @@
         <item quantity="one">%1$d connection recording included, decoded without contents.</item>
         <item quantity="other">%1$d connection recordings included, decoded without contents.</item>
     </plurals>
+    <plurals name="report_older_recordings">
+        <item quantity="one">%1$d older one is left out.</item>
+        <item quantity="other">%1$d older ones are left out.</item>
+    </plurals>
 
     <!-- Transfers -->
     <string name="media_busy">Already sending to the watch</string>
