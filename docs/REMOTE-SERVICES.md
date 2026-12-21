@@ -25,8 +25,9 @@ belong to their providers), so the formats stay known if a service disappears.
   Galaxy Watch3 is in docs/services/WEBPROXY.md) and does not read or change what they carry.
 - **Links you open.** The Play Store page for Samsung's app (`play.google.com`), the Tasks.org
   pages on Google Play and F-Droid (`f-droid.org`, offered when reminders are turned on without
-  Tasks.org) and this project's GitHub pages (`github.com`) open in your browser or store only when
-  you tap them.
+  Tasks.org), this project's GitHub pages (`github.com`) and, from Help, the guide to other phone
+  makers' background settings (`dontkillmyapp.com`) open in your browser or store only when you tap
+  them.
 - **Building and testing.** Only on a developer's machine or CI, never from the app: the Gradle
   wrapper (`./gradlew`) downloads Gradle from `services.gradle.org` (checked against the checksum in
   gradle/wrapper/gradle-wrapper.properties), and Gradle fetches the test libraries and the frame
