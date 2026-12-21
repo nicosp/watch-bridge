@@ -309,8 +309,7 @@ public class MainActivity extends Activity {
             int flags = DateUtils.isToday(synced) ? DateUtils.FORMAT_SHOW_TIME : DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_ABBREV_MONTH;
             lines.add(getString(R.string.status_health_synced, DateUtils.formatDateTime(this, synced, flags)));
         }
-        lines.replaceAll(l -> l.replace(' ', '\u00A0'));                     // wrap between the items, not inside one
-        return String.join(" · ", lines);
+        return String.join("\n", lines);
     }
     /** Asks for the watch's battery and storage while this screen shows: at most once every 5 minutes. */
     private static long lastDeviceInfoAsk;
