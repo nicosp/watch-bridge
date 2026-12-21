@@ -1672,6 +1672,21 @@ whose owner lost the account — that is the one step that genuinely needs Samsu
 whichever Samsung account enabled it, so the thing to be careful about is which account you use, not
 whether you can re-enable it.
 
+No failsafe in the daemon requires that an account actually exists before it locks. The LOCK
+handler hashes whatever account bytes it is handed and stores them; it never checks that a Samsung
+account is registered. Its one apparent guard against an empty account does not work:
+`make_Sha256Hash` does reject a zero-length input (it returns `-22`), but the caller tests it as
+`if ( !make_Sha256Hash(...) ) return ...;`, and the function returns `1` on success and a negative
+value on error — never `0` — so neither case takes the branch. An empty account therefore does not
+abort the lock; execution falls through with the hash buffer still at its initialised all-zeros, and
+the device locks to an all-zero "account" that no real account's SHA-256 can ever match. Such a
+device could then be cleared only by the Samsung-signed remote unlock (`0xA6`), not by the normal
+account unlock (`0xA2`). So the daemon does not defend itself: the "a lock always has a real account
+behind it" guarantee rests entirely on the privileged caller (`w-manager-service` / setup-wizard)
+only ever issuing LOCK with a genuine signed-in account, and on nothing else being able to reach the
+command. That is a reason not to assume the watch is self-protecting here, not a reason for a normal
+owner to worry: no user action and no third-party app can reach the LOCK command (see below).
+
 Watch Bridge, or any third-party app, cannot enable it: it cannot obtain the platform SMACK label
 or the internal platform privilege those commands demand. It could at most read the state (`0xA4`),
 and the host-manager protocol exposes no message for that, so the app neither can nor does touch it.
