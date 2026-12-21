@@ -1,0 +1,2 @@
+* Check for updates: Settings, About says if there is a newer version and opens its page.
+* A cleaner app icon.
