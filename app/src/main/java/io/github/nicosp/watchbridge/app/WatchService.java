@@ -1,6 +1,7 @@
 package io.github.nicosp.watchbridge.app;
 
 import android.Manifest;
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -73,12 +74,12 @@ import io.github.nicosp.watchbridge.transport.secure.WsmCrypto;
  * Foreground service that owns the watch connection and SILENTLY keeps a
  * remembered watch connected — no tapping after the first pair:
  *   - started on boot (BootReceiver) and on app launch;
- *   - keeps a per-watch reconnect loop driven by signals, with no periodic retries: a drop, the
+ *   - keeps a per-watch reconnect loop driven by signals: a drop, the
  *     watch's Bluetooth link coming up (ACL) and the companion-device presence reporting it in
  *     range each start a short burst (an attempt, then retries after 3, 6, 12, 24 and 48 s);
  *     the service starting (app opened, boot, presence) and the screen turning on start one
- *     attempt. Between bursts the loop waits for the next signal, so a phone away from its watch
- *     makes no connection attempts. A burst is needed because a drop can leave the Bluetooth
+ *     attempt. The watch coming back often gives no signal, so while it is away an alarm also
+ *     starts an attempt every 3 minutes, and every 15 after half an hour. A burst is needed because a drop can leave the Bluetooth
  *     link up, with no further signal to come (FINDINGS §72);
  *   - the runtime ACL receiver also drops the session when the link goes down;
  *   - fast RE-AUTH from the stored session key (no re-pair) on each reconnect.
@@ -117,6 +118,36 @@ public class WatchService extends Service {
             } catch (RuntimeException e) { Log.w(TAG, "wake lock: " + e); }
         }
     }
+    // ---- while the watch is away: one attempt now and then ----
+    // The watch coming back gives no signal: it doesn't call the phone, and Android's companion-device
+    // presence doesn't notice it (FINDINGS "Reconnect speed", 2026-12-21). The alarm wakes the phone; Android may delay it.
+    private static final String ACTION_AWAY = "io.github.nicosp.watchbridge.TRY_AWAY_WATCH";
+    private volatile long awaySince;                                     // elapsed time the attempts first ran out; 0: not away
+    private BroadcastReceiver awayReceiver;
+
+    /** How long to wait for the next attempt: often at first, since most absences are short. */
+    static long awayDelay(long awayMs) { return awayMs < 30 * 60_000L ? 3 * 60_000L : 15 * 60_000L; }
+
+    private void tryAgainLater() {
+        long now = SystemClock.elapsedRealtime();
+        if (awaySince == 0) awaySince = now;
+        try { getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, now + awayDelay(now - awaySince), awayIntent()); }
+        catch (RuntimeException e) { Log.w(TAG, "retry alarm: " + e); }
+    }
+    private PendingIntent awayIntent() {
+        return PendingIntent.getBroadcast(this, 0, new Intent(ACTION_AWAY).setPackage(getPackageName()), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+    private void registerAwayReceiver() {
+        awayReceiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) {
+                if (connectedAddr != null) return;                       // a failed attempt sets the next alarm
+                stayAwakeAfterDrop();
+                kick("trying an away watch again", 0);
+            }
+        };
+        registerReceiver(awayReceiver, new IntentFilter(ACTION_AWAY), Context.RECEIVER_NOT_EXPORTED);
+    }
+
     private void letSleep() {
         synchronized (wake) { if (dropAwake != null && dropAwake.isHeld()) dropAwake.release(); }
     }
@@ -159,6 +190,7 @@ public class WatchService extends Service {
         CallLogBridge.registerSink(this);
         if (!startForegroundNotice()) { refused = true; return; }  // stopping: see startForegroundNotice
         registerAclReceiver();
+        registerAwayReceiver();
         listener.start(this::onIncomingSocket);   // watch may connect in
     }
     @Override public IBinder onBind(Intent i) { return null; }
@@ -196,6 +228,7 @@ public class WatchService extends Service {
                         WatchStore.setLastUsed(this, addr);
                         backoff = BACKOFF_MIN_MS; retriesLeft = BURST;               // the next drop gets a full burst
                         letSleep();
+                        awaySince = 0;
                         Log.i(TAG, "silent-connected " + addr);
                     } catch (PeerHandshake.Rejected r) {
                         attempting = false; attemptEnded = SystemClock.uptimeMillis();
@@ -206,6 +239,7 @@ public class WatchService extends Service {
                     } catch (Exception e) {
                         attempting = false; attemptEnded = SystemClock.uptimeMillis();
                         ExtraChecks.failed(this, String.valueOf(e));
+                        tryAgainLater();                                             // also cuts short a wait that stalled while the phone slept
                         boolean woken;
                         if (retriesLeft > 0) {
                             Log.w(TAG, "connect " + addr + " failed, retry in " + backoff + "ms: " + e);
@@ -876,6 +910,7 @@ public class WatchService extends Service {
         router.shutdownNow();
         pushes.shutdown();
         try { if (aclReceiver != null) unregisterReceiver(aclReceiver); } catch (Exception ignored) {}
+        try { if (awayReceiver != null) { unregisterReceiver(awayReceiver); getSystemService(AlarmManager.class).cancel(awayIntent()); } } catch (Exception ignored) {}
         try { if (screenReceiver != null) unregisterReceiver(screenReceiver); } catch (Exception ignored) {}
         try { if (settingsReceiver != null) unregisterReceiver(settingsReceiver); } catch (Exception ignored) {}
         try { if (autoTimeObserver != null) getContentResolver().unregisterContentObserver(autoTimeObserver); } catch (Exception ignored) {}

@@ -102,7 +102,9 @@ ignores those notices.
 
 ## Call audio
 
-Read in the Watch3's `weconnd` and `mod_bt.so` (R850XXU1DWK2, 2026-12-21). Not yet confirmed on a watch.
+Read in the Watch3's `weconnd` and `mod_bt.so` (R850XXU1DWK2, 2026-12-21), and confirmed on that watch with a
+Xiaomi the same day: with "Generic" call audio came back by itself after a watch restart, after the watch had been
+out of range and after an app update; with "samsung" it stayed off.
 
 An app can't open the hands-free (HFP) link itself. On a Samsung phone the phone opens it; on any
 other phone **the watch** does. When the host manager connects (`__feature_wms_connected_state_cb`)

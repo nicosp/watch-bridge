@@ -1250,7 +1250,7 @@ the user saw:
   (11–13 s lost); and a loop waiting out its backoff (up to 60 s) was not woken when the watch's
   Bluetooth link came up or the companion-device presence reported it in range. Now a drop, the
   link coming up and presence wake the loop at once (not the signals its own connect attempt
-  causes), and there are no periodic retries any more: a drop, the link coming up or presence
+  causes), and there were no periodic retries any more (until 2026-12-21, below): a drop, the link coming up or presence
   start a short burst (an attempt, then retries after 3, 6, 12, 24 and 48 s), the service
   starting or the screen turning on one attempt, and between them the loop waits for the next
   signal, so a phone away from its watch makes no connection attempts. The burst stays because
@@ -1262,6 +1262,15 @@ the user saw:
   Watch Bridge now holds a wake lock for at most 30 s (released on reconnecting), which covers
   the first attempt and the retries after 3 and 6 s (a failed attempt takes about 5 s); later
   retries happen when the phone next wakes.
+  2026-12-21 (Xiaomi, Android 17, Watch3 R850XXU1DWK2): the watch coming back gives **no signal**. Back beside
+  the phone with the phone's screen off, it stayed disconnected for nearly 10 minutes, until the screen turned
+  on; wrapped in foil and unwrapped, for 5 minutes until the test ended. The first was with the maker "Generic" in the
+  feature exchange, the second with "samsung" (docs/services/BCMSERVICE.md, "Call audio"), so the
+  LE advertisement the watch sends only to a "samsung" phone made no difference. While the watch is away
+  an alarm now starts one attempt every 3 minutes, and every 15 after the first half hour
+  (`WatchService.tryAgainLater`); Android may deliver it later while the phone is idle.
+  Checked the same day with the watch in foil, 3 minutes after the last failed attempt: the alarm's attempt
+  found the unwrapped watch with the phone's screen off, and call audio followed 6 s after the connection.
 - **Phone alarms from the Xiaomi Clock** (0.0.7 and 0.0.8, 2026-12-14). On 0.0.7 a report logged
   how the Xiaomi Clock (`com.android.deskclock`) posts its notifications: the ringing alarm has
   no category, so `AlarmMirror` ignored it and the watch never rang. Its rule is now package,
