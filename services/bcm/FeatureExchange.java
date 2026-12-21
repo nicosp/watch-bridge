@@ -56,6 +56,15 @@ public final class FeatureExchange {
         public String p2pMac = P2P_MAC_PLACEHOLDER;
     }
 
+    /**
+     * The phone's maker for 1/3: the same on every phone, whatever the host manager tells the watch.
+     * The watch's connection manager opens call audio (HFP) itself when the host manager connects, but
+     * only to a phone whose maker isn't Samsung: Samsung's app opens it from the phone on those, which an
+     * ordinary app can't. The name must not contain "SAMSUNG", or "LO" (an iPhone), in any case
+     * (BCMSERVICE.md, "Call audio").
+     */
+    public static final String MAKER = "Generic";
+
     /** What the phone tells the watch as its Wi-Fi Direct MAC when Android won't say (it gives apps
      *  only this anonymised value). The watch needs some value: see p2pMac. */
     public static final String P2P_MAC_PLACEHOLDER = "02:00:00:00:00:00";

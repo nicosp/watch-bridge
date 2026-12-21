@@ -474,8 +474,7 @@ public class WatchService extends Service {
         Log.i(TAG, "feature exchange: watch sent " + in + (FeatureExchange.succeeded(in, bcmV2(c)) ? " (complete)" : ""));
         FeatureExchange.PhoneInfo me = new FeatureExchange.PhoneInfo();
         me.platformVersion = String.valueOf(Build.VERSION.SDK_INT);
-        String vendor = Compat.hostVendor(this);
-        me.manufacturer = vendor != null ? vendor : Build.MANUFACTURER;   // the same vendor as the host manager's
+        me.manufacturer = FeatureExchange.MAKER;       // not the host manager's vendor: the watch then opens call audio itself
         WifiDirect wd = wifiDirect();
         // The watch's logs go over Wi-Fi Direct to a host-manager agent on that link (openFileLink offers one while they're
         // on their way). If that failed last time, say no: the watch falls back to Bluetooth only when the link is refused

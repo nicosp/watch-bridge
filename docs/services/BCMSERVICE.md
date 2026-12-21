@@ -65,7 +65,7 @@ The phone answers every request record in one payload (`DB:937-943`):
 |---|---|---|
 | 1/1 platform name | `"Android"` | `DB:754-776` |
 | 1/2 platform version | SDK level as text | `DB:778-800` |
-| 1/3 manufacturer | `Build.MANUFACTURER` (Samsung); Watch Bridge: the "Phone maker told to the watch" setting, "samsung" by default | `DB:802-829` |
+| 1/3 manufacturer | `Build.MANUFACTURER` (Samsung). Watch Bridge: "Generic" on every phone, whatever the "Phone maker told to the watch" setting says (see Call audio below) | `DB:802-829` |
 | 1/4 PDU version | `"1.5"` | `DB:831-855` |
 | 2/1 Bluetooth version | one byte, the local Bluetooth version | `DB:857-859` |
 | 2/2 Bluetooth address | the adapter address as text | `DB:861-893` |
@@ -74,9 +74,7 @@ The phone answers every request record in one payload (`DB:937-943`):
 | 6/17 Wi-Fi Direct connect | Samsung connects Wi-Fi Direct, or answers `6/17/3` (error) without the watch's P2P address or when busy; Watch Bridge answers `6/17/2` only with its Wi-Fi Direct setting on and usable, else `6/17/3` ([docs/re/WIFI-DIRECT.md §9](../re/WIFI-DIRECT.md)) | `DB:598-608`, `WifiP2pHandler.onConnectRequested` |
 
 The Galaxy Watch3 keeps the manufacturer (weconnd `wc_device_set_manufacturer`, saved in
-`file/private/weconn/connected_manufacturer`). `wc_device_is_other_manufacturer_using_android`
-(an Android phone whose manufacturer, upper-cased, isn't `SAMSUNG`) changes one thing seen so far:
-what the watch does when the link drops while the call-audio (HFP) link is still up.
+`file/private/weconn/connected_manufacturer`); see Call audio.
 
 Watch Bridge sends Bluetooth version 5, supported services 7, and an empty address (a normal
 app cannot read the adapter address). It does not answer `2/6` or `6/2`, and the watch carried on
@@ -101,6 +99,34 @@ exchange and tears down the watch's connections (`ServiceController` command 36)
 only logs the result ("complete"). Samsung keeps the connection open afterwards for later
 notices (disconnect `2/20`, `2/21`; HFP slot `2/32`, `2/33`), and so does Watch Bridge. It
 ignores those notices.
+
+## Call audio
+
+Read in the Watch3's `weconnd` and `mod_bt.so` (R850XXU1DWK2, 2026-12-21). Not yet confirmed on a watch.
+
+An app can't open the hands-free (HFP) link itself. On a Samsung phone the phone opens it; on any
+other phone **the watch** does. When the host manager connects (`__feature_wms_connected_state_cb`)
+and HFP is down, the watch opens it if the manufacturer from `1/3` doesn't contain `SAMSUNG` (upper-cased)
+or the phone isn't an Android phone. Watch Bridge used to answer "samsung" here, so call audio stayed
+off after a watch restart or after the watch had been out of range. It now answers "Generic" on
+every phone, Samsung ones too, since it can't open HFP there either. The host manager's vendor stays "samsung": Reminders and ECG read that one, and nothing
+else in the watch's image names the saved `connected_manufacturer`.
+
+With another maker the watch also:
+
+- closes HFP when the SAP link drops while HFP is still up (`wc_device_disconnected_cb`), and opens
+  it again at the next host-manager connection;
+- sends no Bluetooth LE advertisement after setup (`__advertise`, "not support hfp connection from
+  host"). Android's companion-device scan runs while the watch is away, but logged no LE sighting of it
+  on the Xiaomi: the arrivals logged were ordinary Bluetooth connections.
+
+A manufacturer containing `LO` anywhere makes the watch take the phone for an iPhone
+(`wc_device_set_manufacturer`), which a fixed name also avoids.
+
+Not tested on a Samsung phone, where the phone's own Bluetooth may open HFP as well.
+
+The watch ignores `2/32` ("ready to HFP connect"), which Samsung's app sends 10 s after HFP drops:
+its handler returns without doing anything. So HFP dropping alone, with SAP still up, isn't repaired.
 
 ## Open
 
