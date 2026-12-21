@@ -10,7 +10,6 @@ import android.companion.AssociationInfo;
 import android.companion.AssociationRequest;
 import android.companion.BluetoothDeviceFilter;
 import android.companion.CompanionDeviceManager;
-import android.companion.ObservingDevicePresenceRequest;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.IntentSender;
@@ -20,7 +19,6 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -63,6 +61,7 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         Ui.applyTheme(this);
         super.onCreate(b);
+        WatchAssociations.removeOlder(this);                               // left by versions up to 0.1.2
         if (watchAssociation() != null) requestRuntimePermissions(true);   // what the watch role didn't grant (health), once
         ScrollView scroll = new ScrollView(this);
         LinearLayout root = Ui.column(this);
@@ -586,16 +585,11 @@ public class MainActivity extends Activity {
     }
     private void setupProblem(String text) { Ui.problem(this, getString(R.string.setup_problem), text, this::startSetup); }
 
-    /** Watch presence (by association id on Android 16+, by address before), then make sure notification access is on. */
-    @SuppressWarnings("deprecation")
+    /** One association per watch, with presence observed; then connect and make sure notification access is on. */
     private void onAssociated(AssociationInfo info) {
         String mac = info.getDeviceMacAddress() == null ? null : info.getDeviceMacAddress().toString().toUpperCase(Locale.ROOT);
-        try {
-            CompanionDeviceManager cdm = getSystemService(CompanionDeviceManager.class);
-            if (Build.VERSION.SDK_INT >= 36)
-                cdm.startObservingDevicePresence(new ObservingDevicePresenceRequest.Builder().setAssociationId(info.getId()).build());
-            else if (mac != null) cdm.startObservingDevicePresence(mac);
-        } catch (Exception e) { Log.w("MainActivity", "watch presence: " + e); }
+        WatchAssociations.removeOlder(this);                           // from setting up the same watch before
+        WatchAssociations.observePresence(getSystemService(CompanionDeviceManager.class), info.getId(), mac);
         if (newWatchFlow && mac != null) { newWatchFlow = false; bondAndSetUp(mac); toast(getString(R.string.setup_found_confirm_code)); return; }
         if (mac != null) {                                             // remember + connect right away
             Intent i = new Intent(this, WatchService.class).putExtra("watch_addr", mac);
