@@ -386,7 +386,7 @@
     <string name="check_background_action">Allow running in the background</string>
     <string name="check_health">Health data from the watch has nowhere to go</string>
     <string name="check_health_action">Allow Health Connect</string>
-    <string name="check_health_unavailable">Health Connect not available: %1$s</string>
+    <string name="check_health_unavailable">Couldn\'t open Health Connect. Look for it in the phone\'s Settings and allow Watch Bridge there.</string>
     <string name="check_location">Location sharing is on, but location isn\'t allowed</string>
     <string name="check_location_action">Allow location</string>
     <string name="check_location_background">Location works only while Watch Bridge is open</string>
@@ -396,20 +396,16 @@
     <string name="new_watch_message">Only for a watch that has never been set up, or was reset on purpose.\n\n1. Put the watch in pairing mode (it shows the phone icon / \"Install Galaxy Wearable\").\n2. Pick it in the next screen and confirm the code on both devices.\n3. Watch Bridge runs the watch\'s first-time setup. You confirm once more at the end.\n\nA watch with Reactivation Lock on can\'t be set up (that needs Samsung\'s servers); Watch Bridge then stops without changing anything.\n\nYour already-set-up watch is never put through this.</string>
     <string name="action_continue">Continue</string>
     <string name="pair_paired">Paired: setting up the watch</string>
-    <string name="pair_failed">Pairing failed or was cancelled</string>
-    <string name="pair_could_not_start">Could not start pairing</string>
-    <string name="bt_permission_missing">Bluetooth permission missing</string>
+    <string name="pair_failed">Pairing failed or was cancelled. To try again, tap ⋮, then Set up a watch.</string>
+    <string name="pair_could_not_start">The phone couldn\'t start pairing with the watch. Make sure the watch is close and shows its pairing screen, then try again.</string>
     <string name="finish_setup_message">This ends the watch\'s first-time setup. By continuing you accept the watch\'s terms of use as shown on the watch. Watch Bridge sends no diagnostic data and enables no location services for Samsung.</string>
     <string name="finish_setup_finish">Finish</string>
     <string name="finish_setup_finishing">Finishing setup…</string>
     <string name="finish_setup_not_ready">The watch isn\'t ready yet</string>
     <string name="action_not_now">Not now</string>
     <string name="setup_which_watch">Which watch?</string>
-    <string name="setup_needs_nearby">Watch Bridge needs the nearby-devices permission to find your paired watch</string>
-    <string name="setup_no_companion">Companion devices not supported</string>
-    <string name="setup_association_error">Association: %1$s</string>
-    <string name="setup_association_failed">Association failed: %1$s</string>
-    <string name="setup_presence_error">Presence monitoring: %1$s</string>
+    <string name="setup_needs_nearby">Watch Bridge finds and connects to the watch with Android\'s Nearby devices permission. Allow it when asked. If Android no longer asks, allow it under Permissions in App info.</string>
+    <string name="setup_no_companion">This phone doesn\'t have the Android feature that connects watches (companion devices), so Watch Bridge can\'t set one up.</string>
     <string name="setup_found_confirm_code">Watch found: confirm the pairing code</string>
     <string name="setup_done">Watch set up: it will reconnect automatically</string>
     <plurals name="send_files">
@@ -709,7 +705,6 @@
     <string name="ecg_export_pdf">Export as PDF</string>
     <string name="ecg_export_csv">Export as CSV</string>
     <string name="ecg_exported">Exported</string>
-    <string name="ecg_export_failed">Export failed: %1$s</string>
     <string name="ecg_hc_fail_title">ECG not saved to Health Connect</string>
     <string name="ecg_hc_fail_text">%1$d recording(s) will be saved when it works again. %2$s</string>
     <string name="ecg_hc_no_permission">Watch Bridge no longer has permission to write medical records. Open ECG and turn \"Also save recordings to Health Connect\" on again.</string>
@@ -954,4 +949,14 @@
     <string name="help_open_notification_access">Open notification access</string>
     <string name="help_open_bluetooth">Open Bluetooth settings</string>
     <string name="help_cant_open">This phone doesn\'t have that settings screen</string>
+    <!-- Problems, in plain words -->
+    <string name="action_try_again">Try again</string>
+    <string name="setup_problem">The watch isn\'t set up yet</string>
+    <string name="setup_not_found">No watch was found. Keep the watch close to the phone. A new or reset watch has to show its pairing screen. A watch that is already paired has to be on, with Bluetooth on.</string>
+    <string name="setup_failed">Android couldn\'t link the watch to Watch Bridge. Keep the watch close and try again. If it keeps failing, turn Bluetooth off and on.</string>
+    <string name="save_failed_title">The file wasn\'t saved</string>
+    <string name="save_failed">Check that the phone has free space, or choose another folder, and try again.</string>
+    <string name="no_app_for_link">No app on this phone can open this link</string>
+    <string name="media_failed_detail">Check that the watch is connected and close to the phone, then send them again.</string>
+    <string name="main_rows_later">Watch faces, apps, health, photos and music appear here once a watch is set up.</string>
 </resources>

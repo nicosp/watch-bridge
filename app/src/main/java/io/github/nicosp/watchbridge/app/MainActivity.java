@@ -54,9 +54,11 @@ import java.util.Locale;
 public class MainActivity extends Activity {
     private static final int REQ_ASSOCIATE = 8, REQ_PHOTOS = 9, REQ_MUSIC = 10, REQ_SYNC_FOLDER = 11, REQ_BT_ON_SETUP = 12, REQ_BT_ON = 13;
     private static final int MENU_NEW_WATCH = 1, MENU_REPORT = 2, MENU_DEVELOPER = 3, MENU_WATCHES = 4, MENU_SETTINGS = 5, MENU_HELP = 6;
-    private LinearLayout statusCard, transfersBox, checklist, cycleSlot;
+    private LinearLayout statusCard, transfersBox, checklist, cycleSlot, rowsBox;
+    private TextView rowsLater;
+    static final String ALL_ROWS = "all_rows";
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final Runnable tick = new Runnable() { @Override public void run() { renderStatus(); renderTransfers(); watchCallAudio(); ui.postDelayed(this, Transfers.active() ? 500 : 2000); } };
+    private final Runnable tick = new Runnable() { @Override public void run() { renderStatus(); renderRows(); renderTransfers(); watchCallAudio(); ui.postDelayed(this, Transfers.active() ? 500 : 2000); } };
 
     @Override protected void onCreate(Bundle b) {
         Ui.applyTheme(this);
@@ -70,8 +72,10 @@ public class MainActivity extends Activity {
         statusCard = Ui.card(this, root, Ui.NEUTRAL);
         transfersBox = Ui.column(this); root.addView(transfersBox);
         checklist = Ui.column(this); root.addView(checklist);
+        rowsLater = Ui.note(this, root, getString(R.string.main_rows_later));
+        rowsBox = Ui.column(this); root.addView(rowsBox);
 
-        LinearLayout watch = Ui.section(this, root, getString(R.string.main_section_watch));
+        LinearLayout watch = Ui.section(this, rowsBox, getString(R.string.main_section_watch));
         Ui.navRow(this, watch, R.drawable.ic_watch, getString(R.string.main_watch_faces), getString(R.string.main_watch_faces_detail),
             v -> startActivity(new Intent(this, WatchFacesActivity.class)));
         Ui.navRow(this, watch, R.drawable.ic_apps, getString(R.string.main_apps_tiles), getString(R.string.main_apps_tiles_detail),
@@ -84,17 +88,17 @@ public class MainActivity extends Activity {
             v -> startActivity(new Intent(this, InstallActivity.class)));
         Ui.navRow(this, watch, R.drawable.ic_storage, getString(R.string.main_storage), getString(R.string.main_storage_detail),
             v -> startActivity(new Intent(this, WatchStorageActivity.class)));
-        Ui.navRow(this, watch, R.drawable.ic_settings, getString(R.string.main_backup), getString(R.string.main_backup_detail),
+        Ui.navRow(this, watch, R.drawable.ic_backup_restore, getString(R.string.main_backup), getString(R.string.main_backup_detail),
             v -> startActivity(new Intent(this, BackupActivity.class)));
 
-        LinearLayout health = Ui.section(this, root, getString(R.string.main_section_health));
+        LinearLayout health = Ui.section(this, rowsBox, getString(R.string.main_section_health));
         Ui.navRow(this, health, R.drawable.ic_ecg_heart, getString(R.string.main_ecg), getString(R.string.main_ecg_detail),
             v -> startActivity(new Intent(this, EcgActivity.class)));
         Ui.navRow(this, health, R.drawable.ic_blood_pressure, getString(R.string.main_bp), getString(R.string.main_bp_detail),
             v -> startActivity(new Intent(this, BpActivity.class)));
         cycleSlot = Ui.column(this); health.addView(cycleSlot);            // "Log a period start…" while cycle tracking is on
 
-        LinearLayout files = Ui.section(this, root, getString(R.string.main_section_files));
+        LinearLayout files = Ui.section(this, rowsBox, getString(R.string.main_section_files));
         Ui.navRow(this, files, R.drawable.ic_photo_library, getString(R.string.main_photos), getString(R.string.main_photos_detail), v -> {
             Intent i = new Intent(MediaStore.ACTION_PICK_IMAGES).putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, 50);
             startActivityForResult(i, REQ_PHOTOS);                          // Photo Picker: no permission needed
@@ -106,6 +110,7 @@ public class MainActivity extends Activity {
         Ui.actionRow(this, files, R.drawable.ic_mic, getString(R.string.main_voice_memos), getString(R.string.main_voice_detail),
             v -> { WatchService.voiceMemosNow(); Ui.toast(this, getString(R.string.main_asked_watch)); });
 
+        renderRows();
         setContentView(scroll);
         if (getIntent().getBooleanExtra(EXTRA_CYCLE_ASK, false)) SettingsActivity.askPeriodStart(this, true);
         String dbg = getIntent().getStringExtra("debug_associate");      // tests and Developer options: open the system dialog
@@ -198,6 +203,14 @@ public class MainActivity extends Activity {
             ProgressBar p = (ProgressBar) v[2]; p.setIndeterminate(n.total <= 0); p.setProgress(n.percent());
             ((TextView) v[3]).setText(Transfers.detail(this, n));
         }
+    }
+
+    /** Faces, health, photos and the rest do nothing before a watch is set up: hidden until then, so setup stands alone. */
+    private void renderRows() {
+        boolean show = watchAssociation() != null || WatchService.connectedAddress() != null || WatchStore.hasRemembered(this)
+            || getSharedPreferences("ui", MODE_PRIVATE).getBoolean(ALL_ROWS, false);
+        rowsBox.setVisibility(show ? View.VISIBLE : View.GONE);
+        rowsLater.setVisibility(show ? View.GONE : View.VISIBLE);
     }
 
     /** The status card: one plain sentence, a detail line, and the one action that matters now. */
@@ -422,8 +435,8 @@ public class MainActivity extends Activity {
         BluetoothDevice d = BluetoothAdapter.getDefaultAdapter().getRemoteDevice(mac);
         connect(d);                                                    // remembered; waits for the bond
         try {
-            if (d.getBondState() != BluetoothDevice.BOND_BONDED && !d.createBond()) toast(getString(R.string.pair_could_not_start));
-        } catch (SecurityException e) { toast(getString(R.string.bt_permission_missing)); }
+            if (d.getBondState() != BluetoothDevice.BOND_BONDED && !d.createBond()) setupProblem(getString(R.string.pair_could_not_start));
+        } catch (SecurityException e) { setupProblem(getString(R.string.setup_needs_nearby)); }
     }
     /** The connected watch doesn't know this phone (new, reset, or set up elsewhere): set it up in place (no new pairing). The next
      *  connection runs in setup mode, which checks the lock state again and waits for Finish. */
@@ -510,14 +523,14 @@ public class MainActivity extends Activity {
             for (int r : res) any |= r == PackageManager.PERMISSION_GRANTED;
             if (!any) {   // denied, or Android no longer shows the dialog: Health Connect's own settings
                 try { startActivity(new Intent("android.health.connect.action.HEALTH_HOME_SETTINGS")); }
-                catch (Exception e) { Ui.toast(this, getString(R.string.check_health_unavailable, e.getMessage())); }
+                catch (Exception e) { Ui.toast(this, getString(R.string.check_health_unavailable)); }
             }
             renderChecklist();
             return;
         }
         if (req == REQ_BT) {
             if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) startSetup();
-            else toast(getString(R.string.setup_needs_nearby));
+            else setupProblem(getString(R.string.setup_needs_nearby));
         }
     }
 
@@ -548,7 +561,7 @@ public class MainActivity extends Activity {
      */
     private void associate(String addr) {
         CompanionDeviceManager cdm = getSystemService(CompanionDeviceManager.class);
-        if (cdm == null) { toast(getString(R.string.setup_no_companion)); return; }
+        if (cdm == null) { Ui.problem(this, getString(R.string.setup_problem), getString(R.string.setup_no_companion), null); return; }
         BluetoothDeviceFilter.Builder f = new BluetoothDeviceFilter.Builder();
         if (addr != null) f.setAddress(addr);
         else f.setNamePattern(WatchDetector.NAME);
@@ -559,12 +572,20 @@ public class MainActivity extends Activity {
             .build();
         cdm.associate(req, getMainExecutor(), new CompanionDeviceManager.Callback() {
             @Override public void onAssociationPending(IntentSender sender) {
-                try { startIntentSenderForResult(sender, REQ_ASSOCIATE, null, 0, 0, 0); } catch (Exception e) { toast(getString(R.string.setup_association_error, e.getMessage())); }
+                try { startIntentSenderForResult(sender, REQ_ASSOCIATE, null, 0, 0, 0); } catch (Exception e) { associationFailed(e.toString()); }
             }
             @Override public void onAssociationCreated(AssociationInfo info) { onAssociated(info); }
-            @Override public void onFailure(CharSequence error) { toast(getString(R.string.setup_association_failed, error)); }
+            @Override public void onFailure(CharSequence error) { associationFailed(String.valueOf(error)); }
         });
     }
+    /** Android's reasons are fixed words for developers (CompanionDeviceManager.REASON_*): logged, and put plainly here. */
+    private void associationFailed(String reason) {
+        Log.w("MainActivity", "association: " + reason);
+        if (reason.equals("canceled") || reason.equals("user_rejected")) return;   // the user's own choice
+        setupProblem(getString(reason.equals("discovery_timeout") ? R.string.setup_not_found : R.string.setup_failed));
+    }
+    private void setupProblem(String text) { Ui.problem(this, getString(R.string.setup_problem), text, this::startSetup); }
+
     /** Watch presence (by association id on Android 16+, by address before), then make sure notification access is on. */
     @SuppressWarnings("deprecation")
     private void onAssociated(AssociationInfo info) {
@@ -574,7 +595,7 @@ public class MainActivity extends Activity {
             if (Build.VERSION.SDK_INT >= 36)
                 cdm.startObservingDevicePresence(new ObservingDevicePresenceRequest.Builder().setAssociationId(info.getId()).build());
             else if (mac != null) cdm.startObservingDevicePresence(mac);
-        } catch (Exception e) { toast(getString(R.string.setup_presence_error, e.getMessage())); }
+        } catch (Exception e) { Log.w("MainActivity", "watch presence: " + e); }
         if (newWatchFlow && mac != null) { newWatchFlow = false; bondAndSetUp(mac); toast(getString(R.string.setup_found_confirm_code)); return; }
         if (mac != null) {                                             // remember + connect right away
             Intent i = new Intent(this, WatchService.class).putExtra("watch_addr", mac);

@@ -104,7 +104,7 @@ final class MediaPush {
         running = true;
         new Thread(() -> {
             try { run(ctx.getApplicationContext(), profile, uris); }
-            catch (Exception e) { Log.w(TAG, "send: " + e); Notify.post(ctx, ctx.getString(R.string.media_failed), String.valueOf(e.getMessage())); }
+            catch (Exception e) { Log.w(TAG, "send: " + e); Notify.post(ctx, ctx.getString(R.string.media_failed), ctx.getString(R.string.media_failed_detail)); }
             finally {
                 running = false;
                 releaseFastLink();

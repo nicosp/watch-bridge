@@ -51,6 +51,11 @@ public final class DebugInject extends BroadcastReceiver {
             Log.i(TAG, "findwatch " + (start ? "start" : "stop") + ": sent " + WatchService.sendHostManager(start ? hm.findWatchStart(180) : hm.findWatchStop()));
             return;
         }
+        if (i.hasExtra("all_rows")) {                                    // --es all_rows 1|0: the whole main screen without a watch (screen tests)
+            boolean on = "1".equals(i.getStringExtra("all_rows"));
+            ctx.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().putBoolean(MainActivity.ALL_ROWS, on).commit();
+            Log.i(TAG, "all rows " + on); return;
+        }
         if (i.hasExtra("faces")) {                                       // --es faces '<ClockList>...' [--es current pkg]: the saved list; "" clears it
             String xml = i.getStringExtra("faces");
             if (xml == null || xml.isEmpty()) { FaceCache.forget(ctx, "debug"); FaceCache.afterPendingWrites(() -> Log.i(TAG, "faces cleared")); return; }

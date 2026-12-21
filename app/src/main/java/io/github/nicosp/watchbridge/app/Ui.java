@@ -1,6 +1,7 @@
 package io.github.nicosp.watchbridge.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.content.Intent;
 import android.content.res.ColorStateList;
@@ -11,6 +12,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.text.format.DateFormat;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -51,14 +53,14 @@ final class Ui {
         LinearLayout l = new LinearLayout(a); l.setOrientation(LinearLayout.VERTICAL); return l;
     }
     static TextView header(Activity a, LinearLayout root, String t) {
-        TextView v = new TextView(a); v.setText(t); v.setTextSize(17); v.setTypeface(null, Typeface.BOLD); v.setTextColor(primary(a));
+        TextView v = new TextView(a); v.setText(t); v.setTextSize(17); v.setTypeface(null, Typeface.BOLD); v.setAccessibilityHeading(true); v.setTextColor(primary(a));
         v.setPadding(0, dp(a, 20), 0, dp(a, 6)); root.addView(v); return v;
     }
     static TextView text(Activity a, LinearLayout root, String t) {
         TextView v = new TextView(a); v.setText(t); v.setTextSize(15); v.setTextColor(primary(a)); v.setPadding(0, dp(a, 2), 0, dp(a, 2)); root.addView(v); return v;
     }
     static TextView note(Activity a, LinearLayout root, String t) {
-        TextView v = new TextView(a); v.setText(t); v.setTextSize(13); v.setAlpha(0.75f); v.setPadding(0, dp(a, 2), 0, dp(a, 6)); root.addView(v); return v;
+        TextView v = new TextView(a); v.setText(t); v.setTextSize(13); v.setTextColor(secondary(a)); v.setPadding(0, dp(a, 2), 0, dp(a, 6)); root.addView(v); return v;
     }
     static Button button(Activity a, LinearLayout root, String t, View.OnClickListener l) {
         Button b = new Button(a); b.setText(t); b.setAllCaps(false); b.setOnClickListener(l); root.addView(b); return b;
@@ -233,6 +235,14 @@ final class Ui {
 
     static final int OK = 0x332E7D32, WARN = 0x33F9A825, BAD = 0x33C62828, NEUTRAL = 0x22808080;
 
+    /** Something the user asked for didn't work: what to do now, in a dialog that stays until read. retry: null for none. */
+    static void problem(Activity a, String title, String text, Runnable retry) {
+        if (a.isFinishing() || a.isDestroyed()) return;
+        AlertDialog.Builder d = new AlertDialog.Builder(a).setTitle(title).setMessage(text)
+            .setNegativeButton(retry == null ? android.R.string.ok : android.R.string.cancel, null);
+        if (retry != null) d.setPositiveButton(R.string.action_try_again, (x, w) -> retry.run());
+        d.show();
+    }
     static void toast(Activity a, String m) { Toast.makeText(a, m, Toast.LENGTH_LONG).show(); }
 
     /** Export diagnostics: ask where to save, then write the zip (see onExportResult). */
@@ -245,7 +255,7 @@ final class Ui {
         if (data == null || data.getData() == null) return;
         new Thread(() -> {
             try { int n = DiagnosticsExport.write(a, data.getData()); a.runOnUiThread(() -> toast(a, a.getString(R.string.export_done, n))); }
-            catch (Exception e) { a.runOnUiThread(() -> toast(a, a.getString(R.string.export_failed, e.getMessage()))); }
+            catch (Exception e) { a.runOnUiThread(() -> { Log.w("Ui", "export: " + e); problem(a, a.getString(R.string.save_failed_title), a.getString(R.string.save_failed), null); }); }
         }).start();
     }
 }

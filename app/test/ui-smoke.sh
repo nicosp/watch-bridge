@@ -125,6 +125,16 @@ adb_ logcat -c -b crash 2>/dev/null; adb_ shell am force-stop "$PKG"
 adb_ logcat -c; adb_ shell "am broadcast -n $PKG/.app.DebugInject --es faces ''" >/dev/null 2>&1   # no saved face list left from earlier runs
 logwait WBInject "faces cleared" || true
 
+# 0. without a watch the main screen shows only setup (skipped where this emulator has one set up)
+adb_ shell "am broadcast -n $PKG/.app.DebugInject --es all_rows 0" >/dev/null; logwait WBInject "all rows false" || true
+adb_ shell am start -S -W -n "$PKG/.app.MainActivity" >/dev/null
+if waitfor "No watch set up yet" 8; then
+  check "main screen, no watch: says what comes later" "appear here once a watch is set up" 1
+  if has 'Watch faces"'; then failm "main screen, no watch: shows rows that need a watch"; else pass "main screen, no watch: no rows that need a watch"; fi
+else echo "  SKIP main screen without a watch (one is set up on this emulator)"; fi
+# the rest needs every row, with or without a watch
+adb_ shell "am broadcast -n $PKG/.app.DebugInject --es all_rows 1" >/dev/null; logwait WBInject "all rows true" || true
+
 # 1. main screen
 home
 check "main screen: the Watch section" 'Watch"'
@@ -304,6 +314,8 @@ fi
 ecg "--es ecg ui-after"; logwait EcgBridge "ECG is off; message ignored" || true
 if adb_ logcat -d -s EcgBridge:* | >/dev/null grep -c "ECG is off; message ignored"; then pass "ECG: withdrawn -> recordings ignored again"; else failm "ECG: still receiving after withdrawal"; fi
 ecg "--es ecg_reset 1"
+
+adb_ shell "am broadcast -n $PKG/.app.DebugInject --es all_rows 0" >/dev/null; logwait WBInject "all rows false" || true
 
 # no crash anywhere
 crash="$(adb_ logcat -d -b crash | grep -A12 "Process: $PKG" | head -14)"

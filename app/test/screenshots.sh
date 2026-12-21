@@ -48,7 +48,9 @@ for c in "enter" "clock -e hhmm 1000" "battery -e level 100 -e plugged false" "n
 done
 
 # 1. main screen
-home; shot main
+inject "--es all_rows 0"; logwait WBInject "all rows false"
+adb_ shell am start -S -W -n "$PKG/.app.MainActivity" >/dev/null; waitfor "No watch set up yet|Bluetooth is off|is not connected"; shot main
+inject "--es all_rows 1"; logwait WBInject "all rows true"             # the rows, without a watch
 
 # 2. Settings
 tapdesc "Settings" && waitfor "Notifications and calls" && shot settings
@@ -74,4 +76,5 @@ p="$(grep -oE 'text="[^"]*Sinus rhythm[^"]*"' "$WORK/ui.xml" | head -1 | cut -d'
 # leave the emulator as it was: no consent, no recordings, no face list
 inject "--es ecg_reset 1"; logwait WBInject "ecg reset"
 inject "--es faces ''"; logwait WBInject "faces cleared"
+inject "--es all_rows 0"; logwait WBInject "all rows false"
 adb_ shell am force-stop "$PKG"

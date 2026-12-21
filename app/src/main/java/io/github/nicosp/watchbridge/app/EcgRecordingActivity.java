@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.Log;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 
@@ -76,7 +77,7 @@ public final class EcgRecordingActivity extends Activity {
                 if (o == null) throw new IOException("cannot open");
                 if (req == REQ_PDF) EcgExport.pdf(this, rec, o); else EcgExport.csv(rec, o);
                 runOnUiThread(() -> Ui.toast(this, getString(R.string.ecg_exported)));
-            } catch (Exception e) { runOnUiThread(() -> Ui.toast(this, getString(R.string.ecg_export_failed, String.valueOf(e.getMessage())))); }
+            } catch (Exception e) { Log.w("EcgRecording", "export: " + e); runOnUiThread(() -> Ui.problem(this, getString(R.string.save_failed_title), getString(R.string.save_failed), null)); }
         }, "ecg-export").start();
     }
 }

@@ -196,7 +196,7 @@ public class SettingsActivity extends Activity {
     }
     private void openStore(String url, String fallback) {
         try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
-        catch (Exception e) { if (fallback != null) openStore(fallback, null); else Ui.toast(this, e.getMessage()); }
+        catch (Exception e) { if (fallback != null) openStore(fallback, null); else Ui.toast(this, getString(R.string.no_app_for_link)); }
     }
 
     @Override public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
