@@ -1642,3 +1642,36 @@ settings and log dumps. The host-manager protocol has no message that opens it, 
 can't offer it; it is only reachable on the watch.
 The full code list, grouped by what each opens, is in [docs/WATCH-SECRET-CODES.md](WATCH-SECRET-CODES.md).
 
+
+## 79. How reactivation lock is enabled and removed (2026-12-21)
+
+Reactivation lock on the Watch3 (R850XXU1DWK2) is served by the daemon `reactivationlock_server`
+(client side `libreactivationlock_client.so`), decompiled from the firmware extract. It listens on
+a local Unix socket, `/tmp/ReactivationlockSocket`, and handles a small command set. Every command
+first passes `checkAllowedProcess`, which, for the state-changing commands, requires both a SMACK
+label that is one of `com.samsung.w-manager-service`, `com.samsung.b2-setup-wizard` or the RL test
+tool, and the cynara privilege `http://tizen.org/privilege/internal/default/platform`.
+
+- `0xA1` LOCK (enable): stores the SHA-256 of an account string and sets the locked flag in a
+  protected partition (path obfuscated through a Mealy-machine string decoder). **No signature and
+  no server contact.** If already locked with a different account hash it refuses.
+- `0xA2` UNLOCK: clears the flag, but only if the supplied account's hash matches the stored one
+  (unless the call comes from the signed path below, which sets `isRequestedByCS`).
+- `0xA3` verify account; `0xA4` get state (ungated — any caller can read locked/unlocked).
+- `0xA5`/`0xA6` unlock_ready / unlock_complete: the Samsung-service remote-unlock path.
+  `0xA5` returns a fresh 32-byte random challenge bound to the device serial
+  (`/csa/imei/serialno.dat`); `0xA6` runs `verify_authenticated_command`, which `X509_verify`s a
+  signature against an embedded Samsung CA certificate (`rawServer_cert`) over that challenge, and
+  only then unlocks without the account match.
+
+So **enabling the lock is purely local** — it is set by the Samsung-account / Find My subsystem
+(the `w-manager-service` / setup-wizard caller) when a Samsung account is signed in and the toggle
+is turned on; no service centre and no server call. The whole cryptographic apparatus (embedded
+cert, challenge-response, serial binding) exists only on the *unlock* side, for recovering a device
+whose owner lost the account — that is the one step that genuinely needs Samsung. The lock binds
+whichever Samsung account enabled it, so the thing to be careful about is which account you use, not
+whether you can re-enable it.
+
+Watch Bridge, or any third-party app, cannot enable it: it cannot obtain the platform SMACK label
+or the internal platform privilege those commands demand. It could at most read the state (`0xA4`),
+and the host-manager protocol exposes no message for that, so the app neither can nor does touch it.
