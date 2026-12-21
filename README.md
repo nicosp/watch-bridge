@@ -26,7 +26,7 @@ and "Tizen" are trademarks of their owners.
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/main.png" width="200" alt="The main screen, before a watch is set up"></td>
+    <td><img src="docs/screenshots/main.png" width="200" alt="The main screen, with a watch connected"></td>
     <td><img src="docs/screenshots/settings.png" width="200" alt="Settings: the features, grouped, each with a description"></td>
     <td><img src="docs/screenshots/faces.png" width="200" alt="Watch faces: the faces on the watch, the one showing marked"></td>
     <td><img src="docs/screenshots/ecg.png" width="200" alt="An ECG recording from the watch on ECG paper, with the watch's result"></td>
