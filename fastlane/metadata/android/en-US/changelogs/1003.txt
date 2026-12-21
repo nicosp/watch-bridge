@@ -1,0 +1,6 @@
+* Call audio comes back by itself after a watch restart or being out of range.
+* The watch reconnects by itself when it's back, even with the screen off. This can take a few minutes, or longer after a long absence.
+* Says when the phone kept Watch Bridge from starting, with a button for Xiaomi's Autostart list.
+* The watch is listed only once among companion devices.
+* "Send a report" is much faster with many recordings.
+* The watch's status is easier to read.
