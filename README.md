@@ -177,11 +177,15 @@ a first connection in detail.
 
 ## Safety
 
-Samsung's servers are gone, so a watch that gets factory-reset or
-reactivation-locked may not be recoverable. Watch Bridge therefore **never
-sends** the messages that reset, lock, log out of, or wipe the watch. First-time
-setup mode is only for a watch that is already reset; don't use it for a watch
-that is set up and working.
+A factory reset on its own is recoverable: Watch Bridge can run first-time setup
+on a reset watch, and we have done so on a Galaxy Watch3. The real danger is
+**Reactivation Lock**. With it on, a reset watch demands its Samsung account
+before it will set up again, and Watch Bridge can't satisfy that — it needs
+Samsung's servers. Getting past it then takes Samsung's own software (Galaxy
+Wearable with the Galaxy Watch3 plug-in) on a phone with an older Android version
+that still runs them. Watch Bridge therefore **never sends** the messages that
+reset, lock, log out of, or wipe the watch. First-time setup mode is only for a
+watch that is already reset; don't use it for a watch that is set up and working.
 
 **Don't rely on Watch Bridge in an emergency.** The watch's SOS (pressing the
 Home key 3 times, fall detection) doesn't work: Watch Bridge tells the watch it
