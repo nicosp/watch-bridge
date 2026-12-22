@@ -29,6 +29,28 @@ public class EcgTests extends Checks {
             .toString().getBytes(StandardCharsets.UTF_8);
     }
 
+    /** A recording that arrives damaged: said in the log (without its content), and never answered as received. */
+    @Test public void damagedMessages() throws Exception {
+        final List<String> log = new ArrayList<>(); final int[] sent = { 0 };
+        EcgProtocol.Phone ecg = new EcgProtocol.Phone(new EcgProtocol.Phone.Host() {
+            public boolean active() { return true; } public int[] dob() { return null; } public boolean oldEnough() { return true; } public boolean leftWrist() { return true; }
+            public boolean store(Recording r) { throw new AssertionError("stored"); }
+            public void send(byte[] m) { sent[0]++; } public void received(List<Recording> added, List<Recording> all) {} public String phoneModel() { return "Pixel"; }
+            public void log(String m) { log.add(m); }
+        });
+        String secret = "{\"heart\":SECRET";
+        String[] bodies = { "not base64 !", java.util.Base64.getEncoder().encodeToString(secret.getBytes()),
+            java.util.Base64.getEncoder().encodeToString(new byte[]{ 31, (byte) 139, 8, 0, 1, 2, 3 }) };   // gzip, cut off
+        for (String b : bodies) {
+            log.clear();
+            ecg.onMessage(new JSONObject().put("message", "REQUEST").put("type", "DATA").put("sequence_num", 30).put("body", b).toString().getBytes());
+            ok("damaged: one log line that says so: " + log, log.size() == 1 && log.get(0).startsWith("damaged REQUEST type DATA seq 30") && !log.get(0).contains("SECRET"));
+        }
+        ok("damaged: no answer", sent[0] == 0);
+        log.clear(); ecg.onMessage(new JSONObject().put("message", "REQUEST").put("type", "DATA").toString().getBytes());
+        ok("no body at all isn't damage: " + log, log.size() == 1 && log.get(0).startsWith("unhandled"));
+    }
+
     @Test public void run() throws Exception {
         // --- envelope
         Envelope r = EcgProtocol.termsAccepted(7);

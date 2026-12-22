@@ -126,7 +126,7 @@ to PDF and CSV.
 ## In the app
 
 - **Off by default.** The switch opens the consent screen (terms, date of birth, wrist) until the
-  terms are accepted; under 22 it stays off. `EcgConsent.TERMS_VERSION` asks everyone again when
+  terms are accepted; under 22 it stays off. `Consent.TERMS_VERSION` asks everyone again when
   the terms change. "Withdraw consent" turns ECG off and forgets the acceptance and date of birth.
 - **Not advertised while off.** WatchService leaves the ECG service out of the capability
   exchange, so the watch sees no ECG phone app; turning ECG on or off reconnects.

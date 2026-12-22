@@ -47,6 +47,8 @@ public final class EcgProtocol {
         public int seq;
         public JSONObject body = new JSONObject();
 
+        /** Why the body could not be unpacked (the kind of error), or null. */
+        public String bodyError;
         public boolean isControl() { return MESSAGE.equals(type); }
         public boolean isRequest() { return REQUEST.equals(message); }
 
@@ -73,7 +75,7 @@ public final class EcgProtocol {
                     try {
                         byte[] bytes = Base64.getMimeDecoder().decode(b);
                         e.body = new JSONObject(new String(isGzip(bytes) ? gunzip(bytes) : bytes, StandardCharsets.UTF_8));
-                    } catch (Exception ignored) { }
+                    } catch (Exception x) { e.bodyError = x.getClass().getSimpleName(); }   // not its message: it can quote the body
                 }
                 return e;
             } catch (Exception notJson) { return null; }
@@ -150,6 +152,10 @@ public final class EcgProtocol {
     }
 
     // ---------------------------------------------------------------- data sync
+    /** For the log: a message whose content could not be unpacked (a recording may be missing). */
+    public static String damaged(Envelope e, byte[] m) {
+        return "damaged " + e.message + " type " + e.type + " seq " + e.seq + " from the watch, not read (" + m.length + " bytes, " + e.bodyError + ")";
+    }
     public static boolean isSync(Envelope e) {
         JSONObject mi = e.body.optJSONObject("message_info");
         return !e.isControl() && mi != null && SYNC_DATA.equals(mi.optString("action"));
@@ -268,6 +274,7 @@ public final class EcgProtocol {
             if (!host.active()) { host.log("ECG is off; message ignored"); return; }
             Envelope e = Envelope.parse(m);
             if (e == null) { host.log("not an ECG envelope (" + m.length + " bytes)"); return; }
+            if (e.bodyError != null) { host.log(damaged(e, m)); return; }   // not answered: the watch isn't told it arrived
             if (e.isControl()) control(e);
             else if (isSync(e)) sync(e);
             else host.log("unhandled " + e.message + " type " + e.type);

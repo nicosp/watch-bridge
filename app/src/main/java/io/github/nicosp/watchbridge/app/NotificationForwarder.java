@@ -44,9 +44,7 @@ final class NotificationForwarder {
     // new notification the number of a card still on the watch, which then replaced that card.
     private static int seq = -1;
     private static final String STATE_PREFS = "noti_state", SEQ_KEY = "last_seq";
-    private static final Map<Integer, String> seqToKey = new HashMap<>();
-    private static final Map<String, Integer> keyToSeq = new HashMap<>();
-    private static final Map<Integer, List<Notification.Action>> sentActions = new HashMap<>();
+    private static final SentCards<Notification.Action> CARDS = new SentCards<>();
     private static final Map<String, Integer> pkgAppId = new HashMap<>();
     private static final Map<Integer, String> appIdPkg = new HashMap<>();
     private static long lastForward = 0;
@@ -68,9 +66,8 @@ final class NotificationForwarder {
     }
     static void removed(StatusBarNotification sbn) {
         EX.execute(() -> {
-            Integer s = keyToSeq.remove(sbn.getKey());
+            Integer s = CARDS.drop(sbn.getKey());
             if (s == null) return;
-            seqToKey.remove(s); sentActions.remove(s);
             if (!initDone) return;                                       // the next INIT re-sync clears it
             Log.i(TAG, "-> watch seq " + s + " gone from the phone");
             send(NotificationCodec.read(s, sbn.getKey()));                  // Samsung: READ, not REMOVED
@@ -81,15 +78,11 @@ final class NotificationForwarder {
     private static boolean shouldForward(Context ctx, StatusBarNotification sbn) {
         return forwardable(ctx, sbn) && !isBlocked(ctx, sbn.getPackageName());
     }
-    /** Samsung's filter without the per-app choice: not ours, not media, not ongoing (except VoIP calls). */
+    /** Samsung's filter without the per-app choice (ForwardRules.candidate). */
     private static boolean forwardable(Context ctx, StatusBarNotification sbn) {
-        if (ctx.getPackageName().equals(sbn.getPackageName())) return false;
         Notification n = sbn.getNotification(); if (n == null) return false;
         String tpl = n.extras == null ? null : n.extras.getString(Notification.EXTRA_TEMPLATE);
-        if (tpl != null && tpl.contains("MediaStyle")) return false;             // music: the music service shows it
-        boolean ongoing = (n.flags & Notification.FLAG_ONGOING_EVENT) != 0 || (n.flags & Notification.FLAG_FOREGROUND_SERVICE) != 0;
-        if (ongoing && !isVoipIncoming(ctx, sbn)) return false;
-        return true;
+        return ForwardRules.candidate(ctx.getPackageName().equals(sbn.getPackageName()), tpl, n.flags, isVoipIncoming(ctx, sbn));
     }
     /** The silent-notifications option changed: send or clear the low-importance ones now. */
     static void optionsChanged(Context ctx) {
@@ -104,19 +97,14 @@ final class NotificationForwarder {
             }
         });
     }
-    /** Low-importance notifications (silent, no status-bar icon: "Physical keyboards configured", backup
-     *  reminders) stay on the phone unless the user asks for them. Unknown importance: forward. */
+    /** Low-importance notifications stay on the phone unless the user asks for them. Unknown importance: forward. */
     private static boolean skipQuiet(Context ctx, NotificationListenerService.Ranking rk) {
-        if (rk == null || Features.forwardQuiet(ctx)) return false;
-        int imp = rk.getImportance();
-        return imp != NotificationManager.IMPORTANCE_UNSPECIFIED && imp <= NotificationManager.IMPORTANCE_LOW;
+        return rk != null && !Features.forwardQuiet(ctx) && ForwardRules.quiet(rk.getImportance());
     }
     /** An incoming call from an app other than the phone dialer (the call service handles carrier calls). */
     private static boolean isVoipIncoming(Context ctx, StatusBarNotification sbn) {
         Notification n = sbn.getNotification();
-        if (!Notification.CATEGORY_CALL.equals(n.category)) return false;
-        String tpl = n.extras.getString(Notification.EXTRA_TEMPLATE);
-        if (tpl == null || !tpl.contains("CallStyle") || n.extras.getInt(Notification.EXTRA_CALL_TYPE, 0) != 1) return false;   // 1 = incoming
+        if (n.extras == null || !ForwardRules.voipIncoming(n.category, n.extras.getString(Notification.EXTRA_TEMPLATE), n.extras.getInt(Notification.EXTRA_CALL_TYPE, 0))) return false;
         try { TelecomManager tm = ctx.getSystemService(TelecomManager.class);
               return tm == null || !sbn.getPackageName().equals(tm.getDefaultDialerPackage()); }
         catch (Exception e) { return true; }
@@ -125,19 +113,18 @@ final class NotificationForwarder {
     private static void forward(NotificationListenerService l, StatusBarNotification sbn, NotificationListenerService.Ranking rk, boolean resync, boolean full) {
         Context ctx = l.getApplicationContext();
         if (!Features.enabled(ctx, WatchRouter.P_NOTIFICATION) || !shouldForward(ctx, sbn) || skipQuiet(ctx, rk)) {
-            Integer was = keyToSeq.remove(sbn.getKey());                         // an update we no longer forward: clear the old card
-            if (was != null) { seqToKey.remove(was); sentActions.remove(was); send(NotificationCodec.read(was, sbn.getKey())); }
+            Integer was = CARDS.drop(sbn.getKey());                              // an update we no longer forward: clear the old card
+            if (was != null) send(NotificationCodec.read(was, sbn.getKey()));
             return;
         }
         Notification n = sbn.getNotification(); Bundle x = n.extras == null ? new Bundle() : n.extras;
         String key = sbn.getKey(), pkg = sbn.getPackageName();
-        boolean update = keyToSeq.containsKey(key);
-        Integer old = keyToSeq.get(key);                                      // swapped only once the new packet exists
+        boolean update = CARDS.has(key);                                      // its card is swapped only once the new packet exists
 
         NotificationCodec.Noti m = new NotificationCodec.Noti();
         SharedPreferences sp = ctx.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE);
         if (seq < 0) seq = sp.getInt(SEQ_KEY, 0);
-        do seq = NotificationCodec.nextSeq(seq); while (seqToKey.containsKey(seq));   // never reuse a live seq after wrapping
+        seq = CARDS.next(seq);
         sp.edit().putInt(SEQ_KEY, seq).apply();
         m.seq = seq; m.appId = appId(pkg);
         m.pkg = pkg; m.key = key; m.id = sbn.getId(); m.when = n.when != 0 ? n.when : sbn.getPostTime();
@@ -147,11 +134,7 @@ final class NotificationForwarder {
         if (!appDataSent.contains(m.appId)) { m.includeAppData = true; m.appName = NotificationImages.appName(ctx, pkg, ai); m.thumbnail = NotificationImages.png(NotificationImages.appIcon(ctx, pkg, ai), 144, 144); appDataSent.add(m.appId); }
 
         // alert / popup (IsPopUp = alertType > 0; re-sync: no popup, no alert)
-        int alert = resync ? 0 : alertType(ctx, n, rk);
-        if (update && (n.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0) alert = 0;   // an update that shouldn't re-alert
-        boolean summary = (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0;          // Android's group alert rules (our choice)
-        if (n.getGroup() != null && (summary ? n.getGroupAlertBehavior() == Notification.GROUP_ALERT_CHILDREN
-                                             : n.getGroupAlertBehavior() == Notification.GROUP_ALERT_SUMMARY)) alert = 0;
+        int alert = resync || ForwardRules.noAlert(update, n.flags, n.getGroup(), n.getGroupAlertBehavior()) ? 0 : alertType(rk);
         m.alertType = alert; m.popup = alert > 0;
 
         m.title = NotificationText.text(n.tickerText); m.body = "";                       // RemoteViews line1/line2: empty on modern Android
@@ -185,12 +168,9 @@ final class NotificationForwarder {
         if (bli != null) m.bigLargeIcon = NotificationImages.image(NotificationImages.scaleWidth(NotificationImages.drawableBitmap(bli.loadDrawable(pc), 0), 360), full);
 
         // actions (max 3, duplicate titles skipped, ids 0..2)
-        List<Notification.Action> acts = new ArrayList<>(); Set<String> titles = new HashSet<>();
-        if (n.actions != null) for (Notification.Action a : n.actions) {
-            if (acts.size() == 3) break;
-            String t = NotificationText.plain(a.title); if (t == null || !titles.add(t)) continue;
-            acts.add(a);
-            NotificationCodec.Action w = new NotificationCodec.Action(t);
+        List<Notification.Action> acts = ForwardRules.buttons(n.actions, a -> NotificationText.plain(a.title));
+        for (Notification.Action a : acts) {
+            NotificationCodec.Action w = new NotificationCodec.Action(NotificationText.plain(a.title));
             RemoteInput[] ri = a.getRemoteInputs();
             if (ri != null) for (RemoteInput r : ri) {
                 w.remoteKey = r.getResultKey(); w.remoteLabel = NotificationText.plain(r.getLabel()); w.allowFreeInput = r.getAllowFreeFormInput();
@@ -202,8 +182,7 @@ final class NotificationForwarder {
         m.messagingStyle = NotificationText.messagingStyle(x);
 
         byte[] pkt = NotificationCodec.newNotification(m);
-        if (old != null) { seqToKey.remove(old); sentActions.remove(old); }   // no READ for the old seq (Samsung)
-        seqToKey.put(m.seq, key); keyToSeq.put(key, m.seq); sentActions.put(m.seq, acts);
+        CARDS.sent(m.seq, key, acts);                                         // no READ for the old seq (Samsung)
         lastForward = Math.max(lastForward, sbn.getPostTime());
         send(pkt);
         Log.i(TAG, "-> watch seq " + m.seq + " " + key + (update ? " (update)" : "") + (m.popup ? " (popup)" : "") + " " + pkt.length + " bytes");
@@ -217,10 +196,10 @@ final class NotificationForwarder {
         if (in.version == NotificationCodec.V_INIT && in.init != null) { onInit(l, in.init); return; }
         if (in.version == NotificationCodec.V_JSON) { control(l, in.json); return; }
         if (in.version != NotificationCodec.V_B3) { Log.i(TAG, "watch packet v" + in.version + " type " + in.type + " ignored"); return; }
-        String key = in.seq >= 0 ? seqToKey.get(in.seq) : null;
+        String key = in.seq >= 0 ? CARDS.key(in.seq) : null;
         switch (in.type) {
             case NotificationCodec.T_REMOVED: case NotificationCodec.T_READ:
-                if (key != null) { forget(in.seq); if (l != null) l.cancelNotification(key); Log.i(TAG, "watch dismissed " + key); }
+                if (key != null) { CARDS.drop(key); if (l != null) l.cancelNotification(key); Log.i(TAG, "watch dismissed " + key); }
                 return;
             case NotificationCodec.T_ADDITIONAL_INFO: {                       // resend that notification in full
                 StatusBarNotification sbn = find(l, key);
@@ -238,8 +217,8 @@ final class NotificationForwarder {
             }
             case NotificationCodec.T_LAUNCH_APP: if (appIdPkg.containsKey(in.appId)) launchApp(appIdPkg.get(in.appId)); return;
             case NotificationCodec.T_READ_ALL: case NotificationCodec.T_CLEAR_ALL:
-                for (String k : new ArrayList<>(seqToKey.values())) if (l != null) l.cancelNotification(k);
-                seqToKey.clear(); keyToSeq.clear(); sentActions.clear();
+                if (l != null) for (String k : CARDS.keys()) l.cancelNotification(k);
+                CARDS.clear();
                 Log.i(TAG, "watch cleared all"); return;
             case NotificationCodec.T_ACTION_REQUEST: action(l, in); return;
             case NotificationCodec.T_BLOCK_APP: {
@@ -268,28 +247,27 @@ final class NotificationForwarder {
         } else send(NotificationCodec.messageAfterInit());                     // Watch3 and similar: every INIT, attribute 0 empty
         initDone = true;
         for (int a : init.blockedAppIds) setBlocked(a, true);
-        if (init.clearAll) for (String k : new ArrayList<>(seqToKey.values())) cancel(l, k);
-        for (String p : init.clearedPackages) for (Map.Entry<Integer, String> e : new ArrayList<>(seqToKey.entrySet())) if (e.getValue().contains("|" + p + "|")) cancel(l, e.getValue());
-        for (int s : init.clearedSeqs) { String k = seqToKey.get(s); if (k != null) cancel(l, k); }
-        for (int s : init.unread) if (!seqToKey.containsKey(s)) send(NotificationCodec.read(s, null));   // the watch shows one we don't know
+        if (init.clearAll) for (String k : CARDS.keys()) cancel(l, k);
+        for (String p : init.clearedPackages) for (String k : CARDS.keysOf(p)) cancel(l, k);
+        for (int s : init.clearedSeqs) { String k = CARDS.key(s); if (k != null) cancel(l, k); }
+        for (int s : init.unread) if (CARDS.key(s) == null) send(NotificationCodec.read(s, null));   // the watch shows one we don't know
         if (l == null) { Log.w(TAG, "notification access not granted: nothing to sync"); return; }
         Set<String> active = new HashSet<>();
         StatusBarNotification[] all; try { all = l.getActiveNotifications(); } catch (Exception e) { all = new StatusBarNotification[0]; }
         long since = lastForward;
         for (StatusBarNotification sbn : all) {
             active.add(sbn.getKey());
-            if (sbn.getPostTime() > since || !keyToSeq.containsKey(sbn.getKey()))
+            if (sbn.getPostTime() > since || !CARDS.has(sbn.getKey()))
                 try { forward(l, sbn, ranking(l, sbn), true, false); } catch (Exception e) { Log.w(TAG, "resync: " + e); }
         }
-        for (Map.Entry<String, Integer> e : new ArrayList<>(keyToSeq.entrySet()))   // gone while disconnected
-            if (!active.contains(e.getKey())) { send(NotificationCodec.read(e.getValue(), e.getKey())); forget(e.getValue()); }
+        for (String k : CARDS.keys()) if (!active.contains(k)) send(NotificationCodec.read(CARDS.drop(k), k));   // gone while disconnected
     }
 
     private static void action(PhoneNotificationListener l, NotificationCodec.In in) {
         String js = in.attrString(NotificationCodec.A_ACTION_REQUEST);
         if (js == null) { Log.i(TAG, "wear action request (not offered by us) ignored"); return; }
         int id = NotificationCodec.actionId(js);
-        List<Notification.Action> acts = sentActions.get(in.seq);
+        List<Notification.Action> acts = CARDS.buttons(in.seq);
         boolean ok = false;
         try {
             if (acts != null && id >= 0 && id < acts.size()) {
@@ -297,7 +275,7 @@ final class NotificationForwarder {
                 Map<String, String> res = NotificationCodec.actionResults(js);
                 RemoteInput[] ri = a.getRemoteInputs();
                 if (!res.isEmpty() && "null".equals(res.values().iterator().next())) {
-                    String k = seqToKey.get(in.seq); StatusBarNotification sbn = find(l, k);
+                    String k = CARDS.key(in.seq); StatusBarNotification sbn = find(l, k);
                     if (sbn != null) launchApp(sbn.getPackageName());
                 } else if (!res.isEmpty() && ri != null && ri.length > 0) {       // quick reply typed / picked on the watch
                     Intent fill = new Intent(); Bundle b = new Bundle();
@@ -323,8 +301,7 @@ final class NotificationForwarder {
     }
 
     // ------------------------------------------------------------------ helpers
-    private static void forget(int s) { String k = seqToKey.remove(s); if (k != null) keyToSeq.remove(k); sentActions.remove(s); }
-    private static void cancel(PhoneNotificationListener l, String key) { Integer s = keyToSeq.get(key); if (s != null) forget(s); if (l != null) l.cancelNotification(key); }
+    private static void cancel(PhoneNotificationListener l, String key) { CARDS.drop(key); if (l != null) l.cancelNotification(key); }
     private static StatusBarNotification find(NotificationListenerService l, String key) {
         if (l == null || key == null) return null;
         try { for (StatusBarNotification s : l.getActiveNotifications()) if (key.equals(s.getKey())) return s; } catch (Exception ignored) {}
@@ -335,16 +312,11 @@ final class NotificationForwarder {
         try { if (l.getCurrentRanking().getRanking(sbn.getKey(), r)) return r; } catch (Exception ignored) {}
         return null;
     }
-    /** bit0 vibrate, bit1 sound, 4 muted (DND / silent channel still alerts as "muted"); low importance = no alert. */
-    private static int alertType(Context ctx, Notification n, NotificationListenerService.Ranking rk) {
+    /** How its channel alerts now (ForwardRules.alert); unknown: as a default one. */
+    private static int alertType(NotificationListenerService.Ranking rk) {
         NotificationChannel ch = rk != null ? rk.getChannel() : null;
-        int imp = ch != null ? ch.getImportance() : NotificationManager.IMPORTANCE_DEFAULT;
-        if (imp <= NotificationManager.IMPORTANCE_LOW) return 0;
-        if (rk != null && !rk.matchesInterruptionFilter()) return NotificationCodec.ALERT_MUTED;
-        int a = 0;
-        if (ch != null) { if (ch.shouldVibrate()) a |= NotificationCodec.ALERT_VIBRATE; if (ch.getSound() != null) a |= NotificationCodec.ALERT_SOUND; }
-        else a = NotificationCodec.ALERT_VIBRATE | NotificationCodec.ALERT_SOUND;
-        return a == 0 ? NotificationCodec.ALERT_MUTED : a;
+        return ForwardRules.alert(ch != null ? ch.getImportance() : NotificationManager.IMPORTANCE_DEFAULT, rk == null || rk.matchesInterruptionFilter(),
+            ch == null || ch.shouldVibrate(), ch == null || ch.getSound() != null);
     }
     static synchronized int appId(String pkg) {
         Integer id = pkgAppId.get(pkg); if (id != null) return id;
