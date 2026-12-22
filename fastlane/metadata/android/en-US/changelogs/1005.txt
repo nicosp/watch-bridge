@@ -1,0 +1,8 @@
+* Calls: the watch's button to take over a call works.
+* Voice input on the watch's keyboard no longer hangs at the privacy notice.
+* Notifications on the watch still work after the app or phone restarts.
+* A watch that was reset gets your texts again.
+* The watch's contacts and calls aren't cleared when the phone fails to answer.
+* Photos for watch faces: turning the phone doesn't interrupt sending.
+* Setup notices open the app when tapped.
+* Dark mode: no white bar on Xiaomi phones.
