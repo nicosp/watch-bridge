@@ -40,6 +40,37 @@ public class SentCardsTests {
         assertTrue(cards.keys().isEmpty());
     }
 
+    private static final String W = "AA:BB:CC:DD:EE:01";
+    private static SentCards<String> restarted(String saved, String watch, long last) { SentCards<String> c = new SentCards<>(); assertEquals(last, c.restore(saved, watch)); return c; }
+
+    @Test public void afterARestart() {
+        int n = cards.next(-1); cards.sent(n, A, List.of("Reply")); cards.sent(n + 1, B, List.of());
+        SentCards<String> c = restarted(cards.save(W, 777), W, 777);
+        assertEquals(A, c.key(n)); assertEquals(Integer.valueOf(n + 1), c.seq(B)); assertNull("buttons aren't saved", c.buttons(n)); assertFalse("nothing to save yet", c.changed());
+        assertEquals("numbers in use stay in use", n + 2, c.next(-1));
+        c.sent(n + 2, A, List.of("Reply")); assertNull(c.key(n)); assertEquals(A, c.key(n + 2));
+        assertEquals(Integer.valueOf(n + 1), c.drop(B)); assertEquals(1, c.keys().size());
+    }
+    @Test public void anotherWatchHasNoneOfThem() {
+        cards.sent(10, A, List.of());
+        assertTrue(restarted(cards.save(W, 777), "AA:BB:CC:DD:EE:02", 0).keys().isEmpty());
+        cards.restore(null, W); assertTrue("nor does a new one", cards.keys().isEmpty()); assertNull(cards.key(10));
+    }
+    @Test public void damagedFile() {
+        for (String s : new String[]{ "", "x", "{}", "{\"watch\":\"" + W + "\"}", "{\"watch\":\"" + W + "\",\"last\":5,\"cards\":{\"1\":\"k\",\"x\":\"y\"}}" })
+            assertTrue(s, restarted(s, W, 0).keys().isEmpty());
+    }
+    /** The watch says which card it got last. */
+    @Test public void cardsThatNeverArrived() {
+        cards.sent(10, A, List.of()); cards.sent(11, B, List.of()); cards.sent(12, A2, List.of());
+        cards.dropAfter(11); assertEquals(Set.of(A, B), Set.copyOf(cards.keys()));
+        cards.dropAfter(0); assertTrue("a watch that was reset", cards.keys().isEmpty());
+    }
+    @Test public void savedOnlyWhenChanged() {
+        assertFalse(cards.changed()); cards.sent(10, A, List.of()); assertTrue(cards.changed()); assertFalse(cards.changed());
+        cards.drop(B); assertFalse("wasn't there", cards.changed()); cards.drop(A); assertTrue(cards.changed()); cards.clear(); assertTrue(cards.changed());
+    }
+
     /** The numbers start again some day, or after a restart: one still on the watch is skipped. */
     @Test public void aNumberInUseIsNotGivenAgain() {
         int first = NotificationCodec.nextSeq(-1); assertEquals(first, cards.next(-1));

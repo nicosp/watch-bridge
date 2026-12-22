@@ -397,6 +397,9 @@ byte0     0xF0 | features   features bit1(2)=mute-pending, bit2(4)=bubble images
    (c) for each INIT unread seq the phone doesn't know, send READ (§5.1, no windowId);
    (d) re-forward the phone's active notifications that are newer than the last forward, with no popup
    (`NotificationListener.java:325-395`), and send READ for any that disappeared while disconnected.
+   Samsung keeps which card shows which notification in memory only. Watch Bridge saves it (`SentCards`,
+   no text), so that cards from before a restart of the app still work; cards after the INIT's last seq
+   are forgotten and sent again (they never arrived, or the watch was reset).
 
 ---
 
