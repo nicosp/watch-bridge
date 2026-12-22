@@ -35,12 +35,12 @@ import java.util.function.Consumer;
 final class Ui {
     private Ui() {}
 
-    /** Follow the system's dark / light setting (call before super.onCreate). Chosen in code because the
-     *  app defines no theme resources; a theme change recreates the activity. */
+    /** Follow the system's dark / light setting (call before super.onCreate), with the system's own
+     *  themes; a theme change recreates the activity. */
     static void applyTheme(Activity a) {
-        int night = a.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
-        a.setTheme(night == Configuration.UI_MODE_NIGHT_YES
-            ? android.R.style.Theme_DeviceDefault : android.R.style.Theme_DeviceDefault_Light_DarkActionBar);
+        boolean night = (a.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        a.setTheme(night ? android.R.style.Theme_DeviceDefault : android.R.style.Theme_DeviceDefault_Light_DarkActionBar);
+        if (night) a.getTheme().applyStyle(R.style.DarkNavigationBar, true);
     }
     static int dp(Activity a, int v) { return (int) (v * a.getResources().getDisplayMetrics().density); }
 
