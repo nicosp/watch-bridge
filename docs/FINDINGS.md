@@ -1713,3 +1713,24 @@ credentials, and the project forbids adding any (README, CONTRIBUTING, REVERSE-E
 cannot enable the lock, by accident or otherwise. Any third-party app is further blocked from the
 daemon directly by the platform SMACK label and privilege the commands require, and could at most
 read the state (`0xA4`).
+
+## 80. A call's sound and the watch: Android refuses to give it back (2026-12-22)
+
+Seen on a Xiaomi phone (Android 17) with a Galaxy Watch3, in Android's own log:
+
+- An incoming call answered on the watch has its sound there: Telecom makes the watch the active
+  hands-free device (`setActiveDevice`) and opens the audio link (SCO).
+- When the hands-free link dropped during the call, Telecom moved the sound to the earpiece. The link
+  was back 7 s later, but the active device stayed empty: Android doesn't choose a watch by itself
+  (`BluetoothRouteManager: isWatch`).
+- The watch's button to take the call then opened SCO from its side (after it, `AT+XSAT=11,A_PC`,
+  `Q_WB` and `Q_CT`, which Android doesn't know). Android accepted and closed it within 5 ms:
+  `isScoAcceptable: rejected SCO since <watch> is not the current active device null`. No app is told.
+  Choosing the watch in the phone's call screen should work, as that makes it the active device.
+
+Setting the active device needs a system permission, but an app that may manage ongoing calls can ask
+Telecom for a route (`InCallService.requestBluetoothAudio`). The companion role for watches includes
+that permission (`MANAGE_ONGOING_CALLS`, in the role list of the phone's PermissionController), so
+`CallAudioService` gives the sound back when the watch returns within 30 s (`CallAudioKeeper`). Not
+known: whether the button also fails in a call that started on the phone, and whether phones with an
+older association get the permission without associating again.
