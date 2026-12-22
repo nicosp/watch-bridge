@@ -1,6 +1,5 @@
 package io.github.nicosp.watchbridge.app;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -14,7 +13,6 @@ import android.util.Log;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import io.github.nicosp.watchbridge.R;
@@ -31,7 +29,7 @@ import java.util.List;
  * of the face with it (mgr_watchface_screenshot_req), then saves it with that picture as the face's
  * thumbnail (mgr_watchface_modify_req); without a picture in time, the face's current thumbnail.
  */
-public final class FaceOptionsActivity extends Activity {
+public final class FaceOptionsActivity extends Screen {
     static final String EXTRA_PACKAGE = "package";
     private static final String TAG = "FaceOptions";
     private static final long PREVIEW_MS = 8_000, ANSWER_MS = 15_000;
@@ -47,13 +45,9 @@ public final class FaceOptionsActivity extends Activity {
     private final Runnable noAnswer = () -> { if (saving) { saving = false; status.setText(R.string.faceopt_no_answer); render(); } };
 
     @Override protected void onCreate(Bundle b) {
-        Ui.applyTheme(this);
         super.onCreate(b);
-        if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
         pkg = getIntent().getStringExtra(EXTRA_PACKAGE);
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout root = Ui.column(this); scroll.addView(root);
-        int p = Ui.dp(this, 16); root.setPadding(p, p, p, p);
+        LinearLayout root = page(16);
         preview = new ImageView(this);
         preview.setAdjustViewBounds(true);
         preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -61,10 +55,8 @@ public final class FaceOptionsActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size); lp.gravity = android.view.Gravity.CENTER_HORIZONTAL;
         root.addView(preview, lp);
         Ui.note(this, root, getString(R.string.faceopt_intro));
-        status = Ui.note(this, root, "");
-        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        status = statusNote(root);
         list = Ui.section(this, root, null);
-        setContentView(scroll);
     }
 
     @Override protected void onResume() {
@@ -87,12 +79,6 @@ public final class FaceOptionsActivity extends Activity {
         WatchService.facesUi = null; WatchService.facePreviewUi = null; WatchService.faceModifiedUi = null;
         main.removeCallbacks(noPreview); main.removeCallbacks(noAnswer);
         if (pending != null) save(null);                               // a pick isn't lost when the screen goes
-    }
-    @Override public boolean onNavigateUp() { finish(); return true; }
-
-    private HostManagerSession live() {
-        HostManagerSession hm = WatchService.hostManagerSession();
-        return hm != null && hm.connected() ? hm : null;
     }
 
     private void render() {

@@ -1,6 +1,5 @@
 package io.github.nicosp.watchbridge.app;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -11,14 +10,12 @@ import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.Menu;
-import android.view.MenuItem;
 import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import io.github.nicosp.watchbridge.R;
@@ -32,7 +29,7 @@ import java.util.List;
  * accessibility actions) to move it in the watch's list or remove it. Without a connection it shows
  * the last list the watch sent (FaceCache), read-only.
  */
-public final class WatchFacesActivity extends Activity {
+public final class WatchFacesActivity extends Screen {
     private static final int ACT_UP = 1, ACT_DOWN = 2, ACT_REMOVE = 3, ACT_SHOW = 4, ACT_CUSTOMISE = 5;
     private LinearLayout list;
     private TextView status;
@@ -47,19 +44,13 @@ public final class WatchFacesActivity extends Activity {
     private void waitFor(String pkg) { pending = pkg; main.removeCallbacks(noAnswer); main.postDelayed(noAnswer, ANSWER_MS); }
 
     @Override protected void onCreate(Bundle b) {
-        Ui.applyTheme(this);
         super.onCreate(b);
-        if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout root = Ui.column(this); scroll.addView(root);
-        int p = Ui.dp(this, 16); root.setPadding(p, p, p, p);
+        LinearLayout root = page(16);
         Ui.note(this, root, getString(R.string.faces_intro));
-        status = Ui.note(this, root, "");
-        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);   // TalkBack reads progress and results
+        status = statusNote(root);
         list = Ui.section(this, root, null);
         Ui.navRow(this, root, R.drawable.ic_photo_library, getString(R.string.gallery_title), getString(R.string.gallery_row_detail),
             v -> startActivity(new android.content.Intent(this, WatchGalleryActivity.class)));
-        setContentView(scroll);
     }
 
     @Override protected void onResume() {
@@ -88,13 +79,7 @@ public final class WatchFacesActivity extends Activity {
         WatchService.facesUi = null; WatchService.faceRemovedUi = null; WatchService.faceOrderUi = null;
         main.removeCallbacks(noAnswer); pending = null;                 // a late answer still updates the list
     }
-    private static final int MENU_REFRESH = 1;
-    @Override public boolean onCreateOptionsMenu(Menu m) { Ui.barIcon(m, MENU_REFRESH, R.string.faces_refresh, R.drawable.ic_refresh); return true; }
-    @Override public boolean onOptionsItemSelected(MenuItem item) {
-        if (item.getItemId() == MENU_REFRESH) { refresh(); return true; }
-        return super.onOptionsItemSelected(item);
-    }
-    @Override public boolean onNavigateUp() { finish(); return true; }
+    @Override boolean hasRefresh() { return true; }
 
     /** The live list when connected and known, else the saved one. */
     private WatchFaces faces() {
@@ -102,16 +87,12 @@ public final class WatchFacesActivity extends Activity {
         if (hm != null && hm.faces.known()) return hm.faces;
         return FaceCache.load(this);
     }
-    private HostManagerSession live() {
-        HostManagerSession hm = WatchService.hostManagerSession();
-        return hm != null && hm.connected() ? hm : null;
-    }
     private String nameOf(String pkg) {
         for (WatchFaces.Face f : faces().list()) if (f.packageName.equals(pkg)) return f.name;
         return pkg;
     }
 
-    private void refresh() {
+    @Override void refresh() {
         HostManagerSession hm = live();
         if (hm == null || !WatchService.sendHostManager(hm.refreshFaces())) { status.setText(R.string.faces_connect_first); return; }
         status.setText(R.string.faces_asking);

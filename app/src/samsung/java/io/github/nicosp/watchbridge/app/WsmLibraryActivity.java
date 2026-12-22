@@ -1,13 +1,11 @@
 package io.github.nicosp.watchbridge.app;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import io.github.nicosp.watchbridge.R;
@@ -17,23 +15,18 @@ import java.io.InputStream;
 import java.util.concurrent.Callable;
 
 /** "Samsung's security library": what it is, whether it's there, and adding or removing it. */
-public class WsmLibraryActivity extends Activity {
+public class WsmLibraryActivity extends Screen {
     private static final int REQ_PICK = 1;
     private LinearLayout root;
 
     @Override protected void onCreate(Bundle b) {
-        Ui.applyTheme(this);
         super.onCreate(b);
         setTitle(R.string.lib_title);
-        if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
         render();
     }
 
     private void render() {
-        ScrollView scroll = new ScrollView(this);
-        root = Ui.column(this);
-        int pad = Ui.dp(this, 16); root.setPadding(pad, pad / 2, pad, pad);
-        scroll.addView(root);
+        root = page(8);
 
         boolean bundled = WsmLibrary.bundled(this), added = WsmLibrary.added(this), engineOnly = WsmLibrary.engineOnly(this);
         LinearLayout card = Ui.card(this, root, bundled || added ? Ui.OK : Ui.WARN);
@@ -60,7 +53,6 @@ public class WsmLibraryActivity extends Activity {
                 WsmLibrary.remove(this); Ui.toast(this, getString(R.string.lib_removed)); render();
             });
         }
-        setContentView(scroll);
     }
 
     /** Adds in the background, then loads the library once to prove it works. */
@@ -98,5 +90,4 @@ public class WsmLibraryActivity extends Activity {
         Uri u = data.getData();
         run(() -> { try (InputStream in = getContentResolver().openInputStream(u)) { return WsmLibrary.addFromStream(this, in); } });
     }
-    @Override public boolean onNavigateUp() { finish(); return true; }
 }

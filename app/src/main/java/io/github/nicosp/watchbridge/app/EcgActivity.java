@@ -1,13 +1,11 @@
 package io.github.nicosp.watchbridge.app;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import io.github.nicosp.watchbridge.R;
@@ -20,7 +18,7 @@ import java.util.List;
  * ECG: the on/off switch (behind the consent screen), Health Connect (Android 16+), and the
  * recordings received from the watch, newest first.
  */
-public final class EcgActivity extends Activity {
+public final class EcgActivity extends Screen {
     private static final int REQ_CONSENT = 1, REQ_HC = 2;
     private LinearLayout root, list;
     private Ui.Setting on, hc;
@@ -29,12 +27,8 @@ public final class EcgActivity extends Activity {
     private TextView hcStatus;
 
     @Override protected void onCreate(Bundle b) {
-        Ui.applyTheme(this);
         super.onCreate(b);
-        if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
-        ScrollView scroll = new ScrollView(this);
-        root = Ui.column(this); scroll.addView(root);
-        int p = Ui.dp(this, 16); root.setPadding(p, p, p, p);
+        root = page(16);
         LinearLayout card = Ui.card(this, root, Ui.WARN);
         Ui.text(this, card, getString(R.string.ecg_disclaimer));
         LinearLayout settings = Ui.section(this, root, null);
@@ -66,7 +60,6 @@ public final class EcgActivity extends Activity {
             .setMessage(R.string.ecg_withdraw_confirm)
             .setPositiveButton(R.string.ecg_withdraw, (x, y) -> { EcgConsent.withdraw(this); on.sw.setChecked(false); hc.sw.setChecked(false); render(); })
             .setNegativeButton(android.R.string.cancel, null).show());
-        setContentView(scroll);
     }
 
     @Override protected void onResume() {
@@ -78,7 +71,6 @@ public final class EcgActivity extends Activity {
         render();
     }
     @Override protected void onPause() { super.onPause(); EcgBridge.listUi = null; }
-    @Override public boolean onNavigateUp() { finish(); return true; }
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         if (req == REQ_CONSENT && res == RESULT_OK) on.sw.setChecked(EcgConsent.active(this));

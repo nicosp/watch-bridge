@@ -1,15 +1,12 @@
 package io.github.nicosp.watchbridge.app;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.os.Bundle;
 import android.text.InputType;
-import android.view.View;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import io.github.nicosp.watchbridge.R;
@@ -23,28 +20,21 @@ import java.util.List;
  * from Settings, and by the watch's own "Add location" (SHOW_SETTING_ON_DEVICE). Each change sends
  * the watch fresh weather.
  */
-public final class WeatherCitiesActivity extends Activity {
+public final class WeatherCitiesActivity extends Screen {
     /** Open the "Add a city" box at once: the watch's own "Add location" button. */
     static final String EXTRA_ADD = "add";
     private LinearLayout list;
     private TextView status;
 
     @Override protected void onCreate(Bundle b) {
-        Ui.applyTheme(this);
         super.onCreate(b);
-        if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout root = Ui.column(this); scroll.addView(root);
-        int p = Ui.dp(this, 16); root.setPadding(p, p, p, p);
+        LinearLayout root = page(16);
         Ui.note(this, root, getString(R.string.weather_cities_intro, WeatherCities.MAX));
-        status = Ui.note(this, root, "");
-        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        status = statusNote(root);
         list = Ui.section(this, root, getString(R.string.weather_cities_title));
-        setContentView(scroll);
         render();
         if (b == null && getIntent().getBooleanExtra(EXTRA_ADD, false) && WeatherCities.list(this).size() < WeatherCities.MAX) ask();
     }
-    @Override public boolean onNavigateUp() { finish(); return true; }
     /** When this screen was last shown: ContextLauncher.openOwn checks it opened. */
     static volatile long resumedMs;
     @Override protected void onResume() { super.onResume(); resumedMs = System.currentTimeMillis(); }

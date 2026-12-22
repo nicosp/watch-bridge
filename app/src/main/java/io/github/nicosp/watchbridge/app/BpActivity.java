@@ -1,13 +1,11 @@
 package io.github.nicosp.watchbridge.app;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.os.Bundle;
 import android.text.format.DateFormat;
 import android.view.View;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 
 import io.github.nicosp.watchbridge.R;
 import io.github.nicosp.watchbridge.services.BpProtocol.Reading;
@@ -21,7 +19,7 @@ import java.util.List;
  * Health Connect, and the readings received from the watch, newest first. The watch's
  * "open the phone app" button opens this screen.
  */
-public final class BpActivity extends Activity {
+public final class BpActivity extends Screen {
     private static final int REQ_CONSENT = 1, REQ_HC = 2;
     private LinearLayout list;
     private Ui.Setting on, hc;
@@ -29,12 +27,8 @@ public final class BpActivity extends Activity {
     private View withdraw;
 
     @Override protected void onCreate(Bundle b) {
-        Ui.applyTheme(this);
         super.onCreate(b);
-        if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout root = Ui.column(this); scroll.addView(root);
-        int p = Ui.dp(this, 16); root.setPadding(p, p, p, p);
+        LinearLayout root = page(16);
         LinearLayout beta = Ui.card(this, root, Ui.WARN);
         Ui.text(this, beta, getString(R.string.bp_beta));
         Ui.text(this, beta, getString(R.string.bp_disclaimer));
@@ -62,7 +56,6 @@ public final class BpActivity extends Activity {
             .setMessage(R.string.bp_withdraw_confirm)
             .setPositiveButton(R.string.ecg_withdraw, (x, y) -> { BpConsent.withdraw(this); on.sw.setChecked(false); hc.sw.setChecked(false); render(); })
             .setNegativeButton(android.R.string.cancel, null).show());
-        setContentView(scroll);
     }
 
     @Override protected void onResume() {
@@ -73,7 +66,6 @@ public final class BpActivity extends Activity {
         render();
     }
     @Override protected void onPause() { super.onPause(); BpBridge.listUi = null; }
-    @Override public boolean onNavigateUp() { finish(); return true; }
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         if (req == REQ_CONSENT && res == RESULT_OK) { on.sw.setChecked(BpConsent.active(this)); render(); }

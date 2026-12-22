@@ -10,7 +10,6 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.util.Log;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 
 import io.github.nicosp.watchbridge.R;
 
@@ -20,7 +19,7 @@ import java.util.Locale;
 
 /** Help: what to do when the watch disconnects, or notifications or calls don't work, with the
  *  settings screen for each. MainActivity's checklist uses the same texts when one applies. */
-public class HelpActivity extends Activity {
+public class HelpActivity extends Screen {
     /** Samsung's apps that connect to the watch themselves. */
     private static final String[] SAMSUNG_APPS = {
         "com.samsung.android.app.watchmanager", "com.samsung.accessory",
@@ -30,17 +29,10 @@ public class HelpActivity extends Activity {
     private LinearLayout root;
 
     @Override protected void onCreate(Bundle b) {
-        Ui.applyTheme(this);
         super.onCreate(b);
-        if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
-        ScrollView scroll = new ScrollView(this);
-        root = Ui.column(this);
-        int pad = Ui.dp(this, 16); root.setPadding(pad, pad / 2, pad, pad);
-        scroll.addView(root);
-        setContentView(scroll);
+        root = page(8);
     }
     @Override protected void onResume() { super.onResume(); render(); }     // an app may have been removed meanwhile
-    @Override public boolean onNavigateUp() { finish(); return true; }
 
     private void render() {
         root.removeAllViews();

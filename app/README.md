@@ -11,7 +11,7 @@ service codecs (`../services`) to Android. ARCHITECTURE.md has the overall map.
 | From other apps | `ShareActivity` ("Send to watch" in the share sheet: photos and music, through `MediaPush`) |
 | To the watch | `NotificationForwarder`, `PhoneNotificationListener`, `CallMonitor`, `CalendarBridge`, `ContactsBridge`, `CallLogBridge`, `AlarmMirror`, `WeatherSource`/`WeatherCities` (weather locations), `MediaPush`, `PeriodicPushes`, `LocationBridge` |
 | Features | `CameraActivity`/`CameraBridge`, `HealthBridge` + `health/`, `Ecg*` (ECG, docs/services/ECG.md), `PackageInstall`/`KeptPackages`, `BackupActivity` (watch backup and restore, services `WatchBackup`), `WatchFacesActivity`/`FaceCache`, `SmsBridge`, `SmsHistory`/`SmsReadMarker` (message history), `CallControl`/`RingerMute`, `MediaBridge`/`MediaSaver`, `FindPhoneRinger` |
-| Screens and settings | `MainActivity`, `SettingsActivity`, `DeveloperActivity`, `WsmLibraryActivity`, `ReportActivity`, `Features` (per-feature switches), `Compat`, `Ui` |
+| Screens and settings | `MainActivity`, `SettingsActivity`, `DeveloperActivity`, `WsmLibraryActivity`, `ReportActivity`, `Features` (per-feature switches), `Compat`, `Ui`, `Screen` (what the screens below the main one share: Back arrow, scrolling page, Refresh) |
 | Diagnostics | `FrameRecorder`, `DiagnosticsExport`, `Report`/`ReportProvider`, `CrashLog`, `DebugInject` (test hook, `adb shell` only) |
 
 Text is in `res/values/strings.xml`; `res/xml/data_extraction_rules.xml` keeps

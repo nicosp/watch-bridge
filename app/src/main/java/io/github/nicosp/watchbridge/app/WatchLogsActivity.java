@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.nicosp.watchbridge.app;
 
-import android.app.Activity;
 import android.content.ClipData;
 import android.content.Intent;
 import android.net.Uri;
@@ -9,7 +8,6 @@ import android.os.Bundle;
 import android.text.format.Formatter;
 import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import io.github.nicosp.watchbridge.R;
@@ -18,20 +16,14 @@ import io.github.nicosp.watchbridge.R;
  * "Watch logs": asks the watch for a zip of its own logs (WatchLogs) and shares it only when the user taps
  * Share. Unlike the report, nothing is masked: the watch's logs can hold personal data, which the screen says.
  */
-public class WatchLogsActivity extends Activity {
+public class WatchLogsActivity extends Screen {
     private TextView state;
     private Button get, share;
 
     @Override protected void onCreate(Bundle b) {
-        Ui.applyTheme(this);
         super.onCreate(b);
         setTitle(R.string.watchlogs_title);
-        if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout root = Ui.column(this);
-        int pad = Ui.dp(this, 16); root.setPadding(pad, pad / 2, pad, pad);
-        scroll.addView(root);
-        setContentView(scroll);
+        LinearLayout root = page(8);
         LinearLayout intro = Ui.card(this, root, Ui.NEUTRAL);
         Ui.text(this, intro, getString(R.string.watchlogs_intro));
         get = Ui.primaryButton(this, root, getString(R.string.watchlogs_get), v -> {
@@ -71,5 +63,4 @@ public class WatchLogsActivity extends Activity {
         startActivity(Intent.createChooser(send, getString(R.string.watchlogs_share)));
     }
 
-    @Override public boolean onNavigateUp() { finish(); return true; }
 }

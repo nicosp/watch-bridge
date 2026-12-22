@@ -1,17 +1,13 @@
 package io.github.nicosp.watchbridge.app;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.Menu;
-import android.view.MenuItem;
 import android.view.View;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import io.github.nicosp.watchbridge.R;
@@ -30,7 +26,7 @@ import java.util.Map;
  * order to check it took.
  * Needs a connection; nothing is saved on the phone.
  */
-public final class AppOrderActivity extends Activity {
+public final class AppOrderActivity extends Screen {
     private LinearLayout apps, tiles, hiddenBox;
     private TextView status, tilesNote;
     private boolean asked;
@@ -39,20 +35,14 @@ public final class AppOrderActivity extends Activity {
     private final Runnable recheck = () -> { HostManagerSession hm = live(); if (hm != null) WatchService.sendHostManager(hm.recheckHidden()); };
 
     @Override protected void onCreate(Bundle b) {
-        Ui.applyTheme(this);
         super.onCreate(b);
-        if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout root = Ui.column(this); scroll.addView(root);
-        int p = Ui.dp(this, 16); root.setPadding(p, p, p, p);
+        LinearLayout root = page(16);
         Ui.note(this, root, getString(R.string.apps_intro));
-        status = Ui.note(this, root, "");
-        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        status = statusNote(root);
         apps = Ui.section(this, root, getString(R.string.apps_apps));
         hiddenBox = Ui.column(this); root.addView(hiddenBox);
         tiles = Ui.section(this, root, getString(R.string.apps_tiles));
         tilesNote = Ui.note(this, root, "");
-        setContentView(scroll);
     }
 
     @Override protected void onResume() {
@@ -74,19 +64,9 @@ public final class AppOrderActivity extends Activity {
     @Override protected void onPause() {
         super.onPause(); WatchService.appsUi = null; WatchService.appsOrderUi = null; WatchService.hideUi = null; WatchService.appRemovedUi = null; WatchService.appLaunchedUi = null; main.removeCallbacks(hideNoAnswer); main.removeCallbacks(recheck);
     }
-    private static final int MENU_REFRESH = 1;
-    @Override public boolean onCreateOptionsMenu(Menu m) { Ui.barIcon(m, MENU_REFRESH, R.string.faces_refresh, R.drawable.ic_refresh); return true; }
-    @Override public boolean onOptionsItemSelected(MenuItem item) {
-        if (item.getItemId() == MENU_REFRESH) { refresh(); return true; }
-        return super.onOptionsItemSelected(item);
-    }
-    @Override public boolean onNavigateUp() { finish(); return true; }
+    @Override boolean hasRefresh() { return true; }
 
-    private HostManagerSession live() {
-        HostManagerSession hm = WatchService.hostManagerSession();
-        return hm != null && hm.connected() ? hm : null;
-    }
-    private void refresh() {
+    @Override void refresh() {
         HostManagerSession hm = live();
         if (hm == null || !WatchService.sendHostManager(hm.refreshApps())) { status.setText(R.string.faces_connect_first); return; }
         asked = true; status.setText(R.string.apps_asking);

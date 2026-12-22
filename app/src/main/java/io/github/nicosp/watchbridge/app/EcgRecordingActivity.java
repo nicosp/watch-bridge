@@ -1,13 +1,11 @@
 package io.github.nicosp.watchbridge.app;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 
 import io.github.nicosp.watchbridge.R;
 import io.github.nicosp.watchbridge.services.EcgProtocol;
@@ -18,22 +16,17 @@ import java.io.OutputStream;
 import java.util.Collections;
 
 /** One recording: the watch's result, the waveform on ECG paper, export (PDF, CSV), Health Connect, delete. */
-public final class EcgRecordingActivity extends Activity {
+public final class EcgRecordingActivity extends Screen {
     static final String EXTRA_ID = "id";
     private static final int REQ_PDF = 1, REQ_CSV = 2;
     private Recording rec;
     private String id;
 
     @Override protected void onCreate(Bundle b) {
-        Ui.applyTheme(this);
         super.onCreate(b);
-        if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
         id = getIntent().getStringExtra(EXTRA_ID);
         rec = id == null ? null : EcgStore.load(this, id);
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout root = Ui.column(this); scroll.addView(root);
-        int p = Ui.dp(this, 16); root.setPadding(p, p, p, p);
-        setContentView(scroll);
+        LinearLayout root = page(16);
         if (rec == null) { Ui.text(this, root, getString(R.string.ecg_missing)); return; }
 
         Ui.header(this, root, EcgProtocol.isoTime(rec.startTime, rec.timeOffset).substring(0, 16).replace('T', ' '));
@@ -63,7 +56,6 @@ public final class EcgRecordingActivity extends Activity {
             .setPositiveButton(R.string.ecg_delete, (x, y) -> { EcgStore.delete(this, id); finish(); })
             .setNegativeButton(android.R.string.cancel, null).show());
     }
-    @Override public boolean onNavigateUp() { finish(); return true; }
 
     private void create(String type, String name, int req) {
         startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type)

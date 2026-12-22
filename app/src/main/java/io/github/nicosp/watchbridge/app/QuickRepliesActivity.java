@@ -1,14 +1,11 @@
 package io.github.nicosp.watchbridge.app;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.os.Bundle;
 import android.text.InputFilter;
 import android.text.InputType;
-import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import io.github.nicosp.watchbridge.R;
@@ -25,7 +22,7 @@ import java.util.Map;
  * phone. The watch's built-in messages are ids it shows in its own language: here they get an
  * English label, and editing one turns it into ordinary text.
  */
-public final class QuickRepliesActivity extends Activity {
+public final class QuickRepliesActivity extends Screen {
     /** English labels for the watch's built-in ids (Samsung's GlobalConst.QUICK_MSG_REPLY_LIST / QUICK_MSG_CALL_REJECT_LIST). */
     static final Map<String, String> BUILT_IN = new HashMap<>();
     static {
@@ -53,29 +50,17 @@ public final class QuickRepliesActivity extends Activity {
     private TextView status;
 
     @Override protected void onCreate(Bundle b) {
-        Ui.applyTheme(this);
         super.onCreate(b);
-        if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout root = Ui.column(this); scroll.addView(root);
-        int p = Ui.dp(this, 16); root.setPadding(p, p, p, p);
+        LinearLayout root = page(16);
         Ui.note(this, root, getString(R.string.replies_intro));
-        status = Ui.note(this, root, "");
-        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        status = statusNote(root);
         replies = Ui.section(this, root, getString(R.string.replies_messages));
         calls = Ui.section(this, root, getString(R.string.replies_calls));
-        setContentView(scroll);
     }
     /** When this screen last came up: the watch's "open on phone" checks it opened (ContextLauncher.openOwn). */
     static volatile long resumedMs;
     @Override protected void onResume() { super.onResume(); resumedMs = System.currentTimeMillis(); WatchService.statusUi = () -> runOnUiThread(this::render); render(); }
     @Override protected void onPause() { super.onPause(); WatchService.statusUi = null; }
-    @Override public boolean onNavigateUp() { finish(); return true; }
-
-    private HostManagerSession live() {
-        HostManagerSession hm = WatchService.hostManagerSession();
-        return hm != null && hm.connected() ? hm : null;
-    }
 
     private void render() {
         replies.removeAllViews(); calls.removeAllViews();

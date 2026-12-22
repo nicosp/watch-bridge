@@ -1,12 +1,10 @@
 package io.github.nicosp.watchbridge.app;
 
-import android.app.Activity;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import io.github.nicosp.watchbridge.R;
@@ -19,14 +17,10 @@ import java.util.Calendar;
  * and older, and the watch is told the date) and which wrist the watch is worn on. Accepting turns
  * ECG on; nothing is sent to the watch before that.
  */
-public final class EcgConsentActivity extends Activity {
+public final class EcgConsentActivity extends Screen {
     @Override protected void onCreate(Bundle b) {
-        Ui.applyTheme(this);
         super.onCreate(b);
-        if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout root = Ui.column(this); scroll.addView(root);
-        int p = Ui.dp(this, 16); root.setPadding(p, p, p, p);
+        LinearLayout root = page(16);
 
         Ui.header(this, root, getString(R.string.ecg_terms_heading));
         Ui.text(this, root, getString(R.string.ecg_terms));
@@ -58,7 +52,5 @@ public final class EcgConsentActivity extends Activity {
         Ui.setButtonEnabled(accept, false);
         agree.setOnCheckedChangeListener((x, on) -> Ui.setButtonEnabled(accept, on));
         Ui.button(this, root, getString(R.string.ecg_decline), v -> { setResult(RESULT_CANCELED); finish(); });
-        setContentView(scroll);
     }
-    @Override public boolean onNavigateUp() { finish(); return true; }
 }

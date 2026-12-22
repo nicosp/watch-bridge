@@ -2,7 +2,6 @@
 package io.github.nicosp.watchbridge.app;
 
 import android.Manifest;
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
@@ -16,7 +15,6 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.util.Log;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -32,7 +30,7 @@ import io.github.nicosp.watchbridge.R;
  * unpairs it from Bluetooth (Android 16+ lets a companion app do that for its own association;
  * otherwise the user finishes in Bluetooth settings).
  */
-public class WatchesActivity extends Activity {
+public class WatchesActivity extends Screen {
     private static final String TAG = "Watches";
     private LinearLayout root;
 
@@ -43,18 +41,11 @@ public class WatchesActivity extends Activity {
     }
 
     @Override protected void onCreate(Bundle b) {
-        Ui.applyTheme(this);
         super.onCreate(b);
         setTitle(R.string.watches_title);
-        if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
-        ScrollView scroll = new ScrollView(this);
-        root = Ui.column(this);
-        int pad = Ui.dp(this, 16); root.setPadding(pad, pad / 2, pad, pad);
-        scroll.addView(root);
-        setContentView(scroll);
+        root = page(8);
     }
     @Override protected void onResume() { super.onResume(); show(); }
-    @Override public boolean onNavigateUp() { finish(); return true; }
 
     /** The watch in use: the connected one, else the last one Watch Bridge connected to. */
     private String current() {

@@ -1,6 +1,5 @@
 package io.github.nicosp.watchbridge.app;
 
-import android.app.Activity;
 import android.content.ClipData;
 import android.content.Intent;
 import android.graphics.Typeface;
@@ -8,7 +7,6 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import io.github.nicosp.watchbridge.R;
@@ -18,19 +16,13 @@ import io.github.nicosp.watchbridge.R;
  * will be sent, and hands it to the share sheet (e-mail, Drive, a chat app, …) only when the user
  * taps Share. The full, unredacted export stays in Developer options.
  */
-public class ReportActivity extends Activity {
+public class ReportActivity extends Screen {
     private Report.Result report;
 
     @Override protected void onCreate(Bundle b) {
-        Ui.applyTheme(this);
         super.onCreate(b);
         setTitle(R.string.report_title);
-        if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout root = Ui.column(this);
-        int pad = Ui.dp(this, 16); root.setPadding(pad, pad / 2, pad, pad);
-        scroll.addView(root);
-        setContentView(scroll);
+        LinearLayout root = page(8);
 
         LinearLayout intro = Ui.card(this, root, Ui.NEUTRAL);
         Ui.text(this, intro, getString(R.string.report_intro));
@@ -71,5 +63,4 @@ public class ReportActivity extends Activity {
         startActivity(Intent.createChooser(send, getString(R.string.report_share_chooser)));
     }
 
-    @Override public boolean onNavigateUp() { finish(); return true; }
 }

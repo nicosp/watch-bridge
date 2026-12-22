@@ -1,6 +1,5 @@
 package io.github.nicosp.watchbridge.app;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
@@ -8,11 +7,9 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
-import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import io.github.nicosp.watchbridge.R;
@@ -50,7 +47,7 @@ import java.util.zip.ZipOutputStream;
  * doesn't have (one at a time, as InstallActivity), hides and shows apps, then sets the orders, the
  * face and the settings that differ. Nothing is ever removed from the watch.
  */
-public final class BackupActivity extends Activity {
+public final class BackupActivity extends Screen {
     private static final String TAG = "Backup";
     private static final int REQ_SAVE = 1, REQ_OPEN = 2;
     private static final long WAIT_MS = 90_000;
@@ -63,27 +60,16 @@ public final class BackupActivity extends Activity {
     static volatile long resumedMs;
     @Override protected void onResume() { super.onResume(); resumedMs = System.currentTimeMillis(); }
     @Override protected void onCreate(Bundle b) {
-        Ui.applyTheme(this);
         super.onCreate(b);
-        if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout root = Ui.column(this); scroll.addView(root);
-        int p = Ui.dp(this, 16); root.setPadding(p, p, p, p);
+        LinearLayout root = page(16);
         Ui.note(this, root, getString(R.string.backup_beta));
         Ui.note(this, root, getString(R.string.backup_intro));
         start = Ui.primaryButton(this, root, getString(R.string.backup_start), v -> whenKnown(this::chooseFile));
         restore = Ui.button(this, root, getString(R.string.restore_start), v -> chooseBackup());
-        status = Ui.note(this, root, "");
-        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        setContentView(scroll);
+        status = statusNote(root);
     }
     @Override protected void onDestroy() { super.onDestroy(); main.removeCallbacksAndMessages(null); }
-    @Override public boolean onNavigateUp() { finish(); return true; }
 
-    private static HostManagerSession live() {
-        HostManagerSession hm = WatchService.hostManagerSession();
-        return hm != null && hm.connected() ? hm : null;
-    }
     private static boolean complete(HostManagerSession hm) {
         return hm.settings.known() && hm.faces.known() && hm.apps.appsKnown() && (!hm.supportsTiles() || !hm.apps.tilesEditable() || hm.apps.tilesKnown());
     }
