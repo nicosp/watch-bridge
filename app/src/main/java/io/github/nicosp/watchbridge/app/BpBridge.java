@@ -45,7 +45,7 @@ final class BpBridge {
 
     private static BpProtocol.Phone.Host host(Context ctx) {
         return new BpProtocol.Phone.Host() {
-            public boolean active() { return BpConsent.active(ctx); }
+            public boolean active() { return Consent.BP.active(ctx); }
             public boolean store(Reading r) throws Exception { return BpStore.save(ctx, r); }
             public boolean storeCalibration(JSONObject raw) throws Exception { return BpStore.saveCalibration(ctx, raw); }
             public String phoneModel() { return Build.MODEL; }
@@ -61,7 +61,7 @@ final class BpBridge {
                 else Log.i(TAG, "answer with no calibration screen open: " + action + " " + result);
             }
             public void received(List<Reading> added) {
-                if (BpConsent.healthConnect(ctx) && BpHealthConnect.permitted(ctx)) BpHealthConnect.write(ctx, added, null);
+                if (Consent.BP.healthConnect(ctx) && BpHealthConnect.permitted(ctx)) BpHealthConnect.write(ctx, added, null);
                 PendingIntent tap = PendingIntent.getActivity(ctx, 0xb9, new Intent(ctx, BpActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
                 Notify.post(ctx, ctx.getString(R.string.bp_received_title), ctx.getResources().getQuantityString(R.plurals.bp_received_text, added.size(), added.size()), tap);

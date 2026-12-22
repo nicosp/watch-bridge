@@ -57,14 +57,33 @@ final class MediaPush {
         new Thread(() -> {
             try { runSynced(app, wanted); }
             catch (Exception e) { Log.w(TAG, "auto-sync: " + e); }
-            finally {
-                running = false;
-                releaseFastLink();
-                Transfers.end(app, true);
-                File[] left = new File(app.getCacheDir(), "push").listFiles();
-                if (left != null) for (File f : left) f.delete();
-            }
+            finally { finished(app); }
         }, "music-sync-push").start();
+    }
+    /** After a batch, however it ended. */
+    private static void finished(Context app) {
+        running = false;
+        releaseFastLink();
+        Transfers.end(app, true);
+        File[] left = new File(app.getCacheDir(), "push").listFiles();       // temp copies, also after errors
+        if (left != null) for (File f : left) f.delete();
+    }
+
+    /** Sends one file (the index-th of count) and waits for the watch; deletes our copy. False: it failed
+     *  (a full watch also ends the batch, and the user is told). */
+    private static boolean sendFile(Context ctx, String profile, File f, String filename, int index, int count) throws Exception {
+        CompletableFuture<int[]> done = new CompletableFuture<>();
+        Transfers.start(ctx, true, f.getName(), index, count, f.length());
+        SaftHub.send(profile, f, filename, new Saft.SendListener() {
+            public void done(boolean k, int reason) { done.complete(new int[]{ k ? 1 : 0, reason }); }
+            @Override public void progress(long bytes) { Transfers.progress(ctx, true, bytes); }
+        });
+        int[] r = done.get(30, TimeUnit.MINUTES);
+        f.delete();
+        if (r[0] == 1) return true;
+        Log.w(TAG, "SAFT failed for " + f.getName() + ": reason " + r[1]);
+        if (r[1] == Saft.R_SPACE) { cancelReason = "no-space"; Notify.post(ctx, ctx.getString(R.string.media_full), ""); }
+        return false;
     }
 
     private static void runSynced(Context ctx, List<MusicSync.Entry> l) throws Exception {
@@ -80,17 +99,8 @@ final class MediaPush {
             if (cancelReason != null) break;
             File f = new File(dir, e.name);
             try { copy(ctx, e.uri, f); } catch (Exception x) { Log.w(TAG, "auto-sync: can't read " + e.name + ": " + x); f.delete(); fail++; continue; }
-            CompletableFuture<int[]> done = new CompletableFuture<>();
-            Transfers.start(ctx, true, e.name, index, l.size(), f.length());
-            SaftHub.send(WatchRouter.P_MUSIC, f, e.filename, new Saft.SendListener() {
-                public void done(boolean k, int reason) { done.complete(new int[]{ k ? 1 : 0, reason }); }
-                @Override public void progress(long bytes) { Transfers.progress(ctx, true, bytes); }
-            });
-            int[] r = done.get(30, TimeUnit.MINUTES);
-            f.delete();
-            if (r[0] == 1) { ok++; continue; }
-            fail++; Log.w(TAG, "auto-sync: SAFT failed for " + e.name + ": reason " + r[1]);
-            if (r[1] == Saft.R_SPACE) { cancelReason = "no-space"; Notify.post(ctx, ctx.getString(R.string.media_full), ""); }
+            if (sendFile(ctx, WatchRouter.P_MUSIC, f, e.filename, index, l.size())) { ok++; continue; }
+            fail++;
             ch.send(MusicTransferCodec.cancelReq("sending-error", ok, fail)); aborted = true; break;
         }
         if (cancelReason == null && !aborted) ch.send(MusicTransferCodec.sendStopInd(ok));
@@ -105,13 +115,7 @@ final class MediaPush {
         new Thread(() -> {
             try { run(ctx.getApplicationContext(), profile, uris); }
             catch (Exception e) { Log.w(TAG, "send: " + e); Notify.post(ctx, ctx.getString(R.string.media_failed), ctx.getString(R.string.media_failed_detail)); }
-            finally {
-                running = false;
-                releaseFastLink();
-                Transfers.end(ctx.getApplicationContext(), true);
-                File[] left = new File(ctx.getCacheDir(), "push").listFiles();       // temp copies, also after errors
-                if (left != null) for (File f : left) f.delete();
-            }
+            finally { finished(ctx.getApplicationContext()); }
         }, "media-push").start();
     }
 
@@ -148,18 +152,9 @@ final class MediaPush {
             if (cancelReason != null) break;
             if (dup.contains(i.filename)) { skipped++; i.file.delete(); continue; }      // already on the watch
             if (gallery) ch.send(GalleryCodec.faceDataEmpty(t, i.filename));
-            CompletableFuture<int[]> done = new CompletableFuture<>();
-            Transfers.start(ctx, true, i.file.getName(), index, items.size(), i.file.length());
-            SaftHub.send(profile, i.file, new File(new File(i.filename).getParent(), i.file.getName()).getPath(), new Saft.SendListener() {
-                public void done(boolean k, int reason) { done.complete(new int[]{ k ? 1 : 0, reason }); }
-                @Override public void progress(long bytes) { Transfers.progress(ctx, true, bytes); }
-            });
-            int[] r = done.get(30, TimeUnit.MINUTES);
-            i.file.delete();
-            if (r[0] == 1) ok++;
+            if (sendFile(ctx, profile, i.file, new File(new File(i.filename).getParent(), i.file.getName()).getPath(), index, items.size())) ok++;
             else {
-                fail++; Log.w(TAG, "SAFT failed for " + i.file.getName() + ": reason " + r[1]);
-                if (r[1] == Saft.R_SPACE) { cancelReason = "no-space"; Notify.post(ctx, ctx.getString(R.string.media_full), ""); }
+                fail++;
                 if (!gallery) { ch.send(MusicTransferCodec.cancelReq("sending-error", ok, fail)); break; }
             }
             if (gallery) Thread.sleep(50);                                         // next file 50 ms later on BT
@@ -184,6 +179,11 @@ final class MediaPush {
     }
     private static void releaseFastLink() { WifiDirect wd = fastLink; fastLink = null; if (wd != null) wd.release(); }
 
+    /** A photo's long side on the watch, as Samsung's phone resizes it; 0: sent as it is. */
+    static int targetLong(int w, int h) {
+        boolean pano = Math.max(w, h) > 2 * Math.min(w, h);
+        return pano ? (Math.min(w, h) > 370 ? Math.max(w, h) * 360 / Math.min(w, h) : 0) : (w > 730 || h > 730 ? 720 : 0);
+    }
     /** Copy, then resize as Samsung: long side 720 when both sides > 730; panorama short side 360; GIF untouched; EXIF kept. */
     private static Item photo(Context ctx, Uri u, File dir, Set<String> names) throws Exception {
         String name = displayName(ctx, u); if (name == null) name = "IMG_" + System.currentTimeMillis() + ".jpg";
@@ -194,8 +194,7 @@ final class MediaPush {
         BitmapFactory.Options o = new BitmapFactory.Options(); o.inJustDecodeBounds = true; BitmapFactory.decodeFile(orig.getPath(), o);
         int w = o.outWidth, h = o.outHeight;
         if (w <= 0 || h <= 0) { orig.delete(); return null; }
-        boolean pano = Math.max(w, h) > 2 * Math.min(w, h);
-        int targetLong = pano ? (Math.min(w, h) > 370 ? Math.max(w, h) * 360 / Math.min(w, h) : 0) : (w > 730 || h > 730 ? 720 : 0);
+        int targetLong = targetLong(w, h);
         if (targetLong == 0) { it.file = orig; it.size = orig.length(); return it; }
         int sample = 1; while (Math.max(w, h) / (sample * 2) >= targetLong) sample *= 2;
         BitmapFactory.Options d = new BitmapFactory.Options(); d.inSampleSize = sample;
@@ -232,9 +231,9 @@ final class MediaPush {
             b.saveAttributes();
         } catch (Exception e) { Log.d(TAG, "exif: " + e); }
     }
-    private static File unique(File dir, String name, Set<String> names) {
+    static File unique(File dir, String name, Set<String> names) {
         String n = name; int k = 1;
-        while (!names.add(n)) n = name.replaceAll("(\\.[^.]*)?$", "_" + (k++) + "$1");   // _1, _2 within a batch
+        while (!names.add(n)) n = name.replaceFirst("(\\.[^.]*)?$", "_" + (k++) + "$1");   // _1, _2 within a batch
         return new File(dir, n);
     }
     private static String displayName(Context ctx, Uri u) {

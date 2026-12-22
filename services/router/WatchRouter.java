@@ -885,14 +885,7 @@ public final class WatchRouter {
 
     // ---- tolerant field peeks (no org.json dependency)
     static String utf8(byte[] p) { return new String(p, StandardCharsets.UTF_8); }
-    static int intField(String s, String key) {
-        int k = s.indexOf("\"" + key + "\""); if (k < 0) return -1;
-        int c = s.indexOf(':', k); if (c < 0) return -1;
-        int i = c + 1; while (i < s.length() && (s.charAt(i) == ' ' || s.charAt(i) == '"')) i++;
-        int j = i; if (j < s.length() && s.charAt(j) == '-') j++;
-        while (j < s.length() && Character.isDigit(s.charAt(j))) j++;
-        try { return Integer.parseInt(s.substring(i, j)); } catch (NumberFormatException e) { return -1; }
-    }
+    static int intField(String s, String key) { long v = longField(s, key); return v == (int) v ? (int) v : -1; }
     static long longField(String s, String key) {
         int k = s.indexOf("\"" + key + "\""); if (k < 0) return -1;
         int c = s.indexOf(':', k); if (c < 0) return -1;

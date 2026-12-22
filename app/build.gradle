@@ -144,6 +144,7 @@ abstract class WsmJniTask extends DefaultTask {
 dependencies {
     implementation project(':services')
     testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'     // android.jar's own only throws in unit tests
     testImplementation testFixtures(project(':sap'))
 }
 

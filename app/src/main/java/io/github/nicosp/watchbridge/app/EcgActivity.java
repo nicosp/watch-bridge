@@ -32,16 +32,16 @@ public final class EcgActivity extends Screen {
         LinearLayout card = Ui.card(this, root, Ui.WARN);
         Ui.text(this, card, getString(R.string.ecg_disclaimer));
         LinearLayout settings = Ui.section(this, root, null);
-        on = Ui.setting(this, settings, getString(R.string.ecg_switch), getString(R.string.ecg_switch_note), EcgConsent.active(this), false, want -> {
-            if (want && !EcgConsent.accepted(this)) { on.sw.setChecked(false); startActivityForResult(new Intent(this, EcgConsentActivity.class), REQ_CONSENT); return; }
-            if (want && !EcgConsent.oldEnough(this)) { on.sw.setChecked(false); Ui.toast(this, getString(R.string.ecg_too_young)); return; }
-            EcgConsent.setOn(this, want); render();
+        on = Ui.setting(this, settings, getString(R.string.ecg_switch), getString(R.string.ecg_switch_note), Consent.ECG.active(this), false, want -> {
+            if (want && !Consent.ECG.accepted(this)) { on.sw.setChecked(false); startActivityForResult(new Intent(this, EcgConsentActivity.class), REQ_CONSENT); return; }
+            if (want && !Consent.ECG.oldEnough(this)) { on.sw.setChecked(false); Ui.toast(this, getString(R.string.ecg_too_young)); return; }
+            Consent.ECG.setOn(this, want); render();
         });
         hc = Ui.setting(this, settings, getString(R.string.ecg_hc_switch),
             getString(EcgHealthConnect.available(this) ? R.string.ecg_hc_note : R.string.ecg_hc_unavailable),
-            EcgConsent.healthConnect(this) && EcgHealthConnect.permitted(this), false, want -> {
+            Consent.ECG.healthConnect(this) && EcgHealthConnect.permitted(this), false, want -> {
                 if (want && !EcgHealthConnect.permitted(this)) { hc.sw.setChecked(false); requestPermissions(new String[]{ EcgHealthConnect.PERMISSION }, REQ_HC); return; }
-                EcgConsent.setHealthConnect(this, want);
+                Consent.ECG.setHealthConnect(this, want);
             });
         hcStatus = Ui.note(this, root, "");
         hcStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -58,27 +58,27 @@ public final class EcgActivity extends Screen {
             .setNegativeButton(android.R.string.cancel, null).show());
         withdraw = Ui.actionRow(this, data, 0, getString(R.string.ecg_withdraw), null, v -> new AlertDialog.Builder(this)
             .setMessage(R.string.ecg_withdraw_confirm)
-            .setPositiveButton(R.string.ecg_withdraw, (x, y) -> { EcgConsent.withdraw(this); on.sw.setChecked(false); hc.sw.setChecked(false); render(); })
+            .setPositiveButton(R.string.ecg_withdraw, (x, y) -> { Consent.ECG.withdraw(this); on.sw.setChecked(false); hc.sw.setChecked(false); render(); })
             .setNegativeButton(android.R.string.cancel, null).show());
     }
 
     @Override protected void onResume() {
         super.onResume();
         EcgBridge.listUi = () -> runOnUiThread(this::render);
-        on.sw.setChecked(EcgConsent.active(this));
-        hc.sw.setChecked(EcgConsent.healthConnect(this) && EcgHealthConnect.permitted(this));
+        on.sw.setChecked(Consent.ECG.active(this));
+        hc.sw.setChecked(Consent.ECG.healthConnect(this) && EcgHealthConnect.permitted(this));
         EcgHealthConnect.retryPending(this, false, () -> runOnUiThread(this::render));
         render();
     }
     @Override protected void onPause() { super.onPause(); EcgBridge.listUi = null; }
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
-        if (req == REQ_CONSENT && res == RESULT_OK) on.sw.setChecked(EcgConsent.active(this));
+        if (req == REQ_CONSENT && res == RESULT_OK) on.sw.setChecked(Consent.ECG.active(this));
     }
     @Override public void onRequestPermissionsResult(int req, String[] perms, int[] results) {
         if (req != REQ_HC) return;
         boolean ok = EcgHealthConnect.permitted(this);
-        EcgConsent.setHealthConnect(this, ok);
+        Consent.ECG.setHealthConnect(this, ok);
         hc.sw.setChecked(ok);
         if (ok) {                                                           // what is already here goes too
             List<Recording> all = EcgStore.all(this);
@@ -90,11 +90,11 @@ public final class EcgActivity extends Screen {
     }
 
     private void render() {
-        boolean accepted = EcgConsent.accepted(this);
+        boolean accepted = Consent.ECG.accepted(this);
         hc.setEnabled(EcgHealthConnect.available(this) && accepted);        // after consent only
         withdraw.setVisibility(accepted ? View.VISIBLE : View.GONE);
-        boolean lost = EcgConsent.healthConnect(this) && EcgHealthConnect.available(this) && !EcgHealthConnect.permitted(this);
-        int pending = EcgConsent.healthConnect(this) ? EcgConsent.hcPending(this).size() : 0;
+        boolean lost = Consent.ECG.healthConnect(this) && EcgHealthConnect.available(this) && !EcgHealthConnect.permitted(this);
+        int pending = Consent.ECG.healthConnect(this) ? EcgConsent.hcPending(this).size() : 0;
         hcStatus.setText(lost ? getString(R.string.ecg_hc_permission_lost) : pending > 0 ? getString(R.string.ecg_hc_pending, pending) : "");
         hcStatus.setVisibility(lost || pending > 0 ? View.VISIBLE : View.GONE);
         hcRetry.setVisibility(!lost && pending > 0 ? View.VISIBLE : View.GONE);
@@ -104,7 +104,7 @@ public final class EcgActivity extends Screen {
             List<Recording> all = EcgStore.all(this);
             runOnUiThread(() -> {
                 list.removeAllViews();
-                if (all.isEmpty()) { Ui.infoRow(this, list, getString(EcgConsent.active(this) ? R.string.ecg_none_yet : R.string.ecg_none), null); return; }
+                if (all.isEmpty()) { Ui.infoRow(this, list, getString(Consent.ECG.active(this) ? R.string.ecg_none_yet : R.string.ecg_none), null); return; }
                 for (Recording r : all) {
                     String when = EcgProtocol.isoTime(r.startTime, r.timeOffset).substring(0, 16).replace('T', ' ');
                     Ui.navRow(this, list, 0, when, getString(R.string.ecg_row_detail, EcgProtocol.classificationName(r.classification), r.avgHeartRate),

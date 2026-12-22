@@ -772,13 +772,7 @@ public final class HostManagerSession {
         if (!isUp()) return new ArrayList<>();
         JSONArray a = apps.hideRequest(className, hide); if (a == null) return new ArrayList<>();
         expectedHide = new String[] { className, String.valueOf(hide) };
-        guard("mgr_host_message_delivery_req");
-        try {
-            JSONObject inner = new JSONObject().put("msgId", "mgr_hide_apps_req").put("deviceId", watchMac).put("data", a);
-            // the watch doesn't answer; a hidden app drops out of its app order, so ask for that to check
-            return List.of(new Out(new JSONObject().put("msgId", "mgr_host_message_delivery_req").put("data", inner.toString()).toString(), false),
-                msg(false, "mgr_apps_order_req"));
-        } catch (Exception e) { throw new RuntimeException(e); }
+        return hideRequest(a);
     }
 
     /**
@@ -790,9 +784,14 @@ public final class HostManagerSession {
         if (!isUp()) return new ArrayList<>();
         JSONArray a = apps.hideRequest(changes); if (a == null) return new ArrayList<>();
         for (Map.Entry<String, Boolean> e : changes.entrySet()) apps.markHidden(e.getKey(), e.getValue());
+        return hideRequest(a);
+    }
+
+    private List<Out> hideRequest(JSONArray a) {
         guard("mgr_host_message_delivery_req");
         try {
             JSONObject inner = new JSONObject().put("msgId", "mgr_hide_apps_req").put("deviceId", watchMac).put("data", a);
+            // the watch doesn't answer; a hidden app drops out of its app order, so ask for that to check
             return List.of(new Out(new JSONObject().put("msgId", "mgr_host_message_delivery_req").put("data", inner.toString()).toString(), false),
                 msg(false, "mgr_apps_order_req"));
         } catch (Exception e) { throw new RuntimeException(e); }
@@ -1066,6 +1065,10 @@ public final class HostManagerSession {
     public synchronized List<Out> removeFace(String packageName) {
         if (!isUp() || !faces.removable(packageName)) return new ArrayList<>();
         pendingRemovals.add(packageName);
+        return uninstallRequest(packageName);
+    }
+    /** The one place that releases mgr_wapps_uninstall_req (FORBIDDEN): for removeFace and removeApp, after their checks. */
+    private List<Out> uninstallRequest(String packageName) {
         released.add("mgr_wapps_uninstall_req");                         // one-shot, consumed at the send point
         try {
             JSONObject o = new JSONObject().put("msgId", "mgr_wapps_uninstall_req").put("deviceid", watchMac)
@@ -1084,12 +1087,7 @@ public final class HostManagerSession {
     public synchronized List<Out> removeApp(String packageName) {
         if (!isUp() || !apps.removable(packageName) || faces.list().stream().anyMatch(f -> f.packageName.equals(packageName))) return new ArrayList<>();
         pendingAppRemovals.add(packageName);
-        released.add("mgr_wapps_uninstall_req");                         // one-shot, consumed at the send point
-        try {
-            JSONObject o = new JSONObject().put("msgId", "mgr_wapps_uninstall_req").put("deviceid", watchMac)
-                .put("packageName", packageName).put("companion_packageName", "null");
-            return List.of(new Out(o.toString(), false));
-        } catch (Exception e) { throw new RuntimeException(e); }
+        return uninstallRequest(packageName);
     }
     /** Runs (router thread) when the watch answers an openApp, with its result as sent (Samsung reads none). */
     public volatile Consumer<String> appLaunched;
@@ -1225,10 +1223,10 @@ public final class HostManagerSession {
     /** Phone DeviceStatus XML (StatusParser schema; values per HostDevice). */
     public String hostStatusXml() {
         StringBuilder b = new StringBuilder("<DeviceStatus><device>");
-        el(b, "deviceID", host.phoneBtMac()); el(b, "deviceName", host.phoneBtName()); el(b, "devicePlatform", "android");
-        el(b, "devicePlatformVersion", host.release()); el(b, "deviceType", "Host"); el(b, "modelNumber", host.model());
-        el(b, "swVersion", host.display()); el(b, "salesCode", ""); el(b, "countryCode", ""); el(b, "MCC", ""); el(b, "MNC", "");
-        el(b, "SDKVersion", String.valueOf(host.sdk())); el(b, "Resolution", host.resolution());
+        Xml.el(b, "deviceID", host.phoneBtMac()); Xml.el(b, "deviceName", host.phoneBtName()); Xml.el(b, "devicePlatform", "android");
+        Xml.el(b, "devicePlatformVersion", host.release()); Xml.el(b, "deviceType", "Host"); Xml.el(b, "modelNumber", host.model());
+        Xml.el(b, "swVersion", host.display()); Xml.el(b, "salesCode", ""); Xml.el(b, "countryCode", ""); Xml.el(b, "MCC", ""); Xml.el(b, "MNC", "");
+        Xml.el(b, "SDKVersion", String.valueOf(host.sdk())); Xml.el(b, "Resolution", host.resolution());
         // Always there, empty for a phone (StatusParser): without it the Watch3 rejects the whole status for any vendor
         // but "LO" ("Fail to get tag: connectivity", "Status Retrival Fail") and applies none of deviceFeature.
         b.append("<connectivity/>");
@@ -1241,11 +1239,8 @@ public final class HostManagerSession {
             // echoes the watch's own release.version when it is "solis" (StatusUtils), else "unknown"
             {"release.version", "solis".equalsIgnoreCase(features.get("release.version")) ? "solis" : "unknown"},
             {"support.esim.activation","false"}, {"support.samsungpay","false"}, {"support.push","false"} };
-        for (String[] kv : f) el(b, kv[0], kv[1]);
+        for (String[] kv : f) Xml.el(b, kv[0], kv[1]);
         return b.append("</deviceFeature><apps/></device></DeviceStatus>").toString();
-    }
-    private static void el(StringBuilder b, String k, String v) {
-        b.append('<').append(k).append('>').append(v == null ? "" : v.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")).append("</").append(k).append('>');
     }
     /** Fresh token each connect (Samsung: millis + watch MAC chars shifted by 10) so the watch sends its full status. */
     String statusToken() {
