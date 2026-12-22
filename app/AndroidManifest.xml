@@ -14,6 +14,8 @@
     <uses-permission android:name="android.permission.READ_PHONE_STATE"/>
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS"/>
     <uses-permission android:name="android.permission.CALL_PHONE"/>
+    <!-- The watch's button to take a call (CallAudioService). Comes with the companion "watch" role; there is nothing to ask. -->
+    <uses-permission android:name="android.permission.MANAGE_ONGOING_CALLS"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- The web proxy's LocalNetworkGuard lists the phone's networks; without this every connection is refused. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -152,6 +154,14 @@
                  android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService"/>
+            </intent-filter>
+        </service>
+
+        <service android:name=".app.CallAudioService"
+                 android:exported="true"
+                 android:permission="android.permission.BIND_INCALL_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.InCallService"/>
             </intent-filter>
         </service>
 
