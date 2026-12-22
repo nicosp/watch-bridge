@@ -192,6 +192,82 @@ public final class HostManagerSession {
                 "locale", host.locale(), "fbe_mode", "disable", "watchResourceTransferDone", false));
     }
 
+    /** Handles one message from the watch: reads o, adds what to send back to out. */
+    private interface Handler { void handle(HostManagerSession s, JSONObject o, List<Out> out); }
+    /** What to do with each message, by its exact msgId: many ids start alike and mean different things. */
+    private static final Map<String, Handler> HANDLERS = new HashMap<>();
+    private static void on(String msgId, Handler h) {
+        if (HANDLERS.put(msgId, h) != null) throw new IllegalStateException("two handlers for " + msgId);
+    }
+    /** Known messages with nothing to do and no answer (acks). */
+    private static void ack(String... msgIds) { for (String id : msgIds) on(id, (s, o, out) -> {}); }
+    static {
+        on("mgr_watch_info_res", HostManagerSession::onWatchInfoRes);
+        on("mgr_first_connection_res", HostManagerSession::onFirstConnectionRes);
+        on("mgr_wearable_status_res", HostManagerSession::onWearableStatusRes);
+        on("mgr_host_status_req", HostManagerSession::onHostStatusReq);
+        on("mgr_status_exchange_done", HostManagerSession::onStatusExchangeDone);
+        on("mgr_apps_info_res", HostManagerSession::onAppsInfoRes);
+        on("mgr_apps_icon_res", HostManagerSession::onAppsIconRes);
+        on("mgr_wearable_ready_for_restore_res", HostManagerSession::onWearableReadyForRestoreRes);
+        on("mgr_sync_init_setting_res", HostManagerSession::onSyncInitSettingRes);
+        on("mgr_setupwizard_eula_finished_res", HostManagerSession::onSetupwizardEulaFinishedRes);
+        ack("mgr_app_user_agreement_res");
+        // ---- watch requests during normal use
+        on("mgr_validate_hostpackage_req", HostManagerSession::onValidateHostpackageReq);
+        on("mgr_install_host_app_req", HostManagerSession::onInstallHostAppReq);
+        on("mgr_systemtime_req", HostManagerSession::onSystemtimeReq);
+        on("mgr_time_req", HostManagerSession::onTimeReq);
+        on("mgr_auto_sync_date_time", HostManagerSession::onAutoSyncDateTime);
+        on("mgr_host_battery_level_req", HostManagerSession::onHostBatteryLevelReq);
+        on("mgr_datanetwork_req", HostManagerSession::onDatanetworkReq);
+        on("mgr_datanetwork_monitor_req", HostManagerSession::onDatanetworkMonitorReq);
+        on("mgr_app_user_agreement_req", HostManagerSession::onAppUserAgreementReq);
+        on("mgr_noti_indicator_req", HostManagerSession::onNotiIndicatorReq);
+        // acks only the Gear S / Galaxy Watch / Watch Active plugins send (newer watches don't ask)
+        on("mgr_noti_onoff_req", HostManagerSession::onNotiOnoffReq);
+        on("mgr_ups_mode_res", HostManagerSession::onUpsModeRes);
+        on("mgr_ups_mode_ind", HostManagerSession::onUpsModeInd);
+        ack("mgr_noti_screen_onoff_res", "mgr_noti_detail_gesture_res", "mgr_show_noti_while_wearing_gear_res");
+        // ---- photos for the photo faces (WatchGallery), both ways
+        on("mgr_watch_gallery_add_req", HostManagerSession::onWatchGalleryAddReq);
+        on("mgr_watch_gallery_del_req", HostManagerSession::onWatchGalleryDelReq);
+        on("mgr_watch_gallery_add_res", HostManagerSession::onWatchGalleryRes);
+        on("mgr_watch_gallery_del_res", HostManagerSession::onWatchGalleryRes);
+        on("mgr_setting_mobile_network_state_req", HostManagerSession::onSettingMobileNetworkStateReq);
+        // list requests from the watch: Samsung answers success once it has stored the list
+        on("mgr_wapps_list_req", HostManagerSession::onWappsListReq);
+        on("mgr_update_checklist_ind", HostManagerSession::onUpdateChecklistInd);
+        on("mgr_wapps_uninstall_req", HostManagerSession::onWappsUninstallReq);
+        on("mgr_application_launch_res", HostManagerSession::onApplicationLaunchRes);
+        on("mgr_font_list_req", HostManagerSession::onFontListReq);
+        on("mgr_tts_list_req", HostManagerSession::onTtsListReq);
+        on("mgr_clocks_list_req", HostManagerSession::onClocksListReq);
+        on("mgr_clockslist_res", HostManagerSession::onClockslistRes);
+        on("mgr_clocks_order_res", HostManagerSession::onClocksOrderRes);
+        on("mgr_apps_order_res", HostManagerSession::onAppsOrderRes);
+        on("mgr_widgets_order_res", HostManagerSession::onWidgetsOrderRes);
+        on("mgr_watchface_modify_res", HostManagerSession::onWatchfaceModifyRes);
+        on("mgr_watchface_modify_req", HostManagerSession::onWatchfaceModifyReq);
+        on("mgr_watchface_icon_update_req", HostManagerSession::onWatchfaceIconUpdateReq);
+        on("mgr_clock_set_idle_res", HostManagerSession::onClockSetIdleRes);
+        on("mgr_clock_set_widget_req", HostManagerSession::onClockSetWidgetReq);
+        on("mgr_about_gear_battery_storage_ram_info_res", HostManagerSession::onAboutGearBatteryStorageRamInfoRes);
+        on("mgr_gear_wear_onoff_req", HostManagerSession::onGearWearOnoffReq);
+        on("mgr_text_template_update_req", HostManagerSession::onTextTemplateUpdateReq);
+        on("mgr_wapps_uninstall_res", HostManagerSession::onWappsUninstallRes);
+        on("mgr_update_appinfo_after_sync_locale_req", HostManagerSession::onUpdateAppinfoAfterSyncLocaleReq);
+        on("mgr_wapps_install_data_req", HostManagerSession::onWappsInstallDataReq);
+        on("mgr_wapps_install_res", HostManagerSession::onWappsInstallRes);
+        on("mgr_account_info_req", HostManagerSession::onAccountInfoReq);
+        on("mgr_FeatureChange_req", HostManagerSession::onFeatureChangeReq);
+        on("mgr_app_message_delivery_req", HostManagerSession::onAppMessageDeliveryReq);
+        on("mgr_wearable_dumpfile_res", HostManagerSession::onWearableDumpfileRes);
+        on("mgr_show_on_device_req", HostManagerSession::onShowOnDeviceReq);
+        ack("mgr-smartrelay-res");   // the watch's ack of mgr-smartrelay-req
+        ack("mgr_gps_changed_res", "mgr_wps_changed_res");   // acks of the location switches
+    }
+
     /** A message from the watch (already un-framed JSON). Returns what to send back. */
     public List<Out> onMessage(String json) {
         List<Out> out = new ArrayList<>();
@@ -200,339 +276,323 @@ public final class HostManagerSession {
         String late = requests.received(id, System.currentTimeMillis());
         if (late != null) { Consumer<String> n = requestNote; if (n != null) n.accept(late); }
         if (state == State.STOPPED_RESET || state == State.STOPPED_LOCKED || state == State.STOPPED_STANDALONE) return out;     // say nothing to a reset / locked / standalone watch
-        switch (id) {
-            case "mgr_watch_info_res":
-                watchModel = o.optString("model_name", null); watchSw = o.optString("software_version", null);
-                syncRequired = o.optInt("sync_required", -1);
-                tizenVersion = o.optString("android_version", null);
-                faces.setCurrent(o.optString("watchface", null));
-                reactivationLock = o.opt("isReactivationlocked");
-                if (o.optInt("standalone_mode", 0) == 1) {                // LTE watch in standalone mode: Samsung asks the user to switch it
-                    state = State.STOPPED_STANDALONE;                     // (no status request; HandleWatchInformation)
-                    stopReason = "the watch is in standalone mode. Switch it back to phone mode on the watch, then reconnect.";
-                    return out;
-                }
-                if (o.optBoolean("is_initialed_watch", false)) {
-                    if (!resetWatch(out)) return out;
-                    out.add(msg(false, "mgr_wearable_status_req", "type", "connect", "timestamp", statusToken()));
-                    break;
-                }
-                state = State.WAIT_STATUS_EXCHANGE;
-                out.add(msg(false, "mgr_wearable_status_req", "type", "connect", "timestamp", statusToken()));
-                break;
-            case "mgr_first_connection_res":                             // older watches' "I was reset" flag (OOBE.md §7); not in the Watch3's firmware (U-O8)
-                if (!o.optBoolean("data", false) || oobe) break;
-                if (state == State.WAIT_STATUS_EXCHANGE && setupMode) resetWatch(out);   // same checks as is_initialed_watch
-                else if (!setupMode) resetWatch(out);
-                else { state = State.STOPPED_RESET; stopReason = "the watch reported it was reset after the connection was set up: reconnect to set it up"; }
-                break;
-            case "mgr_wearable_status_res":
-                watchStatusXml = o.optString("data", null); parseFeatures(watchStatusXml); break;
-            case "mgr_host_status_req":
-                out.add(msg(true, "mgr_host_status_res", "data", hostStatusXml(), "type", o.optString("type", "connect"), "preinstalled", "true"));
-                break;
-            case "mgr_status_exchange_done": {
-                String r = o.optString("result", ""); if (!r.isEmpty() && !"connect".equals(r)) break;
-                if (oobe) { out.add(ready()); state = State.OOBE_EXCHANGE; break; }   // OOBE: ready_for_restore first, whatever sync_required
-                // Samsung's phone would prompt "reset your watch" here because it has no saved data: skipped on purpose.
-                if (syncRequired == 1 || syncRequired == 2) { state = State.WAIT_APPS; out.add(msg(false, "mgr_apps_info_req", "locale", host.locale())); }
-                else out.add(ready());
-                break;
-            }
-            case "mgr_apps_info_res":
-                if (faces.setList(o.optString("clocklist", null)) > 0) facesChanged();
-                if (keepFaceFiles(o)) facesChanged();
-                apps.setNames(o.optString("wapplist", null), o.optString("widgetlist", null)); appsChanged();
-                // The icons come in one large message that holds up the link for about a minute on a
-                // Watch3: after connecting, an app-list refresh skips it when every app's icon is known.
-                boolean skipIcons = appsRefresh && (readySent || initialSent) && !apps.missingIcons();
-                appsRefresh = false;
-                if (!skipIcons) out.add(msg(false, "mgr_apps_icon_req", "sync", "all"));
-                // sync_required 2 (after a watch update): Samsung runs "initial done" right away, without
-                // waiting for the icons (HandleAppsInfoList); 1 waits for mgr_apps_icon_res.
-                if (!oobe && syncRequired == 2 && !readySent && !initialSent) out.addAll(initialDone());
-                out.add(msg(false, "mgr_clocks_order_req")); break;
-            case "mgr_apps_icon_res": {
-                List<String> names = strings(o.optJSONArray("imagenamearray")), data = strings(o.optJSONArray("imagedataarray"));
-                if (faces.addIcons(names, data) > 0) facesChanged();
-                if (apps.addIcons(names, data) > 0) appsChanged();
-                if (oobe) { if (!initialSent) out.addAll(initialDone()); } else if (!readySent && !initialSent) out.addAll(initialDone()); break;
-            }
-            case "mgr_wearable_ready_for_restore_res":
-                if (oobe) {                                               // then apps/icons (sync 1/2) or straight to initial settings
-                    out.addAll(timeSync());
-                    if (syncRequired == 1 || syncRequired == 2) out.add(msg(false, "mgr_apps_info_req", "locale", host.locale()));
-                    else out.addAll(initialDone());
-                    break;
-                }
-                state = State.CONNECTED;
-                out.addAll(timeSync()); out.addAll(initialDone()); out.add(smartRelay());
-                for (String k : List.of(NOTI_SCREEN_ON, NOTI_DETAILS, NOTI_ONLY_WORN)) { Boolean v = host.notiPref(k); if (v != null) out.add(notiPrefMessage(k, v)); }
-                if (syncDnd) out.add(settingsRequest());                 // Do Not Disturb sync needs the watch's state
-                break;
-            case "mgr_sync_init_setting_res":
-                watchSettings = o;
-                if (o.has("noti_onoff")) notificationsOn = truthy(o.opt("noti_onoff"));
-                if (o.has("ups_status")) powerSaving = DeviceCare.lng(o.opt("ups_status")) > 0;   // Samsung: status > 0 is on
-                if (oobe) { if (state == State.OOBE_EXCHANGE) state = State.OOBE_WAIT_USER; break; }   // data exchange done: the user confirms
-                if (!readySent) out.add(ready()); break;
-            case "mgr_setupwizard_eula_finished_res":
-                if (oobe) { state = State.OOBE_DONE; oobe = false; } break;      // the watch left setup mode
-            case "mgr_app_user_agreement_res": break;                    // ack
-            // ---- watch requests during normal use
-            case "mgr_validate_hostpackage_req": {                       // a watch app asks if its phone app is installed
-                String pkg = o.optString("packagename"); int v = pkg.isEmpty() ? -1 : host.packageVersion(pkg);
-                out.add(msg(false, "mgr_validate_hostpackage_res", "installed", v >= 0, "versioncode", v, "packagename", pkg)); break;
-            }
-            case "mgr_install_host_app_req":                             // the watch's Store: "Show on phone"
-                host.openStore(storeLink(o.optString("deeplink_url", null)));
-                out.add(msg(false, "mgr_install_host_app_res", "result", "true")); break;   // as Samsung, whatever happened on the phone
-            case "mgr_systemtime_req": { long now = System.currentTimeMillis(); out.add(msg(false, "mgr_systemtime_res", "t1", o.optLong("t1"), "t2", now, "t3", System.currentTimeMillis())); break; }
-            case "mgr_time_req": {
-                long t2 = System.currentTimeMillis(); long[] ntp = host.ntp();
-                out.add(msg(false, "mgr_time_res", "t1", o.optLong("t1"), "t2", t2, "t3", System.currentTimeMillis(), "ntp_t2", ntp == null ? 0 : ntp[0], "ntp_t3", ntp == null ? 0 : ntp[1]));
-                break;
-            }
-            case "mgr_auto_sync_date_time": out.addAll(timeSync()); break;
-            case "mgr_host_battery_level_req": out.add(msg(false, "mgr_host_battery_level_res", "battery_level", host.batteryPercent())); break;
-            case "mgr_datanetwork_req": out.add(msg(false, "mgr_datanetwork_res", "data", host.dataNetwork())); break;
-            case "mgr_datanetwork_monitor_req": out.add(msg(false, "mgr_datanetwork_monitor_res", "result", "true", "reason", 0)); break;
-            case "mgr_app_user_agreement_req": out.add(msg(false, "mgr_app_user_agreement_res")); break;
-            case "mgr_noti_indicator_req": out.add(msg(false, "mgr_noti_indicator_res", "result", "success")); break;
-            // acks only the Gear S / Galaxy Watch / Watch Active plugins send (newer watches don't ask)
-            case "mgr_noti_onoff_req":                                   // switched on the watch (the Watch3 sends this too)
-                if (o.has("value")) { notificationsOn = truthy(o.opt("value")); statusChanged(); }
-                out.add(msg(false, "mgr_noti_onoff_res")); break;
-            case "mgr_ups_mode_res":                                     // {result, reason: changing | same status | mdm}
-                if (!"success".equalsIgnoreCase(o.optString("result"))) { powerSavingChanging = false; statusChanged(); }
-                break;
-            case "mgr_ups_mode_ind":                                     // the watch has switched
-                powerSaving = DeviceCare.lng(o.opt("status")) > 0; powerSavingChanging = false; statusChanged(); break;
-            case "mgr_noti_screen_onoff_res": case "mgr_noti_detail_gesture_res": case "mgr_show_noti_while_wearing_gear_res": break;   // acks
-            // ---- photos for the photo faces (WatchGallery), both ways
-            case "mgr_watch_gallery_add_req": {                          // a photo added on the watch: keep it, as Samsung (HomeScreenJSONReceiver)
-                String clock = o.optString("clockname"), name = baseName(o.optString("filename")); byte[] data = null;
-                try { data = Base64.getMimeDecoder().decode(o.optString("data", "")); } catch (IllegalArgumentException ignored) {}
-                GalleryListener g = gallery; int reason;
-                if (data == null || data.length == 0) reason = 1;          // Samsung: 1 no data, 2 not saved
-                else if (!WatchGallery.knownClock(clock) || !WatchGallery.safeName(name) || g == null || !g.addedOnWatch(clock, name, data)) reason = 2;
-                else reason = 0;
-                out.add(msg(false, "mgr_watch_gallery_add_res", "result", reason == 0 ? "success" : "failure", "reason", reason));
-                break;
-            }
-            case "mgr_watch_gallery_del_req": {
-                String clock = o.optString("clockname"); List<String> names = new ArrayList<>();
-                JSONArray a = o.optJSONArray("filename");
-                if (a != null) for (int i = 0; i < a.length(); i++) {   // a name with "../" is skipped, as the watch does (it makes it "NULL")
-                    String raw = a.optString(i), n = baseName(raw); if (!raw.contains("..") && WatchGallery.safeName(n)) names.add(n);
-                }
-                else { String n = baseName(o.optString("filename")); if (WatchGallery.safeName(n)) names.add(n); }
-                GalleryListener g = gallery;
-                if (g != null && WatchGallery.knownClock(clock) && !names.isEmpty()) g.deletedOnWatch(clock, names);
-                out.add(msg(false, "mgr_watch_gallery_del_res", "result", "success", "reason", 0));
-                break;
-            }
-            case "mgr_watch_gallery_add_res": case "mgr_watch_gallery_del_res": {
-                GalleryListener g = gallery;
-                if (g != null) g.answered(id.contains("_add_"), "success".equalsIgnoreCase(o.optString("result")));
-                break;
-            }
-            case "mgr_setting_mobile_network_state_req": out.add(msg(true, "mgr_setting_mobile_network_state_res")); break;
-            // list requests from the watch: Samsung answers success once it has stored the list
-            case "mgr_wapps_list_req":                                    // the watch's apps changed: "clocklist" holds the wapplist (HandleWappList)
-                apps.setNames(o.optString("clocklist", null), null);
-                apps.addIcons(strings(o.optJSONArray("imagenamearray")), strings(o.optJSONArray("imagedataarray")));
-                appsChanged();
-                out.add(msg(false, "mgr_wapps_list_res", "result", "success", "reason", 0)); break;
-            case "mgr_update_checklist_ind": {                            // stored only, no answer (ConnectionExchangeJSONReceiver)
-                String w = o.optString("wapplist", "");
-                if (!w.isEmpty()) { apps.setNames(w, null); appsChanged(); }
-                break;
-            }
-            case "mgr_wapps_uninstall_req": {                             // the user uninstalled an app on the watch (PMJSONReceiver): no answer
-                String pkg = o.optString("result", o.optString("packageName", ""));
-                if (apps.remove(pkg)) { appsChanged(); out.add(msg(false, "mgr_apps_order_req")); }
-                break;
-            }
-            case "mgr_application_launch_res": {                          // Samsung reads it only as "done" (PMJSONReceiver)
-                Consumer<String> l = appLaunched;
-                if (l != null) l.accept(o.optString("result", ""));
-                break;
-            }
-            case "mgr_font_list_req": out.add(msg(false, "mgr_font_list_res", "result", "success", "reason", 0)); break;
-            case "mgr_tts_list_req": out.add(msg(false, "mgr_tts_list_res", "result", "success", "reason", 0)); break;
-            case "mgr_clocks_list_req":                                  // the watch's faces changed: it sends the new list (and icons)
-                faces.setList(o.optString("clocklist", null));
-                faces.addIcons(strings(o.optJSONArray("imagenamearray")), strings(o.optJSONArray("imagedataarray")));
-                keepFaceFiles(o);
-                out.add(msg(false, "mgr_clocks_list_res", "result", "success", "reason", 0));
-                facesChanged(); break;
-            case "mgr_clockslist_res":
-                if (faces.setList(o.optString("clocklist", null)) > 0) facesChanged();
-                if (savedImages != null) {                                // refreshFaces(saved): icons only for a new face
-                    if (!savedImages.containsAll(faces.imageFiles())) out.add(msg(false, "mgr_apps_icon_req", "sync", "all"));
-                    savedImages = null;
-                }
-                break;
-            case "mgr_clocks_order_res": {
-                if (faces.setOrder(o.optString("data", null)) > 0) facesChanged();
-                List<String> want = expectedOrder; expectedOrder = null;
-                if (want != null) {                                      // the check after our setFaceOrder
-                    List<String> now = new ArrayList<>(); for (WatchFaces.Face f : faces.list()) now.add(f.packageName);
-                    Consumer<Boolean> l = orderAnswered;
-                    if (l != null) l.accept(now.equals(want));
-                }
-                break;
-            }
-            case "mgr_apps_order_res": {
-                apps.setAppOrder(o.optString("data", null));
-                String[] hid = expectedHide;                             // after setAppHidden: a hidden app leaves the order
-                if (hid != null) {                                       // (a shown one can come back only in a later order:
-                    boolean hide = Boolean.parseBoolean(hid[1]);         //  wait for the match, never report a failure here)
-                    if (hide != apps.inOrder(hid[0])) {
-                        expectedHide = null; apps.markHidden(hid[0], hide);
-                        BiConsumer<String, Boolean> hl = hideAnswered;
-                        if (hl != null) hl.accept(hid[0], true);
-                    }
-                }
-                appsChanged();
-                List<String> want = expectedApps; expectedApps = null;
-                BiConsumer<Boolean, Boolean> l = appsOrderAnswered;
-                if (want != null && l != null) l.accept(false, apps.appsInOrder(want));
-                break;
-            }
-            case "mgr_widgets_order_res": {
-                apps.setTileOrder(o.optString("data", null)); appsChanged();
-                // A list with a new tile still on uid "temp" is our own file read back before the watch's
-                // home screen took it (it sends the list again once it has): wait for that one.
-                if (expectedTiles != null && apps.tilesSettling()) break;
-                List<String> want = expectedTiles; expectedTiles = null;
-                BiConsumer<Boolean, Boolean> l = appsOrderAnswered;
-                if (want != null && l != null) l.accept(true, apps.tilesAre(want));
-                break;
-            }
-            case "mgr_watchface_modify_res": {                           // sent for any modify with a package: not a success flag
-                String pkg = o.optString("result", "");
-                Consumer<String> l = faceModified; if (l != null && !pkg.isEmpty()) l.accept(pkg);
-                break;
-            }
-            case "mgr_watchface_modify_req": {                           // the face was changed on the watch: keep its choices
-                String pkg = o.optString("PackageName", ""), data = o.optString("data", "");
-                if (!pkg.isEmpty() && !data.isEmpty()) { synchronized (this) { faceResults.put(pkg, data); } }
-                faceIcon(pkg, o.optString("imagedata", ""));
-                facesChanged();
-                // as Samsung (ClockDataJsonMessenger.handleWatchFaceModifyReq): result = the package, reason "1", secure
-                out.add(msg(true, "mgr_watchface_modify_res", "result", pkg, "reason", "1"));
-                break;
-            }
-            case "mgr_watchface_icon_update_req":                        // a new thumbnail for a face (no answer: as Samsung)
-                if (faceIcon(o.optString("PackageName", ""), o.optString("imagedata", ""))) facesChanged();
-                break;
-            case "mgr_clock_set_idle_res": faces.setCurrent(o.optString("pkgName", null)); facesChanged(); break;
-            case "mgr_clock_set_widget_req":                             // the user picked a face on the watch (no reply: as Samsung)
-                faces.setCurrent(o.optString("pkgName", null)); facesChanged(); break;
-            case "mgr_about_gear_battery_storage_ram_info_res": deviceInfo = new DeviceInfo(o); statusChanged(); break;
-            case "mgr_gear_wear_onoff_req": {                            // no reply: Samsung only stores it
-                int v = o.optInt("value", -99); if (v == -99) break;
-                wearValue = v == -1 ? 0 : v; statusChanged(); break;
-            }
-            case "mgr_text_template_update_req": {                       // the watch's lists, on connect and after an edit on the watch
-                JSONArray q = o.optJSONArray("quick_response"), d = o.optJSONArray("call_decline");
-                if (q == null || d == null) break;                       // Samsung keeps its lists unless both come
-                quickReplies = Collections.unmodifiableList(strings(q)); callDeclines = Collections.unmodifiableList(strings(d));
-                statusChanged(); break;
-            }
-            case "mgr_wapps_uninstall_res": {                            // ours only (PMJSONReceiver.HandleWappsUninstallResultResponse)
-                String pkg = o.optString("result", "");                  // the package, or "failure"
-                int reason = o.optInt("reason", 0), err = o.optInt("errorcode", 0);
-                boolean ok = reason == 1 || reason == 3 || err == 3;     // Samsung: anything else is a failure
-                if ("failure".equals(pkg) && pendingAppRemovals.size() == 1) pkg = pendingAppRemovals.iterator().next();
-                if (pendingAppRemovals.remove(pkg)) {                    // an app (removeApp)
-                    if (ok) { apps.remove(pkg); appsChanged(); out.add(msg(false, "mgr_apps_order_req")); }
-                    BiConsumer<String, Boolean> l = appRemoved;
-                    if (l != null) l.accept(pkg, ok);
-                    break;
-                }
-                if ("failure".equals(pkg) && pendingRemovals.size() == 1) pkg = pendingRemovals.iterator().next();
-                if (!pendingRemovals.remove(pkg)) break;
-                if (ok) { faces.remove(pkg); facesChanged(); out.add(msg(false, "mgr_clockslist_req")); }
-                BiConsumer<String, Boolean> l = faceRemoved;
-                if (l != null) l.accept(pkg, ok);
-                break;
-            }
-            case "mgr_update_appinfo_after_sync_locale_req": out.add(msg(false, "mgr_update_appinfo_after_sync_locale_res", "locale", host.locale())); break;
-            case "mgr_wapps_install_data_req": {                         // the watch wants the file of our request
-                String r = o.optString("result", "");                     // (Samsung reads the request id from "result")
-                Installs l = installs;
-                if (pendingInstalls.contains(r) && l != null) l.sendFile(r);
-                break;
-            }
-            case "mgr_wapps_install_res": {                              // ours only: updates the watch starts itself have no/other ids
-                String r = o.optString("reqId", "");
-                if (r.isEmpty() || !pendingInstalls.remove(r)) {           // the watch installed or updated something itself
-                    if (apps.namesKnown()) out.addAll(List.of(msg(false, "mgr_apps_info_req", "locale", host.locale()), msg(false, "mgr_apps_order_req")));
-                    break;
-                }
-                int rc = o.optInt("returncode", 0);
-                Installs l = installs;
-                if (l != null) l.finished(r, rc == 1, rc, o.optString("errorcode", ""), o.optString("packagename", null), o.optBoolean("isclock", false));
-                out.add(msg(false, "mgr_apps_order_req"));                // as Samsung: refresh the app list after an install
-                break;
-            }
-            case "mgr_account_info_req": out.add(msg(false, "mgr_account_info_res", "result", "failure", "errorcode", 1)); break;
-            case "mgr_FeatureChange_req": features.put(o.optString("feature"), String.valueOf(o.optBoolean("value"))); break;
-            case "mgr_app_message_delivery_req": {                       // tunnel; EULA state and "Edit on phone" are answered
-                String data = o.optString("data", "");
-                if (data.contains("samsung_connect_eula_state_req")) {
-                    guard("samsung_connect_eula_state_res");
-                    out.add(new Out(tunnel(o.optString("from", null), "{\"msgId\":\"samsung_connect_eula_state_res\",\"result\":0}"), false));
-                }
-                if (accountLoginRequest(data)) {
-                    // The watch's Samsung account app asks the phone to sign it in (Bixby's setup,
-                    // for one). Samsung's phone app answers at once without a result, and the watch
-                    // goes on and waits about 25 s for a sign-in that can't come here. Any result
-                    // but "1" makes it report "not available" to the app that asked at once
-                    // (SessionRequestAuthcode's callback). Nothing about any account is sent.
-                    guard("samsung_account_login");
-                    out.add(new Out(tunnel(o.optString("from", null),
-                        "{\"msgId\":\"samsung_account_login\",\"result\":\"0\",\"reason\":\"no Samsung account on this phone\"}"), false));
-                }
-                hideAppsReport(o);
-                settingsReport(o);
-                facePreviewReport(o);
-                String inner = launchWatchfaceRequest(o);
-                if (inner != null) {                                     // Samsung: open the watch faces tab, then answer success
-                    guard(inner.replace("_req", "_res"));                // (ClockDataJsonMessenger.launchWatchFaceTab)
-                    out.add(msg(false, "mgr_host_message_delivery_req", "data",
-                        "{\"msgId\":\"" + inner.replace("_req", "_res") + "\",\"result\":\"success\"}"));
-                }
-                break;
-            }
-            case "mgr_wearable_dumpfile_res": {                          // the watch's log zip: made, file to follow (or failure)
-                String result = o.optString("result", ""), file = o.optString("filename", "");
-                BiConsumer<String, String> l = watchLogsAnswered;
-                if (l != null) l.accept(file.isEmpty() || !"success".equals(result) ? null : file, result);
-                break;
-            }
-            case "mgr_show_on_device_req": {                             // a watch screen's "open on phone" (SettingsJSONReceiver.handleHostShowOnReq)
-                String page = o.optString("data", "");
-                long now = System.currentTimeMillis();
-                boolean again = page.equals(lastShowPage) && now - lastShowMs < 500;   // as Samsung: a double tap opens once
-                lastShowPage = page; lastShowMs = now;
-                boolean ok = again || (!page.isEmpty() && host.showOnPhone(page));
-                // The watch tells the screen that asked whether it worked (handle_mgr_show_on_device_res: "success" or not).
-                out.add(msg(false, "mgr_show_on_device_res", "data", page, "result", ok ? "success" : "failure", "reason", ok ? 0 : 1));
-                break;
-            }
-            case "mgr-smartrelay-res": break;                            // the watch's ack of mgr-smartrelay-req
-            case "mgr_gps_changed_res": case "mgr_wps_changed_res": break;   // acks of the location switches
-            default: {
-                String c = care.accept(o);                               // location, storage, memory (DeviceCare)
-                if (c != null) { BiConsumer<String, JSONObject> l = careAnswered; if (l != null) l.accept(c, o); }
-                break;                                                   // unknown: ignored, as the plugin
+        Handler h = HANDLERS.get(id);
+        if (h != null) h.handle(this, o, out); else onOther(o, out);
+        return out;
+    }
+
+    private void onWatchInfoRes(JSONObject o, List<Out> out) {
+        watchModel = o.optString("model_name", null); watchSw = o.optString("software_version", null);
+        syncRequired = o.optInt("sync_required", -1);
+        tizenVersion = o.optString("android_version", null);
+        faces.setCurrent(o.optString("watchface", null));
+        reactivationLock = o.opt("isReactivationlocked");
+        if (o.optInt("standalone_mode", 0) == 1) {                // LTE watch in standalone mode: Samsung asks the user to switch it
+            state = State.STOPPED_STANDALONE;                     // (no status request; HandleWatchInformation)
+            stopReason = "the watch is in standalone mode. Switch it back to phone mode on the watch, then reconnect.";
+            return;
+        }
+        if (o.optBoolean("is_initialed_watch", false)) {
+            if (!resetWatch(out)) return;
+            out.add(msg(false, "mgr_wearable_status_req", "type", "connect", "timestamp", statusToken()));
+            return;
+        }
+        state = State.WAIT_STATUS_EXCHANGE;
+        out.add(msg(false, "mgr_wearable_status_req", "type", "connect", "timestamp", statusToken()));
+    }
+    private void onFirstConnectionRes(JSONObject o, List<Out> out) { // older watches' "I was reset" flag (OOBE.md §7); not in the Watch3's firmware (U-O8)
+        if (!o.optBoolean("data", false) || oobe) return;
+        if (state == State.WAIT_STATUS_EXCHANGE && setupMode) resetWatch(out);   // same checks as is_initialed_watch
+        else if (!setupMode) resetWatch(out);
+        else { state = State.STOPPED_RESET; stopReason = "the watch reported it was reset after the connection was set up: reconnect to set it up"; }
+    }
+    private void onWearableStatusRes(JSONObject o, List<Out> out) {
+        watchStatusXml = o.optString("data", null); parseFeatures(watchStatusXml);
+    }
+    private void onHostStatusReq(JSONObject o, List<Out> out) {
+        out.add(msg(true, "mgr_host_status_res", "data", hostStatusXml(), "type", o.optString("type", "connect"), "preinstalled", "true"));
+    }
+    private void onStatusExchangeDone(JSONObject o, List<Out> out) {
+        String r = o.optString("result", ""); if (!r.isEmpty() && !"connect".equals(r)) return;
+        if (oobe) { out.add(ready()); state = State.OOBE_EXCHANGE; return; }   // OOBE: ready_for_restore first, whatever sync_required
+        // Samsung's phone would prompt "reset your watch" here because it has no saved data: skipped on purpose.
+        if (syncRequired == 1 || syncRequired == 2) { state = State.WAIT_APPS; out.add(msg(false, "mgr_apps_info_req", "locale", host.locale())); }
+        else out.add(ready());
+    }
+    private void onAppsInfoRes(JSONObject o, List<Out> out) {
+        if (faces.setList(o.optString("clocklist", null)) > 0) facesChanged();
+        if (keepFaceFiles(o)) facesChanged();
+        apps.setNames(o.optString("wapplist", null), o.optString("widgetlist", null)); appsChanged();
+        // The icons come in one large message that holds up the link for about a minute on a
+        // Watch3: after connecting, an app-list refresh skips it when every app's icon is known.
+        boolean skipIcons = appsRefresh && (readySent || initialSent) && !apps.missingIcons();
+        appsRefresh = false;
+        if (!skipIcons) out.add(msg(false, "mgr_apps_icon_req", "sync", "all"));
+        // sync_required 2 (after a watch update): Samsung runs "initial done" right away, without
+        // waiting for the icons (HandleAppsInfoList); 1 waits for mgr_apps_icon_res.
+        if (!oobe && syncRequired == 2 && !readySent && !initialSent) out.addAll(initialDone());
+        out.add(msg(false, "mgr_clocks_order_req"));
+    }
+    private void onAppsIconRes(JSONObject o, List<Out> out) {
+        List<String> names = strings(o.optJSONArray("imagenamearray")), data = strings(o.optJSONArray("imagedataarray"));
+        if (faces.addIcons(names, data) > 0) facesChanged();
+        if (apps.addIcons(names, data) > 0) appsChanged();
+        if (oobe) { if (!initialSent) out.addAll(initialDone()); } else if (!readySent && !initialSent) out.addAll(initialDone());
+    }
+    private void onWearableReadyForRestoreRes(JSONObject o, List<Out> out) {
+        if (oobe) {                                               // then apps/icons (sync 1/2) or straight to initial settings
+            out.addAll(timeSync());
+            if (syncRequired == 1 || syncRequired == 2) out.add(msg(false, "mgr_apps_info_req", "locale", host.locale()));
+            else out.addAll(initialDone());
+            return;
+        }
+        state = State.CONNECTED;
+        out.addAll(timeSync()); out.addAll(initialDone()); out.add(smartRelay());
+        for (String k : List.of(NOTI_SCREEN_ON, NOTI_DETAILS, NOTI_ONLY_WORN)) { Boolean v = host.notiPref(k); if (v != null) out.add(notiPrefMessage(k, v)); }
+        if (syncDnd) out.add(settingsRequest());                 // Do Not Disturb sync needs the watch's state
+    }
+    private void onSyncInitSettingRes(JSONObject o, List<Out> out) {
+        watchSettings = o;
+        if (o.has("noti_onoff")) notificationsOn = truthy(o.opt("noti_onoff"));
+        if (o.has("ups_status")) powerSaving = DeviceCare.lng(o.opt("ups_status")) > 0;   // Samsung: status > 0 is on
+        if (oobe) { if (state == State.OOBE_EXCHANGE) state = State.OOBE_WAIT_USER; return; }   // data exchange done: the user confirms
+        if (!readySent) out.add(ready());
+    }
+    private void onSetupwizardEulaFinishedRes(JSONObject o, List<Out> out) {
+        if (oobe) { state = State.OOBE_DONE; oobe = false; }      // the watch left setup mode
+    }
+    private void onValidateHostpackageReq(JSONObject o, List<Out> out) { // a watch app asks if its phone app is installed
+        String pkg = o.optString("packagename"); int v = pkg.isEmpty() ? -1 : host.packageVersion(pkg);
+        out.add(msg(false, "mgr_validate_hostpackage_res", "installed", v >= 0, "versioncode", v, "packagename", pkg));
+    }
+    private void onInstallHostAppReq(JSONObject o, List<Out> out) { // the watch's Store: "Show on phone"
+        host.openStore(storeLink(o.optString("deeplink_url", null)));
+        out.add(msg(false, "mgr_install_host_app_res", "result", "true"));   // as Samsung, whatever happened on the phone
+    }
+    private void onSystemtimeReq(JSONObject o, List<Out> out) { long now = System.currentTimeMillis(); out.add(msg(false, "mgr_systemtime_res", "t1", o.optLong("t1"), "t2", now, "t3", System.currentTimeMillis())); }
+    private void onTimeReq(JSONObject o, List<Out> out) {
+        long t2 = System.currentTimeMillis(); long[] ntp = host.ntp();
+        out.add(msg(false, "mgr_time_res", "t1", o.optLong("t1"), "t2", t2, "t3", System.currentTimeMillis(), "ntp_t2", ntp == null ? 0 : ntp[0], "ntp_t3", ntp == null ? 0 : ntp[1]));
+    }
+    private void onAutoSyncDateTime(JSONObject o, List<Out> out) { out.addAll(timeSync()); }
+    private void onHostBatteryLevelReq(JSONObject o, List<Out> out) { out.add(msg(false, "mgr_host_battery_level_res", "battery_level", host.batteryPercent())); }
+    private void onDatanetworkReq(JSONObject o, List<Out> out) { out.add(msg(false, "mgr_datanetwork_res", "data", host.dataNetwork())); }
+    private void onDatanetworkMonitorReq(JSONObject o, List<Out> out) { out.add(msg(false, "mgr_datanetwork_monitor_res", "result", "true", "reason", 0)); }
+    private void onAppUserAgreementReq(JSONObject o, List<Out> out) { out.add(msg(false, "mgr_app_user_agreement_res")); }
+    private void onNotiIndicatorReq(JSONObject o, List<Out> out) { out.add(msg(false, "mgr_noti_indicator_res", "result", "success")); }
+    private void onNotiOnoffReq(JSONObject o, List<Out> out) {   // switched on the watch (the Watch3 sends this too)
+        if (o.has("value")) { notificationsOn = truthy(o.opt("value")); statusChanged(); }
+        out.add(msg(false, "mgr_noti_onoff_res"));
+    }
+    private void onUpsModeRes(JSONObject o, List<Out> out) {     // {result, reason: changing | same status | mdm}
+        if (!"success".equalsIgnoreCase(o.optString("result"))) { powerSavingChanging = false; statusChanged(); }
+    }
+    private void onUpsModeInd(JSONObject o, List<Out> out) {     // the watch has switched
+        powerSaving = DeviceCare.lng(o.opt("status")) > 0; powerSavingChanging = false; statusChanged();
+    }
+    private void onWatchGalleryAddReq(JSONObject o, List<Out> out) { // a photo added on the watch: keep it, as Samsung (HomeScreenJSONReceiver)
+        String clock = o.optString("clockname"), name = baseName(o.optString("filename")); byte[] data = null;
+        try { data = Base64.getMimeDecoder().decode(o.optString("data", "")); } catch (IllegalArgumentException ignored) {}
+        GalleryListener g = gallery; int reason;
+        if (data == null || data.length == 0) reason = 1;          // Samsung: 1 no data, 2 not saved
+        else if (!WatchGallery.knownClock(clock) || !WatchGallery.safeName(name) || g == null || !g.addedOnWatch(clock, name, data)) reason = 2;
+        else reason = 0;
+        out.add(msg(false, "mgr_watch_gallery_add_res", "result", reason == 0 ? "success" : "failure", "reason", reason));
+    }
+    private void onWatchGalleryDelReq(JSONObject o, List<Out> out) {
+        String clock = o.optString("clockname"); List<String> names = new ArrayList<>();
+        JSONArray a = o.optJSONArray("filename");
+        if (a != null) for (int i = 0; i < a.length(); i++) {   // a name with "../" is skipped, as the watch does (it makes it "NULL")
+            String raw = a.optString(i), n = baseName(raw); if (!raw.contains("..") && WatchGallery.safeName(n)) names.add(n);
+        }
+        else { String n = baseName(o.optString("filename")); if (WatchGallery.safeName(n)) names.add(n); }
+        GalleryListener g = gallery;
+        if (g != null && WatchGallery.knownClock(clock) && !names.isEmpty()) g.deletedOnWatch(clock, names);
+        out.add(msg(false, "mgr_watch_gallery_del_res", "result", "success", "reason", 0));
+    }
+    private void onWatchGalleryRes(JSONObject o, List<Out> out) {
+        GalleryListener g = gallery;
+        if (g != null) g.answered(o.optString("msgId").contains("_add_"), "success".equalsIgnoreCase(o.optString("result")));
+    }
+    private void onSettingMobileNetworkStateReq(JSONObject o, List<Out> out) { out.add(msg(true, "mgr_setting_mobile_network_state_res")); }
+    private void onWappsListReq(JSONObject o, List<Out> out) {   // the watch's apps changed: "clocklist" holds the wapplist (HandleWappList)
+        apps.setNames(o.optString("clocklist", null), null);
+        apps.addIcons(strings(o.optJSONArray("imagenamearray")), strings(o.optJSONArray("imagedataarray")));
+        appsChanged();
+        out.add(msg(false, "mgr_wapps_list_res", "result", "success", "reason", 0));
+    }
+    private void onUpdateChecklistInd(JSONObject o, List<Out> out) { // stored only, no answer (ConnectionExchangeJSONReceiver)
+        String w = o.optString("wapplist", "");
+        if (!w.isEmpty()) { apps.setNames(w, null); appsChanged(); }
+    }
+    private void onWappsUninstallReq(JSONObject o, List<Out> out) { // the user uninstalled an app on the watch (PMJSONReceiver): no answer
+        String pkg = o.optString("result", o.optString("packageName", ""));
+        if (apps.remove(pkg)) { appsChanged(); out.add(msg(false, "mgr_apps_order_req")); }
+    }
+    private void onApplicationLaunchRes(JSONObject o, List<Out> out) { // Samsung reads it only as "done" (PMJSONReceiver)
+        Consumer<String> l = appLaunched;
+        if (l != null) l.accept(o.optString("result", ""));
+    }
+    private void onFontListReq(JSONObject o, List<Out> out) { out.add(msg(false, "mgr_font_list_res", "result", "success", "reason", 0)); }
+    private void onTtsListReq(JSONObject o, List<Out> out) { out.add(msg(false, "mgr_tts_list_res", "result", "success", "reason", 0)); }
+    private void onClocksListReq(JSONObject o, List<Out> out) {  // the watch's faces changed: it sends the new list (and icons)
+        faces.setList(o.optString("clocklist", null));
+        faces.addIcons(strings(o.optJSONArray("imagenamearray")), strings(o.optJSONArray("imagedataarray")));
+        keepFaceFiles(o);
+        out.add(msg(false, "mgr_clocks_list_res", "result", "success", "reason", 0));
+        facesChanged();
+    }
+    private void onClockslistRes(JSONObject o, List<Out> out) {
+        if (faces.setList(o.optString("clocklist", null)) > 0) facesChanged();
+        if (savedImages != null) {                                // refreshFaces(saved): icons only for a new face
+            if (!savedImages.containsAll(faces.imageFiles())) out.add(msg(false, "mgr_apps_icon_req", "sync", "all"));
+            savedImages = null;
+        }
+    }
+    private void onClocksOrderRes(JSONObject o, List<Out> out) {
+        if (faces.setOrder(o.optString("data", null)) > 0) facesChanged();
+        List<String> want = expectedOrder; expectedOrder = null;
+        if (want != null) {                                      // the check after our setFaceOrder
+            List<String> now = new ArrayList<>(); for (WatchFaces.Face f : faces.list()) now.add(f.packageName);
+            Consumer<Boolean> l = orderAnswered;
+            if (l != null) l.accept(now.equals(want));
+        }
+    }
+    private void onAppsOrderRes(JSONObject o, List<Out> out) {
+        apps.setAppOrder(o.optString("data", null));
+        String[] hid = expectedHide;                             // after setAppHidden: a hidden app leaves the order
+        if (hid != null) {                                       // (a shown one can come back only in a later order:
+            boolean hide = Boolean.parseBoolean(hid[1]);         //  wait for the match, never report a failure here)
+            if (hide != apps.inOrder(hid[0])) {
+                expectedHide = null; apps.markHidden(hid[0], hide);
+                BiConsumer<String, Boolean> hl = hideAnswered;
+                if (hl != null) hl.accept(hid[0], true);
             }
         }
-        return out;
+        appsChanged();
+        List<String> want = expectedApps; expectedApps = null;
+        BiConsumer<Boolean, Boolean> l = appsOrderAnswered;
+        if (want != null && l != null) l.accept(false, apps.appsInOrder(want));
+    }
+    private void onWidgetsOrderRes(JSONObject o, List<Out> out) {
+        apps.setTileOrder(o.optString("data", null)); appsChanged();
+        // A list with a new tile still on uid "temp" is our own file read back before the watch's
+        // home screen took it (it sends the list again once it has): wait for that one.
+        if (expectedTiles != null && apps.tilesSettling()) return;
+        List<String> want = expectedTiles; expectedTiles = null;
+        BiConsumer<Boolean, Boolean> l = appsOrderAnswered;
+        if (want != null && l != null) l.accept(true, apps.tilesAre(want));
+    }
+    private void onWatchfaceModifyRes(JSONObject o, List<Out> out) { // sent for any modify with a package: not a success flag
+        String pkg = o.optString("result", "");
+        Consumer<String> l = faceModified; if (l != null && !pkg.isEmpty()) l.accept(pkg);
+    }
+    private void onWatchfaceModifyReq(JSONObject o, List<Out> out) { // the face was changed on the watch: keep its choices
+        String pkg = o.optString("PackageName", ""), data = o.optString("data", "");
+        if (!pkg.isEmpty() && !data.isEmpty()) { synchronized (this) { faceResults.put(pkg, data); } }
+        faceIcon(pkg, o.optString("imagedata", ""));
+        facesChanged();
+        // as Samsung (ClockDataJsonMessenger.handleWatchFaceModifyReq): result = the package, reason "1", secure
+        out.add(msg(true, "mgr_watchface_modify_res", "result", pkg, "reason", "1"));
+    }
+    private void onWatchfaceIconUpdateReq(JSONObject o, List<Out> out) { // a new thumbnail for a face (no answer: as Samsung)
+        if (faceIcon(o.optString("PackageName", ""), o.optString("imagedata", ""))) facesChanged();
+    }
+    private void onClockSetIdleRes(JSONObject o, List<Out> out) { faces.setCurrent(o.optString("pkgName", null)); facesChanged(); }
+    private void onClockSetWidgetReq(JSONObject o, List<Out> out) { // the user picked a face on the watch (no reply: as Samsung)
+        faces.setCurrent(o.optString("pkgName", null)); facesChanged();
+    }
+    private void onAboutGearBatteryStorageRamInfoRes(JSONObject o, List<Out> out) { deviceInfo = new DeviceInfo(o); statusChanged(); }
+    private void onGearWearOnoffReq(JSONObject o, List<Out> out) { // no reply: Samsung only stores it
+        int v = o.optInt("value", -99); if (v == -99) return;
+        wearValue = v == -1 ? 0 : v; statusChanged();
+    }
+    private void onTextTemplateUpdateReq(JSONObject o, List<Out> out) { // the watch's lists, on connect and after an edit on the watch
+        JSONArray q = o.optJSONArray("quick_response"), d = o.optJSONArray("call_decline");
+        if (q == null || d == null) return;                       // Samsung keeps its lists unless both come
+        quickReplies = Collections.unmodifiableList(strings(q)); callDeclines = Collections.unmodifiableList(strings(d));
+        statusChanged();
+    }
+    private void onWappsUninstallRes(JSONObject o, List<Out> out) { // ours only (PMJSONReceiver.HandleWappsUninstallResultResponse)
+        String pkg = o.optString("result", "");                  // the package, or "failure"
+        int reason = o.optInt("reason", 0), err = o.optInt("errorcode", 0);
+        boolean ok = reason == 1 || reason == 3 || err == 3;     // Samsung: anything else is a failure
+        if ("failure".equals(pkg) && pendingAppRemovals.size() == 1) pkg = pendingAppRemovals.iterator().next();
+        if (pendingAppRemovals.remove(pkg)) {                    // an app (removeApp)
+            if (ok) { apps.remove(pkg); appsChanged(); out.add(msg(false, "mgr_apps_order_req")); }
+            BiConsumer<String, Boolean> l = appRemoved;
+            if (l != null) l.accept(pkg, ok);
+            return;
+        }
+        if ("failure".equals(pkg) && pendingRemovals.size() == 1) pkg = pendingRemovals.iterator().next();
+        if (!pendingRemovals.remove(pkg)) return;
+        if (ok) { faces.remove(pkg); facesChanged(); out.add(msg(false, "mgr_clockslist_req")); }
+        BiConsumer<String, Boolean> l = faceRemoved;
+        if (l != null) l.accept(pkg, ok);
+    }
+    private void onUpdateAppinfoAfterSyncLocaleReq(JSONObject o, List<Out> out) { out.add(msg(false, "mgr_update_appinfo_after_sync_locale_res", "locale", host.locale())); }
+    private void onWappsInstallDataReq(JSONObject o, List<Out> out) { // the watch wants the file of our request
+        String r = o.optString("result", "");                     // (Samsung reads the request id from "result")
+        Installs l = installs;
+        if (pendingInstalls.contains(r) && l != null) l.sendFile(r);
+    }
+    private void onWappsInstallRes(JSONObject o, List<Out> out) { // ours only: updates the watch starts itself have no/other ids
+        String r = o.optString("reqId", "");
+        if (r.isEmpty() || !pendingInstalls.remove(r)) {           // the watch installed or updated something itself
+            if (apps.namesKnown()) out.addAll(List.of(msg(false, "mgr_apps_info_req", "locale", host.locale()), msg(false, "mgr_apps_order_req")));
+            return;
+        }
+        int rc = o.optInt("returncode", 0);
+        Installs l = installs;
+        if (l != null) l.finished(r, rc == 1, rc, o.optString("errorcode", ""), o.optString("packagename", null), o.optBoolean("isclock", false));
+        out.add(msg(false, "mgr_apps_order_req"));                // as Samsung: refresh the app list after an install
+    }
+    private void onAccountInfoReq(JSONObject o, List<Out> out) { out.add(msg(false, "mgr_account_info_res", "result", "failure", "errorcode", 1)); }
+    private void onFeatureChangeReq(JSONObject o, List<Out> out) { features.put(o.optString("feature"), String.valueOf(o.optBoolean("value"))); }
+    private void onAppMessageDeliveryReq(JSONObject o, List<Out> out) { // tunnel; EULA state and "Edit on phone" are answered
+        String data = o.optString("data", "");
+        if (data.contains("samsung_connect_eula_state_req")) {
+            guard("samsung_connect_eula_state_res");
+            out.add(new Out(tunnel(o.optString("from", null), "{\"msgId\":\"samsung_connect_eula_state_res\",\"result\":0}"), false));
+        }
+        if (accountLoginRequest(data)) {
+            // The watch's Samsung account app asks the phone to sign it in (Bixby's setup,
+            // for one). Samsung's phone app answers at once without a result, and the watch
+            // goes on and waits about 25 s for a sign-in that can't come here. Any result
+            // but "1" makes it report "not available" to the app that asked at once
+            // (SessionRequestAuthcode's callback). Nothing about any account is sent.
+            guard("samsung_account_login");
+            out.add(new Out(tunnel(o.optString("from", null),
+                "{\"msgId\":\"samsung_account_login\",\"result\":\"0\",\"reason\":\"no Samsung account on this phone\"}"), false));
+        }
+        hideAppsReport(o);
+        settingsReport(o);
+        facePreviewReport(o);
+        String inner = launchWatchfaceRequest(o);
+        if (inner != null) {                                     // Samsung: open the watch faces tab, then answer success
+            guard(inner.replace("_req", "_res"));                // (ClockDataJsonMessenger.launchWatchFaceTab)
+            out.add(msg(false, "mgr_host_message_delivery_req", "data",
+                "{\"msgId\":\"" + inner.replace("_req", "_res") + "\",\"result\":\"success\"}"));
+        }
+    }
+    private void onWearableDumpfileRes(JSONObject o, List<Out> out) { // the watch's log zip: made, file to follow (or failure)
+        String result = o.optString("result", ""), file = o.optString("filename", "");
+        BiConsumer<String, String> l = watchLogsAnswered;
+        if (l != null) l.accept(file.isEmpty() || !"success".equals(result) ? null : file, result);
+    }
+    private void onShowOnDeviceReq(JSONObject o, List<Out> out) { // a watch screen's "open on phone" (SettingsJSONReceiver.handleHostShowOnReq)
+        String page = o.optString("data", "");
+        long now = System.currentTimeMillis();
+        boolean again = page.equals(lastShowPage) && now - lastShowMs < 500;   // as Samsung: a double tap opens once
+        lastShowPage = page; lastShowMs = now;
+        boolean ok = again || (!page.isEmpty() && host.showOnPhone(page));
+        // The watch tells the screen that asked whether it worked (handle_mgr_show_on_device_res: "success" or not).
+        out.add(msg(false, "mgr_show_on_device_res", "data", page, "result", ok ? "success" : "failure", "reason", ok ? 0 : 1));
+    }
+    /** Any other message: location, storage and memory (DeviceCare), or unknown and ignored, as the plugin. */
+    private void onOther(JSONObject o, List<Out> out) {
+        String c = care.accept(o);
+        if (c != null) { BiConsumer<String, JSONObject> l = careAnswered; if (l != null) l.accept(c, o); }
     }
 
     /** Photos for the photo faces: what the watch did, and its answers (router thread). */
