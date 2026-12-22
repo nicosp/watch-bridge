@@ -1713,3 +1713,23 @@ credentials, and the project forbids adding any (README, CONTRIBUTING, REVERSE-E
 cannot enable the lock, by accident or otherwise. Any third-party app is further blocked from the
 daemon directly by the platform SMACK label and privilege the commands require, and could at most
 read the state (`0xA4`).
+
+## 80. The watch's button to take a call: Android refuses it (2026-12-22)
+
+Seen on a Xiaomi phone (Android 17) with a Galaxy Watch3, in Android's own log, in a call made on the
+phone and in one whose hands-free link had dropped:
+
+- Android doesn't make a watch the active hands-free device by itself (`BluetoothRouteManager:
+  isWatch`). It does when the call is answered or dialled on the watch, or the user picks the watch in
+  the phone's call screen; the active device is lost again when the link drops.
+- The watch's button to take the call opens the audio link (SCO) from its side; after it come
+  `AT+XSAT=11,A_PC`, `Q_WB` and `Q_CT`, which Android doesn't know. Android accepts the link and closes
+  it within some 10 ms: `isScoAcceptable: rejected SCO since <watch> is not the current active device
+  null`. The sound stays on the phone.
+- Apps hear of it only as `BluetoothHeadset.ACTION_AUDIO_STATE_CHANGED` from "disconnected" to
+  "disconnected", twice within 70 ms. The watch says nothing about it on its own services.
+
+Making the watch the active device needs a system permission, but an app that may manage ongoing calls
+can ask Telecom to move the sound (`InCallService.requestBluetoothAudio`). The companion role for
+watches includes that permission (`MANAGE_ONGOING_CALLS`, in the role list of that phone's
+PermissionController), so `CallAudioService` does it when it sees that broadcast (`TakeCall`).
