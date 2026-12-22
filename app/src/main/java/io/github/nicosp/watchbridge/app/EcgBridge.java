@@ -33,9 +33,9 @@ final class EcgBridge {
 
     private static EcgProtocol.Phone.Host host(Context ctx) {
         return new EcgProtocol.Phone.Host() {
-            public boolean active() { return EcgConsent.active(ctx); }
-            public int[] dob() { return EcgConsent.dob(ctx); }
-            public boolean oldEnough() { return EcgConsent.oldEnough(ctx); }
+            public boolean active() { return Consent.ECG.active(ctx); }
+            public int[] dob() { return Consent.ECG.dob(ctx); }
+            public boolean oldEnough() { return Consent.ECG.oldEnough(ctx); }
             public boolean leftWrist() { return EcgConsent.leftWrist(ctx); }
             public boolean store(Recording r) throws Exception { return EcgStore.save(ctx, r); }
             public String phoneModel() { return Build.MODEL; }
@@ -45,7 +45,7 @@ final class EcgBridge {
                 if (ch != null) ch.send(message); else Log.w(TAG, "no ECG service on the connection");
             }
             public void received(List<Recording> added, List<Recording> all) {
-                if (EcgConsent.healthConnect(ctx)) EcgHealthConnect.saveNew(ctx, added);
+                if (Consent.ECG.healthConnect(ctx)) EcgHealthConnect.saveNew(ctx, added);
                 Intent open = added.size() == 1
                     ? new Intent(ctx, EcgRecordingActivity.class).putExtra(EcgRecordingActivity.EXTRA_ID, EcgStore.id(added.get(0)))
                     : new Intent(ctx, EcgActivity.class);

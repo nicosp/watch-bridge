@@ -321,8 +321,8 @@ public class WatchService extends Service {
         // The ECG service is advertised only while ECG is on (after consent): with it off the watch's
         // ECG app sees no phone app, as without Samsung Health Monitor (docs/services/ECG.md).
         List<SapService> services = new ArrayList<>(SapService.defaults());
-        if (!EcgConsent.active(this)) services.removeIf(sv -> sv.profile.equals(EcgProtocol.PROFILE));
-        if (!BpConsent.active(this)) services.removeIf(sv -> sv.profile.equals(BpProtocol.PROFILE));   // likewise (docs/services/BP.md)
+        if (!Consent.ECG.active(this)) services.removeIf(sv -> sv.profile.equals(EcgProtocol.PROFILE));
+        if (!Consent.BP.active(this)) services.removeIf(sv -> sv.profile.equals(BpProtocol.PROFILE));   // likewise (docs/services/BP.md)
         SapConnection c = sapConnection(watchAddr, services, cause -> { ExtraChecks.down(WatchService.this, cause); WatchService.this.onDisconnected(watchAddr); });
         if (Compat.frameCapture(this)) c.setFrameTap(FrameRecorder.start(this));   // before the first byte (handshake + auth)
         c.setForceAuthMode(CaptureConfig.FORCE_AUTH_MODE);

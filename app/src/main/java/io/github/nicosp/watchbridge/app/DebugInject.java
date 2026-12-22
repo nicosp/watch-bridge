@@ -69,7 +69,7 @@ public final class DebugInject extends BroadcastReceiver {
             int n = f.list().size(); FaceCache.afterPendingWrites(() -> Log.i(TAG, "faces saved: " + n)); return;   // logged once written
         }
         if (i.hasExtra("ecg_reset")) {                                   // --es ecg_reset 1: consent withdrawn, recordings deleted (tests)
-            EcgConsent.withdraw(ctx); EcgStore.deleteAll(ctx);
+            Consent.ECG.withdraw(ctx); EcgStore.deleteAll(ctx);
             Log.i(TAG, "ecg reset; recordings " + EcgStore.count(ctx)); return;
         }
         if (i.hasExtra("ecg_export")) {                                  // --es ecg_export <id>: PDF and CSV into cache/ecg-test (tests)

@@ -198,6 +198,10 @@ public class WatchAppsTests extends Checks {
             && !outer.has("deviceid") && inner.getString("msgId").equals("mgr_hide_apps_req") && inner.has("deviceId"));
         ok("hide: every app, only this one changed", items.length() == 3 && items.getJSONObject(1).getString("appid").equals("com.samsung.alarm")
             && items.getJSONObject(1).getBoolean("hide") && items.getJSONObject(2).getBoolean("hide") && !items.getJSONObject(0).getBoolean("hide"));
+        List<HostManagerSession.Out> bulk = h.setAppsHidden(java.util.Map.of("com.samsung.alarm", true));   // restoring a backup
+        ok("several at once: the same request, then the app order", bulk.size() == 2 && bulk.get(0).json.equals(r.get(0).json) && bulk.get(1).json.equals(r.get(1).json));
+        ok("several at once: none when one is unknown", h.setAppsHidden(java.util.Map.of("com.samsung.alarm", true, "x.y", true)).isEmpty());
+        h.setAppsHidden(java.util.Map.of("com.samsung.alarm", false));
         ok("recheck while unconfirmed: the order again", h.recheckHidden().size() == 1 && id(h.recheckHidden().get(0)).equals("mgr_apps_order_req"));
         ok("never the task manager, nor an unknown app", h.setAppHidden("com.samsung.w-taskmanager", true).isEmpty() && h.setAppHidden("x.y", true).isEmpty());
         ok("hide: then the app order, to check", r.size() == 2 && id(r.get(1)).equals("mgr_apps_order_req"));

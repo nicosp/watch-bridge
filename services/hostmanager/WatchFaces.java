@@ -152,8 +152,7 @@ public final class WatchFaces {
         if (savedIcons != null) icons.putAll(savedIcons);
     }
     private static void el(StringBuilder b, String name, String v) {
-        if (v == null) return;
-        b.append('<').append(name).append('>').append(v.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")).append("</").append(name).append('>');
+        if (v != null) Xml.el(b, name, v);                               // left out when unknown
     }
 
     // ---- small XML helpers (these lists are flat, written by the watch) ----

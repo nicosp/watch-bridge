@@ -156,7 +156,7 @@ if step "Codec tests on Android's runtime (emulator)"; then
           && "$ADB" push -q "$AO/certs.txt" /data/local/tmp/wb-certs.txt </dev/null
         total=0
         while IFS= read -r t; do
-          tc="$(basename "$t" .java)"   # not n: that is the step counter
+          tc="${t#"$S/src/test/java/"}"; tc="${tc%.java}"; tc="${tc//\//.}"   # the class, with its package; not n: that is the step counter
           case "$tc" in FrameDecoderTests|FixtureReplayTests) continue ;; esac
           # java.io.tmpdir: app_process defaults to /tmp, which older Android versions (13) don't have
           out="$("$ADB" shell "CLASSPATH=/data/local/tmp/wbtest.zip timeout 300 app_process -Djava.io.tmpdir=/data/local/tmp -Drepo.root=/data/local/tmp/wb-root -Dwb.weather.sample=/data/local/tmp/wb-sample-openmeteo.json -Dwb.certs=/data/local/tmp/wb-certs.txt /system/bin org.junit.runner.JUnitCore $tc" </dev/null 2>&1)"

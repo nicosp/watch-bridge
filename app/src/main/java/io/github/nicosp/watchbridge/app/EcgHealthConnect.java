@@ -58,7 +58,7 @@ final class EcgHealthConnect {
         List<String> ids = new ArrayList<>(); for (Recording r : recs) ids.add(EcgStore.id(r));
         Consumer<String> d = err -> {                                     // keep track of what isn't saved yet
             if (err == null) EcgConsent.hcPending(c, Collections.emptyList(), ids);
-            else { Log.w(TAG, "not saved: " + err); if (EcgConsent.healthConnect(c)) EcgConsent.hcPending(c, ids, Collections.emptyList()); }
+            else { Log.w(TAG, "not saved: " + err); if (Consent.ECG.healthConnect(c)) EcgConsent.hcPending(c, ids, Collections.emptyList()); }
             if (done != null) done.accept(err);
         };
         if (!permitted(c)) { d.accept(NO_PERMISSION); return; }
@@ -88,7 +88,7 @@ final class EcgHealthConnect {
     static void retryPending(Context ctx, boolean notify, Runnable after) {
         Context c = ctx.getApplicationContext();
         Runnable done = after != null ? after : () -> {};
-        if (!EcgConsent.healthConnect(c) || !available(c)) { done.run(); return; }
+        if (!Consent.ECG.healthConnect(c) || !available(c)) { done.run(); return; }
         Set<String> pending = EcgConsent.hcPending(c);
         if (pending.isEmpty()) { done.run(); return; }
         List<Recording> recs = new ArrayList<>();

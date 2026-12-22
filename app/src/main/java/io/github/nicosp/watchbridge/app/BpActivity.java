@@ -33,16 +33,16 @@ public final class BpActivity extends Screen {
         Ui.text(this, beta, getString(R.string.bp_beta));
         Ui.text(this, beta, getString(R.string.bp_disclaimer));
         LinearLayout settings = Ui.section(this, root, null);
-        on = Ui.setting(this, settings, getString(R.string.bp_switch), getString(R.string.bp_switch_note), BpConsent.active(this), false, want -> {
-            if (want && !BpConsent.accepted(this)) { on.sw.setChecked(false); startActivityForResult(new Intent(this, BpConsentActivity.class), REQ_CONSENT); return; }
-            if (want && !BpConsent.oldEnough(this)) { on.sw.setChecked(false); Ui.toast(this, getString(R.string.bp_too_young)); return; }
-            BpConsent.setOn(this, want); render();
+        on = Ui.setting(this, settings, getString(R.string.bp_switch), getString(R.string.bp_switch_note), Consent.BP.active(this), false, want -> {
+            if (want && !Consent.BP.accepted(this)) { on.sw.setChecked(false); startActivityForResult(new Intent(this, BpConsentActivity.class), REQ_CONSENT); return; }
+            if (want && !Consent.BP.oldEnough(this)) { on.sw.setChecked(false); Ui.toast(this, getString(R.string.bp_too_young)); return; }
+            Consent.BP.setOn(this, want); render();
         });
         hc = Ui.setting(this, settings, getString(R.string.bp_hc_switch),
             getString(BpHealthConnect.available(this) ? R.string.bp_hc_note : R.string.bp_hc_unavailable),
-            BpConsent.healthConnect(this) && BpHealthConnect.permitted(this), false, want -> {
+            Consent.BP.healthConnect(this) && BpHealthConnect.permitted(this), false, want -> {
                 if (want && !BpHealthConnect.permitted(this)) { hc.sw.setChecked(false); requestPermissions(new String[]{ BpHealthConnect.PERMISSION }, REQ_HC); return; }
-                BpConsent.setHealthConnect(this, want);
+                Consent.BP.setHealthConnect(this, want);
             });
         LinearLayout cal = Ui.section(this, root, getString(R.string.bp_calibration));
         calibrate = Ui.navRow(this, cal, 0, getString(R.string.bp_calibrate), "", v -> startActivity(new Intent(this, BpCalibrationActivity.class)));
@@ -54,26 +54,26 @@ public final class BpActivity extends Screen {
             .setNegativeButton(android.R.string.cancel, null).show());
         withdraw = Ui.actionRow(this, data, 0, getString(R.string.ecg_withdraw), null, v -> new AlertDialog.Builder(this)
             .setMessage(R.string.bp_withdraw_confirm)
-            .setPositiveButton(R.string.ecg_withdraw, (x, y) -> { BpConsent.withdraw(this); on.sw.setChecked(false); hc.sw.setChecked(false); render(); })
+            .setPositiveButton(R.string.ecg_withdraw, (x, y) -> { Consent.BP.withdraw(this); on.sw.setChecked(false); hc.sw.setChecked(false); render(); })
             .setNegativeButton(android.R.string.cancel, null).show());
     }
 
     @Override protected void onResume() {
         super.onResume();
         BpBridge.listUi = () -> runOnUiThread(this::render);
-        on.sw.setChecked(BpConsent.active(this));
-        hc.sw.setChecked(BpConsent.healthConnect(this) && BpHealthConnect.permitted(this));
+        on.sw.setChecked(Consent.BP.active(this));
+        hc.sw.setChecked(Consent.BP.healthConnect(this) && BpHealthConnect.permitted(this));
         render();
     }
     @Override protected void onPause() { super.onPause(); BpBridge.listUi = null; }
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
-        if (req == REQ_CONSENT && res == RESULT_OK) { on.sw.setChecked(BpConsent.active(this)); render(); }
+        if (req == REQ_CONSENT && res == RESULT_OK) { on.sw.setChecked(Consent.BP.active(this)); render(); }
     }
     @Override public void onRequestPermissionsResult(int req, String[] perms, int[] results) {
         if (req != REQ_HC) return;
         boolean ok = BpHealthConnect.permitted(this);
-        BpConsent.setHealthConnect(this, ok);
+        Consent.BP.setHealthConnect(this, ok);
         hc.sw.setChecked(ok);
         if (ok) {                                                           // what is already here goes too
             List<Reading> all = BpStore.all(this);
@@ -85,7 +85,7 @@ public final class BpActivity extends Screen {
     private String date(long ms) { return DateFormat.getMediumDateFormat(this).format(new Date(ms)); }
 
     private void render() {
-        boolean active = BpConsent.active(this);
+        boolean active = Consent.BP.active(this);
         long cal = BpConsent.calibrationTime(this), until = BpConsent.validUntil(this);
         String s;
         if (BpConsent.needsRecalibration(this)) s = getString(R.string.bp_cal_needed_update);
@@ -94,8 +94,8 @@ public final class BpActivity extends Screen {
         else s = getString(R.string.bp_cal_valid, date(cal), date(until));
         Ui.setDetail(calibrate, active ? s : getString(R.string.bp_cal_off));
         Ui.setRowEnabled(calibrate, active);
-        hc.setEnabled(BpHealthConnect.available(this) && BpConsent.accepted(this));
-        withdraw.setVisibility(BpConsent.accepted(this) ? View.VISIBLE : View.GONE);
+        hc.setEnabled(BpHealthConnect.available(this) && Consent.BP.accepted(this));
+        withdraw.setVisibility(Consent.BP.accepted(this) ? View.VISIBLE : View.GONE);
         new Thread(() -> {
             List<Reading> all = BpStore.all(this);
             runOnUiThread(() -> {

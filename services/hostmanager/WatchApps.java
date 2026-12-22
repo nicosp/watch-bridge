@@ -337,7 +337,7 @@ public final class WatchApps {
         for (String k : keys) appItem(b, byKey.get(k));
         return b.append("</data>").toString();
     }
-    private static void appItem(StringBuilder b, String[] a) { b.append("<item>"); el(b, "packageName", a[0]); el(b, "className", a[1]); b.append("</item>"); }
+    private static void appItem(StringBuilder b, String[] a) { b.append("<item>"); Xml.el(b, "packageName", a[0]); Xml.el(b, "className", a[1]); b.append("</item>"); }
 
     /** The widgets-order XML for this order of {@link Tile#key()}s, or null unless it is exactly the watch's tiles, each once, and editing is allowed. */
     public synchronized String tileOrderXml(List<String> keys) {
@@ -396,7 +396,7 @@ public final class WatchApps {
         StringBuilder b = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?><data><loadedWidgets>");
         int order = 1;
         for (String[] t : list) {
-            b.append("<item>"); el(b, "packageName", t[0]); el(b, "widgetID", t[1]); el(b, "uid", t[2]); el(b, "order", String.valueOf(order++)); b.append("</item>");
+            b.append("<item>"); Xml.el(b, "packageName", t[0]); Xml.el(b, "widgetID", t[1]); Xml.el(b, "uid", t[2]); Xml.el(b, "order", String.valueOf(order++)); b.append("</item>");
         }
         return b.append("</loadedWidgets><unloadedWidgets/></data>").toString();
     }
@@ -438,7 +438,4 @@ public final class WatchApps {
         return m.find() ? unescape(m.group(1).trim()) : null;
     }
     private static String unescape(String s) { return s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&"); }
-    private static void el(StringBuilder b, String k, String v) {
-        b.append('<').append(k).append('>').append(v == null ? "" : v.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")).append("</").append(k).append('>');
-    }
 }

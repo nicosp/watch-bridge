@@ -62,7 +62,7 @@ final class AndroidHost implements HostManagerSession.Host {
     /** Answers the watch's "is my phone app installed?". Samsung Health Monitor counts as installed
      *  while ECG or blood pressure is on: Watch Bridge then takes its part (docs/services/ECG.md, docs/services/BP.md). */
     @Override public int packageVersion(String pkg) {
-        if (EcgProtocol.Phone.PACKAGE.equals(pkg) && (EcgConsent.active(ctx) || BpConsent.active(ctx))) return EcgProtocol.Phone.APP_VERSION_CODE;
+        if (EcgProtocol.Phone.PACKAGE.equals(pkg) && (Consent.ECG.active(ctx) || Consent.BP.active(ctx))) return EcgProtocol.Phone.APP_VERSION_CODE;
         try { return (int) ctx.getPackageManager().getPackageInfo(pkg, 0).getLongVersionCode(); } catch (Exception e) { return -1; }
     }
     /** The watch's Store "Show on phone": open the link where the phone has an app for it (Galaxy Store

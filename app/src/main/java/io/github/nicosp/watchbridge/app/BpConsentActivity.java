@@ -1,52 +1,9 @@
 package io.github.nicosp.watchbridge.app;
 
-import android.os.Bundle;
-import android.view.View;
-import android.widget.Button;
-import android.widget.CheckBox;
-import android.widget.LinearLayout;
-import android.widget.TextView;
-
 import io.github.nicosp.watchbridge.R;
-import io.github.nicosp.watchbridge.services.EcgProtocol;
 
-import java.util.Calendar;
-
-/**
- * Before blood pressure (beta) can be turned on: the terms and the date of birth (the watch's app is
- * for adults 22 and older). Accepting turns it on; nothing is sent to the watch before that.
- */
-public final class BpConsentActivity extends Screen {
-    @Override protected void onCreate(Bundle b) {
-        super.onCreate(b);
-        LinearLayout root = page(16);
-
-        Ui.header(this, root, getString(R.string.bp_terms_heading));
-        Ui.text(this, root, getString(R.string.bp_terms));
-
-        Ui.header(this, root, getString(R.string.ecg_dob_heading));
-        Ui.note(this, root, getString(R.string.bp_dob_note));
-        int[] d = BpConsent.dob(this);
-        if (d == null) d = EcgConsent.dob(this);                          // the one given for ECG, if any
-        if (d == null) d = new int[]{ 1980, 0, 1 };
-        Ui.DateChoice dob = Ui.dateRow(this, Ui.section(this, root, null), d[0], d[1], d[2], System.currentTimeMillis());
-
-        CheckBox agree = new CheckBox(this); agree.setText(R.string.ecg_agree); agree.setTextSize(15);
-        agree.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 12));
-        root.addView(agree);
-        TextView error = Ui.note(this, root, "");
-        error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        Button accept = Ui.primaryButton(this, root, getString(R.string.bp_accept), v -> {
-            Calendar now = Calendar.getInstance();
-            if (!EcgProtocol.oldEnough(dob.year, dob.month, dob.day,
-                    now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH))) {
-                error.setText(R.string.bp_too_young); return;
-            }
-            BpConsent.accept(this, dob.year, dob.month, dob.day);
-            setResult(RESULT_OK); finish();
-        });
-        Ui.setButtonEnabled(accept, false);
-        agree.setOnCheckedChangeListener((x, on) -> Ui.setButtonEnabled(accept, on));
-        Ui.button(this, root, getString(R.string.ecg_decline), v -> { setResult(RESULT_CANCELED); finish(); });
-    }
+/** The terms of blood pressure (beta). */
+public final class BpConsentActivity extends ConsentActivity {
+    public BpConsentActivity() { super(Consent.BP, R.string.bp_terms_heading, R.string.bp_terms, R.string.bp_dob_note, R.string.bp_too_young, R.string.bp_accept); }
+    @Override int[] knownDob() { int[] d = super.knownDob(); return d != null ? d : Consent.ECG.dob(this); }   // the one given for ECG, if any
 }
