@@ -72,11 +72,20 @@ final class SmsHistory {
     /** The oldest text sent. */
     static long since() { return System.currentTimeMillis() - DAYS * 24L * 3600_000L; }
 
-    /** Switched on: send the history again from the start, now if the watch is connected. */
-    static void turnedOn(Context c) {
+    /** The watch has none of the texts: forget which ones it was sent. */
+    private static void startOver(Context c) {
         p(c).edit().remove(LAST).remove(SYNCED_PREF).putBoolean(RESENT, true).apply();
         queuedUpTo = 0;
         synchronized (SYNCED) { SYNCED.clear(); }
+    }
+    /** The watch was reset and set up again. */
+    static void watchReset(Context c) {
+        startOver(c);
+        if (attached && on(c)) turnedOn(c);
+    }
+    /** Switched on: send the history again from the start, now if the watch is connected. */
+    static void turnedOn(Context c) {
+        startOver(c);
         if (!attached) return;
         // The watch drops texts older than the InitialSyncTimeInd of the handshake, which was sent while
         // history was off: move it back first (Samsung sends it only on attach; untested whether the watch
@@ -177,14 +186,11 @@ final class SmsHistory {
         for (Long id : known.keySet()) in.append(in.length() == 0 ? "" : ",").append(id);
         try (Cursor q = c.getContentResolver().query(Telephony.Sms.CONTENT_URI, new String[]{ Telephony.Sms._ID, Telephony.Sms.READ },
                 Telephony.Sms._ID + " IN (" + in + ")", null, null)) {
-            while (q != null && q.moveToNext()) now.put(q.getLong(0), q.getInt(1) == 1);
+            if (q == null) { Log.w(TAG, "the phone's texts did not answer: nothing is taken as deleted"); return; }
+            while (q.moveToNext()) now.put(q.getLong(0), q.getInt(1) == 1);
         } catch (Exception e) { Log.w(TAG, "checking texts: " + e); return; }
-        List<Long> gone = new ArrayList<>(), read = new ArrayList<>();
-        for (Map.Entry<Long, Boolean> e : known.entrySet()) {
-            Boolean r = now.get(e.getKey());
-            if (r == null) gone.add(e.getKey());
-            else if (r && !e.getValue()) read.add(e.getKey());
-        }
+        SyncDiff.Texts d = SyncDiff.texts(known, now);
+        List<Long> gone = d.gone, read = d.read;
         if (!read.isEmpty()) {
             Log.i(TAG, read.size() + " text(s) read on the phone: telling the watch");
             ch.send(MessagesCodec.checked(read, SmsBridge.features.contains("supportReadAndDeleteAck") ? System.nanoTime() : -1));

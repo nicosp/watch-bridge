@@ -73,6 +73,8 @@ final class ReminderBridge {
         else Log.i(TAG, "already syncing with the watch: it starts each sync");
         startObserver(c.getApplicationContext(), ch);
     }
+    /** The watch was reset and set up again: the next connection starts the sync with it, as with a new one. */
+    static void watchReset(Context c) { c.getSharedPreferences("reminders", Context.MODE_PRIVATE).edit().remove("last_sync").apply(); }
     static synchronized void onDisconnected(Context c) {
         if (observer != null) { c.getContentResolver().unregisterContentObserver(observer); observer = null; }
     }

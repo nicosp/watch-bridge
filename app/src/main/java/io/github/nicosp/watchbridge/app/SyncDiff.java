@@ -46,6 +46,18 @@ final class SyncDiff {
         return c;
     }
 
+    // ---- texts
+    static final class Texts { final List<Long> gone = new ArrayList<>(), read = new ArrayList<>(); }
+    /** onWatch, now: text id -> read. The texts deleted on the phone, and those read there since. */
+    static Texts texts(Map<Long, Boolean> onWatch, Map<Long, Boolean> now) {
+        Texts t = new Texts();
+        for (Map.Entry<Long, Boolean> e : onWatch.entrySet()) {
+            Boolean r = now.get(e.getKey());
+            if (r == null) t.gone.add(e.getKey()); else if (r && !e.getValue()) t.read.add(e.getKey());
+        }
+        return t;
+    }
+
     // ---- contacts
     static final class Contacts { final Set<Long> insert = new HashSet<>(), update = new HashSet<>(); final List<Long> delete = new ArrayList<>(); }
     /** now: raw contact id -> when its contact last changed. initial: everything is new. */

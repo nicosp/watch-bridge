@@ -29,6 +29,13 @@ public class WatchStoreTests {
         assertEquals(B, WatchStore.lastUsed(c)); assertEquals(B, WatchStore.newWatchAddress(c)); assertTrue(WatchStore.hasRemembered(c));
     }
 
+    @Test public void aResetWatchGetsEverythingAgain() {
+        c.prefs("messages").map.putAll(java.util.Map.of("history_last_id", 4118L, "history_synced", Set.of("4118:1"), "other", 1)); c.prefs("reminders").map.putAll(java.util.Map.of("last_sync", 77L, "backend", "tasks.org"));
+        WatchStore.watchReset(c);
+        assertEquals("texts: from the start, the rest stays", Set.of("other", "history_resent_with_start"), c.prefs("messages").map.keySet());
+        assertEquals("reminders: the first sync is due again", Set.of("backend"), c.prefs("reminders").map.keySet());
+    }
+
     @Test public void newWatchAddressIsUpperCase() {
         WatchStore.setNewWatch(c, A.toLowerCase(java.util.Locale.ROOT)); assertEquals(A, WatchStore.newWatchAddress(c));
         WatchStore.setNewWatch(c, null); assertNull(WatchStore.newWatchAddress(c));

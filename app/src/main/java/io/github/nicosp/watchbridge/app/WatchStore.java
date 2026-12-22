@@ -44,6 +44,10 @@ final class WatchStore {
         WatchActions.forgetHealthSync(c, addr);
     }
 
+    /** A watch that was reset is set up again: it has nothing of what we remember having sent. Contacts and calls
+     *  need nothing here: the watch asks for all of them itself. */
+    static void watchReset(Context c) { SmsHistory.watchReset(c); ReminderBridge.watchReset(c); }
+
     // ---- WSM session keys: no longer kept. Every login is fresh (WatchService), so a key stored by
     //      an older version is only deleted. ----
     static void forgetSessionKey(Context c, String addr) { p(c, KEYS_PREF).edit().remove(addr).apply(); }
