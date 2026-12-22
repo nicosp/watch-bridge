@@ -50,7 +50,7 @@ Most records share: TimeStamp/StartTime/EndTime (long, epoch ms), Distance
   the older protocols (message version 4.01, protocol below 4.51).
 - Routed by `WatchRouter`, stored by `app/.../HealthBridge` and `health/HealthWriter`.
 - Tests: `HealthWireTests`, `ShealthSyncTests` (run-all-tests.sh), the simulated watch's health
-  stage, and `app/src/test/java/HealthMappingTests`.
+  stage.
 
 Health sync is on only where the phone has the platform Health Connect service (Android 14+);
 otherwise it is off and the watch isn't asked for health data. "Full history" (the
@@ -81,5 +81,4 @@ health store, which FOSS apps and Gadgetbridge also read and write.
 | blood oxygen (`tracker.oxygen_saturation`, `spo2` 0–100) | OxygenSaturationRecord |
 | stress | no Health Connect type: not written |
 
-`HealthMapping` / `HealthSample` (with `HealthMappingTests`) are the original neutral mapping;
-the app writes through `HealthWriter` from `ShealthSync` records.
+The app writes through `HealthWriter` from `ShealthSync` records.

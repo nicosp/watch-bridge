@@ -2,7 +2,6 @@ package io.github.nicosp.watchbridge.app;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.util.Log;
 
 import java.util.HashSet;
 import java.util.Locale;
@@ -14,7 +13,6 @@ import java.util.Set;
  * login is fresh.
  */
 final class WatchStore {
-    private static final String TAG = "WatchStore";
     private static final String REMEMBERED_PREF = "remembered_watches", KEYS_PREF = "wsm_session_keys", NEW_WATCH_PREF = "new_watch";
     private WatchStore() {}
 

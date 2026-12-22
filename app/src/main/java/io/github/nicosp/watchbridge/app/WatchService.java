@@ -325,7 +325,7 @@ public class WatchService extends Service {
         if (!BpConsent.active(this)) services.removeIf(sv -> sv.profile.equals(BpProtocol.PROFILE));   // likewise (docs/services/BP.md)
         SapConnection c = sapConnection(watchAddr, services, cause -> { ExtraChecks.down(WatchService.this, cause); WatchService.this.onDisconnected(watchAddr); });
         if (Compat.frameCapture(this)) c.setFrameTap(FrameRecorder.start(this));   // before the first byte (handshake + auth)
-        c.setGated(CaptureConfig.FORCE_AUTH_MODE, CaptureConfig.PEER_VERSION_OFFSET, CaptureConfig.PEER_AUTHMODE_OFFSET);
+        c.setForceAuthMode(CaptureConfig.FORCE_AUTH_MODE);
         c.setLengthSizeOverride(CaptureConfig.LENGTH_SIZE_OVERRIDE);
         return c;
     }
@@ -586,7 +586,6 @@ public class WatchService extends Service {
         CameraBridge.linkLost();                                       // as Samsung: SAP lost -> close the camera
         ContactsBridge.disconnected();
         SmsHistory.disconnected();
-        CallLogBridge.disconnected();
         ReminderBridge.onDisconnected(this);
         if (webProxy != null) { webProxy.closeAll(); webProxy = null; }   // as Samsung: close every socket
         if (addr.equals(connectedAddr)) {

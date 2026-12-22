@@ -1,6 +1,7 @@
 package io.github.nicosp.watchbridge.app;
 
 import android.content.Context;
+import android.util.Log;
 
 import io.github.nicosp.watchbridge.services.EcgProtocol;
 import io.github.nicosp.watchbridge.services.EcgProtocol.Recording;
@@ -44,7 +45,8 @@ final class EcgStore {
     }
     static Recording load(Context c, String id) {
         try { return EcgProtocol.recording(new JSONObject(new String(Files.readAllBytes(file(c, id).toPath()), StandardCharsets.UTF_8))); }
-        catch (Exception e) { return null; }
+        // only the kind of error: its message can quote the file, and logs go into diagnostics exports
+        catch (Exception e) { Log.w("EcgStore", "unreadable recording: " + e.getClass().getSimpleName()); return null; }
     }
     /** All recordings, newest first. */
     static List<Recording> all(Context c) {

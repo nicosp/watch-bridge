@@ -191,7 +191,7 @@ A first music/gallery/voice helper on top of §16, also replaced in §52.
 
 Health data goes to Android Health Connect, the open on-device store, not Samsung Health. The
 first mapping (`HealthMapping`) and a Kotlin writer that was never built; the platform-API
-`HealthWriter` replaced it (§43–§44).
+`HealthWriter` replaced it (§43–§44), and the unused mapping was removed on 2026-12-22.
 
 ## 20. Full app wired + buildable (2026-11-22)
 

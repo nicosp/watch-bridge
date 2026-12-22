@@ -48,7 +48,7 @@ final class ContactsBridge {
     private static final String TAG = "ContactsBridge";
     private static final ExecutorService WORK = Executors.newSingleThreadExecutor(r -> new Thread(r, "contacts")),
         SEND = Executors.newSingleThreadExecutor(r -> new Thread(r, "contacts-send"));
-    private static volatile boolean crypt = true, synced; private static volatile String watchAddr;
+    private static volatile boolean crypt = true, synced;
     private static HandlerThread obsThread; private static Handler obsHandler; private static ContentObserver observer;
     private ContactsBridge() {}
 
@@ -81,7 +81,7 @@ final class ContactsBridge {
     private static final Handler TIMER = new Handler(Looper.getMainLooper());
 
     static void connected(Context ctx) {
-        watchAddr = WatchService.connectedAddress(); startObserver(ctx);
+        startObserver(ctx);
         keyRead = false; checkKey(1);
     }
     private static void checkKey(int attempt) {

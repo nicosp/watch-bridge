@@ -31,7 +31,7 @@ public class PeerHandshakeTests extends Checks {
     }
 
     static PeerHandshake hs() {
-        return new PeerHandshake("WatchBridge", "Google", "WatchBridge", PHONE_ID, "AA:BB:CC:DD:EE:FF", 8).setTimeouts(5, 5, 5);
+        return new PeerHandshake("WatchBridge", "Google", "WatchBridge", PHONE_ID, 8).setTimeouts(5, 5, 5);
     }
     static byte[] classic(int type, int version, int clMode) {
         PeerDescription p = new PeerDescription();

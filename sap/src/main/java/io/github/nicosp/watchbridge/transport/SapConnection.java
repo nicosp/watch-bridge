@@ -101,7 +101,7 @@ public class SapConnection {
     private boolean compression;       // negotiated in the peer description
     private int peerVersion = SapProtocol.PHONE_PROTOCOL_VERSION, peerAuthMode = SapProtocol.AUTH_MODE_SECURE;
     private int version = SapProtocol.PHONE_PROTOCOL_VERSION, clMode = SapProtocol.PHONE_CL_MODE, tlMode = SapProtocol.PHONE_TL_MODE;   // negotiated
-    private int forceAuthMode = -1, peerAuthOff = -1, lengthOverride = -1;
+    private int forceAuthMode = -1, lengthOverride = -1;
     private int lenSize = 2; private boolean crc = false;   // RAW phase defaults
 
     public SapConnection(String watchAddr, String phoneAddr, List<SapService> services) {
@@ -111,11 +111,8 @@ public class SapConnection {
     public SapConnection(String watchAddr, String phoneAddr) { this(watchAddr, phoneAddr, SapService.defaults()); }
 
     public void setListener(Listener l) { this.listener = l; }
-    /** Capture overrides (CaptureConfig). -1 = auto. peerVerOffset is unused now
-     *  (the peer description is parsed structurally). */
-    public void setGated(int forceAuthMode, int peerVerOffset, int peerAuthOffset) {
-        this.forceAuthMode = forceAuthMode; this.peerAuthOff = peerAuthOffset;
-    }
+    /** Capture override (CaptureConfig): the authMode to use whatever the peer description says; -1 = auto. */
+    public void setForceAuthMode(int n) { this.forceAuthMode = n; }
     public void setLengthSizeOverride(int n) { this.lengthOverride = n; }
     /** The manufacturer in the phone's peer description; null: this phone's (Build.MANUFACTURER). */
     public void setManufacturer(String m) { this.manufacturer = m; }
@@ -201,7 +198,7 @@ public class SapConnection {
     public void exchangePeerDescription() throws Exception {
         String mfr = manufacturer != null ? manufacturer : Build.MANUFACTURER == null ? "generic" : Build.MANUFACTURER;
         String id = localUniqueId();
-        PeerHandshake hs = new PeerHandshake("WatchBridge", mfr, "WatchBridge", id, phoneAddr, services.size() + 2)
+        PeerHandshake hs = new PeerHandshake("WatchBridge", mfr, "WatchBridge", id, services.size() + 2)
                 .setLog(m -> Log.i(T, m));
         peer = hs.run(new PeerHandshake.Link() {
             @Override public byte[] read(long ms) throws IOException { return readRawTimed(ms); }

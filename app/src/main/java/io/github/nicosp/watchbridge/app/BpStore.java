@@ -1,6 +1,7 @@
 package io.github.nicosp.watchbridge.app;
 
 import android.content.Context;
+import android.util.Log;
 
 import io.github.nicosp.watchbridge.services.BpProtocol;
 import io.github.nicosp.watchbridge.services.BpProtocol.Reading;
@@ -46,7 +47,8 @@ final class BpStore {
         File[] fs = dir(c, "bp").listFiles((d, n) -> n.endsWith(".json"));
         if (fs != null) for (File f : fs) {
             try { out.add(BpProtocol.reading(new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)))); }
-            catch (Exception ignored) { }
+            // only the kind of error: its message can quote the file, and logs go into diagnostics exports
+            catch (Exception e) { Log.w("BpStore", "skipped an unreadable reading: " + e.getClass().getSimpleName()); }
         }
         out.sort((a, b) -> Long.compare(b.startTime, a.startTime));
         return out;
