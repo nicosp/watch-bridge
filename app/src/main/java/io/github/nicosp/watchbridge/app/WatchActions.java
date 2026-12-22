@@ -257,6 +257,12 @@ final class WatchActions implements WatchRouter.Actions {
         try { ctx.startActivity(new Intent(ctx, ecg ? EcgActivity.class : BpActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
         catch (Exception e) { Log.w(TAG, "open health screen: " + e.getMessage()); }
     }
+    /** The main screen, the one already open if there is one (not another copy on top of it). */
+    private Intent mainScreen() {
+        return new Intent(ctx, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+    }
+    /** What tapping a setup notification does. Its own request code: flags don't tell PendingIntents apart. */
+    private PendingIntent openApp() { return PendingIntent.getActivity(ctx, 0x5E7, mainScreen(), PendingIntent.FLAG_IMMUTABLE); }
     @Override public void hostManagerStopped(String reason) {
         Log.e(TAG, "host manager stopped: " + reason);
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
@@ -264,15 +270,14 @@ final class WatchActions implements WatchRouter.Actions {
             nm.createNotificationChannel(new NotificationChannel("watch_compat", ctx.getString(io.github.nicosp.watchbridge.R.string.channel_compat), NotificationManager.IMPORTANCE_HIGH));
         nm.notify(0x5E7, new Notification.Builder(ctx, "watch_compat").setSmallIcon(android.R.drawable.stat_notify_error)
             .setContentTitle(ctx.getString(reason.contains("Reactivation") || reason.contains("lock state") ? io.github.nicosp.watchbridge.R.string.oobe_cant_set_up : io.github.nicosp.watchbridge.R.string.oobe_reset))
-            .setContentText(reason).setStyle(new Notification.BigTextStyle().bigText(reason)).build());
+            .setContentText(reason).setStyle(new Notification.BigTextStyle().bigText(reason)).setContentIntent(openApp()).build());
         if (reason.contains("Reactivation") || reason.contains("lock state")) WatchStore.setNewWatch(ctx, null);   // don't retry a locked watch
     }
     @Override public void hostManagerSetupState(HostManagerSession.State st) {
         WatchService.onSetupState(st);
         boolean done = st == HostManagerSession.State.OOBE_DONE;
-        PendingIntent pi = PendingIntent.getActivity(ctx, 0, new Intent(ctx, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-        Notify.post(ctx, ctx.getString(done ? io.github.nicosp.watchbridge.R.string.oobe_done_title : io.github.nicosp.watchbridge.R.string.oobe_ready_title), ctx.getString(done ? io.github.nicosp.watchbridge.R.string.oobe_done_text : io.github.nicosp.watchbridge.R.string.oobe_ready_text));
-        if (!done) try { ctx.startActivity(new Intent(ctx, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) {}
+        Notify.post(ctx, ctx.getString(done ? io.github.nicosp.watchbridge.R.string.oobe_done_title : io.github.nicosp.watchbridge.R.string.oobe_ready_title), ctx.getString(done ? io.github.nicosp.watchbridge.R.string.oobe_done_text : io.github.nicosp.watchbridge.R.string.oobe_ready_text), openApp());
+        if (!done) try { ctx.startActivity(mainScreen()); } catch (Exception ignored) {}
     }
     /** A message Watch Bridge understood and handled: logged only with the developer option on. */
     private void handled(String m) { if (Compat.logHandled(ctx)) Log.i(TAG, m); }
