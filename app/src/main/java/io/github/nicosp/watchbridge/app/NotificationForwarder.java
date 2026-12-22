@@ -23,6 +23,10 @@ import io.github.nicosp.watchbridge.services.HostManagerSession;
 import io.github.nicosp.watchbridge.services.NotificationCodec;
 import io.github.nicosp.watchbridge.services.WatchRouter;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -53,19 +57,48 @@ final class NotificationForwarder {
     private static final Set<Integer> appDataSent = new HashSet<>();
     private NotificationForwarder() {}
 
-    static void onConnected() { EX.execute(() -> { initDone = false; appDataSent.clear(); NotificationImages.reset(); }); }
-    static void onDisconnected() { EX.execute(() -> initDone = false); }
+    static void onConnected() { run(() -> { initDone = false; appDataSent.clear(); NotificationImages.reset(); }); }
+    static void onDisconnected() { run(() -> initDone = false); }
+
+    // ------------------------------------------------------------------ the cards, across restarts of the app
+    /** The watch CARDS are on; null until it connected. */
+    private static String cardsWatch;
+    /** CARDS come from the file: not checked yet against the watch (dropMissing). */
+    private static boolean cardsFromFile;
+    /** Not in backups: another phone's notifications mean nothing. Numbers and Android's notification keys, no text. */
+    private static File cardsFile(Context ctx) { return new File(ctx.getNoBackupFilesDir(), "watch-cards.json"); }
+
+    private static void run(Runnable r) { EX.execute(() -> { try { r.run(); } finally { saveCards(); } }); }
+    /** On INIT: the first time since the app started, or for another watch than last time. */
+    private static void loadCards(String watch) {
+        Context ctx = WatchService.appContext();
+        if (ctx == null || watch.equals(cardsWatch)) return;
+        String saved = null;
+        try { File f = cardsFile(ctx); if (f.isFile()) saved = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8); }
+        catch (Exception e) { Log.w(TAG, "reading the watch's cards: " + e); }
+        lastForward = CARDS.restore(saved, watch); cardsWatch = watch; cardsFromFile = true;
+        Log.i(TAG, CARDS.keys().size() + " card(s) on the watch from before");
+    }
+    private static void saveCards() {
+        if (cardsWatch == null || !CARDS.changed()) return;
+        Context ctx = WatchService.appContext(); if (ctx == null) return;
+        try {
+            File f = cardsFile(ctx), tmp = new File(f.getPath() + ".tmp");
+            Files.write(tmp.toPath(), CARDS.save(cardsWatch, lastForward).getBytes(StandardCharsets.UTF_8));
+            if (!tmp.renameTo(f)) throw new IOException("rename");
+        } catch (Exception e) { Log.w(TAG, "saving the watch's cards: " + e); }
+    }
 
     // ------------------------------------------------------------------ phone -> watch
     static void posted(NotificationListenerService l, StatusBarNotification sbn, NotificationListenerService.Ranking rk) {
-        EX.execute(() -> {
+        run(() -> {
             if (forwardable(l, sbn)) noteSeen(l, sbn.getPackageName());    // Settings > Notifications > Apps, watch or not
             if (!initDone) return;                                       // the INIT re-sync will include it
             try { forward(l, sbn, rk, false, false); } catch (Exception e) { Log.w(TAG, "forward " + sbn.getKey() + ": " + e); }
         });
     }
     static void removed(StatusBarNotification sbn) {
-        EX.execute(() -> {
+        run(() -> {
             Integer s = CARDS.drop(sbn.getKey());
             if (s == null) return;
             if (!initDone) return;                                       // the next INIT re-sync clears it
@@ -86,7 +119,7 @@ final class NotificationForwarder {
     }
     /** The silent-notifications option changed: send or clear the low-importance ones now. */
     static void optionsChanged(Context ctx) {
-        EX.execute(() -> {
+        run(() -> {
             PhoneNotificationListener l = PhoneNotificationListener.instance();
             if (!initDone || l == null) return;                              // the next INIT re-sync applies it
             StatusBarNotification[] all; try { all = l.getActiveNotifications(); } catch (Exception e) { return; }
@@ -168,7 +201,7 @@ final class NotificationForwarder {
         if (bli != null) m.bigLargeIcon = NotificationImages.image(NotificationImages.scaleWidth(NotificationImages.drawableBitmap(bli.loadDrawable(pc), 0), 360), full);
 
         // actions (max 3, duplicate titles skipped, ids 0..2)
-        List<Notification.Action> acts = ForwardRules.buttons(n.actions, a -> NotificationText.plain(a.title));
+        List<Notification.Action> acts = buttons(n);
         for (Notification.Action a : acts) {
             NotificationCodec.Action w = new NotificationCodec.Action(NotificationText.plain(a.title));
             RemoteInput[] ri = a.getRemoteInputs();
@@ -188,8 +221,10 @@ final class NotificationForwarder {
         Log.i(TAG, "-> watch seq " + m.seq + " " + key + (update ? " (update)" : "") + (m.popup ? " (popup)" : "") + " " + pkt.length + " bytes");
     }
 
+    private static List<Notification.Action> buttons(Notification n) { return ForwardRules.buttons(n.actions, a -> NotificationText.plain(a.title)); }
+
     // ------------------------------------------------------------------ watch -> phone
-    static void fromWatch(NotificationCodec.In in) { EX.execute(() -> { try { handle(in); } catch (Exception e) { Log.w(TAG, "watch packet: " + e); } }); }
+    static void fromWatch(NotificationCodec.In in) { run(() -> { try { handle(in); } catch (Exception e) { Log.w(TAG, "watch packet: " + e); } }); }
 
     private static void handle(NotificationCodec.In in) throws Exception {
         PhoneNotificationListener l = PhoneNotificationListener.instance();
@@ -233,7 +268,7 @@ final class NotificationForwarder {
     }
 
     private static void onInit(PhoneNotificationListener l, NotificationCodec.Init init) {
-        Log.i(TAG, "watch INIT: features " + init.features + ", " + init.unread.size() + " unread, " + init.blockedAppIds.size() + " blocked"
+        Log.i(TAG, "watch INIT: features " + init.features + ", last card " + init.lastSeq + ", " + init.unread.size() + " unread, " + init.blockedAppIds.size() + " blocked"
             + (init.clearAll ? ", cleared all" : "") + (init.clearedPackages.isEmpty() ? "" : ", cleared apps " + init.clearedPackages)
             + (init.clearedSeqs.isEmpty() ? "" : ", cleared seqs " + init.clearedSeqs));
         HostManagerSession hm = WatchService.hostManagerSession();
@@ -246,6 +281,11 @@ final class NotificationForwarder {
             }
         } else send(NotificationCodec.messageAfterInit());                     // Watch3 and similar: every INIT, attribute 0 empty
         initDone = true;
+        if (hm != null) loadCards(hm.watchMac);                                // (connectedAddress is set only later)
+        if (cardsFromFile) {
+            CARDS.dropMissing(hm != null && hm.setupMode, init.lastSeq); cardsFromFile = false;
+            if (CARDS.keys().isEmpty()) lastForward = 0;
+        }
         for (int a : init.blockedAppIds) setBlocked(a, true);
         if (init.clearAll) for (String k : CARDS.keys()) cancel(l, k);
         for (String p : init.clearedPackages) for (String k : CARDS.keysOf(p)) cancel(l, k);
@@ -253,7 +293,8 @@ final class NotificationForwarder {
         for (int s : init.unread) if (CARDS.key(s) == null) send(NotificationCodec.read(s, null));   // the watch shows one we don't know
         if (l == null) { Log.w(TAG, "notification access not granted: nothing to sync"); return; }
         Set<String> active = new HashSet<>();
-        StatusBarNotification[] all; try { all = l.getActiveNotifications(); } catch (Exception e) { all = new StatusBarNotification[0]; }
+        StatusBarNotification[] all; try { all = l.getActiveNotifications(); } catch (Exception e) { all = null; }
+        if (all == null) { Log.w(TAG, "Android did not list the notifications: the watch's cards stay as they are"); return; }
         long since = lastForward;
         for (StatusBarNotification sbn : all) {
             active.add(sbn.getKey());
@@ -268,6 +309,10 @@ final class NotificationForwarder {
         if (js == null) { Log.i(TAG, "wear action request (not offered by us) ignored"); return; }
         int id = NotificationCodec.actionId(js);
         List<Notification.Action> acts = CARDS.buttons(in.seq);
+        if (acts == null) {                                                  // a card from before a restart: the notification still has its buttons
+            StatusBarNotification sbn = find(l, CARDS.key(in.seq));
+            if (sbn != null && sbn.getPostTime() <= lastForward) acts = buttons(sbn.getNotification());   // later: changed since, they may be others
+        }
         boolean ok = false;
         try {
             if (acts != null && id >= 0 && id < acts.size()) {
@@ -345,7 +390,7 @@ final class NotificationForwarder {
     static void setForwarded(Context ctx, String pkg, boolean on) {
         editSet(ctx, BLOCKED_PKGS, pkg, !on);
         editSet(ctx, ALLOWED, pkg, on && blockedOnWatch(ctx, pkg));
-        EX.execute(() -> {
+        run(() -> {
             PhoneNotificationListener l = PhoneNotificationListener.instance();
             if (!initDone || l == null) return;                              // the next INIT re-sync applies it
             StatusBarNotification[] all; try { all = l.getActiveNotifications(); } catch (Exception e) { return; }
