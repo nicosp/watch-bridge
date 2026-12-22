@@ -113,6 +113,24 @@ Reply (phone → watch, same `type`):
 The phone may also ask the watch to sync with a `REQUEST_DATA` request (`tj.b`); Watch Bridge
 relies on the watch pushing.
 
+### When a sync goes wrong
+
+From the watch's `health-samd-ecg-service` (R850XXU1DWK2, `SyncFeatureController.cpp`; read in the
+decompiled code, not tried on a watch). The watch keeps a queue of sync messages and the time of the
+last successful sync.
+
+| the phone | the watch |
+|---|---|
+| answers `SUCCESS` with the message's `id` | sends the next message; after the last one, moves its sync time on |
+| answers `FAIL` (or anything else) with the `id` | empties the queue and keeps its sync time: the same recordings go again at the next measurement or connection |
+| answers with an unknown `id` | ignores the answer |
+| doesn't answer | the queue stays, so new syncs are refused ("sync is busy") until the connection ends; that empties it, and the next connection sends everything since the last successful sync |
+| sends `REQUEST_DATA` | answers `SUCCESS` and pushes at once, even when busy; with `last_sync_time` 0 ("mobile has been reset"), everything it has |
+
+A message whose body can't be unpacked can't be answered with `FAIL`: the `id` is in the body.
+Samsung's app logs it and doesn't answer (`sj.a`, `gk.h`), and Watch Bridge does the same
+(`EcgProtocol.damaged`), so its recordings come again with the next connection.
+
 ## Health Connect (Android 16+)
 
 Health Connect has no ECG record type, but its Medical Records API (Android 16+, platform API)
@@ -126,7 +144,7 @@ to PDF and CSV.
 ## In the app
 
 - **Off by default.** The switch opens the consent screen (terms, date of birth, wrist) until the
-  terms are accepted; under 22 it stays off. `EcgConsent.TERMS_VERSION` asks everyone again when
+  terms are accepted; under 22 it stays off. `Consent.TERMS_VERSION` asks everyone again when
   the terms change. "Withdraw consent" turns ECG off and forgets the acceptance and date of birth.
 - **Not advertised while off.** WatchService leaves the ECG service out of the capability
   exchange, so the watch sees no ECG phone app; turning ECG on or off reconnects.

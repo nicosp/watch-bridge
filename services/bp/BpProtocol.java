@@ -165,6 +165,7 @@ public final class BpProtocol {
             if (!host.active()) { host.log("BP is off; message ignored"); return; }
             Envelope e = Envelope.parse(m);
             if (e == null) { host.log("not a BP envelope (" + m.length + " bytes)"); return; }
+            if (e.bodyError != null && !(e.isControl() && !e.isRequest())) { host.log(EcgProtocol.damaged(e, m)); return; }   // an answer to ours still counts as one
             if (e.isControl()) control(e);
             else if (EcgProtocol.isSync(e)) sync(e);
             else host.log("unhandled " + e.message + " type " + e.type);
