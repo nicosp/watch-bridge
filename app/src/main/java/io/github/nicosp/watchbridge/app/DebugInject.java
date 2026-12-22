@@ -21,6 +21,8 @@ import java.io.FileOutputStream;
 import java.io.FileWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.Arrays;
+import java.util.List;
 import java.util.TimeZone;
 
 import org.json.JSONArray;
@@ -61,6 +63,9 @@ public final class DebugInject extends BroadcastReceiver {
             if (xml == null || xml.isEmpty()) { FaceCache.forget(ctx, "debug"); FaceCache.afterPendingWrites(() -> Log.i(TAG, "faces cleared")); return; }
             WatchFaces f = new WatchFaces();
             f.setList(xml); f.setCurrent(i.getStringExtra("current"));
+            String names = i.getStringExtra("icon_names"), data = i.getStringExtra("icon_data");   // --es icon_names 'a.png,b.png' --es icon_data '<b64>,<b64>' (ImageFileName in the list)
+            if (names != null && data != null && !names.isEmpty())
+                f.addIcons(Arrays.asList(names.split(",")), Arrays.asList(data.split(",")));
             FaceCache.saveLater(ctx, "debug", f);
             int n = f.list().size(); FaceCache.afterPendingWrites(() -> Log.i(TAG, "faces saved: " + n)); return;   // logged once written
         }
