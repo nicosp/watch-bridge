@@ -802,7 +802,9 @@ public class WatchService extends Service {
     }
     static void onSetupState(HostManagerSession.State st) {
         WatchService w = sInstance; if (w == null) return;
-        if (st == HostManagerSession.State.OOBE_DONE) WatchStore.setNewWatch(w, null);   // done: normal mode from now on
+        if (st != HostManagerSession.State.OOBE_DONE) return;
+        WatchStore.setNewWatch(w, null);                                 // done: normal mode from now on
+        WatchStore.watchReset(w);
     }
 
     /** Services whose requests from the watch are logged by msgId (FINDINGS 71), and the one whose

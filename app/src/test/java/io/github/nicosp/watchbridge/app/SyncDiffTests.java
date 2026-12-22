@@ -46,6 +46,13 @@ public class SyncDiffTests {
         assertEquals("a cleared one is", 2, SyncDiff.calls(m, 200, List.of(), List::of).delete.size());
     }
 
+    // ---- texts
+    @Test public void textsDeletedOrReadOnThePhone() {
+        SyncDiff.Texts t = SyncDiff.texts(Map.of(1L, false, 2L, false, 3L, true, 4L, true), Map.of(1L, true, 2L, false, 3L, true));
+        assertEquals(List.of(1L), t.read); assertEquals(List.of(4L), t.gone);
+        assertTrue("new ones aren't its business", SyncDiff.texts(Map.of(), Map.of(9L, true)).read.isEmpty());
+    }
+
     // ---- contacts
     @Test public void contactsSinceTheLastSync() {
         SyncDiff.Contacts c = SyncDiff.contacts(false, Set.of(1L, 2L, 3L), 100, Map.of(1L, 50L, 2L, 101L, 4L, 50L));
