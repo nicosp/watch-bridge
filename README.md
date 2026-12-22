@@ -163,13 +163,13 @@ puts them back (both accept `--dry-run`).
   [Keep it running](#install-and-set-up) and the Health check. With Extra
   checks on (Developer options), **⋮ ▸ Send a report…** includes a connection
   history: each disconnect with its reason, and each reconnect.
-- **The watch won't make calls** and asks you to turn on call audio in the
-  phone's Bluetooth settings, even though it is on. The watch makes calls over
-  Android's Bluetooth hands-free link, which Watch Bridge can't connect itself,
-  and Android doesn't always connect it after pairing. In the phone's Bluetooth
-  settings, open the watch and turn **Calls** (call audio) off and on again; if
-  that doesn't help, turn Bluetooth off and on. Developer options ▸ Health check
-  shows whether call audio to the watch is connected.
+- **Calls have no sound on the watch.** The watch takes calls over Android's
+  Bluetooth hands-free link; Watch Bridge now tells the watch to open that link
+  itself, so call audio comes up on its own when the watch connects, including
+  after it has been out of range. If a call still has no sound, open the watch
+  in the phone's Bluetooth settings and turn **Calls** (call audio) off and on
+  again; if that doesn't help, turn Bluetooth off and on. Developer options ▸
+  Health check shows whether call audio to the watch is connected.
 
 If Samsung's watch apps are still on the phone, remove or disable them first
 ([On a Samsung phone](#on-a-samsung-phone)). `docs/capture/FIRST-SESSION.md` walks through
