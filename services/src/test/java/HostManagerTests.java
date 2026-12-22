@@ -41,6 +41,38 @@ public class HostManagerTests extends Checks {
     }
     static byte[] hm(String json) { return HmFraming.frame(u(json)).get(0); }
 
+    /** A session past the connect sequence, for one message at a time. */
+    static HostManagerSession connected() {
+        HostManagerSession s = new HostManagerSession(MAC, new Host()); s.onConnected();
+        s.onMessage("{\"msgId\":\"mgr_watch_info_res\",\"sync_required\":0}");
+        s.onMessage("{\"msgId\":\"mgr_status_exchange_done\",\"result\":\"connect\"}");
+        s.onMessage("{\"msgId\":\"mgr_wearable_ready_for_restore_res\"}");
+        return s;
+    }
+    static String msg(String id) { return new JSONObject().put("msgId", id).toString(); }
+
+    /** The message table: simple answers, acks, and only exact ids (many start alike: mgr_noti_onoff_req, mgr_noti_onoff_res). */
+    @Test public void messageTable() {
+        HostManagerSession s = connected();
+        ok("connected", s.state == HostManagerSession.State.CONNECTED);
+        String[][] answers = { { "mgr_noti_indicator_req", "mgr_noti_indicator_res" }, { "mgr_datanetwork_monitor_req", "mgr_datanetwork_monitor_res" },
+            { "mgr_account_info_req", "mgr_account_info_res" }, { "mgr_font_list_req", "mgr_font_list_res" }, { "mgr_tts_list_req", "mgr_tts_list_res" },
+            { "mgr_noti_onoff_req", "mgr_noti_onoff_res" }, { "mgr_datanetwork_req", "mgr_datanetwork_res" } };
+        for (String[] a : answers) {
+            List<HostManagerSession.Out> out = s.onMessage(msg(a[0]));
+            ok(a[0] + " -> " + a[1] + ", only", out.size() == 1 && a[1].equals(new JSONObject(out.get(0).json).getString("msgId")));
+            for (String near : new String[]{ a[0] + "x", a[0] + "_req", a[0].substring(0, a[0].length() - 1), a[0].toUpperCase(Locale.ROOT) })
+                ok(near + ": unknown, no answer", s.onMessage(msg(near)).isEmpty());
+        }
+        ok("mgr_account_info_req: no account", new JSONObject(s.onMessage(msg("mgr_account_info_req")).get(0).json).getString("result").equals("failure"));
+        for (String ack : new String[]{ "mgr_app_user_agreement_res", "mgr_noti_screen_onoff_res", "mgr_noti_detail_gesture_res", "mgr_show_noti_while_wearing_gear_res",
+                "mgr-smartrelay-res", "mgr_gps_changed_res", "mgr_wps_changed_res", "" })
+            ok("ack '" + ack + "': no answer", s.onMessage(msg(ack)).isEmpty());
+        ok("mgr_FeatureChange_req: stored, no answer", s.onMessage("{\"msgId\":\"mgr_FeatureChange_req\",\"feature\":\"f\",\"value\":true}").isEmpty() && "true".equals(s.features.get("f")));
+        ok("mgr_watchface_icon_update_req: no answer", s.onMessage(msg("mgr_watchface_icon_update_req")).isEmpty());
+        ok("still connected", s.state == HostManagerSession.State.CONNECTED);
+    }
+
     @Test public void run() throws Exception {
         System.out.println("Framing (HMSAPSASocket):");
         byte[] one = HmFraming.frame(u("{\"msgId\":\"x\"}")).get(0);
