@@ -1,9 +1,11 @@
 # First real-watch session — the SAFE route (no reset, no re-pairing)
 
 **Never use "Connect to new phone" on the watch, and never factory-reset it.**
-Pairing a Galaxy watch with a new phone always resets it, and a reset watch can't be
-set up again now that Samsung's servers are gone. This route reuses the Bluetooth
-pairing the watch ALREADY has with its current phone, so nothing is re-paired.
+Pairing a Galaxy watch with a new phone always resets it. A reset watch can be set up
+again with Watch Bridge — unless **Reactivation Lock** is on, which then takes Samsung's
+own software on a phone with an older Android version to clear — so there is no need to
+risk it. This route reuses the Bluetooth pairing the watch ALREADY has with its current
+phone, so nothing is re-paired.
 
 ## 0. Before you start
 - [ ] The watch is paired with the phone you'll use (it shows in that phone's

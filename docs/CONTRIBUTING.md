@@ -9,8 +9,11 @@ Sport.
 
 ## Before you start: protect your watch
 
-Samsung's servers are gone. A watch that is factory-reset, or that you pair
-with a new phone through "Connect to new phone", may never work again.
+Samsung's servers are gone. A factory reset on its own is recoverable — Watch
+Bridge can set the watch up again — but if **Reactivation Lock** is on, a reset
+watch first demands its Samsung account, which now takes Samsung's own software
+on a phone with an older Android version. "Connect to new phone" also resets the
+watch and throws away the Bluetooth pairing this capture route reuses.
 
 - Use the route in [docs/capture/FIRST-SESSION.md](capture/FIRST-SESSION.md). It
   reuses the Bluetooth pairing your watch already has, and switching back to
