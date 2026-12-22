@@ -33,8 +33,8 @@ public class WatchLogsActivity extends Screen {
         share = Ui.primaryButton(this, root, getString(R.string.watchlogs_share), v -> share());
     }
 
-    @Override protected void onResume() { super.onResume(); WatchLogs.ui = this::render; render(); }
-    @Override protected void onPause() { super.onPause(); WatchLogs.ui = null; }
+    @Override protected void onResume() { super.onResume(); render(); }
+    @Override public void watchLogsChanged() { render(); }
 
     private void render() {
         WatchLogs.State s = WatchLogs.state;

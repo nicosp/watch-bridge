@@ -24,11 +24,6 @@ import java.util.List;
 final class BpBridge {
     private static final String TAG = "BpBridge";
     private static volatile BpProtocol.Phone phone;
-    /** BpActivity, while shown: refresh when readings or the watch's state arrive. */
-    static volatile Runnable listUi;
-    /** BpCalibrationActivity, while shown: the watch's answers to its requests. */
-    interface Calibration { void response(String action, String result, JSONObject data); }
-    static volatile Calibration calibrationUi;
     private BpBridge() {}
 
     static BpProtocol.Phone phone(Context ctx) {
@@ -54,18 +49,17 @@ final class BpBridge {
                 ServiceChannel ch = WatchService.channelFor(BpProtocol.PROFILE);
                 if (ch != null) ch.send(message); else Log.w(TAG, "no BP service on the connection");
             }
-            public void watchInfo(WatchInfo w) { BpConsent.watchInfo(ctx, w); Runnable ui = listUi; if (ui != null) ui.run(); }
+            public void watchInfo(WatchInfo w) { BpConsent.watchInfo(ctx, w); WatchEvents.send(WatchListener::bpChanged); }
             public void response(String action, String result, JSONObject data) {
-                Calibration c = calibrationUi;
-                if (c != null) c.response(action, result, data);
-                else Log.i(TAG, "answer with no calibration screen open: " + action + " " + result);
+                Log.i(TAG, "calibration answer: " + action + " " + result);
+                WatchEvents.send(l -> l.bpCalibrationAnswered(action, result, data));   // BpCalibrationActivity, while shown
             }
             public void received(List<Reading> added) {
                 if (Consent.BP.healthConnect(ctx) && BpHealthConnect.permitted(ctx)) BpHealthConnect.write(ctx, added, null);
                 PendingIntent tap = PendingIntent.getActivity(ctx, 0xb9, new Intent(ctx, BpActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
                 Notify.post(ctx, ctx.getString(R.string.bp_received_title), ctx.getResources().getQuantityString(R.plurals.bp_received_text, added.size(), added.size()), tap);
-                Runnable ui = listUi; if (ui != null) ui.run();
+                WatchEvents.send(WatchListener::bpChanged);
             }
         };
     }

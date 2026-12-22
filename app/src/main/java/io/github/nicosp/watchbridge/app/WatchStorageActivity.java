@@ -44,11 +44,9 @@ public final class WatchStorageActivity extends Screen {
 
     @Override protected void onResume() {
         super.onResume();
-        WatchService.careUi = id -> runOnUiThread(() -> answered(id));
         if (!asked) refresh();
         render();
     }
-    @Override protected void onPause() { super.onPause(); WatchService.careUi = null; }
     @Override boolean hasRefresh() { return true; }
 
     @Override void refresh() {
@@ -56,7 +54,7 @@ public final class WatchStorageActivity extends Screen {
         if (hm == null || !WatchService.sendHostManager(hm.requestStorageAndMemory())) { status.setText(R.string.faces_connect_first); return; }
         asked = true; status.setText(R.string.storage_asking);
     }
-    private void answered(String id) {
+    @Override public void careAnswered(String id) {
         switch (id) {
             case "mgr_storage_clean_now_res": status.setText(R.string.storage_cleaned); break;   // the watch sends its storage again by itself
             case "mgr_ram_clean_now_res": {

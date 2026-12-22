@@ -55,17 +55,6 @@ public final class WatchFacesActivity extends Screen {
 
     @Override protected void onResume() {
         super.onResume();
-        WatchService.facesUi = () -> runOnUiThread(() -> {
-            if (status.getText().toString().equals(getString(R.string.faces_asking))) status.setText("");   // the watch answered
-            render();
-        });
-        WatchService.faceOrderUi = took -> runOnUiThread(() -> { if (!took) status.setText(R.string.faces_order_not_taken); });
-        WatchService.faceRemovedUi = (pkg, ok) -> runOnUiThread(() -> {
-            pending = null; main.removeCallbacks(noAnswer);
-            String name = nameOf(pkg);
-            status.setText(getString(ok ? R.string.faces_removed : R.string.faces_remove_failed, name));
-            render();
-        });
         HostManagerSession hm = WatchService.hostManagerSession();
         if (hm != null && !hm.faces.known() && hm.connected()) {           // first look this connection: start from the saved faces
             WatchFaces saved = hm.watchMac.equalsIgnoreCase(String.valueOf(FaceCache.watch(this))) ? FaceCache.load(this) : null;
@@ -76,8 +65,18 @@ public final class WatchFacesActivity extends Screen {
     }
     @Override protected void onPause() {
         super.onPause();
-        WatchService.facesUi = null; WatchService.faceRemovedUi = null; WatchService.faceOrderUi = null;
         main.removeCallbacks(noAnswer); pending = null;                 // a late answer still updates the list
+    }
+    @Override public void facesChanged() {
+        if (status.getText().toString().equals(getString(R.string.faces_asking))) status.setText("");   // the watch answered
+        render();
+    }
+    @Override public void faceOrderAnswered(boolean took) { if (!took) status.setText(R.string.faces_order_not_taken); }
+    @Override public void faceRemoved(String pkg, boolean ok) {
+        pending = null; main.removeCallbacks(noAnswer);
+        String name = nameOf(pkg);
+        status.setText(getString(ok ? R.string.faces_removed : R.string.faces_remove_failed, name));
+        render();
     }
     @Override boolean hasRefresh() { return true; }
 

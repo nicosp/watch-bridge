@@ -41,13 +41,12 @@ public final class WatchSettingsActivity extends Screen {
     }
     @Override protected void onResume() {
         super.onResume();
-        WatchService.watchSettingsUi = () -> runOnUiThread(this::render);
-        WatchService.statusUi = () -> runOnUiThread(this::render);           // notifications on/off, power saving
         HostManagerSession hm = live();
         if (hm != null && !asked && !hm.settings.known()) refresh();
         render();
     }
-    @Override protected void onPause() { super.onPause(); WatchService.watchSettingsUi = null; WatchService.statusUi = null; }
+    @Override public void settingsChanged() { render(); }
+    @Override public void statusChanged() { render(); }                    // notifications on/off, power saving
     @Override protected void onStop() { super.onStop(); if (previewPlaying) stopPreview.run(); }   // as Samsung's volume screen
     /** A volume change makes the watch play a sample until told to stop: stop it after a short taste. */
     private boolean previewPlaying;

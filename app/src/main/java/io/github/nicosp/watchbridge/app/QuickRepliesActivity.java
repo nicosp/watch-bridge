@@ -59,8 +59,8 @@ public final class QuickRepliesActivity extends Screen {
     }
     /** When this screen last came up: the watch's "open on phone" checks it opened (ContextLauncher.openOwn). */
     static volatile long resumedMs;
-    @Override protected void onResume() { super.onResume(); resumedMs = System.currentTimeMillis(); WatchService.statusUi = () -> runOnUiThread(this::render); render(); }
-    @Override protected void onPause() { super.onPause(); WatchService.statusUi = null; }
+    @Override protected void onResume() { super.onResume(); resumedMs = System.currentTimeMillis(); render(); }
+    @Override public void statusChanged() { render(); }
 
     private void render() {
         replies.removeAllViews(); calls.removeAllViews();

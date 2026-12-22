@@ -14,9 +14,10 @@ import io.github.nicosp.watchbridge.services.HostManagerSession;
 
 /**
  * What the app's screens below the main one share: the theme, the Back arrow, one scrolling column,
- * and, where a screen asks for it (hasRefresh), the Refresh button in the top bar.
+ * where a screen asks for it (hasRefresh), the Refresh button in the top bar, and what the watch does
+ * while the screen is on (WatchListener, on the main thread).
  */
-abstract class Screen extends Activity {
+abstract class Screen extends Activity implements WatchListener {
     private static final int MENU_REFRESH = 1;
 
     @Override protected void onCreate(Bundle b) {
@@ -24,6 +25,8 @@ abstract class Screen extends Activity {
         super.onCreate(b);
         if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
     }
+    @Override protected void onResume() { super.onResume(); WatchEvents.add(this, this::runOnUiThread); }
+    @Override protected void onPause() { super.onPause(); WatchEvents.remove(this); }
     @Override public boolean onNavigateUp() { finish(); return true; }
 
     /** Shows an empty scrolling column and returns it. topDp: the space above it (16, or 8 where a heading or card comes first). */

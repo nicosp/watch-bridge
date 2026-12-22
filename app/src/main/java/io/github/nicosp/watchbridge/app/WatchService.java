@@ -45,7 +45,6 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -157,28 +156,6 @@ public class WatchService extends Service {
     private volatile HostManagerSession hmSession;
     private volatile HmFraming.Reader hmReader;
     static HostManagerSession hostManagerSession() { return sInstance != null ? sInstance.hmSession : null; }
-    /** The Watch faces screen, while it shows (router thread). */
-    static volatile Runnable facesUi;
-    static volatile BiConsumer<String, Boolean> faceRemovedUi;
-    /** The Customise screen: the watch's picture of a face (package, JPEG), and its answer to a save (package). */
-    static volatile BiConsumer<String, byte[]> facePreviewUi;
-    static volatile Consumer<String> faceModifiedUi;
-    /** Screens listening for the watch's apps/tiles, their order answers (tiles?, took), and its status (battery, worn, quick replies). */
-    static volatile Runnable appsUi, statusUi;
-    static volatile BiConsumer<Boolean, Boolean> appsOrderUi;
-    /** The watch's answer to a hide/show: the app's class name, whether it took. */
-    static volatile BiConsumer<String, Boolean> hideUi;
-    /** The Apps screen: an app uninstalled (package, whether it was), and the watch's answer to opening an app. */
-    static volatile BiConsumer<String, Boolean> appRemovedUi;
-    static volatile Consumer<String> appLaunchedUi;
-    /** The Watch settings screen: a settings category arrived or changed. */
-    static volatile Runnable watchSettingsUi;
-    static volatile Consumer<Boolean> faceOrderUi;
-    /** Screens listening for the watch's location, storage and memory answers (the msgId; HostManagerSession.care has the values). */
-    static volatile Consumer<String> careUi, locateUi;
-    /** The photo gallery screen: the watch added or removed photos (galleryUi), and its answer to ours (add?, ok). */
-    static volatile Runnable galleryUi;
-    static volatile BiConsumer<Boolean, Boolean> galleryAnswerUi;
     static HmFraming.Reader hostManagerReader() { return sInstance != null ? sInstance.hmReader : null; }
     private BroadcastReceiver aclReceiver, screenReceiver;
     private final SapListener listener = new SapListener();
@@ -383,42 +360,42 @@ public class WatchService extends Service {
         final HostManagerSession hm0 = hmSession;
         hm0.facesChanged = () -> {                                     // keep the last list (FaceCache), then tell the screen
             FaceCache.saveLater(this, watchAddr, hm0.faces);
-            Runnable ui = facesUi; if (ui != null) ui.run();
+            WatchEvents.send(WatchListener::facesChanged);
         };
-        hm0.orderAnswered = took -> { Consumer<Boolean> ui = faceOrderUi; if (ui != null) ui.accept(took); };
-        hm0.faceRemoved = (pkg, ok) -> { BiConsumer<String, Boolean> ui = faceRemovedUi; if (ui != null) ui.accept(pkg, ok); };
-        hm0.facePreviewed = (pkg, jpeg) -> { BiConsumer<String, byte[]> ui = facePreviewUi; if (ui != null) ui.accept(pkg, jpeg); };
-        hm0.faceModified = pkg -> { Consumer<String> ui = faceModifiedUi; if (ui != null) ui.accept(pkg); };
+        hm0.orderAnswered = took -> WatchEvents.send(l -> l.faceOrderAnswered(took));
+        hm0.faceRemoved = (pkg, ok) -> WatchEvents.send(l -> l.faceRemoved(pkg, ok));
+        hm0.facePreviewed = (pkg, jpeg) -> WatchEvents.send(l -> l.facePreviewed(pkg, jpeg));
+        hm0.faceModified = pkg -> WatchEvents.send(l -> l.faceModified(pkg));
         hm0.appsChanged = () -> {                                      // keep the icons (AppIconCache), then tell the screen
             AppIconCache.saveLater(this, watchAddr, hm0.apps);
-            Runnable ui = appsUi; if (ui != null) ui.run();
+            WatchEvents.send(WatchListener::appsChanged);
         };
-        hm0.appsOrderAnswered = (tiles, took) -> { BiConsumer<Boolean, Boolean> ui = appsOrderUi; if (ui != null) ui.accept(tiles, took); };
-        hm0.hideAnswered = (cls, took) -> { BiConsumer<String, Boolean> ui = hideUi; if (ui != null) ui.accept(cls, took); };
+        hm0.appsOrderAnswered = (tiles, took) -> WatchEvents.send(l -> l.appOrderAnswered(tiles, took));
+        hm0.hideAnswered = (cls, took) -> WatchEvents.send(l -> l.appHideAnswered(cls, took));
         hm0.syncDnd = DndSync.on(this);
         hm0.settingsChanged = cat -> {
             ExtraChecks.onSettings(hm0, cat);
             if ("advancedfeatures".equals(cat)) DndSync.watchChanged(this, hm0);
-            Runnable ui = watchSettingsUi; if (ui != null) ui.run();
+            WatchEvents.send(WatchListener::settingsChanged);
         };
-        hm0.appRemoved = (pkg, ok) -> { BiConsumer<String, Boolean> ui = appRemovedUi; if (ui != null) ui.accept(pkg, ok); };
-        hm0.appLaunched = r -> { Consumer<String> ui = appLaunchedUi; if (ui != null) ui.accept(r); };
-        hm0.statusChanged = () -> { Runnable ui = statusUi; if (ui != null) ui.run(); };
+        hm0.appRemoved = (pkg, ok) -> WatchEvents.send(l -> l.appRemoved(pkg, ok));
+        hm0.appLaunched = r -> WatchEvents.send(l -> l.appLaunched(r));
+        hm0.statusChanged = () -> WatchEvents.send(WatchListener::statusChanged);
         hm0.gallery = new HostManagerSession.GalleryListener() {        // the phone's copy of the photo faces' photos (GalleryStore)
             @Override public boolean addedOnWatch(String clock, String name, byte[] file) {
                 boolean ok = GalleryStore.save(WatchService.this, watchAddr, clock, name, file);
-                Runnable ui = galleryUi; if (ui != null) ui.run();
+                WatchEvents.send(WatchListener::galleryChanged);
                 return ok;
             }
             @Override public void deletedOnWatch(String clock, List<String> names) {
                 GalleryStore.delete(WatchService.this, watchAddr, clock, names);
-                Runnable ui = galleryUi; if (ui != null) ui.run();
+                WatchEvents.send(WatchListener::galleryChanged);
             }
-            @Override public void answered(boolean add, boolean ok) { BiConsumer<Boolean, Boolean> ui = galleryAnswerUi; if (ui != null) ui.accept(add, ok); }
+            @Override public void answered(boolean add, boolean ok) { WatchEvents.send(l -> l.galleryAnswered(add, ok)); }
         };
         hm0.careAnswered = (id, o) -> {
-            Consumer<String> ui = "mgr_wearable_location_res".equals(id) ? locateUi : careUi;
-            if (ui != null) ui.accept(id);
+            if ("mgr_wearable_location_res".equals(id)) WatchEvents.send(WatchListener::located);
+            else WatchEvents.send(l -> l.careAnswered(id));
         };
         hm0.requestNote = note -> Diag.error("/system/hostmanager", note);
         Handler requestCheck = new Handler(Looper.getMainLooper());     // unanswered requests, every 30 s while this session lasts
