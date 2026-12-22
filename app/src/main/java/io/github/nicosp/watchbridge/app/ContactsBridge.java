@@ -159,15 +159,7 @@ final class ContactsBridge {
                 ContactsContract.Contacts.STARRED + "=1 AND " + ContactsContract.Contacts.HAS_PHONE_NUMBER + "=1", null, null)) {
             while (c != null && c.moveToNext()) { rows.add(new long[]{ c.getLong(0), c.getLong(1) }); names.put(c.getLong(0), c.getString(2) == null ? "" : c.getString(2)); }
         }
-        rows.sort((x, y) -> {
-            boolean px = x[1] > 0, py = y[1] > 0;
-            if (px != py) return px ? -1 : 1;
-            if (px && x[1] != y[1]) return Long.compare(x[1], y[1]);
-            return names.get(x[0]).compareToIgnoreCase(names.get(y[0]));
-        });
-        List<Long> ids = new ArrayList<>();
-        for (int i = 0; i < rows.size() && i < ContactsCodec.BUDDY_MAX; i++) ids.add(rows.get(i)[0]);
-        return ids;
+        return SyncDiff.favourites(rows, names, ContactsCodec.BUDDY_MAX);
     }
     /** The raw contacts of these contacts, with their name / number / email / organization rows. */
     private static List<ContactsCodec.Raw> rawsOf(ContentResolver cr, List<Long> contactIds) {
@@ -219,44 +211,51 @@ final class ContactsBridge {
         Set<Long> have = new HashSet<>(); for (String s : p.getStringSet("ids", Collections.emptySet())) have.add(Long.parseLong(s));
         Set<Long> contactIds = new HashSet<>();
         try (Cursor c = cr.query(ContactsContract.Contacts.CONTENT_URI, new String[]{ ContactsContract.Contacts._ID }, ContactsContract.Contacts.HAS_PHONE_NUMBER + "=1", null, null)) {
-            while (c != null && c.moveToNext()) contactIds.add(c.getLong(0));
+            while (answered(c).moveToNext()) contactIds.add(c.getLong(0));
         }
         try (Cursor c = cr.query(ContactsContract.Data.CONTENT_URI, new String[]{ ContactsContract.Data.CONTACT_ID }, ContactsContract.Data.MIMETYPE + "=?", new String[]{ CommonDataKinds.Email.CONTENT_ITEM_TYPE }, null)) {
-            while (c != null && c.moveToNext()) contactIds.add(c.getLong(0));
+            while (answered(c).moveToNext()) contactIds.add(c.getLong(0));
         }
         // aggregate info: display name, starred, name raw contact, photo, last update
         Map<Long, Object[]> agg = new HashMap<>();
         try (Cursor c = cr.query(ContactsContract.Contacts.CONTENT_URI, new String[]{ ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME_PRIMARY,
                 ContactsContract.Contacts.STARRED, ContactsContract.Contacts.NAME_RAW_CONTACT_ID, ContactsContract.Contacts.PHOTO_ID, ContactsContract.Contacts.CONTACT_LAST_UPDATED_TIMESTAMP }, null, null, null)) {
-            while (c != null && c.moveToNext()) if (contactIds.contains(c.getLong(0)))
+            while (answered(c).moveToNext()) if (contactIds.contains(c.getLong(0)))
                 agg.put(c.getLong(0), new Object[]{ c.getString(1), c.getInt(2) > 0, c.getLong(3), c.getLong(4), c.getLong(5) });
         }
         Map<Long, Long> photoOwner = new HashMap<>();                     // photo data id -> raw contact
         try (Cursor c = cr.query(ContactsContract.Data.CONTENT_URI, new String[]{ ContactsContract.Data._ID, ContactsContract.Data.RAW_CONTACT_ID }, ContactsContract.Data.MIMETYPE + "=?", new String[]{ CommonDataKinds.Photo.CONTENT_ITEM_TYPE }, null)) {
-            while (c != null && c.moveToNext()) photoOwner.put(c.getLong(0), c.getLong(1));
+            while (answered(c).moveToNext()) photoOwner.put(c.getLong(0), c.getLong(1));
         }
         Delta d = new Delta(); d.initial = initial; d.all = new HashSet<>(); d.maxTs = lastTs;
-        Map<Long, ContactsCodec.Raw> changed = new LinkedHashMap<>();
+        List<long[]> rows = new ArrayList<>(); Map<Long, Long> now = new HashMap<>();   // {raw contact, contact}; raw contact -> last change
         try (Cursor c = cr.query(ContactsContract.RawContacts.CONTENT_URI, new String[]{ ContactsContract.RawContacts._ID, ContactsContract.RawContacts.CONTACT_ID },
                 ContactsContract.RawContacts.DELETED + "=0", null, null)) {
-            while (c != null && c.moveToNext()) {
+            while (answered(c).moveToNext()) {
                 long rid = c.getLong(0), cid = c.getLong(1); Object[] a = agg.get(cid);
                 if (a == null) continue;
-                d.all.add(rid);
-                long ts = (Long) a[4]; d.maxTs = Math.max(d.maxTs, ts);
-                if (!initial && ts <= lastTs && have.contains(rid)) continue;
-                ContactsCodec.Raw r = new ContactsCodec.Raw(); r.id = rid; r.contactId = cid; r.displayName = (String) a[0]; r.favorite = (Boolean) a[1];
-                r.nameRawId = (Long) a[2]; long photo = (Long) a[3]; r.hasPhoto = photo > 0; if (photo > 0 && photoOwner.containsKey(photo)) r.imageRawId = photoOwner.get(photo);
-                changed.put(rid, r);
+                rows.add(new long[]{ rid, cid }); now.put(rid, (Long) a[4]); d.maxTs = Math.max(d.maxTs, (Long) a[4]);
             }
         }
-        dataRows(cr, changed);
-        for (ContactsCodec.Raw r : changed.values()) (initial || !have.contains(r.id) ? d.insert : d.update).add(r);
-        if (!initial) for (long id : have) if (!d.all.contains(id)) d.delete.add(id);
+        d.all.addAll(now.keySet());
+        SyncDiff.Contacts diff = SyncDiff.contacts(initial, have, lastTs, now);
+        Map<Long, ContactsCodec.Raw> changed = new LinkedHashMap<>();
+        for (long[] row : rows) {
+            if (!diff.insert.contains(row[0]) && !diff.update.contains(row[0])) continue;
+            Object[] a = agg.get(row[1]);
+            ContactsCodec.Raw r = new ContactsCodec.Raw(); r.id = row[0]; r.contactId = row[1]; r.displayName = (String) a[0]; r.favorite = (Boolean) a[1];
+            r.nameRawId = (Long) a[2]; long photo = (Long) a[3]; r.hasPhoto = photo > 0; if (photo > 0 && photoOwner.containsKey(photo)) r.imageRawId = photoOwner.get(photo);
+            changed.put(r.id, r);
+        }
+        if (!dataRows(cr, changed)) answered(null);
+        for (ContactsCodec.Raw r : changed.values()) (diff.insert.contains(r.id) ? d.insert : d.update).add(r);
+        d.delete.addAll(diff.delete);
         return d;
     }
-    /** name / phone / email / organization rows, ≤200 raw contacts per query. */
-    private static void dataRows(ContentResolver cr, Map<Long, ContactsCodec.Raw> raws) {
+    /** Contacts that don't answer aren't deleted contacts: the sync stops here, and the next one starts from the same state. */
+    private static Cursor answered(Cursor c) { if (c == null) throw new IllegalStateException("the phone's contacts did not answer"); return c; }
+    /** name / phone / email / organization rows, ≤200 raw contacts per query. False: the contacts didn't answer. */
+    private static boolean dataRows(ContentResolver cr, Map<Long, ContactsCodec.Raw> raws) {
         List<Long> ids = new ArrayList<>(raws.keySet());
         for (int i = 0; i < ids.size(); i += 200) {
             List<Long> part = ids.subList(i, Math.min(ids.size(), i + 200));
@@ -266,7 +265,8 @@ final class ContactsBridge {
             String[] proj = { ContactsContract.Data.RAW_CONTACT_ID, ContactsContract.Data.MIMETYPE, "data1", "data2", "data3", "data4", "data5", "data6", "data7", "data8", "data9",
                 ContactsContract.Data.IS_PRIMARY, ContactsContract.Data.IS_SUPER_PRIMARY };
             try (Cursor c = cr.query(ContactsContract.Data.CONTENT_URI, proj, sel, args, null)) {
-                while (c != null && c.moveToNext()) {
+                if (c == null) return false;
+                while (c.moveToNext()) {
                     ContactsCodec.Raw r = raws.get(c.getLong(0)); String mt = c.getString(1); ContactsCodec.Data dr;
                     boolean def = c.getInt(11) > 0 && c.getInt(12) > 0;
                     if (CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE.equals(mt))
@@ -285,6 +285,7 @@ final class ContactsBridge {
                 }
             }
         }
+        return true;
     }
 
     /** Test hook: the initial-sync contacts file JSON (not sent). */
