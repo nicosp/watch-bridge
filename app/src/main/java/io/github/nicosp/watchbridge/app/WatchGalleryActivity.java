@@ -1,6 +1,5 @@
 package io.github.nicosp.watchbridge.app;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -10,10 +9,8 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
-import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import io.github.nicosp.watchbridge.R;
@@ -34,7 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * PNG), one at a time, waiting for the watch's answer. The photos the phone knows of can be removed
  * from the watch here. Choose the photo on the watch, in the face's own customise screen.
  */
-public final class WatchGalleryActivity extends Activity {
+public final class WatchGalleryActivity extends Screen {
     private static final String TAG = "WatchGallery";
     private static final int REQ_PICK = 1;
     private static final long ANSWER_MS = 60_000;
@@ -47,18 +44,12 @@ public final class WatchGalleryActivity extends Activity {
     private final AtomicBoolean answerOk = new AtomicBoolean();
 
     @Override protected void onCreate(Bundle b) {
-        Ui.applyTheme(this);
         super.onCreate(b);
-        if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
         if (b != null) clock = b.getString("clock");
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout root = Ui.column(this); scroll.addView(root);
-        int p = Ui.dp(this, 16); root.setPadding(p, p, p, p);
+        LinearLayout root = page(16);
         Ui.note(this, root, getString(R.string.gallery_intro));
-        status = Ui.note(this, root, "");
-        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        status = statusNote(root);
         body = Ui.column(this); root.addView(body);
-        setContentView(scroll);
     }
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putString("clock", clock); }
     @Override protected void onResume() {
@@ -69,12 +60,7 @@ public final class WatchGalleryActivity extends Activity {
     }
     @Override protected void onPause() { super.onPause(); WatchService.galleryUi = null; }
     @Override protected void onDestroy() { super.onDestroy(); WatchService.galleryAnswerUi = null; }
-    @Override public boolean onNavigateUp() { finish(); return true; }
 
-    private HostManagerSession live() {
-        HostManagerSession hm = WatchService.hostManagerSession();
-        return hm != null && hm.connected() ? hm : null;
-    }
     private static String watch(HostManagerSession hm) { return hm == null ? null : hm.watchMac; }
 
     private void render() {

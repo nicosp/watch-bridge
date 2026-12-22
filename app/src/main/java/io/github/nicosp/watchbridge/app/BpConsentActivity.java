@@ -1,12 +1,10 @@
 package io.github.nicosp.watchbridge.app;
 
-import android.app.Activity;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import io.github.nicosp.watchbridge.R;
@@ -18,14 +16,10 @@ import java.util.Calendar;
  * Before blood pressure (beta) can be turned on: the terms and the date of birth (the watch's app is
  * for adults 22 and older). Accepting turns it on; nothing is sent to the watch before that.
  */
-public final class BpConsentActivity extends Activity {
+public final class BpConsentActivity extends Screen {
     @Override protected void onCreate(Bundle b) {
-        Ui.applyTheme(this);
         super.onCreate(b);
-        if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout root = Ui.column(this); scroll.addView(root);
-        int p = Ui.dp(this, 16); root.setPadding(p, p, p, p);
+        LinearLayout root = page(16);
 
         Ui.header(this, root, getString(R.string.bp_terms_heading));
         Ui.text(this, root, getString(R.string.bp_terms));
@@ -54,7 +48,5 @@ public final class BpConsentActivity extends Activity {
         Ui.setButtonEnabled(accept, false);
         agree.setOnCheckedChangeListener((x, on) -> Ui.setButtonEnabled(accept, on));
         Ui.button(this, root, getString(R.string.ecg_decline), v -> { setResult(RESULT_CANCELED); finish(); });
-        setContentView(scroll);
     }
-    @Override public boolean onNavigateUp() { finish(); return true; }
 }

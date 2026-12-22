@@ -1,15 +1,11 @@
 package io.github.nicosp.watchbridge.app;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.os.Bundle;
 import android.text.format.DateUtils;
 import android.text.format.Formatter;
-import android.view.Menu;
-import android.view.MenuItem;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 
 import io.github.nicosp.watchbridge.R;
 import io.github.nicosp.watchbridge.services.HostManagerSession;
@@ -20,26 +16,16 @@ import java.util.List;
 import java.util.Map;
 
 /** Developer options ▸ Health check (Diag): what would otherwise go wrong without a trace. */
-public final class HealthCheckActivity extends Activity {
+public final class HealthCheckActivity extends Screen {
     private LinearLayout root;
-    private static final int MENU_REFRESH = 1;
 
     @Override protected void onCreate(Bundle b) {
-        Ui.applyTheme(this);
         super.onCreate(b);
-        if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
-        ScrollView scroll = new ScrollView(this);
-        root = Ui.column(this); scroll.addView(root);
-        int p = Ui.dp(this, 16); root.setPadding(p, p / 2, p, p);
-        setContentView(scroll);
+        root = page(8);
     }
     @Override protected void onResume() { super.onResume(); render(); }
-    @Override public boolean onCreateOptionsMenu(Menu m) { Ui.barIcon(m, MENU_REFRESH, R.string.faces_refresh, R.drawable.ic_refresh); return true; }
-    @Override public boolean onOptionsItemSelected(MenuItem item) {
-        if (item.getItemId() == MENU_REFRESH) { render(); return true; }
-        return super.onOptionsItemSelected(item);
-    }
-    @Override public boolean onNavigateUp() { finish(); return true; }
+    @Override boolean hasRefresh() { return true; }
+    @Override void refresh() { render(); }
 
     private CharSequence ago(long t) {
         if (t <= 0) return getString(R.string.diag_never);

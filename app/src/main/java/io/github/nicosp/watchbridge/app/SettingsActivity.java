@@ -10,9 +10,7 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
-import android.view.MenuItem;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 
 import io.github.nicosp.watchbridge.R;
 
@@ -21,19 +19,14 @@ import java.util.HashMap;
 import java.util.Map;
 
 /** Settings: which features run and how. The main screen keeps the status and the everyday actions. */
-public class SettingsActivity extends Activity {
+public class SettingsActivity extends Screen {
     private static final int REQ_TASKS = 14, REQ_CYCLE = 15, REQ_SMS = 16, REQ_WIFI_DIRECT = 17;
     private final Map<String, Ui.Setting> features = new HashMap<>();
     private Ui.Setting quiet, smartRelay, healthFull, cycle, voiceAuto, history, wifiDirect;
 
     @Override protected void onCreate(Bundle b) {
-        Ui.applyTheme(this);
         super.onCreate(b);
-        if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout root = Ui.column(this);
-        int pad = Ui.dp(this, 16); root.setPadding(pad, pad / 2, pad, pad);
-        scroll.addView(root);
+        LinearLayout root = page(8);
 
         // Grouped by topic; a setting that needs another sits indented under it and is greyed out while it's off.
         LinearLayout g = Ui.section(this, root, getString(R.string.settings_group_notifications));
@@ -106,7 +99,6 @@ public class SettingsActivity extends Activity {
 
         Ui.note(this, root, getString(R.string.main_changes_apply));
         about(root);
-        setContentView(scroll);
     }
 
     /** About: which version this is (users quote it in reports), where the source and help are, the licence. */
@@ -169,11 +161,6 @@ public class SettingsActivity extends Activity {
         healthFull.setEnabled(health);
         cycle.setEnabled(health && Features.healthFull(this) && CycleBridge.available(this));
         voiceAuto.setEnabled(Features.enabled(this, "/system/voicememo"));
-    }
-
-    @Override public boolean onOptionsItemSelected(MenuItem item) {
-        if (item.getItemId() == android.R.id.home) { finish(); return true; }
-        return super.onOptionsItemSelected(item);
     }
 
     // ---------------------------------------------------------------- cycle tracking

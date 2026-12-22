@@ -1,6 +1,5 @@
 package io.github.nicosp.watchbridge.app;
 
-import android.app.Activity;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -9,7 +8,6 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import io.github.nicosp.watchbridge.R;
@@ -25,7 +23,7 @@ import java.util.Locale;
  * two numbers. Watch Bridge only relays what the user typed; it never fills in or adjusts values.
  * Rounds 2 and 3 must finish within 30 minutes of round 1.
  */
-public final class BpCalibrationActivity extends Activity {
+public final class BpCalibrationActivity extends Screen {
     private enum Step { INTRO, WAITING, CUFF, MEASURING, ENTER, ERROR, DONE }
     private final Handler ui = new Handler(Looper.getMainLooper());
     private LinearLayout body;
@@ -43,17 +41,12 @@ public final class BpCalibrationActivity extends Activity {
     };
 
     @Override protected void onCreate(Bundle b) {
-        Ui.applyTheme(this);
         super.onCreate(b);
-        if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout root = Ui.column(this); scroll.addView(root);
-        int p = Ui.dp(this, 16); root.setPadding(p, p, p, p);
+        LinearLayout root = page(16);
         LinearLayout beta = Ui.card(this, root, Ui.WARN);
         Ui.text(this, beta, getString(R.string.bp_beta));
         title = Ui.header(this, root, "");
         body = Ui.column(this); root.addView(body);
-        setContentView(scroll);
         recalibration = BpConsent.calibrationTime(this) > 0;
         show();
     }
@@ -64,7 +57,6 @@ public final class BpCalibrationActivity extends Activity {
         ui.removeCallbacks(timeout);
         if (started && step != Step.DONE && BpBridge.connected()) BpBridge.phone(this).cancel(null);   // the user left mid-way
     }
-    @Override public boolean onNavigateUp() { finish(); return true; }
 
     // ---------------------------------------------------------------- flow
     private void beginRound() {

@@ -1,16 +1,11 @@
 package io.github.nicosp.watchbridge.app;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.os.Bundle;
 import android.text.format.Formatter;
-import android.view.Menu;
-import android.view.MenuItem;
-import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import io.github.nicosp.watchbridge.R;
@@ -28,7 +23,7 @@ import java.util.Set;
  * and close running apps the user ticks (none ticked to start with: a closed app loses what it
  * hadn't saved). Needs a connection; nothing is kept on the phone.
  */
-public final class WatchStorageActivity extends Activity {
+public final class WatchStorageActivity extends Screen {
     private LinearLayout storage, memory;
     private TextView status;
     private Button clean, close;
@@ -36,21 +31,15 @@ public final class WatchStorageActivity extends Activity {
     private boolean asked;
 
     @Override protected void onCreate(Bundle b) {
-        Ui.applyTheme(this);
         super.onCreate(b);
-        if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout root = Ui.column(this); scroll.addView(root);
-        int p = Ui.dp(this, 16); root.setPadding(p, p, p, p);
-        status = Ui.note(this, root, "");
-        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        LinearLayout root = page(16);
+        status = statusNote(root);
         storage = Ui.section(this, root, getString(R.string.storage_storage));
         Ui.note(this, root, getString(R.string.storage_clean_note));
         clean = Ui.button(this, root, getString(R.string.storage_clean), v -> confirmClean());
         memory = Ui.section(this, root, getString(R.string.storage_memory));
         Ui.note(this, root, getString(R.string.storage_close_note));
         close = Ui.button(this, root, getString(R.string.storage_close), v -> confirmClose());
-        setContentView(scroll);
     }
 
     @Override protected void onResume() {
@@ -60,19 +49,9 @@ public final class WatchStorageActivity extends Activity {
         render();
     }
     @Override protected void onPause() { super.onPause(); WatchService.careUi = null; }
-    private static final int MENU_REFRESH = 1;
-    @Override public boolean onCreateOptionsMenu(Menu m) { Ui.barIcon(m, MENU_REFRESH, R.string.faces_refresh, R.drawable.ic_refresh); return true; }
-    @Override public boolean onOptionsItemSelected(MenuItem item) {
-        if (item.getItemId() == MENU_REFRESH) { refresh(); return true; }
-        return super.onOptionsItemSelected(item);
-    }
-    @Override public boolean onNavigateUp() { finish(); return true; }
+    @Override boolean hasRefresh() { return true; }
 
-    private HostManagerSession live() {
-        HostManagerSession hm = WatchService.hostManagerSession();
-        return hm != null && hm.connected() ? hm : null;
-    }
-    private void refresh() {
+    @Override void refresh() {
         HostManagerSession hm = live();
         if (hm == null || !WatchService.sendHostManager(hm.requestStorageAndMemory())) { status.setText(R.string.faces_connect_first); return; }
         asked = true; status.setText(R.string.storage_asking);

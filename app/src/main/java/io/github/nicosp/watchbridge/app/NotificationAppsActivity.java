@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.nicosp.watchbridge.app;
 
-import android.app.Activity;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
@@ -11,7 +10,6 @@ import android.text.format.DateUtils;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -25,21 +23,15 @@ import io.github.nicosp.watchbridge.R;
  * Off keeps that app's notifications on the phone only (NotificationForwarder.setForwarded). Apps
  * blocked on the watch show as off and can be turned back on here.
  */
-public class NotificationAppsActivity extends Activity {
+public class NotificationAppsActivity extends Screen {
     /** One row, with what the search matches. */
     private static final class AppRow { final View row; final String match; AppRow(View row, String match) { this.row = row; this.match = match; } }
     private final List<AppRow> rows = new ArrayList<>();
 
     @Override protected void onCreate(Bundle b) {
-        Ui.applyTheme(this);
         super.onCreate(b);
         setTitle(R.string.noti_apps_title);
-        if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout root = Ui.column(this);
-        int pad = Ui.dp(this, 16); root.setPadding(pad, pad / 2, pad, pad);
-        scroll.addView(root);
-        setContentView(scroll);
+        LinearLayout root = page(8);
 
         Ui.note(this, root, getString(R.string.noti_apps_intro));
         Map<String, Long> seen = NotificationForwarder.seenApps(this);
@@ -68,7 +60,6 @@ public class NotificationAppsActivity extends Activity {
             }
         });
     }
-    @Override public boolean onNavigateUp() { finish(); return true; }
 
     private String detail(String pkg, long when) {
         long now = System.currentTimeMillis();

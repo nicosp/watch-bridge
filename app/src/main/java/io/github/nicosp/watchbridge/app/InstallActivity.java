@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.nicosp.watchbridge.app;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.database.Cursor;
@@ -9,7 +8,6 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import io.github.nicosp.watchbridge.R;
@@ -20,30 +18,23 @@ import io.github.nicosp.watchbridge.services.TizenPackage;
  * Install a watch app or watch face file (.tpk / .wgt) the user already has (services/packages/
  * INSTALL.md): chosen here, or opened or shared from a file manager or browser.
  */
-public class InstallActivity extends Activity {
+public class InstallActivity extends Screen {
     private static final int REQ_PACKAGE = 1;
     private TextView status;
 
     @Override protected void onCreate(Bundle b) {
-        Ui.applyTheme(this);
         super.onCreate(b);
         setTitle(R.string.install_title);
-        if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout root = Ui.column(this);
-        int pad = Ui.dp(this, 16); root.setPadding(pad, pad / 2, pad, pad);
-        scroll.addView(root);
+        LinearLayout root = page(8);
         Ui.note(this, root, getString(R.string.dev_install_note));
         Ui.primaryButton(this, root, getString(R.string.dev_install_choose), v -> {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
             startActivityForResult(i, REQ_PACKAGE);
         });
         status = Ui.note(this, root, "");
-        setContentView(scroll);
         if (b == null) { Uri u = incoming(getIntent()); if (u != null) confirmInstall(u); }
     }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); Uri u = incoming(i); if (u != null) confirmInstall(u); }
-    @Override public boolean onNavigateUp() { finish(); return true; }
 
     /** A file opened (VIEW) or shared (SEND) with Watch Bridge. */
     private static Uri incoming(Intent i) {

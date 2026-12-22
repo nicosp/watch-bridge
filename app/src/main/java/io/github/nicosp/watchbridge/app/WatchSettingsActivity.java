@@ -1,15 +1,11 @@
 package io.github.nicosp.watchbridge.app;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.TimePickerDialog;
 import android.os.Bundle;
 import android.text.format.DateFormat;
-import android.view.Menu;
-import android.view.MenuItem;
 import android.view.View;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
@@ -31,23 +27,17 @@ import java.util.function.IntConsumer;
  * connection. Only the three notification switches the watch never reports are kept on the phone
  * (AndroidHost.notiPref) and sent again on every connect, as Samsung's phone does.
  */
-public final class WatchSettingsActivity extends Activity {
+public final class WatchSettingsActivity extends Screen {
     private LinearLayout body;
     private TextView status;
     private boolean asked;
 
     @Override protected void onCreate(Bundle b) {
-        Ui.applyTheme(this);
         super.onCreate(b);
-        if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout root = Ui.column(this); scroll.addView(root);
-        int p = Ui.dp(this, 16); root.setPadding(p, p, p, p);
+        LinearLayout root = page(16);
         Ui.note(this, root, getString(R.string.wset_intro));
-        status = Ui.note(this, root, "");
-        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        status = statusNote(root);
         body = Ui.column(this); root.addView(body);
-        setContentView(scroll);
     }
     @Override protected void onResume() {
         super.onResume();
@@ -69,19 +59,9 @@ public final class WatchSettingsActivity extends Activity {
     };
     /** A volume's sample is a short tone; a ringtone or notification sound gets a little longer to be heard. */
     private static final long PREVIEW_MS = 1500, TONE_PREVIEW_MS = 4000;
-    private static final int MENU_REFRESH = 1;
-    @Override public boolean onCreateOptionsMenu(Menu m) { Ui.barIcon(m, MENU_REFRESH, R.string.faces_refresh, R.drawable.ic_refresh); return true; }
-    @Override public boolean onOptionsItemSelected(MenuItem item) {
-        if (item.getItemId() == MENU_REFRESH) { refresh(); return true; }
-        return super.onOptionsItemSelected(item);
-    }
-    @Override public boolean onNavigateUp() { finish(); return true; }
+    @Override boolean hasRefresh() { return true; }
 
-    private HostManagerSession live() {
-        HostManagerSession hm = WatchService.hostManagerSession();
-        return hm != null && hm.connected() ? hm : null;
-    }
-    private void refresh() {
+    @Override void refresh() {
         HostManagerSession hm = live();
         if (hm == null || !WatchService.sendHostManager(hm.requestSettings())) { status.setText(R.string.faces_connect_first); return; }
         asked = true; status.setText(R.string.wset_asking);
