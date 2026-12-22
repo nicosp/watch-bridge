@@ -61,13 +61,6 @@ public final class FaceOptionsActivity extends Screen {
 
     @Override protected void onResume() {
         super.onResume();
-        WatchService.facesUi = () -> runOnUiThread(this::render);
-        WatchService.facePreviewUi = (p, jpeg) -> runOnUiThread(() -> { if (p.equals(pkg)) previewed(jpeg); });
-        WatchService.faceModifiedUi = p -> runOnUiThread(() -> {
-            if (!p.equals(pkg) || !saving) return;
-            saving = false; main.removeCallbacks(noAnswer);
-            status.setText(R.string.faceopt_saved); render();
-        });
         HostManagerSession hm = live();
         if (hm != null && !hm.faceFilesKnown()) {                    // the options come with the app list
             if (WatchService.sendHostManager(hm.refreshApps())) status.setText(R.string.faceopt_asking);
@@ -76,9 +69,15 @@ public final class FaceOptionsActivity extends Screen {
     }
     @Override protected void onPause() {
         super.onPause();
-        WatchService.facesUi = null; WatchService.facePreviewUi = null; WatchService.faceModifiedUi = null;
         main.removeCallbacks(noPreview); main.removeCallbacks(noAnswer);
         if (pending != null) save(null);                               // a pick isn't lost when the screen goes
+    }
+    @Override public void facesChanged() { render(); }
+    @Override public void facePreviewed(String p, byte[] jpeg) { if (p.equals(pkg)) previewed(jpeg); }
+    @Override public void faceModified(String p) {
+        if (!p.equals(pkg) || !saving) return;
+        saving = false; main.removeCallbacks(noAnswer);
+        status.setText(R.string.faceopt_saved); render();
     }
 
     private void render() {

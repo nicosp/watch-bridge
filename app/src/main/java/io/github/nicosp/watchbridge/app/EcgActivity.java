@@ -64,13 +64,12 @@ public final class EcgActivity extends Screen {
 
     @Override protected void onResume() {
         super.onResume();
-        EcgBridge.listUi = () -> runOnUiThread(this::render);
         on.sw.setChecked(Consent.ECG.active(this));
         hc.sw.setChecked(Consent.ECG.healthConnect(this) && EcgHealthConnect.permitted(this));
         EcgHealthConnect.retryPending(this, false, () -> runOnUiThread(this::render));
         render();
     }
-    @Override protected void onPause() { super.onPause(); EcgBridge.listUi = null; }
+    @Override public void ecgChanged() { render(); }
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         if (req == REQ_CONSENT && res == RESULT_OK) on.sw.setChecked(Consent.ECG.active(this));

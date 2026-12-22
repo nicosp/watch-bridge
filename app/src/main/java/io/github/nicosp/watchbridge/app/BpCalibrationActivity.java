@@ -50,8 +50,6 @@ public final class BpCalibrationActivity extends Screen {
         recalibration = BpConsent.calibrationTime(this) > 0;
         show();
     }
-    @Override protected void onResume() { super.onResume(); BpBridge.calibrationUi = (a, r, d) -> runOnUiThread(() -> answer(a, r, d)); }
-    @Override protected void onPause() { super.onPause(); BpBridge.calibrationUi = null; }
     @Override protected void onDestroy() {
         super.onDestroy();
         ui.removeCallbacks(timeout);
@@ -95,8 +93,7 @@ public final class BpCalibrationActivity extends Screen {
         step = Step.WAITING; show();
     }
 
-    /** The watch answered (UI thread). */
-    private void answer(String action, String result, JSONObject data) {
+    @Override public void bpCalibrationAnswered(String action, String result, JSONObject data) {
         if (awaited == null || !awaited.equals(action)) return;          // not what this screen waits for
         ui.removeCallbacks(timeout); awaited = null;
         boolean ok = "success".equalsIgnoreCase(result);

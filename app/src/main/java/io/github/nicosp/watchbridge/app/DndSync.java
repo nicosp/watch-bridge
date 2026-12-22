@@ -47,7 +47,7 @@ final class DndSync {
     }
 
     /** The Watch settings screen, if open, shows the watch's new state. */
-    private static void shown() { Runnable ui = WatchService.watchSettingsUi; if (ui != null) ui.run(); }
+    private static void shown() { WatchEvents.send(WatchListener::settingsChanged); }
 
     /** The watch's advanced settings arrived (whole) or changed on the watch. */
     static void watchChanged(Context c, HostManagerSession hm) {

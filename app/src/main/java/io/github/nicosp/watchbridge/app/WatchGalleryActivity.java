@@ -21,9 +21,6 @@ import io.github.nicosp.watchbridge.services.WatchGallery;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Photos for the photo watch faces (WatchGallery, GalleryStore): pick photos on the phone, and each
@@ -38,10 +35,9 @@ public final class WatchGalleryActivity extends Screen {
     private LinearLayout body;
     private TextView status;
     private String clock;
-    private volatile boolean busy;
+    /** Photos are being sent, by this screen or one before it (the phone was turned, or it was left and opened again). */
+    private static volatile boolean busy;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private volatile CountDownLatch answer;
-    private final AtomicBoolean answerOk = new AtomicBoolean();
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -54,12 +50,9 @@ public final class WatchGalleryActivity extends Screen {
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putString("clock", clock); }
     @Override protected void onResume() {
         super.onResume();
-        WatchService.galleryUi = () -> runOnUiThread(this::render);
-        WatchService.galleryAnswerUi = (add, ok) -> { CountDownLatch l = answer; answerOk.set(ok); if (l != null) l.countDown(); };
         render();
     }
-    @Override protected void onPause() { super.onPause(); WatchService.galleryUi = null; }
-    @Override protected void onDestroy() { super.onDestroy(); WatchService.galleryAnswerUi = null; }
+    @Override public void galleryChanged() { render(); }
 
     private static String watch(HostManagerSession hm) { return hm == null ? null : hm.watchMac; }
 
@@ -113,6 +106,7 @@ public final class WatchGalleryActivity extends Screen {
 
     /** Prepares and sends each photo in turn, waiting for the watch's answer before the next. */
     private void send(List<Uri> uris) {
+        if (busy) return;
         HostManagerSession hm0 = live(); if (hm0 == null) { status.setText(R.string.faces_connect_first); return; }
         final String c = clock, w = watch(hm0);
         int room = hm0.maxGalleryPhotos() - GalleryStore.list(this, w, c).size();
@@ -122,26 +116,27 @@ public final class WatchGalleryActivity extends Screen {
         busy = true; render();
         new Thread(() -> {
             long batch = System.currentTimeMillis(); int sent = 0, failed = 0;
-            for (int i = 0; i < todo.size(); i++) {
-                final int n = i + 1;
-                main.post(() -> status.setText(getString(R.string.gallery_sending, n, todo.size())));
-                HostManagerSession hm = live();
-                if (hm == null) { failed += todo.size() - i; break; }
-                try {
-                    byte[] png = GalleryStore.prepare(getContentResolver(), todo.get(i));
-                    String name = WatchGallery.fileName(batch, i);
-                    answer = new CountDownLatch(1); answerOk.set(false);
-                    if (!WatchService.sendHostManager(hm.addGalleryPhoto(c, name, png))) { failed++; continue; }
-                    boolean answered = answer.await(ANSWER_MS, TimeUnit.MILLISECONDS);
-                    if (answered && answerOk.get() && GalleryStore.save(this, w, c, name, png)) sent++;
-                    else { failed++; Log.w(TAG, answered ? "the watch refused a photo" : "no answer for a photo"); }
-                } catch (Exception e) { failed++; Log.w(TAG, "photo not sent: " + e); }
-            }
+            try (PhotoAnswer answer = new PhotoAnswer()) {
+                for (int i = 0; i < todo.size(); i++) {
+                    final int n = i + 1;
+                    main.post(() -> status.setText(getString(R.string.gallery_sending, n, todo.size())));
+                    HostManagerSession hm = live();
+                    if (hm == null) { failed += todo.size() - i; break; }
+                    try {
+                        byte[] png = GalleryStore.prepare(getContentResolver(), todo.get(i));
+                        String name = WatchGallery.fileName(batch, i);
+                        answer.expect();
+                        if (!WatchService.sendHostManager(hm.addGalleryPhoto(c, name, png))) { failed++; continue; }
+                        PhotoAnswer.Result r = answer.await(ANSWER_MS);
+                        if (r == PhotoAnswer.Result.TAKEN && GalleryStore.save(this, w, c, name, png)) sent++;
+                        else { failed++; Log.w(TAG, r == PhotoAnswer.Result.NONE ? "no answer for a photo" : "the watch refused a photo"); }
+                    } catch (Exception e) { failed++; Log.w(TAG, "photo not sent: " + e); }
+                }
+            } finally { busy = false; }
             final int ok = sent, bad = failed + skipped;
             main.post(() -> {
-                busy = false;
                 status.setText(bad == 0 ? getResources().getQuantityString(R.plurals.gallery_sent, ok, ok) : getString(R.string.gallery_sent_some, ok, bad));
-                render();
+                WatchEvents.send(WatchListener::galleryChanged);       // the screen showing now, if not this one
             });
         }, "gallery-send").start();
     }

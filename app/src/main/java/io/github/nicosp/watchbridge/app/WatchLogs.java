@@ -29,8 +29,6 @@ final class WatchLogs {
     static volatile File file;
     static volatile String detail;
     static volatile long receivedBytes, totalBytes;
-    /** Runs on the main thread after every change. */
-    static volatile Runnable ui;
     /** The watch takes a while to make the zip, and may try Wi-Fi Direct for a while before Bluetooth. */
     private static final long MAKE_MS = 5 * 60_000, SEND_MS = 15 * 60_000;
     private static final Handler main = new Handler(Looper.getMainLooper());
@@ -117,5 +115,5 @@ final class WatchLogs {
         if (s == State.DONE || s == State.FAILED) SaftHub.forgetName(expected == null ? "" : expected);
         post();
     }
-    private static void post() { Runnable r = ui; if (r != null) main.post(r); }
+    private static void post() { main.post(() -> WatchEvents.send(WatchListener::watchLogsChanged)); }
 }

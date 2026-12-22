@@ -60,12 +60,11 @@ public final class BpActivity extends Screen {
 
     @Override protected void onResume() {
         super.onResume();
-        BpBridge.listUi = () -> runOnUiThread(this::render);
         on.sw.setChecked(Consent.BP.active(this));
         hc.sw.setChecked(Consent.BP.healthConnect(this) && BpHealthConnect.permitted(this));
         render();
     }
-    @Override protected void onPause() { super.onPause(); BpBridge.listUi = null; }
+    @Override public void bpChanged() { render(); }
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         if (req == REQ_CONSENT && res == RESULT_OK) { on.sw.setChecked(Consent.BP.active(this)); render(); }

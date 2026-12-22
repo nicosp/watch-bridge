@@ -47,22 +47,25 @@ public final class AppOrderActivity extends Screen {
 
     @Override protected void onResume() {
         super.onResume();
-        WatchService.appsUi = () -> runOnUiThread(this::render);
-        WatchService.appsOrderUi = (isTiles, took) -> runOnUiThread(() -> status.setText(took ? R.string.apps_order_taken : R.string.apps_order_not_taken));
-        WatchService.hideUi = (cls, took) -> runOnUiThread(() -> { main.removeCallbacks(hideNoAnswer); main.removeCallbacks(recheck); status.setText(took ? R.string.apps_hide_taken : R.string.apps_hide_not_taken); });
-        WatchService.appRemovedUi = (pkg, ok) -> runOnUiThread(() -> status.setText(getString(ok ? R.string.apps_uninstalled : R.string.apps_uninstall_failed, nameOf(pkg))));
-        WatchService.appLaunchedUi = r -> runOnUiThread(() -> {
-            String name = opening; opening = null; if (name == null) return;
-            boolean ok = r.isEmpty() || "success".equalsIgnoreCase(r) || "1".equals(r) || "true".equalsIgnoreCase(r);
-            status.setText(ok ? getString(R.string.apps_opened, name) : getString(R.string.apps_open_failed, name));
-        });
         HostManagerSession hm = live();
         if (hm != null && hm.apps.icons().isEmpty()) hm.apps.restoreIcons(AppIconCache.load(this, hm.watchMac));   // the watch's icons come late
         if (hm != null && !asked && (!hm.apps.appsKnown() || !hm.apps.namesKnown() || (hm.supportsTiles() && !hm.apps.tilesKnown()))) refresh();
         render();
     }
     @Override protected void onPause() {
-        super.onPause(); WatchService.appsUi = null; WatchService.appsOrderUi = null; WatchService.hideUi = null; WatchService.appRemovedUi = null; WatchService.appLaunchedUi = null; main.removeCallbacks(hideNoAnswer); main.removeCallbacks(recheck);
+        super.onPause(); main.removeCallbacks(hideNoAnswer); main.removeCallbacks(recheck);
+    }
+    @Override public void appsChanged() { render(); }
+    @Override public void appOrderAnswered(boolean isTiles, boolean took) { status.setText(took ? R.string.apps_order_taken : R.string.apps_order_not_taken); }
+    @Override public void appHideAnswered(String cls, boolean took) {
+        main.removeCallbacks(hideNoAnswer); main.removeCallbacks(recheck);
+        status.setText(took ? R.string.apps_hide_taken : R.string.apps_hide_not_taken);
+    }
+    @Override public void appRemoved(String pkg, boolean ok) { status.setText(getString(ok ? R.string.apps_uninstalled : R.string.apps_uninstall_failed, nameOf(pkg))); }
+    @Override public void appLaunched(String r) {
+        String name = opening; opening = null; if (name == null) return;
+        boolean ok = r.isEmpty() || "success".equalsIgnoreCase(r) || "1".equals(r) || "true".equalsIgnoreCase(r);
+        status.setText(ok ? getString(R.string.apps_opened, name) : getString(R.string.apps_open_failed, name));
     }
     @Override boolean hasRefresh() { return true; }
 

@@ -20,8 +20,6 @@ import java.util.List;
 final class EcgBridge {
     private static final String TAG = "EcgBridge";
     private static volatile EcgProtocol.Phone phone;
-    /** EcgActivity, while shown: refresh when recordings arrive. */
-    static volatile Runnable listUi;
     private EcgBridge() {}
 
     /** A message from the watch (reader thread). */
@@ -55,7 +53,7 @@ final class EcgBridge {
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
                 Notify.post(ctx, ctx.getString(R.string.ecg_received_title),
                     added.size() == 1 ? ctx.getString(R.string.ecg_received_one) : ctx.getString(R.string.ecg_received_many, added.size()), tap);
-                Runnable ui = listUi; if (ui != null) ui.run();
+                WatchEvents.send(WatchListener::ecgChanged);
             }
         };
     }

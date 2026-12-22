@@ -32,6 +32,14 @@ final class WatchLocator {
     private static AlertDialog dialog;
     private static final Runnable NO_ANSWER = () -> show(null, null);
 
+    /** Waits for the watch's answer while a search runs; null: no longer. */
+    private static WatchListener listening;
+    private static void listen(WatchListener l) {
+        if (listening != null) WatchEvents.remove(listening);
+        listening = l;
+        if (l != null) WatchEvents.add(l, MAIN::post);
+    }
+
     static void start(Activity a) {
         HostManagerSession hm = WatchService.hostManagerSession();
         if (hm == null || !WatchService.sendHostManager(hm.locateWatch(true))) {
@@ -39,7 +47,9 @@ final class WatchLocator {
         }
         Log.i(TAG, "asking the watch where it is");
         dismiss();
-        WatchService.locateUi = id -> MAIN.post(() -> { HostManagerSession h = WatchService.hostManagerSession(); show(a, h == null ? null : h.care.location); });
+        listen(new WatchListener() {
+            @Override public void located() { HostManagerSession h = WatchService.hostManagerSession(); show(a, h == null ? null : h.care.location); }
+        });
         dialog = new AlertDialog.Builder(a).setTitle(R.string.locate_title).setMessage(R.string.locate_searching)
             .setNegativeButton(android.R.string.cancel, (d, w) -> cancel())
             .setOnCancelListener(d -> cancel()).show();
@@ -48,7 +58,7 @@ final class WatchLocator {
 
     private static void show(Activity a, DeviceCare.Location l) {
         MAIN.removeCallbacks(NO_ANSWER);
-        WatchService.locateUi = null;
+        listen(null);
         if (dialog == null || !dialog.isShowing()) { dialog = null; return; }
         Activity owner = a != null ? a : dialog.getOwnerActivity();
         AlertDialog old = dialog; dialog = null;
@@ -74,7 +84,7 @@ final class WatchLocator {
 
     private static void cancel() {
         MAIN.removeCallbacks(NO_ANSWER);
-        WatchService.locateUi = null; dialog = null;
+        listen(null); dialog = null;
         HostManagerSession hm = WatchService.hostManagerSession();
         if (hm != null) WatchService.sendHostManager(hm.locateWatch(false));
         Log.i(TAG, "search cancelled");
