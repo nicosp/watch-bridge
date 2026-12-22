@@ -56,9 +56,21 @@ inject "--es all_rows 1"; logwait WBInject "all rows true"             # the row
 tapdesc "Settings" && waitfor "Notifications and calls" && shot settings
 adb_ shell input keyevent KEYCODE_BACK
 
-# 3. Watch faces: a made-up list, as the watch last sent it
-FACES='<ClockList><item><AppName>Info Board</AppName><PackageName>com.samsung.watchface.info</PackageName><PreLoad>true</PreLoad></item><item><AppName>Analog Classic</AppName><PackageName>org.example.analog</PackageName><PreLoad>false</PreLoad></item><item><AppName>Big Numbers</AppName><PackageName>org.example.numbers</PackageName><PreLoad>false</PreLoad></item></ClockList>'
-inject "--es faces '$FACES' --es current com.samsung.watchface.info"; logwait WBInject "faces saved"
+# 3. Watch faces: a made-up list with made-up round face thumbnails, as the watch last sent it
+FACES='<ClockList><item><AppName>Info Board</AppName><PackageName>com.samsung.watchface.info</PackageName><ImageFileName>info.png</ImageFileName><PreLoad>true</PreLoad></item><item><AppName>Analog Classic</AppName><PackageName>org.example.analog</PackageName><ImageFileName>analog.png</ImageFileName><PreLoad>false</PreLoad></item><item><AppName>Big Numbers</AppName><PackageName>org.example.numbers</PackageName><ImageFileName>numbers.png</ImageFileName><PreLoad>false</PreLoad></item></ClockList>'
+# draw three distinct 144px round faces (transparent corners so the row reads as round)
+convert -size 144x144 xc:none -fill '#0d1b2a' -stroke '#415a77' -strokewidth 3 -draw 'circle 72,72 72,8' \
+  -stroke '#8899aa' -strokewidth 3 -draw 'line 72,14 72,24' -draw 'line 72,120 72,130' -draw 'line 14,72 24,72' -draw 'line 120,72 130,72' \
+  -stroke '#e0e1dd' -strokewidth 4 -draw 'line 72,72 72,36' -stroke '#9fd3c7' -strokewidth 3 -draw 'line 72,72 104,88' \
+  -fill '#e0e1dd' -stroke none -draw 'circle 72,72 72,66' "$WORK/analog.png"
+convert -size 144x144 xc:none -fill '#1b263b' -stroke '#2f80ed' -strokewidth 3 -draw 'circle 72,72 72,8' \
+  -fill '#e0e1dd' -stroke none -gravity center -pointsize 40 -annotate 0 '10:09' "$WORK/numbers.png"
+convert -size 144x144 xc:none -fill '#161b22' -stroke '#30363d' -strokewidth 3 -draw 'circle 72,72 72,8' \
+  -fill '#9fd3c7' -stroke none -gravity north -pointsize 30 -annotate +0+30 '10:09' \
+  -fill '#c9d1d9' -gravity center -pointsize 15 -annotate +0+4 'TUE 23' \
+  -fill '#7aa2f7' -gravity south -pointsize 14 -annotate +0+26 '7,540' "$WORK/info.png"
+ICON_DATA="$(base64 -w0 "$WORK/info.png"),$(base64 -w0 "$WORK/analog.png"),$(base64 -w0 "$WORK/numbers.png")"
+inject "--es faces '$FACES' --es current com.samsung.watchface.info --es icon_names 'info.png,analog.png,numbers.png' --es icon_data '$ICON_DATA'"; logwait WBInject "faces saved"
 home; find_ 'Watch faces"' && tap "Watch faces" && waitfor "last list the watch sent" && shot faces
 
 # 4. ECG: consent, then a made-up recording from the "watch", opened
