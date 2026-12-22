@@ -253,6 +253,17 @@ through the proxy: Samsung's push server (`gld.push.samsungosp.com:443`), the we
 `tos.samsung-svoice.com` (ports 80 and 443) and sends speech to
 `cs-us2-rel-http-n66.samsung-svoice.com:443`.
 
+**Servers asked over HTTPS instead** (`WebProxy.HTTPS_ONLY`; 2026-12-22, watch and phone logs). The
+microphone of the watch's keyboard first fetches Samsung's speech terms, with a plain
+`GET http://tos.samsung-svoice.com/getTermsVersion?...`. That server now answers only with a 301 to
+the same address over HTTPS. The watch's log shows the 470-byte answer arriving and the keyboard
+closing the connection 4 ms later, without ever asking over HTTPS, so its privacy notice waited
+forever (Watch3, watch Wi-Fi off). That the keyboard doesn't follow redirects is INFERRED. For the
+hosts in that list, a plain request on port 80 now goes to port 443, with the server's certificate
+checked, and the watch gets the answer as if it had asked there. To add one: check in the phone's log
+(`WebProxy`) and with `curl -v` that the server only redirects, and in a watch log that the client
+gives up; then add the host with who asks and the date.
+
 **HERE maps no longer work** (2026-12-14, watch and phone logs). "Send location" in the watch's
 Messages app opens the watch's map app (`com.samsung.mapcontrol`), whose Tizen maps plugin uses
 HERE's old map service, after HERE's own consent screen (`org.tizen.heremaps-uc`). Through the
