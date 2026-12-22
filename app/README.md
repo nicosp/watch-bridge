@@ -24,7 +24,7 @@ health data, diagnostics and keys out of backups.
     ./gradlew :app:installGithubDebug # or Run in Android Studio: a debug APK (installFdroidDebug: no NDK)
     app/test/ui-smoke.sh              # the app's screens on the emulator (also in run-all-tests.sh)
 
-`src/test/java` holds `HealthMappingTests` and `WsmLibraryTests` (desktop JVM, `./gradlew :app:test`).
+`src/test/java` holds the app's unit tests, such as `WsmLibraryTests` (desktop JVM, `./gradlew :app:test`).
 `build.gradle` builds into `build/app` at the top of the repository: debug APKs, and the
 unsigned release APKs that `build-app.sh` signs into `app/build`. One flavor per build:
 `github` (`wsm-min` and `src/samsung`: adding and running Samsung's library), `fdroid` and `play`

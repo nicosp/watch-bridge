@@ -163,7 +163,7 @@ public final class FrameDecoder {
                 int j = nextOut(); if (j >= 0) used[j] = true;
             }
         };
-        PeerHandshake hs = new PeerHandshake("WatchBridge", "decoder", "WatchBridge", "decoder", "00:00:00:00:00:00", 0)
+        PeerHandshake hs = new PeerHandshake("WatchBridge", "decoder", "WatchBridge", "decoder", 0)
                 .setTimeouts(1, 1, 1);
         boolean weOpened = fs.get(0).out;
         return hs.run(link, weOpened);

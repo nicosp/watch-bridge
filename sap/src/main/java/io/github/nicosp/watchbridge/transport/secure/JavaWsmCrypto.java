@@ -8,7 +8,6 @@ import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
-import java.security.interfaces.ECPrivateKey;
 import java.security.interfaces.ECPublicKey;
 import java.security.spec.ECGenParameterSpec;
 import java.security.spec.ECParameterSpec;
@@ -56,7 +55,6 @@ public final class JavaWsmCrypto implements WsmCrypto {
     private byte[] z;                   // the current shared secret (66 bytes): fresh Z, or reauth Z'
     private byte[] sk;                   // the session key: in re-auth the stored key coming in, rotated out
     private byte[] pendingSk;           // SK' derived during re-auth, adopted on a good response
-    private boolean reauth;
 
     public JavaWsmCrypto(String watchAddr, String phoneAddr) { this(watchAddr, phoneAddr, null); }
     /** Re-authentication: storedSk is what exportSessionKey returned last time (32 bytes). */
@@ -66,7 +64,6 @@ public final class JavaWsmCrypto implements WsmCrypto {
     JavaWsmCrypto(String watchAddr, String phoneAddr, byte[] storedSk, SecureRandom random) {
         this.watchAddr = watchAddr; this.phoneAddr = phoneAddr; this.random = random;
         this.sk = storedSk == null ? null : storedSk.clone();
-        this.reauth = storedSk != null;
         this.serverId = watchAddr.getBytes(StandardCharsets.UTF_8);     // phone = client, watch = server
         this.clientId = phoneAddr.getBytes(StandardCharsets.UTF_8);
     }

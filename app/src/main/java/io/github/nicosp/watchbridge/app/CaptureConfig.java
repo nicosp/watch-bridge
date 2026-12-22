@@ -17,11 +17,9 @@ public final class CaptureConfig {
     public static final boolean CAPTURED = true;
 
     // --- DETAILS.md §1: peer description / authMode -------------------------
-    // Where to read version+authMode in the peer-description frame, and whether
-    // to force a value if parsing is uncertain. -1 = parse from the frame.
+    // Whether to force an authMode if parsing the peer description is uncertain. -1 = parse from
+    // the frame (Samsung behaviour: a classic peer description has no authMode -> secure).
     public static final int FORCE_AUTH_MODE = -1;     // set 0 or 3 from DETAILS.md if parsing is unclear
-    public static final int PEER_VERSION_OFFSET = 1;   // informational: version parsed structurally (u16 @1)
-    public static final int PEER_AUTHMODE_OFFSET = -1; // -1 = Samsung behaviour: classic peer desc has no authMode -> secure
     /** Post-auth length-field size: -1 auto = 2 (classic flavour never exchanges CSDU; Samsung uses 65531 > 256). Override only if a capture disagrees. */
     public static final int LENGTH_SIZE_OVERRIDE = -1;
 

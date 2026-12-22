@@ -35,7 +35,7 @@ import org.json.JSONObject;
 final class CallLogBridge {
     private static final String TAG = "CallLogBridge";
     private static final ExecutorService WORK = Executors.newSingleThreadExecutor(r -> new Thread(r, "calllog"));
-    private static volatile int maxCount = 500; private static volatile boolean synced;
+    private static volatile int maxCount = 500;
     private static ContentObserver observer; private static Handler h;
     private CallLogBridge() {}
 
@@ -88,7 +88,7 @@ final class CallLogBridge {
             List<ContactsCodec.LogRow> all = query(c, null, null);
             Map<Long, String> m = new HashMap<>(); for (ContactsCodec.LogRow r : all) m.put(r.id, r.name == null ? "" : r.name);
             save(c, m, all.isEmpty() ? 0 : all.get(0).date);                    // committed when queued (as Samsung)
-            try { ContactsBridge.sendFile(c, "SALogsJSONFile", ContactsCodec.logsFile(all, null, null, all.size())); Log.i(TAG, "initial call-log sync: " + all.size() + " rows"); synced = true; }
+            try { ContactsBridge.sendFile(c, "SALogsJSONFile", ContactsCodec.logsFile(all, null, null, all.size())); Log.i(TAG, "initial call-log sync: " + all.size() + " rows"); }
             catch (Exception e) { Log.w(TAG, "initial: " + e); }
             startObserver(c);
         });
@@ -143,7 +143,6 @@ final class CallLogBridge {
         try { c.getContentResolver().registerContentObserver(CallLog.Calls.CONTENT_URI, true, observer); }
         catch (SecurityException e) { Log.w(TAG, "observer: " + e.getMessage()); observer = null; }   // retried next time: permission may come later
     }
-    static void disconnected() { synced = false; }
 
     // ------------------------------------------------------------------ from the watch
     /** SALogsJSONFileUpload*.dat (plain JSON): delete by _id, insert rows; updates dropped (non-Samsung, as Samsung). */

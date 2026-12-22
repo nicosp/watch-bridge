@@ -67,14 +67,14 @@ public final class PeerHandshake {
     public static final int SUCCESS = 9, ERROR = 8, LEGACY = '0';
     public static final long INITIATOR_WAIT_MS = 1500, CONFIRM_WAIT_MS = 2000, REPLY_WAIT_MS = 10000;
 
-    private final String product, manufacturer, name, uniqueId, btAddress;
+    private final String product, manufacturer, name, uniqueId;
     private final int serviceCount;
     private Consumer<String> log = s -> {};
     long firstWaitMs = INITIATOR_WAIT_MS, confirmWaitMs = CONFIRM_WAIT_MS, replyWaitMs = REPLY_WAIT_MS;
 
-    public PeerHandshake(String product, String manufacturer, String name, String uniqueId, String btAddress, int serviceCount) {
+    public PeerHandshake(String product, String manufacturer, String name, String uniqueId, int serviceCount) {
         this.product = product; this.manufacturer = manufacturer; this.name = name;
-        this.uniqueId = uniqueId; this.btAddress = btAddress; this.serviceCount = serviceCount;
+        this.uniqueId = uniqueId; this.serviceCount = serviceCount;
     }
     public PeerHandshake setLog(Consumer<String> l) { this.log = l; return this; }
     /** Tests: shrink the optional-message timeouts. */
