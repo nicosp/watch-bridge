@@ -1,5 +1,6 @@
 package io.github.nicosp.watchbridge.services;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.Inet4Address;
@@ -18,6 +19,10 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicLong;
+
+import javax.net.ssl.SSLParameters;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLSocketFactory;
 
 /**
  * /system/webproxy: internet for the watch through the phone, as Samsung's sawebproxy (spec:
@@ -38,15 +43,27 @@ public final class WebProxy {
     public static final String SPECIAL_HOST = "com.samsung.accessory.sawebproxy";   // PRE_HIPRI_REQUEST: open nothing
     static final Set<String> METHODS = new HashSet<>(Arrays.asList("GET", "POST", "CONNECT", "OPTIONS", "HEAD", "PUT", "DELETE", "TRACE"));
 
+    /**
+     * Servers that answer plain HTTP only with a redirect to HTTPS, which the watch's client doesn't follow:
+     * its request goes to them over HTTPS instead, and it gets the answer as if it had asked there. Add a
+     * host here (lower case) only when that was seen, with who asks and when.
+     */
+    public static final Set<String> HTTPS_ONLY = Set.of(
+        "tos.samsung-svoice.com");                               // the keyboard's voice input: Samsung's terms, before its first use (2026-12-22)
+
     /** Sends one frame to the watch (may block: that is our back-pressure). */
     public interface Out { void send(byte[] frame) throws Exception; }
     public interface Log { void log(String s); }
     /** Destination check (address after DNS + port). */
     public interface Policy { boolean allowed(InetAddress a, int port); }
+    /** TLS on a connected socket, the server's certificate checked against host. */
+    public interface Tls { Socket on(Socket s, String host, int port) throws IOException; }
 
     public int maxConnections = 32, connectTimeoutMs = 15000, idleTimeoutMs = 120000;
     /** Bytes from the watch waiting for one upstream socket; more = that connection is closed. */
     public long maxQueuedBytes = 2L * 1024 * 1024;
+    /** For the tests. */
+    public Set<String> httpsOnly = HTTPS_ONLY; public int httpsPort = 443; public Tls tls = WebProxy::checkedTls;
     private volatile boolean shutDown;
     private final Out out; private final Policy policy; private final Log log;
     private final Map<Integer, Conn> conns = new ConcurrentHashMap<>();
@@ -165,14 +182,24 @@ public final class WebProxy {
         Thread t = new Thread(() -> run(cc), "webproxy-" + tid); t.setDaemon(true); t.start();
     }
 
+    private static Socket checkedTls(Socket s, String host, int port) throws IOException {
+        SSLSocket t = (SSLSocket) ((SSLSocketFactory) SSLSocketFactory.getDefault()).createSocket(s, host, port, true);
+        SSLParameters p = t.getSSLParameters(); p.setEndpointIdentificationAlgorithm("HTTPS"); t.setSSLParameters(p);   // or any valid certificate would do
+        t.startHandshake();
+        return t;
+    }
     private void run(Conn c) {
         try {
+            boolean secure = !c.rl.connect && c.rl.port == 80 && httpsOnly.contains(lower(c.rl.host));
+            int port = secure ? httpsPort : c.rl.port;
+            if (secure) log.log("webproxy " + c.tid + ": over HTTPS (HTTPS_ONLY)");
             InetAddress target = null;
-            for (InetAddress a : InetAddress.getAllByName(c.rl.host)) if (policy.allowed(a, c.rl.port)) { target = a; break; }
+            for (InetAddress a : InetAddress.getAllByName(c.rl.host)) if (policy.allowed(a, port)) { target = a; break; }
             if (target == null) { log.log("webproxy " + c.tid + ": blocked " + c.rl.host + ":" + c.rl.port); finish(c); return; }
             if (c.closed || shutDown) return;
             Socket s = new Socket(); c.sock = s;
-            s.connect(new InetSocketAddress(target, c.rl.port), connectTimeoutMs);
+            s.connect(new InetSocketAddress(target, port), connectTimeoutMs);
+            if (secure) { s.setSoTimeout(connectTimeoutMs); s = tls.on(s, c.rl.host, port); c.sock = s; }
             s.setSoTimeout(idleTimeoutMs); s.setTcpNoDelay(true);
             if (c.closed || shutDown) { s.close(); return; }
             if (c.rl.connect) send(frame(T_DATA, c.tid, ESTABLISHED.getBytes(StandardCharsets.ISO_8859_1), 0, ESTABLISHED.length()));

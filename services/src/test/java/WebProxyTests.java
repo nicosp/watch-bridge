@@ -12,6 +12,37 @@ public class WebProxyTests extends Checks {
     static byte[] req(int tid, String s) { byte[] p = s.getBytes(StandardCharsets.ISO_8859_1); byte[] f = WebProxy.frame(1, tid, p, 0, p.length); f[2] = 1; return f; }
     static byte[] close(int tid) { byte[] f = WebProxy.fin(tid); return f; }
 
+    /** A server that only redirects plain HTTP: asked over HTTPS instead (HTTPS_ONLY), and only such a server. */
+    @Test public void httpsOnlyServers() throws Exception {
+        ServerSocket ss = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")); int port = ss.getLocalPort();
+        BlockingQueue<String> seen = new LinkedBlockingQueue<>();
+        Thread srv = new Thread(() -> { while (true) try (Socket s = ss.accept()) {
+            BufferedReader r = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.ISO_8859_1)); seen.add(r.readLine());
+            String l; while ((l = r.readLine()) != null && !l.isEmpty()) { }
+            s.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nterms".getBytes());
+        } catch (Exception e) { return; } }); srv.setDaemon(true); srv.start();
+        BlockingQueue<byte[]> outQ = new LinkedBlockingQueue<>(); List<String> tls = Collections.synchronizedList(new ArrayList<>()), asked = Collections.synchronizedList(new ArrayList<>());
+        WebProxy wp = new WebProxy(outQ::add, (a, p) -> { asked.add(String.valueOf(p)); return p == port; }, s -> {});
+        wp.httpsOnly = Set.of("127.0.0.1"); wp.httpsPort = port; wp.tls = (s, host, p) -> { tls.add(host + ":" + p); return s; };
+
+        wp.onMessage(req(5, "GET http://127.0.0.1/terms?v=1 HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"));
+        byte[] m = outQ.poll(3, TimeUnit.SECONDS);
+        ok("the answer, as if asked there", m != null && m[2] == 2 && m[3] == 5 && new String(m, 8, m.length - 8).endsWith("terms"));
+        ok("the same request", "GET /terms?v=1 HTTP/1.1".equals(seen.poll(3, TimeUnit.SECONDS)));
+        ok("over TLS, checked for that host", tls.equals(List.of("127.0.0.1:" + port))); ok("the address was checked for the HTTPS port: " + asked, asked.equals(List.of(String.valueOf(port))));
+
+        wp.onMessage(req(6, "GET http://localhost/x HTTP/1.1\r\nHost: localhost\r\n\r\n")); wp.onMessage(req(7, "GET http://127.0.0.1:" + port + "/x HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"));
+        wp.onMessage(req(8, "CONNECT 127.0.0.1:" + port + " HTTP/1.1\r\n\r\n")); Thread.sleep(500);
+        ok("not another host, another port or a CONNECT", tls.size() == 1);
+
+        wp.tls = (s, host, p) -> { throw new IOException("certificate"); }; outQ.clear(); seen.clear();
+        wp.onMessage(req(9, "GET http://127.0.0.1/terms HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"));
+        byte[] f = null; for (int i = 0; i < 10 && (f = outQ.poll(3, TimeUnit.SECONDS)) != null && f[3] != 9; i++) { }
+        ok("a bad certificate: closed, nothing sent", f != null && f[2] == 4 && f[3] == 9);
+        for (String h : WebProxy.HTTPS_ONLY) ok(h + " is lower case", h.equals(h.toLowerCase(Locale.ROOT)));
+        wp.closeAll(); ss.close();
+    }
+
     @Test public void run() throws Exception {
         // a local "internet" server: answers HTTP and echoes raw bytes after a CONNECT
         // 127.0.0.1, not getLoopbackAddress(): on Android that is ::1, and the proxy connects to 127.0.0.1.
