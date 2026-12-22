@@ -24,10 +24,8 @@ import io.github.nicosp.watchbridge.services.WatchRouter;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.TimeZone;
 
 /** Calendar for the watch on the public CalendarContract API (docs/services/CALENDAR.md). */
@@ -60,8 +58,7 @@ final class CalendarBridge {
             while (c.moveToNext()) {
                 CalendarCodec.Instance i = new CalendarCodec.Instance();
                 i.eventId = c.getLong(0); i.begin = c.getLong(1); i.end = c.getLong(2); i.allDay = c.getInt(3) == 1;
-                long s = i.allDay ? start + off : start, e = i.allDay ? end + off : end;
-                if (!(i.end > s && i.begin < e)) continue;            // Samsung's overlap test
+                if (!SyncDiff.overlaps(i.begin, i.end, i.allDay, start, end, off)) continue;
                 i.title = c.getString(4); i.description = c.getString(5); i.location = c.getString(6); i.timezone = c.getString(7);
                 i.color = c.getInt(8); i.selfAttendeeStatus = c.getInt(9);
                 i.repeat = notEmpty(c.getString(10)) || notEmpty(c.getString(11));
@@ -69,8 +66,8 @@ final class CalendarBridge {
                 String owner = c.getString(13), type = c.getString(16);
                 boolean organizer = owner != null && owner.equalsIgnoreCase(i.organizer), eas = type != null && type.contains("exchange");
                 int access = c.getInt(15);
-                i.editable = access >= 500 && (organizer || c.getInt(14) == 1) && !eas;
-                i.deletable = access >= 500 && !eas;
+                i.editable = SyncDiff.editable(access, eas, organizer, c.getInt(14) == 1);
+                i.deletable = SyncDiff.deletable(access, eas);
                 if (c.getInt(17) == 1) i.reminders.addAll(rem.computeIfAbsent(i.eventId, id -> reminders(ctx, id)));
                 i.watchUid = watchUid(ctx, i.eventId);
                 out.add(i);
@@ -159,17 +156,17 @@ final class CalendarBridge {
         ArrayList<ContentProviderOperation> ops = new ArrayList<>();
         List<Object[]> inserted = new ArrayList<>();                         // {op index, watch uid}
         for (CalendarCodec.Edit e : edits) {
-            if (e.uid > 0 && SYNC.phoneChanged(e.uid, current)) { Log.i(TAG, "watch edit of " + e.uid + " dropped: changed on the phone since the last sync"); continue; }
-            if (e.uid <= 0) {                                                // new event
-                if (e.deleted || e.start < 0) continue;
-                if (e.end < 0) { Log.w(TAG, "watch created an event without an end time: skipped (would fail the whole batch)"); continue; }
+            SyncDiff.Do todo = SyncDiff.edit(e, e.uid > 0 && SYNC.phoneChanged(e.uid, current));
+            if (todo == SyncDiff.Do.PHONE_WINS) Log.i(TAG, "watch edit of " + e.uid + " dropped: changed on the phone since the last sync");
+            else if (todo == SyncDiff.Do.NO_END) Log.w(TAG, "watch created an event without an end time: skipped (would fail the whole batch)");
+            else if (todo == SyncDiff.Do.INSERT) {
                 int idx = ops.size();
                 ops.add(ContentProviderOperation.newInsert(CalendarContract.Events.CONTENT_URI).withValues(values(e, cal, true)).build());
                 for (int[] a : e.alarms) ops.add(ContentProviderOperation.newInsert(CalendarContract.Reminders.CONTENT_URI)
                     .withValueBackReference(CalendarContract.Reminders.EVENT_ID, idx)
                     .withValue(CalendarContract.Reminders.METHOD, a[0]).withValue(CalendarContract.Reminders.MINUTES, a[1]).build());
                 if (e.watchUid != null) inserted.add(new Object[]{ idx, e.watchUid });
-            } else if (e.repeat) {                                           // one instance of a recurring event: an exception
+            } else if (todo == SyncDiff.Do.EXCEPTION) {                      // one instance of a recurring event
                 ContentValues v = e.deleted ? new ContentValues() : values(e, cal, false);
                 v.put(CalendarContract.Events.ORIGINAL_INSTANCE_TIME, e.originalStart);
                 if (e.deleted) v.put(CalendarContract.Events.STATUS, CalendarContract.Events.STATUS_CANCELED);
@@ -179,13 +176,13 @@ final class CalendarBridge {
                 if (!e.deleted) for (int[] a : e.alarms) ops.add(ContentProviderOperation.newInsert(CalendarContract.Reminders.CONTENT_URI)   // the instance's own alarms
                     .withValueBackReference(CalendarContract.Reminders.EVENT_ID, exIdx)
                     .withValue(CalendarContract.Reminders.METHOD, a[0]).withValue(CalendarContract.Reminders.MINUTES, a[1]).build());
-            } else if (e.deleted) {
+            } else if (todo == SyncDiff.Do.DELETE) {
                 ops.add(ContentProviderOperation.newDelete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, e.uid)).build());
-            } else {
+            } else if (todo == SyncDiff.Do.UPDATE) {
                 ContentValues v = values(e, cal, false); v.remove(CalendarContract.Events.CALENDAR_ID);
                 ops.add(ContentProviderOperation.newUpdate(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, e.uid)).withValues(v).build());
                 List<int[]> old = reminders(ctx, e.uid);
-                if (!sameAlarms(old, e.alarms)) {                            // replace reminders only if they differ
+                if (!SyncDiff.sameAlarms(old, e.alarms)) {                            // replace reminders only if they differ
                     ops.add(ContentProviderOperation.newDelete(CalendarContract.Reminders.CONTENT_URI)
                         .withSelection(CalendarContract.Reminders.EVENT_ID + "=?", new String[]{ Long.toString(e.uid) }).build());
                     for (int[] a : e.alarms) ops.add(ContentProviderOperation.newInsert(CalendarContract.Reminders.CONTENT_URI)
@@ -215,12 +212,6 @@ final class CalendarBridge {
         if (insert) { v.put(CalendarContract.Events.HAS_ATTENDEE_DATA, 1); v.put(CalendarContract.Events.STATUS, 0); }   // as Samsung
         return v;
     }
-    private static boolean sameAlarms(List<int[]> a, List<int[]> b) {
-        if (a.size() != b.size()) return false;
-        Set<String> x = new HashSet<>(), y = new HashSet<>();
-        for (int[] i : a) x.add(i[0] + ":" + i[1]); for (int[] i : b) y.add(i[0] + ":" + i[1]);
-        return x.equals(y);
-    }
     /** Samsung DefaultAccountHelper on the public API: a writable calendar, primary first; made visible. */
     private static long defaultCalendar(Context ctx) {
         long id = 1;
@@ -242,8 +233,8 @@ final class CalendarBridge {
      *  goes to the watch once within REPEAT_MS; Samsung's 1 s window per event is too short for that.
      *  The begin and alarm time are in the key so that an edited event's new reminder always goes
      *  through, even if Android reuses a row id. Snoozes don't pass here. */
-    private static final Map<String, Long> recentAlert = new HashMap<>();
     static final long REPEAT_MS = 10 * 60_000L;
+    private static final SyncDiff.Once recentAlert = new SyncDiff.Once(REPEAT_MS);
     private static final Map<Long, Long> sentAlerts = new HashMap<>();       // CalendarAlerts _id -> event id, awaiting handling
 
     /** The platform's reminder broadcast (instead of Samsung Calendar's SEND_ALERTINFO_ACTION). */
@@ -255,13 +246,7 @@ final class CalendarBridge {
         try (Cursor c = ctx.getContentResolver().query(CalendarContract.CalendarAlerts.CONTENT_URI, proj, sel, new String[]{ Long.toString(alarmTime) }, null)) {
             while (c != null && c.moveToNext()) {
                 long alertId = c.getLong(0), eventId = c.getLong(1), begin = c.getLong(2), end = c.getLong(3);
-                synchronized (CalendarBridge.class) {
-                    long now = System.currentTimeMillis();
-                    recentAlert.values().removeIf(t -> now - t >= REPEAT_MS);
-                    String key = alertId + "/" + begin + "/" + alarmTime;
-                    if (recentAlert.containsKey(key)) { Log.i(TAG, "reminder for event " + eventId + " broadcast again: already sent"); continue; }
-                    recentAlert.put(key, now);
-                }
+                if (!recentAlert.first(alertId + "/" + begin + "/" + alarmTime, System.currentTimeMillis())) { Log.i(TAG, "reminder for event " + eventId + " broadcast again: already sent"); continue; }
                 sendAlert(ctx, alertId, eventId, begin, end, "reminder fired");
             }
         } catch (SecurityException e) { Log.w(TAG, "reminder: needs calendar permission"); }

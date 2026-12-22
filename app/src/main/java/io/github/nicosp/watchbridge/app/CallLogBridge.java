@@ -52,19 +52,21 @@ final class CallLogBridge {
     }
 
     // ------------------------------------------------------------------ reading
+    /** Null when the call log didn't answer: that isn't an empty one. */
     private static List<ContactsCodec.LogRow> query(Context c, String sel, String[] args) {
         List<ContactsCodec.LogRow> out = new ArrayList<>();
         String[] proj = { CallLog.Calls._ID, CallLog.Calls.DATE, CallLog.Calls.TYPE, CallLog.Calls.NUMBER, CallLog.Calls.CACHED_NAME,
                           CallLog.Calls.DURATION, CallLog.Calls.NUMBER_PRESENTATION, CallLog.Calls.NEW };
         try (Cursor cu = c.getContentResolver().query(CallLog.Calls.CONTENT_URI, proj, sel, args, CallLog.Calls.DATE + " DESC")) {
-            while (cu != null && cu.moveToNext() && out.size() < maxCount) {
+            if (cu == null) { Log.w(TAG, "the call log did not answer"); return null; }
+            while (cu.moveToNext() && out.size() < maxCount) {
                 ContactsCodec.LogRow r = new ContactsCodec.LogRow();
                 r.id = cu.getLong(0); r.date = cu.getLong(1); r.type = cu.getInt(2); r.number = cu.getString(3); r.name = cu.getString(4);
                 r.duration = cu.getLong(5); r.presentation = cu.getInt(6); r.isNew = cu.getInt(7);
                 r.emergency = r.number != null && PhoneNumberUtils.isEmergencyNumber(r.number);
                 out.add(r);
             }
-        } catch (SecurityException e) { Log.w(TAG, "call log: " + e.getMessage()); }
+        } catch (SecurityException e) { Log.w(TAG, "call log: " + e.getMessage()); return null; }
         return out;
     }
     /** id -> cached name the watch has. */
@@ -86,6 +88,7 @@ final class CallLogBridge {
         WORK.execute(() -> {
             if (!allowed(c)) { try { ContactsBridge.sendFile(c, "SALogsJSONFile", ContactsCodec.logsFile(new ArrayList<>(), null, null, 0)); } catch (Exception ignored) {} return; }
             List<ContactsCodec.LogRow> all = query(c, null, null);
+            if (all == null) all = new ArrayList<>();                          // the next change sends them all
             Map<Long, String> m = new HashMap<>(); for (ContactsCodec.LogRow r : all) m.put(r.id, r.name == null ? "" : r.name);
             save(c, m, all.isEmpty() ? 0 : all.get(0).date);                    // committed when queued (as Samsung)
             try { ContactsBridge.sendFile(c, "SALogsJSONFile", ContactsCodec.logsFile(all, null, null, all.size())); Log.i(TAG, "initial call-log sync: " + all.size() + " rows"); }
@@ -97,34 +100,20 @@ final class CallLogBridge {
     static void delta(Context c) {
         WORK.execute(() -> {
             if (!allowed(c) || !prefs(c).contains("map") || WatchService.connectedAddress() == null) return;   // persisted state, survives reconnects
-            SharedPreferences p = prefs(c); long lastTs = p.getLong("last_ts", 0);
-            Map<Long, String> m = sent(c);
+            long lastTs = prefs(c).getLong("last_ts", 0); Map<Long, String> m = sent(c);
             List<ContactsCodec.LogRow> newer = query(c, CallLog.Calls.DATE + " > ?", new String[]{ Long.toString(lastTs) });
-            List<ContactsCodec.LogRow> ins = new ArrayList<>(), upd = new ArrayList<>(); List<Long> del = new ArrayList<>();
-            if (!newer.isEmpty()) {
-                lastTs = newer.get(0).date;
-                for (ContactsCodec.LogRow r : newer) { (m.containsKey(r.id) ? upd : ins).add(r); m.put(r.id, r.name == null ? "" : r.name); }
-            } else {
-                List<ContactsCodec.LogRow> all = query(c, null, null); Map<Long, ContactsCodec.LogRow> byId = new HashMap<>();
-                for (ContactsCodec.LogRow r : all) byId.put(r.id, r);
-                for (ContactsCodec.LogRow r : all) if (!m.containsKey(r.id)) { ins.add(r); m.put(r.id, r.name == null ? "" : r.name); }   // late-logged calls (start before last_ts)
-                for (Iterator<Map.Entry<Long, String>> it = m.entrySet().iterator(); it.hasNext(); ) {
-                    Map.Entry<Long, String> e = it.next(); ContactsCodec.LogRow r = byId.get(e.getKey());
-                    if (r == null) { del.add(e.getKey()); it.remove(); continue; }
-                    if (ins.contains(r)) continue;
-                    else { String n = r.name == null ? "" : r.name; if (!n.equals(e.getValue())) { upd.add(r); e.setValue(n); } }
-                }
-            }
-            if (ins.isEmpty() && upd.isEmpty() && del.isEmpty()) return;
-            save(c, m, lastTs);
-            try { ContactsBridge.sendFile(c, "SALogsJSONFile", ContactsCodec.logsFile(ins.isEmpty() ? null : ins, upd, del, ins.size() + upd.size()));
-                  Log.i(TAG, "call-log delta: +" + ins.size() + " ~" + upd.size() + " -" + del.size()); }
+            SyncDiff.Calls d = newer == null ? null : SyncDiff.calls(m, lastTs, newer, () -> query(c, null, null));
+            if (d == null || d.isEmpty()) return;
+            save(c, m, d.lastTs);
+            try { ContactsBridge.sendFile(c, "SALogsJSONFile", ContactsCodec.logsFile(d.insert.isEmpty() ? null : d.insert, d.update, d.delete, d.insert.size() + d.update.size()));
+                  Log.i(TAG, "call-log delta: +" + d.insert.size() + " ~" + d.update.size() + " -" + d.delete.size()); }
             catch (Exception e) { Log.w(TAG, "delta: " + e); }
         });
     }
     static List<Long> allIds(Context c) {
         List<Long> ids = new ArrayList<>(); if (!allowed(c)) return ids;
-        for (ContactsCodec.LogRow r : query(c, null, null)) ids.add(r.id);
+        List<ContactsCodec.LogRow> all = query(c, null, null);
+        if (all != null) for (ContactsCodec.LogRow r : all) ids.add(r.id);
         return ids;
     }
     static void records(Context c, List<Long> ids) {
@@ -132,6 +121,7 @@ final class CallLogBridge {
             if (!allowed(c) || ids.isEmpty()) return;
             StringBuilder in = new StringBuilder(); for (long id : ids) { if (in.length() > 0) in.append(','); in.append(id); }
             List<ContactsCodec.LogRow> rows = query(c, CallLog.Calls._ID + " IN (" + in + ")", null);
+            if (rows == null) return;
             try { ContactsBridge.sendFile(c, "SALogsJSONFile", ContactsCodec.logsRequestFile(rows)); } catch (Exception e) { Log.w(TAG, "records: " + e); }
         });
     }
