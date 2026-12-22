@@ -5,7 +5,8 @@ The last column is what has been tried on a real Galaxy Watch3: first with the e
 the phone (FINDINGS.md §71), and since December 2026 with a real phone (FINDINGS.md §72 and
 later), where a version number says which release it was tried with. On the real phone
 the watch is set up, stays connected, and its services exchange messages without errors;
-calls from the watch first need Android's call audio link (see [Known problems](../README.md#known-problems)).
+call audio to the watch comes up on its own once the watch connects (see [Known problems](../README.md#known-problems)
+if a call ever has no sound).
 
 | Area | What works (in code + tests) | On a real Watch3 |
 |---|---|---|

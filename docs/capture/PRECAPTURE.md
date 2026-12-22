@@ -2,7 +2,9 @@
 
 > **STOP if this is your only watch.** This route pairs the watch with the emulator,
 > which on a Galaxy watch means "Connect to new phone" = a FACTORY RESET. A reset watch
-> can't be set up again now that Samsung's servers are gone. For your own watch use
+> can be set up again with Watch Bridge, but not if **Reactivation Lock** is on (that then
+> takes Samsung's own software on a phone with an older Android version), so don't risk
+> your only watch. For your own watch use
 > **FIRST-SESSION.md** (Watch Bridge on the phone it is already paired with; no reset).
 > This file is only for a spare, disposable "lab" Watch3.
 
