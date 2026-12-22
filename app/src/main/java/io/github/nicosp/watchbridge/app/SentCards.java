@@ -39,8 +39,14 @@ final class SentCards<A> {
     /** The card is gone; returns its number, or null when there was none. */
     Integer drop(String key) { Integer s = seqs.remove(key); if (s != null) { changed = true; keys.remove(s); buttons.remove(s); } return s; }
     void clear() { changed = true; keys.clear(); seqs.clear(); buttons.clear(); }
-    /** Forgets the cards after the last number the watch got: they never arrived, or the watch was reset. */
-    void dropAfter(int lastSeq) { for (int s : new ArrayList<>(keys.keySet())) if (s > lastSeq) drop(keys.get(s)); }
+    /**
+     * After restore: forgets the cards the watch can't have. newWatch: it is being set up, so it has none.
+     * lastSeq: the last number it says it got; cards after that never arrived. A Watch3 always says 0: unknown.
+     */
+    void dropMissing(boolean newWatch, int lastSeq) {
+        if (newWatch) clear();
+        else if (lastSeq > 0) for (int s : new ArrayList<>(keys.keySet())) if (s > lastSeq) drop(keys.get(s));
+    }
 
     /** Whether the cards changed since the last time this was asked. */
     boolean changed() { boolean c = changed; changed = false; return c; }

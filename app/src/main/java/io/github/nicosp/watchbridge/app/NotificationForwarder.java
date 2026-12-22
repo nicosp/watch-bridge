@@ -63,7 +63,7 @@ final class NotificationForwarder {
     // ------------------------------------------------------------------ the cards, across restarts of the app
     /** The watch CARDS are on; null until it connected. */
     private static String cardsWatch;
-    /** CARDS come from the file: what the watch says on INIT decides which of them it has. */
+    /** CARDS come from the file: not checked yet against the watch (dropMissing). */
     private static boolean cardsFromFile;
     /** Not in backups: another phone's notifications mean nothing. Numbers and Android's notification keys, no text. */
     private static File cardsFile(Context ctx) { return new File(ctx.getNoBackupFilesDir(), "watch-cards.json"); }
@@ -282,7 +282,10 @@ final class NotificationForwarder {
         } else send(NotificationCodec.messageAfterInit());                     // Watch3 and similar: every INIT, attribute 0 empty
         initDone = true;
         if (hm != null) loadCards(hm.watchMac);                                // (connectedAddress is set only later)
-        if (cardsFromFile) { CARDS.dropAfter(init.lastSeq); cardsFromFile = false; }
+        if (cardsFromFile) {
+            CARDS.dropMissing(hm != null && hm.setupMode, init.lastSeq); cardsFromFile = false;
+            if (CARDS.keys().isEmpty()) lastForward = 0;
+        }
         for (int a : init.blockedAppIds) setBlocked(a, true);
         if (init.clearAll) for (String k : CARDS.keys()) cancel(l, k);
         for (String p : init.clearedPackages) for (String k : CARDS.keysOf(p)) cancel(l, k);

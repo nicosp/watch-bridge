@@ -63,8 +63,9 @@ public class SentCardsTests {
     /** The watch says which card it got last. */
     @Test public void cardsThatNeverArrived() {
         cards.sent(10, A, List.of()); cards.sent(11, B, List.of()); cards.sent(12, A2, List.of());
-        cards.dropAfter(11); assertEquals(Set.of(A, B), Set.copyOf(cards.keys()));
-        cards.dropAfter(0); assertTrue("a watch that was reset", cards.keys().isEmpty());
+        cards.dropMissing(false, 0); assertEquals("a Watch3 always says 0", 3, cards.keys().size());
+        cards.dropMissing(false, 11); assertEquals(Set.of(A, B), Set.copyOf(cards.keys()));
+        cards.dropMissing(true, 0); assertTrue("a watch being set up has none", cards.keys().isEmpty());
     }
     @Test public void savedOnlyWhenChanged() {
         assertFalse(cards.changed()); cards.sent(10, A, List.of()); assertTrue(cards.changed()); assertFalse(cards.changed());
