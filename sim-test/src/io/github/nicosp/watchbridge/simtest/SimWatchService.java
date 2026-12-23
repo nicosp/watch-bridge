@@ -5,7 +5,6 @@ import android.content.Intent;
 import android.net.LocalServerSocket;
 import android.net.LocalSocket;
 import android.os.IBinder;
-import android.util.Log;
 
 /** Hosts the simulated watch in its own process (":watch") — libwsm2 keeps
  *  process-global state, so phone and watch must be separate processes. */
@@ -15,6 +14,7 @@ public class SimWatchService extends Service {
     @Override public int onStartCommand(Intent i, int f, int id) {
         final String mode = i == null ? null : i.getStringExtra("mode"), profile = i == null ? null : i.getStringExtra("profile");
         final boolean javaWsm = i != null && "java".equals(i.getStringExtra("wsm"));
+        if (i != null) Log.open(getExternalFilesDir(null), i.getStringExtra("run"), "watch");
         new Thread(() -> {
             try (LocalServerSocket server = new LocalServerSocket(SOCKET)) {
                 Log.i(SimWatch.T, "sim watch listening");

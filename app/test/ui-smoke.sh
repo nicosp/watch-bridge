@@ -174,6 +174,8 @@ if find_ 'Tom Face"' 10 && faceat; then                               # small sc
     adb_ shell "input motionevent DOWN $X $Y; sleep 1.5; input motionevent UP $X $Y"
     waitfor "Remove from the watch" 8 && break
     adb_ shell input keyevent KEYCODE_BACK                             # whatever opened instead
+    # with nothing open, Back left this screen: open it again
+    waitfor 'Tom Face"' 5 || open_row "Watch faces" "last list the watch sent" || true
     find_ 'Tom Face"' 10 && faceat || break
   done
   check "Watch faces: touch and hold offers move and remove for an installed face" "Remove from the watch" 1
