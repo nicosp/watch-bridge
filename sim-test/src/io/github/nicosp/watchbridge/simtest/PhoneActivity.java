@@ -6,7 +6,6 @@ import android.net.LocalSocket;
 import android.net.LocalSocketAddress;
 import android.os.Build;
 import android.os.Bundle;
-import android.util.Log;
 
 import io.github.nicosp.watchbridge.app.secure.RemoteWsmCrypto;
 import io.github.nicosp.watchbridge.services.AlarmCodec;
@@ -56,10 +55,11 @@ public class PhoneActivity extends Activity {
         super.onCreate(b);
         String mode = getIntent().getStringExtra("mode");
         if ("bench".equals(mode)) { new Thread(() -> Bench.run(this), "bench").start(); return; }   // sim-test/bench.sh
+        String run = getIntent().getStringExtra("run"); Log.open(getExternalFilesDir(null), run, "phone");
         HM = new HostManagerSession(SimWatch.WATCH, HOST, "oobe".equals(mode), false);   // oobe: the user chose "set up a new watch"
         JAVA_WSM = "java".equals(getIntent().getStringExtra("wsm"));   // SIM_WSM=java: no Samsung library on either side
         startService(new Intent(this, SimWatchService.class).putExtra("mode", mode).putExtra("profile", getIntent().getStringExtra("profile"))
-            .putExtra("wsm", getIntent().getStringExtra("wsm")));
+            .putExtra("wsm", getIntent().getStringExtra("wsm")).putExtra("run", run));
         new Thread(this::run, "phone").start();
     }
 

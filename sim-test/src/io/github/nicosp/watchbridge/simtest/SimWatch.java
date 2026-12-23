@@ -1,7 +1,5 @@
 package io.github.nicosp.watchbridge.simtest;
 
-import android.util.Log;
-
 import io.github.nicosp.watchbridge.app.secure.WsmBlobCrypto;
 import io.github.nicosp.watchbridge.services.AlarmCodec;
 import io.github.nicosp.watchbridge.services.EcgProtocol;

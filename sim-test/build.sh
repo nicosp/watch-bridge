@@ -56,15 +56,25 @@ KS="$HERE/debug.keystore"                                              # a throw
 [ "${SIM_BUILD_ONLY:-0}" = 1 ] && { echo "built and installed $PKG"; exit 0; }   # for sim-test/bench.sh
 run_mode(){ MODE="$1"; PROF="${2:-watch3}"; TAG="$MODE-$PROF-$SIM_WSM"
 "$ADB" shell am force-stop "$PKG" >/dev/null 2>&1; sleep 0.5
+RUN="$TAG-$$-$RANDOM"   # names the test's own log files (simtest/Log.java)
 "$ADB" logcat -c
 # Stream our tags to a file from the start. Reading the ring buffer afterwards (logcat -d) lost the
 # first lines on CI, whose emulator logs everything at verbose level and fills 2 MB in seconds.
 mkdir -p "$HERE/out"; RUNLOG="$HERE/out/sim-$TAG.log"; : > "$RUNLOG"
 "$ADB" logcat -v threadtime -s 'WBSIM:*' 'SAP:*' 'WsmService:*' > "$RUNLOG" 2>/dev/null & LCPID=$!
-"$ADB" shell am start -n "$PKG/.PhoneActivity" -e mode "$MODE" -e profile "$PROF" -e wsm "$SIM_WSM" >/dev/null
+"$ADB" shell am start -n "$PKG/.PhoneActivity" -e mode "$MODE" -e profile "$PROF" -e wsm "$SIM_WSM" -e run "$RUN" >/dev/null
 for _ in $(seq 1 60); do grep -q "SIM_DONE\|SIM FAIL\|PHONE FAIL" "$RUNLOG" && break; sleep 0.5; done
 sleep 1
 kill "$LCPID" 2>/dev/null; wait "$LCPID" 2>/dev/null
+# Android drops lines when its log is flooded, so the test's own lines (WBSIM) are read from the files
+# it wrote; the library's lines (SAP, WsmService) only logcat has. Without both files: all from logcat.
+own(){ "$ADB" exec-out cat "/sdcard/Android/data/$PKG/files/log-$RUN-$1.txt" 2>/dev/null | grep " WBSIM *: "; }
+PHONELOG="$(own phone)"; WATCHLOG="$(own watch)"
+if [ -n "$PHONELOG" ] && [ -n "$WATCHLOG" ]; then
+  LOST=$(( $(printf '%s\n' "$PHONELOG" "$WATCHLOG" | wc -l) - $(grep -c " WBSIM *: " "$RUNLOG") ))
+  { grep -v " WBSIM *: " "$RUNLOG"; printf '%s\n' "$PHONELOG" "$WATCHLOG"; } | LC_ALL=C sort -s -k1,2 > "$RUNLOG.all" && mv "$RUNLOG.all" "$RUNLOG"
+  [ "$LOST" -gt 0 ] && echo "  (logcat lost $LOST of the test's lines: read from its own files)"
+else echo "  (no log files from the test: reading logcat)"; fi
 LOG="$(cat "$RUNLOG")"
 echo "=== sim watch: $MODE, profile $PROF"
 echo "$LOG" | sed -E 's/^[0-9-]+ [0-9:.]+ +[0-9]+ +[0-9]+ //' | grep -vE "^-----" | sed 's/^/    /'

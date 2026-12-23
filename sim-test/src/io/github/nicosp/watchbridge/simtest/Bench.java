@@ -1,7 +1,6 @@
 package io.github.nicosp.watchbridge.simtest;
 
 import android.content.Context;
-import android.util.Log;
 
 import io.github.nicosp.watchbridge.app.secure.RemoteWsmCrypto;
 import io.github.nicosp.watchbridge.app.secure.WsmBlobCrypto;
