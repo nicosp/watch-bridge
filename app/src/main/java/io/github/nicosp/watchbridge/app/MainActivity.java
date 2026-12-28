@@ -223,7 +223,7 @@ public class MainActivity extends Activity {
                 && !ai.getDisplayName().toString().equals(ai.getDeviceProfile());
         String name = named ? ai.getDisplayName().toString() : getString(R.string.status_your_watch);
         String nameStart = named ? name : getString(R.string.status_your_watch_start);   // at the start of a sentence
-        String title, detail = null; int color = Ui.NEUTRAL; boolean needsLibrary = false, bluetoothOff = false, away = false;
+        String title, detail = null; int color = Ui.NEUTRAL; boolean needsLibrary = false, bluetoothOff = false, away = false, tryingNow = false;
         if (ai == null && addr == null) {
             title = getString(R.string.status_no_watch);
             detail = getString(R.string.status_no_watch_detail);
@@ -261,11 +261,13 @@ public class MainActivity extends Activity {
             title = getString(R.string.status_connecting, name); color = Ui.WARN;
         } else {
             title = getString(R.string.status_not_connected, nameStart);
-            detail = getString(R.string.status_not_connected_detail);
+            tryingNow = WatchService.tryingNow();
+            detail = getString(!tryingNow && WatchService.missed() ? R.string.status_missed
+                : WatchService.trying() ? R.string.status_trying : R.string.status_not_connected_detail);
             away = true;
         }
         boolean canFind = addr != null && hm != null && hm.connected() && hm.state != HostManagerSession.State.OOBE_WAIT_USER;
-        String key = title + "|" + detail + "|" + color + "|" + canFind;
+        String key = title + "|" + detail + "|" + color + "|" + canFind + "|" + tryingNow;
         if (key.equals(statusCard.getTag())) return;                        // unchanged: don't rebuild (keeps buttons stable)
         statusCard.setTag(key); statusCard.removeAllViews();
         ((GradientDrawable) statusCard.getBackground()).setColor(color);
@@ -273,6 +275,7 @@ public class MainActivity extends Activity {
         if (detail != null) Ui.text(this, statusCard, detail);
         if (ai == null && addr == null) Ui.primaryButton(this, statusCard, getString(R.string.status_set_up_watch), v -> startSetup());
         if (bluetoothOff) Ui.primaryButton(this, statusCard, getString(R.string.status_bluetooth_turn_on), v -> turnBluetoothOn(REQ_BT_ON));
+        if (away && !tryingNow) Ui.primaryButton(this, statusCard, getString(R.string.status_try_now), v -> { WatchService.tryNow(this); renderStatus(); });
         if (away) Ui.button(this, statusCard, getString(R.string.status_not_connected_help), v -> startActivity(new Intent(this, HelpActivity.class)));
         if (needsLibrary) Ui.primaryButton(this, statusCard, getString(R.string.status_add_library), v -> startActivity(SamsungWsm.libraryScreen(this)));
         if (addr != null && hm != null && hm.canOfferSetup())

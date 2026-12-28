@@ -1269,6 +1269,9 @@ the user saw:
   LE advertisement the watch sends only to a "samsung" phone made no difference. While the watch is away
   an alarm now starts one attempt every 3 minutes, and every 15 after the first half hour
   (`WatchService.tryAgainLater`); Android may deliver it later while the phone is idle.
+  2026-12-28: a watch that was off for days wasn't noticed for a while after it was turned on. **Try now** on
+  the main screen (`WatchService.tryNow`) tries every 5 s for a minute (`TryNow`),
+  then says it couldn't reach the watch; the 3-minute attempts start again.
   Checked the same day with the watch in foil, 3 minutes after the last failed attempt: the alarm's attempt
   found the unwrapped watch with the phone's screen off, and call audio followed 6 s after the connection.
 - **Phone alarms from the Xiaomi Clock** (0.0.7 and 0.0.8, 2026-12-14). On 0.0.7 a report logged

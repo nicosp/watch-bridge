@@ -374,7 +374,10 @@
     <string name="apps_hide_no_answer">The watch hasn\'t confirmed yet. Tap Refresh to check.</string>
     <string name="status_connecting">Connecting to %1$s…</string>
     <string name="status_not_connected">%1$s is not connected</string>
-    <string name="status_not_connected_detail">It reconnects by itself when the watch is nearby with Bluetooth on.</string>
+    <string name="status_not_connected_detail">It reconnects by itself when the watch is nearby with Bluetooth on. After the watch was off or away for a while, that can take 15 minutes or more: tap Try now.</string>
+    <string name="status_trying">Trying to connect… Keep the watch on and close to the phone.</string>
+    <string name="status_missed">Couldn\'t reach the watch. Check that it\'s on, nearby, and has Bluetooth on. Watch Bridge keeps trying now and then.</string>
+    <string name="status_try_now">Try now</string>
     <string name="status_set_up_watch">Set up your watch</string>
     <string name="status_needs_library_play">This watch uses an older version of Samsung\'s security protocol that only Samsung\'s library speaks, and this version of Watch Bridge can\'t use that library. The version from the project\'s GitHub releases can.</string>
     <string name="status_add_library">Add the library</string>

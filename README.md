@@ -158,7 +158,9 @@ puts them back (both accept `--dry-run`).
   setting"): open its App info, tap ⋮ ▸ **Allow restricted settings**, then turn
   notification access on.
 - **The watch disconnects and doesn't come back.** Watch Bridge reconnects by
-  itself whenever the watch is in range again, so a gap that lasts usually
+  itself when the watch is in range again, but the watch doesn't tell the phone
+  it is back: after more than half an hour off or away it can take 15 minutes or
+  more. Tap **Try now** on the main screen to connect at once. A longer gap usually
   means the phone stopped Watch Bridge in the background: check
   [Keep it running](#install-and-set-up) and the Health check. With Extra
   checks on (Developer options), **⋮ ▸ Send a report…** includes a connection
