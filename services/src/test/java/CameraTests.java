@@ -10,7 +10,7 @@ import java.util.List;
 /** Camera remote protocol (docs/services/CAMERA.md) against a fake phone. */
 public class CameraTests extends Checks {
 
-    static final class Fake implements CameraRemote.Phone {
+    static class Fake implements CameraRemote.Phone {
         final List<String> sent = new ArrayList<>(), calls = new ArrayList<>();
         final List<String> log = new ArrayList<>();
         boolean locked; Runnable pending; boolean cancelled;
@@ -188,6 +188,44 @@ public class CameraTests extends Checks {
         ok("the shutter works", f.calls.equals(List.of("shoot")));
         ok("the log names both directions, never the watch's MAC", f.log.contains("camera: from the watch: request-camera-start")
             && f.log.contains("camera: to the watch: on-camera-terminated") && !f.log.toString().contains("aa:bb"));
+    }
+
+    @Test public void previewThenNone() {
+        Fake f = new Fake() { @Override public boolean startPreview(String mac) { calls.add("preview:" + mac); return true; } };
+        CameraRemote r = new CameraRemote(f);
+        r.onMessage(u("{\"msgId\":\"notify-camera-controller-app-launched\",\"value\":\"aa:bb:cc:dd:ee:ff\"}"));
+        r.cameraOpened(false, 1, 8, true);
+        ok("camera wanted while open", r.wantsCamera() && !new CameraRemote(f).wantsCamera());
+        ok("preview started with the watch's address", f.calls.contains("preview:aa:bb:cc:dd:ee:ff"));
+        ok("no closed-and-started while it may come", !f.sentAny("on-camera-terminated") && f.sentAny("isSupported"));
+        f.sent.clear(); r.noPreview();
+        ok("no preview: spinner ended, states again", f.sentAny("on-camera-terminated") && f.sentAny("on-camera-started") && f.sentAny("isSupported"));
+        f.sent.clear(); r.noPreview();
+        ok("only once", f.sent.isEmpty());
+    }
+
+    @Test public void previewLost() {
+        Fake f = new Fake() { @Override public boolean startPreview(String mac) { calls.add("preview"); return true; } };
+        CameraRemote r = new CameraRemote(f);
+        r.onMessage(u("{\"msgId\":\"notify-camera-controller-app-launched\",\"value\":\"aa:bb:cc:dd:ee:ff\"}"));
+        r.cameraOpened(false, 1, 8, true);
+        for (int i = 1; i <= 3; i++) {
+            f.calls.clear(); f.sent.clear(); r.previewLost();
+            ok("lost " + i + ": nothing sent yet", f.sent.isEmpty() && f.calls.equals(List.of("after:2000")));
+            r.previewLost();
+            ok("lost " + i + ": reported twice, one retry", f.calls.size() == 1);
+            f.pending.run();
+            ok("lost " + i + ": the watch is told to connect again", f.sentAny("on-camera-started") && f.last().contains("on-wfd-frequency")
+                && !f.sentAny("on-camera-terminated") && f.calls.contains("preview"));
+        }
+        f.calls.clear(); f.sent.clear(); r.previewLost();
+        ok("then the shutter without it", f.calls.isEmpty() && f.sentAny("on-camera-terminated") && f.sentAny("on-camera-started"));
+
+        r.cameraClosed(); r.cameraOpened(false, 1, 8, true);
+        f.cancelled = false; r.previewLost(); r.cameraClosed(); f.calls.clear(); f.sent.clear();
+        ok("camera closed: retry cancelled", f.cancelled);
+        f.pending.run(); r.previewLost();
+        ok("camera closed: nothing more", f.sent.isEmpty() && f.calls.isEmpty());
     }
 
     /** The package-private parsers, through reflection (the test is in the default package). */

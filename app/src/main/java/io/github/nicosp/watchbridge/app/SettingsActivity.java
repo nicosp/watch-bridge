@@ -20,9 +20,11 @@ import java.util.Map;
 
 /** Settings: which features run and how. The main screen keeps the status and the everyday actions. */
 public class SettingsActivity extends Screen {
-    private static final int REQ_TASKS = 14, REQ_CYCLE = 15, REQ_SMS = 16, REQ_WIFI_DIRECT = 17;
+    private static final int REQ_TASKS = 14, REQ_CYCLE = 15, REQ_SMS = 16, REQ_WIFI_DIRECT = 17, REQ_CAMERA_VIDEO = 18;
     private final Map<String, Ui.Setting> features = new HashMap<>();
-    private Ui.Setting quiet, smartRelay, healthFull, cycle, voiceAuto, history, wifiDirect;
+    private static final int[] VIDEO_EARLY_MS = { 0, 400, 600, 800, 1000, 1200, 1400, 1700, 2000 };
+    private LinearLayout videoDelay;
+    private Ui.Setting quiet, smartRelay, healthFull, cycle, voiceAuto, history, wifiDirect, cameraVideo;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -60,6 +62,15 @@ public class SettingsActivity extends Screen {
         smartRelay = Ui.setting(this, g, getString(R.string.main_smart_relay), getString(R.string.main_smart_relay_note),
             Features.smartRelay(this), true, on -> { Features.set(this, Features.SMART_RELAY, on); WatchService.smartRelayChanged(); });
         feature(g, "/wearable/cameracontrol", R.string.feature_detail_cameracontrol);
+        cameraVideo = Ui.setting(this, g, getString(R.string.settings_camera_video), getString(R.string.settings_camera_video_detail), CameraVideo.enabled(this), true, on -> {
+            if (on && checkSelfPermission(WifiDirect.permission()) != PackageManager.PERMISSION_GRANTED) {
+                cameraVideo.sw.setChecked(false); requestPermissions(new String[]{ WifiDirect.permission() }, REQ_CAMERA_VIDEO); return;
+            }
+            CameraVideo.setEnabled(this, on); updateDependents();
+            if (on && CameraVideo.wirelessDisplayOff(this)) askForWirelessDisplay(); });
+        videoDelay = Ui.row(this, g, getString(R.string.settings_camera_delay), null, Ui.dp(this, 20));
+        videoDelay.setOnClickListener(v -> chooseVideoDelay());
+        showVideoDelay();
         feature(g, "/system/lbs-server", R.string.feature_detail_lbs_server);
         feature(g, "/system/webproxy", R.string.feature_detail_webproxy);
 
@@ -99,6 +110,26 @@ public class SettingsActivity extends Screen {
 
         Ui.note(this, root, getString(R.string.main_changes_apply));
         about(root);
+    }
+
+    private String seconds(int ms) { return getString(ms == CameraVideo.EARLY_MS ? R.string.camera_delay_usual : R.string.camera_delay_seconds, ms / 1000f); }
+    private void showVideoDelay() { Ui.setDetail(videoDelay, getString(R.string.settings_camera_delay_detail, seconds(CameraVideo.earlyMs(this)))); }
+    private void chooseVideoDelay() {
+        String[] labels = new String[VIDEO_EARLY_MS.length]; int now = -1;
+        for (int i = 0; i < labels.length; i++) { labels[i] = seconds(VIDEO_EARLY_MS[i]); if (VIDEO_EARLY_MS[i] == CameraVideo.earlyMs(this)) now = i; }
+        new AlertDialog.Builder(this).setTitle(R.string.settings_camera_delay)
+            .setSingleChoiceItems(labels, now, (d, i) -> { d.dismiss(); CameraVideo.setEarlyMs(this, VIDEO_EARLY_MS[i]); showVideoDelay(); })
+            .setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    /** The watch connects to the port that Android announces only while the phone's own wireless display is on. */
+    private void askForWirelessDisplay() {
+        new AlertDialog.Builder(this).setTitle(R.string.camera_video_display_title).setMessage(R.string.camera_video_display_text)
+            .setPositiveButton(R.string.camera_video_display_open, (d, w) -> {
+                try { startActivity(new Intent(android.provider.Settings.ACTION_CAST_SETTINGS)); }
+                catch (android.content.ActivityNotFoundException e) { Ui.toast(this, getString(R.string.camera_video_display_none)); }
+            })
+            .setNegativeButton(android.R.string.cancel, null).show();
     }
 
     /** About: which version this is (users quote it in reports), where the source and help are, the licence. */
@@ -156,6 +187,9 @@ public class SettingsActivity extends Screen {
     private void updateDependents() {
         quiet.setEnabled(Features.enabled(this, "/system/NotificationService"));
         smartRelay.setEnabled(Features.enabled(this, "/system/context"));
+        boolean video = Features.enabled(this, "/wearable/cameracontrol") && getPackageManager().hasSystemFeature(PackageManager.FEATURE_WIFI_DIRECT);
+        cameraVideo.setEnabled(video);
+        Ui.setRowEnabled(videoDelay, video && CameraVideo.enabled(this));
         if (history != null) history.setEnabled(Features.enabled(this, "/app/minimessage"));
         boolean health = Features.enabled(this, Features.HEALTH) && HealthBridge.available(this);
         healthFull.setEnabled(health);
@@ -222,6 +256,9 @@ public class SettingsActivity extends Screen {
             else Ui.toast(this, getString(R.string.main_message_history_denied));
         } else if (req == REQ_WIFI_DIRECT) {
             if (checkSelfPermission(WifiDirect.permission()) == PackageManager.PERMISSION_GRANTED) wifiDirect.sw.setChecked(true);
+            else Ui.toast(this, getString(R.string.settings_wifi_direct_denied));
+        } else if (req == REQ_CAMERA_VIDEO) {
+            if (checkSelfPermission(WifiDirect.permission()) == PackageManager.PERMISSION_GRANTED) cameraVideo.sw.setChecked(true);
             else Ui.toast(this, getString(R.string.settings_wifi_direct_denied));
         } else if (req == REQ_TASKS) {
             if (ReminderBridge.permitted(this)) features.get(ReminderBridge.PROFILE).sw.setChecked(true);

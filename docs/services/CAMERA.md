@@ -3,11 +3,11 @@
 > **Status: implemented without the live preview** (section 7's minimum set, plus touch
 > focus). Protocol and state: `CameraRemote.java` (tests: `CameraTests.java`). Phone side:
 > `app/.../CameraBridge.java` and `CameraActivity.java` (Camera2, no library), which opens
-> over the lock screen, saves to `DCIM/Camera` and sends the thumbnail over SAFT. Not
-> supported (logged as unhandled): the preview on the watch (section 6.2), video recording,
-> burst. **Works on a real Galaxy Watch3** (SM-R850, Camera Controller 1.1.16, 2026-12-28):
-> shutter, timer and thumbnail, without the preview (section 4.5). Zoom can't be controlled
-> from that version of the watch app. Switching cameras and flash are not tried yet.
+> over the lock screen, saves to `DCIM/Camera` and sends the thumbnail over SAFT. The
+> live preview on the watch is `CameraVideo.java` (section 6.2), off by default. Not supported
+> (logged as unhandled): video recording, burst. **Works on a real Galaxy Watch3** (SM-R850, Camera Controller 1.1.16, 2026-12-28):
+> shutter, timer, thumbnail and live preview; without the preview, section 4.5. Zoom can't be controlled
+> from that version of the watch app. Switching cameras works (a quick, straight swipe up or down on the watch); flash is not tried yet.
 > The app isn't in the Watch3 firmware R850XXU1DWK2 and the Galaxy Store no longer offers it
 > (FINDINGS §71, §81). A watch without it needs the package file (`com.samsung.cameracontroller`,
 > `.tpk`), which Watch Bridge can install (INSTALL.md).
@@ -308,7 +308,7 @@ it: without video it puts the app in a state where it ignores the shutter. What 
    restarts the display without an error message.
 4. `on-set-current-states` with `isSupported` 1: makes the shutter button.
 
-`CameraRemote.started()` does this each time the camera opens. On the SM-R850 the shutter was there at
+`CameraRemote.started()` does this when there will be no live preview (section 6.2), or when it fails. On the SM-R850 the shutter was there at
 once and still worked 106 s later, and again after closing and reopening the app. The watch still
 sends `request-wfd-on` and needs no answer.
 
@@ -377,25 +377,56 @@ There is **no** `isSecDevice()` gate in this package. The gates are items 1-3.
   Samsung phones. Whether the watch then allows shutter-only use is UNKNOWN; probably it
   shows "not supported" and exits.
 
-### 6.2 Preview: the hard part
-* Samsung's watch app expects a **Wi-Fi Display sink session** at 480x640. A normal app
-  cannot create a system WFD connection:
-  * `DisplayManager.connectWifiDisplay` is `@hide` and requires `CONFIGURE_WIFI_DISPLAY`
-    (signature/privileged);
-  * Samsung's mode 15 does not exist on AOSP.
-* The only third-party route is to **implement a Miracast source in-app**:
-  * Wi-Fi P2P connect to the watch's MAC with the public `WifiP2pManager`
-    (`NEARBY_WIFI_DEVICES`);
-  * RTSP M1-M7 capability exchange as WFD source;
-  * stream H.264 from `MediaCodec` (Camera -> Surface), muxed to MPEG2-TS over RTP/UDP.
-  * Feasible in principle (INFERRED) but large and unverified. Problems:
-    * Setting the WFD information element in P2P (`WifiP2pManager.setWfdInfo`) is
-      `@SystemApi`. If the watch filters peers by WFD IE, or the Samsung sink expects
-      Samsung extensions (mode 15, `isPortraitDisplay`), it will fail (UNKNOWN).
-    * P2P concurrency with the phone's STA (which is why `on-wfd-frequency` exists).
-  * **Recommendation:** ship shutter, timer, zoom, flash, lens and thumbnail without
-    preview first. Treat preview as a research item that needs a capture of the watch's
-    WFD sink behaviour (P2P IE, RTSP).
+### 6.2 Live preview (works on a real SM-R850, 2026-12-28)
+The watch is an ordinary Miracast sink, and accepts an ordinary app as the source. What it needs, from
+the watch app, `wfd-manager`, `libmmfwfdsink` and its settings `mmfw_wfd_sink.ini` (firmware
+R850XXU1DWK2), VERIFIED unless noted:
+
+1. **A Wi-Fi Direct group that the phone owns** (the watch does nothing as owner). The watch listens
+   after `on-wfd-frequency`; its Wi-Fi Direct MAC is in `notify-camera-controller-app-launched` and
+   `request-camera-start`. As for file transfers (docs/re/WIFI-DIRECT.md): `discoverPeers`, `connect`
+   with intent 15. The watch can't be found while it is still in an old group, which can outlive the
+   app: `WifiP2pGroup` leaves that first.
+2. **The phone's Wi-Fi Display port.** The watch connects to the RTSP port in the phone's WFD
+   information element, 0 if there is none. Setting that element (`WifiP2pManager.setWfdInfo`) needs
+   the system permission `CONFIGURE_WIFI_DISPLAY`, but Android itself announces port 7236 while the
+   user has "Wireless display" on (`wifi_display_on`). So the user must turn that on; the app listens
+   on 7236 (`WfdSource`). Not tried with it off.
+3. **RTSP.** The watch app uses the sink's "connection optimization": after M1 (`OPTIONS`) it goes
+   straight to `SETUP` and, 2 s later, `PLAY`, without asking for or being told the formats. The sink
+   answers M16 keep-alives (`GET_PARAMETER`).
+4. **Video**: H.264 baseline in an MPEG transport stream over RTP (payload type 33) to the port in
+   `SETUP` (19006). No audio is needed, and no HDCP. The sink's own limits: 15 fps, 300-700 kbit/s.
+5. **On its side**: 480x360 with the upright picture turned a quarter to the left. The sink's "enable
+   portrait display" turns every picture by three quarters, to fill the
+   360x480 area the watch app shows it in (the 360x360 screen cuts 60 off the top and bottom).
+   480x360 isn't in the sink's list (only 640x480, which works too), but the SM-R850 shows it.
+6. **Marked early**. The sink times frames from when its clock started, then restarts the clock at
+   the first frame, once its decoder is ready (`enable reset basetime`), so every frame is shown late
+   by the time between. `RtpTsPacker.early` takes 1 s off the PTS, over the first 5 s. On the
+   SM-R850 the picture got jerky from 1.2 and 1.4 s (`video sink max lateness` 20 ms). With 1 s off,
+   the user put the delay at about 1 s, from about 5 s without it.
+
+`CameraVideo` draws the camera screen's own preview (`TextureView.getBitmap`) on the encoder's
+surface, so lens changes and zoom need nothing extra; `RtpTsPacker` packs it. On the SM-R850 the picture
+is first sent 5.8 s after the watch asks for the camera (one run: finding the watch 2.0 s, the group
+0.6 s, the watch's own wait 2 s); the user saw it after about 9 s, so the rest is on the watch. Finding
+the watch took 4 to 5 s with `discoverPeers`, which scans every channel first; `WifiP2pGroup` uses
+`discoverPeersOnSocialChannels` where the phone has it (Android 13), and the full search after 4 s. Pictures can be taken meanwhile; the video goes on. If it can't start within
+28 s the watch gets its shutter without it (4.5; the watch gives up at 30 s).
+
+The lens can be switched with the preview on; the video goes on.
+
+If the video ends while it plays, `CameraRemote.previewLost` waits 2 s and sends `on-camera-started`
+and `on-wfd-frequency` again, up to three times: on `on-camera-started` the watch app sets up its
+display again if its mirroring state is none or disconnected (decompiled 1.1.16; not yet tried on a
+watch). The correction in 6 is a setting, "Live preview delay correction".
+
+Leaving the watch app with Home only pauses it: it sends nothing and keeps the video session, so the
+phone's camera stays on until Close on the phone or Back on the watch (seen on a Watch3).
+
+Still open: whether tap to focus hits the right spot; other phones, where the wireless
+display setting may be missing (Pixels have none, INFERRED).
 
 ### 6.3 Android background-camera rules: implications
 * Camera is a **while-in-use** permission. A `foregroundServiceType="camera"` service
@@ -419,6 +450,9 @@ There is **no** `isSecDevice()` gate in this package. The gates are items 1-3.
   * If the screen is off and the device is locked, the first `request-camera-start` may
     therefore show UI on the phone. That matches Samsung's behaviour, which launches the
     camera activity over the keyguard.
+  * Android can stop and restart the Activity while the display turns on (seen on Android 17,
+    Xiaomi, with the phone locked), so a stop in its first 3 s closes the camera only if the
+    Activity isn't back within 1.5 s.
 
 ## 7. Minimum useful set (Watch Bridge v1)
 1. Accept the ch-127 connection. Store the MAC from
@@ -431,8 +465,8 @@ There is **no** `isSecDevice()` gate in this package. The gates are items 1-3.
    `request-current-states` and `request-camera-terminate`.
 4. After capture: `on-picture-taken`, `on-update-thumbnail`, then a SAFT JPEG
    (half-size, rotated 90 degrees, q100).
-5. Answer `request-wfd-on` as a no-op (no preview mirroring); on `request-wfd-disconnect` close
-   the camera, as Samsung does (`CameraRemote`).
+5. `request-wfd-on` needs no answer (the preview starts with the camera, section 6.2); on
+   `request-wfd-disconnect` close the camera, as Samsung does (`CameraRemote`).
 6. On SAP loss: close the camera.
 
 ## 8. UNKNOWNs
@@ -443,8 +477,8 @@ and the watch's behaviour without WFD. Still open:
 1. The JSON of `on-set-special-states`.
 2. The meaning of `closeReopenPopup`, `popupType`/`popupShown`, `request-angle-change-event`
    values and the `on-update-thumbnail2` int.
-3. The WFD sink requirements (P2P WFD IE, Samsung mode 15 semantics, codec and
-   resolution negotiation, portrait flag) and the preview fps and bitrate.
+3. What Samsung's own phones send as the preview (codec profile, fps, bitrate); section 6.2 is what
+   the watch accepts.
 4. The SAFT destination path and name the watch expects for the thumbnail (Samsung
    passes only the source path).
 5. The order of camera events per capture mode.

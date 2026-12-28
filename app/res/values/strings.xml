@@ -917,6 +917,16 @@
     <string name="weather_cities_already">%1$s is already in the list</string>
     <string name="weather_cities_full">The list is full (%1$d cities)</string>
     <string name="weather_cities_sent">Saved. The watch gets the new weather while connected.</string>
+    <string name="settings_camera_video">Live preview on the watch</string>
+    <string name="settings_camera_video_detail">Shows the phone\'s camera on the watch while you use the camera remote. Uses Wi-Fi Direct, and needs the phone\'s own wireless display (cast) turned on</string>
+    <string name="settings_camera_delay">Live preview delay correction</string>
+    <string name="settings_camera_delay_detail">%1$s. If the motion on the watch is jerky, choose less; if the picture is late, choose more</string>
+    <string name="camera_delay_seconds">%1$.1f s</string>
+    <string name="camera_delay_usual">%1$.1f s (usual)</string>
+    <string name="camera_video_display_title">Turn on wireless display</string>
+    <string name="camera_video_display_text">The watch can only find the picture while your phone\'s wireless display is on. Phones call it Cast, Wireless display or Wireless projection. Turn it on; you don\'t need to choose a device. Without it, the camera remote works without a picture.</string>
+    <string name="camera_video_display_open">Open settings</string>
+    <string name="camera_video_display_none">Look for Cast or Wireless display in the phone\'s settings</string>
     <string name="settings_wifi_direct">Use Wi-Fi Direct for big transfers</string>
     <string name="settings_wifi_direct_detail">Faster for pictures from the watch and for photos and music of 2 MB or more. Used only while the phone\'s Wi-Fi is on, and only during a transfer</string>
     <string name="settings_wifi_direct_denied">Wi-Fi Direct needs permission to find nearby devices</string>

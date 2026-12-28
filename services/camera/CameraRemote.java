@@ -14,8 +14,8 @@ import java.util.regex.Pattern;
  * Samsung's plugin relays the watch to Samsung Camera, which doesn't exist on other phones; here
  * the phone's camera is our own screen (the app's CameraActivity, behind {@link Phone}). This class
  * is the protocol and its state: which messages start and stop the camera, the timer countdown,
- * zoom steps, and the replies the watch expects. Not supported (logged): the live preview on the
- * watch (a Samsung-only Wi-Fi Display session), video recording and burst shots.
+ * zoom steps, and the replies the watch expects. The live preview itself is the app's (CameraVideo).
+ * Not supported (logged): video recording and burst shots.
  *
  * Messages are one JSON object each, {"msgId":..., "value":...}, sent with plain send(); a null or
  * empty value is left out (Samsung's mInnerHandle).
@@ -43,6 +43,8 @@ public final class CameraRemote {
         default void focus(double x, double y) {}
         /** Run r after ms; returns a canceller. */
         Runnable after(long ms, Runnable r);
+        /** Try to give the watch its live preview; noPreview() reports that there is none, previewLost() that it ended. False: there won't be. */
+        default boolean startPreview(String watchMac) { return false; }
         void unhandled(String reason, byte[] message);
         default void log(String m) {}
     }
@@ -51,7 +53,11 @@ public final class CameraRemote {
 
     private final Phone phone;
     // camera state, as the watch last saw it
-    private boolean open, opening, front;
+    private boolean open, opening, front, previewing;
+    private static final int PREVIEW_RETRIES = 3;
+    private static final long PREVIEW_RETRY_MS = 2000;                     // for the watch to notice, and the old group to go
+    private int previewRetries;
+    private Runnable retryCancel;
     private double zoom = 1, zoomMin = 1, zoomMax = 1;
     private boolean afSupported = true;
     /** The watch's own strings, echoed back verbatim. Flash: on, off, auto_on, auto_off; timer: 0, 2, 5, 10. */
@@ -121,7 +127,7 @@ public final class CameraRemote {
             case "request-current-states":
             case "request-switch-to-photo":                                 // photo is our only mode: confirm it (isSupported)
                 if (open) states(); break;
-            case "request-wfd-on":                                          // no Wi-Fi Display here: no preview on the watch
+            case "request-wfd-on":
             case "notify-app-version":                                      // {"appVersion":1}; no answer exists
             case "notify-success-mirroring":
             case "notify-popup-shown":
@@ -175,14 +181,39 @@ public final class CameraRemote {
 
     /** Everything the watch's UI shows, after the camera opens or changes lens. */
     private void started() {
+        cancelRetry();
         send("on-camera-started");
-        // The watch shows a spinner until the live preview plays, which we can't send. Its "camera
+        previewing = phone.startPreview(watchMac);
+        if (!previewing) endSpinner();
+        states();
+    }
+    /** The preview that startPreview() promised isn't coming: give the watch its shutter without it. */
+    public synchronized void noPreview() {
+        if (!previewing) return;
+        previewing = false;
+        if (open) { endSpinner(); states(); }
+    }
+    /** The preview was playing and is gone (out of range, an error). On on-camera-started the watch connects again if its video has ended. */
+    public synchronized void previewLost() {
+        if (!previewing || !open || retryCancel != null) return;
+        if (++previewRetries > PREVIEW_RETRIES) { noPreview(); return; }
+        phone.log("camera: live preview lost, trying again (" + previewRetries + ")");
+        retryCancel = phone.after(PREVIEW_RETRY_MS, () -> {
+            synchronized (CameraRemote.this) {
+                retryCancel = null;
+                if (!open || !previewing) return;
+                started(); send("on-wfd-frequency", phone.wifiFrequencyMhz());
+            }
+        });
+    }
+    private void cancelRetry() { if (retryCancel != null) { retryCancel.run(); retryCancel = null; } }
+    private void endSpinner() {
+        // The watch shows a spinner until a live preview plays, and there will be none. Its "camera
         // closed" popup removes the spinner, and on-camera-started removes the popup (docs/services/
         // CAMERA.md 4.5). The first on-camera-started is needed too: while the watch waits for the
         // camera to start it shows no popup.
         send("on-camera-terminated");
         send("on-camera-started");
-        states();
     }
     private void states() {
         send("on-set-lens-state", front ? "front" : "back");
@@ -212,7 +243,7 @@ public final class CameraRemote {
         zoom = Math.max(this.zoomMin, Math.min(this.zoomMax, 1));
         open = true; opening = false;
         phone.setFlash(flashMode(flashValue));
-        if (first) { started(); send("on-wfd-frequency", phone.wifiFrequencyMhz()); }
+        if (first) { previewRetries = 0; started(); send("on-wfd-frequency", phone.wifiFrequencyMhz()); }
         else states();
     }
     /** The camera couldn't open (no permission, in use, ...). */
@@ -223,7 +254,7 @@ public final class CameraRemote {
     }
     /** The camera screen closed (by the watch, the user, or the link). */
     public synchronized void cameraClosed() {
-        cancelTimer(false);
+        cancelTimer(false); cancelRetry(); previewing = false;
         boolean was = open || opening;
         open = false; opening = false;
         if (was) send("on-camera-terminated");
@@ -239,12 +270,14 @@ public final class CameraRemote {
     public synchronized void thumbnailFailed(int saftError) { send("file-transfer-failed", saftError); }
     /** The SAP link is gone: close the camera without telling the watch. */
     public synchronized void linkLost() {
-        cancelTimer(false);
+        cancelTimer(false); cancelRetry(); previewing = false;
         if (open || opening) phone.closeCamera();
         open = false; opening = false;
     }
 
     public synchronized boolean isOpen() { return open; }
+    /** The watch is using the camera, or waiting for it to open. */
+    public synchronized boolean wantsCamera() { return open || opening; }
     public synchronized String watchMac() { return watchMac; }
 
     // ---- value parsing (lenient: other watch app versions may use other strings) ----

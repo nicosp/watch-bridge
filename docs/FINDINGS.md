@@ -1748,3 +1748,19 @@ that only Samsung phones open. Both are solved with ordinary messages (docs/serv
 On the watch: four of four pictures taken, thumbnails received, the 2 s timer kept, the shutter still
 working 106 s after the start (the app's own time limits are 30 and 60 s), and again after closing and
 reopening the app. The bezel does nothing: this version has zoom from the watch turned off.
+
+## 82. The camera's live preview on the watch, from an ordinary app (2026-12-28)
+
+Samsung's phones send the camera's picture to the watch as a Wi-Fi Display, which was thought to need
+Samsung's phone software. The watch turned out to be a plain Miracast sink. Watch Bridge forms the
+Wi-Fi Direct group, answers the watch's RTSP on port 7236 and sends H.264: the picture shows in
+Samsung's Camera Controller on the SM-R850, and the shutter works with it. The one thing an app can't
+do is announce the port; Android does while the phone's "Wireless display" is on. Details:
+docs/services/CAMERA.md 6.2.
+
+- The picture must be sent lying on its side (the sink turns it back). Sent upright, it lay on its side
+  on the watch; turned the other way, it was upside down.
+- After an app update during a session the Wi-Fi Direct group stayed, and the watch wasn't found until
+  it was removed.
+- The Watch3 has no left- or right-handed setting: nothing about it in its settings app (R850XXU1DWK2).
+  It turns its screen only on the charger, by a motion sensor (`e_devicemgr_screen_rotation.c`).
