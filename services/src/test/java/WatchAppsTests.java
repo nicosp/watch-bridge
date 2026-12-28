@@ -257,18 +257,26 @@ public class WatchAppsTests extends Checks {
         h.onMessage(new JSONObject().put("msgId", "mgr_apps_info_res").put("wapplist", wapps).put("clocklist",
             "<ClockList><item><AppName>Face</AppName><PackageName>com.example.face</PackageName><ImageFileName>face.png</ImageFileName></item></ClockList>").toString());
         final int[] changed = { 0 }; h.appsChanged = () -> changed[0]++;
-        h.onMessage(new JSONObject().put("msgId", "mgr_apps_icon_res").put("imagenamearray", new JSONArray().put("maps.png").put("face.png"))
-            .put("imagedataarray", new JSONArray().put(png).put(png)).toString());
+        List<HostManagerSession.Out> single = h.onMessage(new JSONObject().put("msgId", "mgr_apps_icon_res").put("imagenamearray", new JSONArray().put("maps.png").put("face.png").put("alarm.png"))
+            .put("imagedataarray", new JSONArray().put(png).put(png).put("null")).toString());
+        List<String> askedFor = new ArrayList<>(); for (HostManagerSession.Out x : single) if (id(x).equals("mgr_get_app_icon_req") && !x.secure) askedFor.add(j(x).optString("packageName") + "/" + j(x).optString("className"));
+        ok("icons the watch left out are asked for one by one, not the hidden app's", askedFor.equals(List.of("com.samsung.alarm/com.samsung.alarm", "com.example.fixed/com.example.fixed")));
         ok("apps_icon_res: the app's icon kept, apps changed", h.apps.icon("com.example.maps") != null && changed[0] == 1);
+
+        changed[0] = 0;
+        h.onMessage(new JSONObject().put("msgId", "mgr_get_app_icon_res").put("packageName", "com.samsung.alarm").put("className", "com.samsung.alarm").put("appCategory", "WATCH_APP").put("iconData", png).put("result", "success").toString());
+        ok("get_app_icon_res: that app's icon kept, apps changed", h.apps.icon("com.samsung.alarm") != null && changed[0] == 1);
+        h.onMessage("{\"msgId\":\"mgr_get_app_icon_res\",\"packageName\":\"com.example.fixed\",\"className\":\"com.example.fixed\",\"result\":\"failure\"}");
+        ok("a failure leaves the app without an icon", h.apps.icon("com.example.fixed") == null && changed[0] == 1);
 
         List<HostManagerSession.Out> again = h.refreshApps();
         List<HostManagerSession.Out> listAgain = h.onMessage(new JSONObject().put("msgId", "mgr_apps_info_res").put("wapplist", wapps).toString());
-        boolean askedIcons = false; for (HostManagerSession.Out x : listAgain) askedIcons |= id(x).equals("mgr_apps_icon_req");
-        ok("a refresh asks icons again while an app lacks one", again.size() == 2 && askedIcons);
+        boolean askedIcons = false; for (HostManagerSession.Out x : listAgain) askedIcons |= id(x).equals("mgr_apps_icon_req") || id(x).equals("mgr_get_app_icon_req");
+        ok("a refresh asks neither for all icons nor again for one the watch was asked for", again.size() == 2 && !askedIcons);
         h.apps.restoreIcons(Map.of("com.example.fixed.png", new byte[]{ 1 }, "alarm.png", new byte[]{ 1 }));
         h.refreshApps(); askedIcons = false;
         for (HostManagerSession.Out x : h.onMessage(new JSONObject().put("msgId", "mgr_apps_info_res").put("wapplist", wapps).toString())) askedIcons |= id(x).equals("mgr_apps_icon_req");
-        ok("a refresh with every icon known doesn't ask for them (the big message holds up the link)", !askedIcons && !h.apps.missingIcons());
+        ok("a refresh with every icon known doesn't ask for them (the big message holds up the link)", !askedIcons && h.apps.withoutIcon().isEmpty());
         askedIcons = false;
         for (HostManagerSession.Out x : h.onMessage(new JSONObject().put("msgId", "mgr_apps_info_res").put("wapplist", wapps).toString())) askedIcons |= id(x).equals("mgr_apps_icon_req");
         ok("an app list the phone didn't ask for still asks icons, as Samsung", askedIcons);

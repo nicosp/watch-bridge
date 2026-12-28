@@ -50,6 +50,10 @@ public final class AppOrderActivity extends Screen {
         HostManagerSession hm = live();
         if (hm != null && hm.apps.icons().isEmpty()) hm.apps.restoreIcons(AppIconCache.load(this, hm.watchMac));   // the watch's icons come late
         if (hm != null && !asked && (!hm.apps.appsKnown() || !hm.apps.namesKnown() || (hm.supportsTiles() && !hm.apps.tilesKnown()))) refresh();
+        else if (hm != null) {                                               // e.g. an app installed since
+            List<HostManagerSession.Out> icons = hm.missingIconRequests();
+            if (!icons.isEmpty()) WatchService.sendHostManager(icons);
+        }
         render();
     }
     @Override protected void onPause() {

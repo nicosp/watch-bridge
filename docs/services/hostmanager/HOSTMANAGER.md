@@ -636,6 +636,14 @@ these methods decompiled; the Watch3 plugin has the same code wherever its own c
   (2026-12-12) every `ImageFileName` is `<packageName>.png` and matches the icon names; Watch Bridge
   matches it without a folder, then the class, then the package name. The Watch3 sends the icons about
   75 s after the request (all of them in one message), so they appear a while after the list.
+  That answer has only preinstalled apps and faces (`w-manager-service`, `handle_mgr_apps_icon_req` skips an
+  entry whose `PreLoad` is false), so an app installed later never gets its icon that way. One icon is
+  `mgr_get_app_icon_req {packageName, className}` → `mgr_get_app_icon_res {packageName, className, appCategory:
+  WATCH_APP|WATCH_CLOCK|WATCH_WIDGET, iconData: base64, result: "success"|"failure"}`; the watch finds the icon by
+  `className`. Optional: `clock_type` (a built-in face's `ClockType`) and `applicationType: "widget"` (a tile's
+  preview picture). Samsung's phone uses it when it has no icon file (`P:HostManagerInterface.java`,
+  `getImageByteArray`). Watch Bridge asks for "all" only when it has no icons, then once per connection for each
+  one missing. Read in the firmware; not tried on a watch yet.
   It marks every app `PreLoad` true, Outlook included (in its firmware); six are also `IsRemovable`
   (Outlook, Alarm, PPT Controller, Stopwatch, Timer, Voice Recorder), which Samsung's phone would offer
   to uninstall.

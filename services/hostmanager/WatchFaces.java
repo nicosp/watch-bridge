@@ -82,6 +82,7 @@ public final class WatchFaces {
         int n = 0;
         for (int i = 0; i < Math.min(names.size(), base64.size()); i++) {
             String name = names.get(i);
+            if (base64.get(i).isEmpty() || "null".equals(base64.get(i))) continue;   // the watch couldn't read it
             if (!faces.isEmpty() && !wanted.contains(name)) continue;   // before the list is known: keep everything
             try { icons.put(name, Base64.getDecoder().decode(base64.get(i).replaceAll("\\s", ""))); n++; } catch (IllegalArgumentException ignored) {}   // strict: no silent skipping
         }
@@ -137,12 +138,6 @@ public final class WatchFaces {
         b.append("<Items>"); for (String p : order) el(b, "PackageName", p); b.append("</Items>");
         b.append("<HiddenItems>"); for (String p : hidden) el(b, "PackageName", p); b.append("</HiddenItems>");
         return b.append("</Order>").toString();
-    }
-    /** The image file names the listed faces refer to. */
-    public synchronized Set<String> imageFiles() {
-        Set<String> out = new HashSet<>();
-        for (Face f : faces.values()) if (f.imageFile != null && !f.imageFile.isEmpty()) out.add(f.imageFile);
-        return out;
     }
     /** A copy of the icons by file name. */
     public synchronized Map<String, byte[]> icons() { return new HashMap<>(icons); }

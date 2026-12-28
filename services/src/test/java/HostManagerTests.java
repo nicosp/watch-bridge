@@ -477,11 +477,14 @@ public class HostManagerTests extends Checks {
                 if (newFace == 0) ok("saved faces: shown at once with their icons; only list + order asked", rf.size() == 2 && rf.get(0).json.contains("mgr_clockslist_req")
                     && rf.get(1).json.contains("mgr_clocks_order_req") && sr.hm.faces.list().size() == 2 && sr.hm.faces.icon(sr.hm.faces.list().get(1)) != null);
                 int before = sr.sent.size();
-                String now = newFace == 0 ? list : list.replace("</ClockList>", "<item><AppName>C</AppName><PackageName>com.c</PackageName><ImageFileName>c.png</ImageFileName></item></ClockList>");
+                String now = newFace == 0 ? list : list.replace("</ClockList>", "<item><AppName>C</AppName><PackageName>com.c</PackageName><ClassName>com.c.Main</ClassName><ImageFileName>c.png</ImageFileName><ClockType>3rd</ClockType></item></ClockList>");
                 sw.route(WatchRouter.P_HOSTMANAGER, hm(new JSONObject().put("msgId", "mgr_clockslist_res").put("clocklist", now).toString()));
-                boolean asked = sr.sent.size() > before && sr.last().contains("\"msgId\":\"mgr_apps_icon_req\"");
+                boolean asked = sr.sent.size() > before && sr.last().contains("icon_req");
                 if (newFace == 0) ok("same faces as saved: no icon request", !asked);
-                else ok("a new face: icons asked (sync all)", asked && sr.last().contains("\"sync\":\"all\""));
+                else {
+                    ok("a new face: only its icon asked", asked && sr.sent.size() == before + 1 && sr.last().contains("\"msgId\":\"mgr_get_app_icon_req\"")
+                        && sr.last().contains("\"packageName\":\"com.c\"") && sr.last().contains("\"className\":\"com.c.Main\"") && sr.last().contains("\"clock_type\":\"3rd\""));
+                }
                 if (newFace == 1) {
                     int sb2 = sr.sent.size();
                     sw.route(WatchRouter.P_HOSTMANAGER, hm(new JSONObject().put("msgId", "mgr_clockslist_res").put("clocklist", now).toString()));

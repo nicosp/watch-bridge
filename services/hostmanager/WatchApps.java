@@ -152,16 +152,21 @@ public final class WatchApps {
         int n = 0;
         for (int i = 0; i < Math.min(names.size(), base64.size()); i++) {
             String name = baseName(names.get(i));
-            if (!wanted.contains(name)) continue;
+            if (!wanted.contains(name) || base64.get(i).isEmpty() || "null".equals(base64.get(i))) continue;   // "null": the watch couldn't read it
             try { icons.put(name, Base64.getDecoder().decode(base64.get(i).replaceAll("\\s", ""))); n++; } catch (IllegalArgumentException ignored) {}
         }
         return n;
     }
-    /** Whether an app shown on the watch has no icon yet (true before the list is known). */
-    public synchronized boolean missingIcons() {
-        if (infos.isEmpty()) return true;
-        for (Info i : infos.values()) if (!i.noDisplay && icon(i.packageName) == null) return true;
-        return false;
+    /** The listed apps shown on the watch that have no icon yet. */
+    public synchronized List<Info> withoutIcon() {
+        List<Info> out = new ArrayList<>();
+        for (Info i : infos.values()) if (!i.noDisplay && !i.className.isEmpty() && icon(i.packageName) == null) out.add(i);
+        return out;
+    }
+    /** One app's icon (mgr_get_app_icon_res); false when the app isn't listed or there is no picture. */
+    public synchronized boolean setIcon(String packageName, String base64) {
+        Info i = info(packageName);
+        return i != null && addIcons(List.of(iconNames(i).get(0)), List.of(base64)) > 0;
     }
     /** A copy of the icons kept, by file name (for the phone's cache). */
     public synchronized Map<String, byte[]> icons() { return new HashMap<>(icons); }

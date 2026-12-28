@@ -21,6 +21,7 @@ public final class RequestTracker {
     public static final Set<String> ANSWERED = Set.of(
         "mgr_about_gear_battery_storage_ram_info_req", "mgr_application_launch_req", "mgr_apps_icon_req", "mgr_apps_info_req",
         "mgr_apps_order_req", "mgr_app_user_agreement_req", "mgr_clock_set_idle_req", "mgr_clockslist_req", "mgr_clocks_order_req",
+        "mgr_get_app_icon_req",
         "mgr_setupwizard_eula_finished_req", "mgr_sync_init_setting_req", "mgr_wapps_install_req", "mgr_wapps_uninstall_req",
         "mgr_watch_info_req", "mgr_wearable_ready_for_restore_req", "mgr_wearable_status_req", "mgr_widgets_order_req");
 
