@@ -35,6 +35,10 @@ final class FaceCache {
         IO.execute(() -> {
             try {
                 File d = dir(app), tmp = new File(app.getFilesDir(), "faces.tmp");
+                if (icons.isEmpty() && watch != null && watch.equalsIgnoreCase(watch(app))) {   // a list that came without icons: keep the saved ones
+                    String[] had = new File(d, "icons").list();
+                    if (had != null && had.length > 0) return;
+                }
                 deleteTree(tmp); File ic = new File(tmp, "icons");
                 if (!ic.mkdirs()) throw new IOException("mkdirs " + ic);
                 write(new File(tmp, "watch"), watch == null ? "" : watch);

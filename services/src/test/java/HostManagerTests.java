@@ -491,6 +491,17 @@ public class HostManagerTests extends Checks {
                     ok("asked once per refresh, not on every later list", sr.sent.size() == sb2);
                 }
             }
+            {   // Apps and tiles was opened first: its answer lists the faces too, but without icons
+                Rec ar = new Rec(); WatchRouter aw = new WatchRouter(ar, ar); aw.onServiceConnected(WatchRouter.P_HOSTMANAGER);
+                aw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_watch_info_res\",\"sync_required\":0}"));
+                aw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_status_exchange_done\",\"result\":\"connect\"}"));
+                aw.route(WatchRouter.P_HOSTMANAGER, hm("{\"msgId\":\"mgr_wearable_ready_for_restore_res\"}"));
+                aw.route(WatchRouter.P_HOSTMANAGER, hm(new JSONObject().put("msgId", "mgr_apps_info_res").put("clocklist", list).toString()));
+                ok("the app list brings the faces without icons", ar.hm.faces.known() && ar.hm.faces.icons().isEmpty());
+                WatchFaces kept = new WatchFaces(); kept.setList(list);
+                kept.addIcons(List.of("a.png"), List.of(Base64.getEncoder().encodeToString(new byte[]{ 1 })));
+                ok("the faces screen then takes the saved icons", ar.hm.refreshFaces(kept).size() == 2 && ar.hm.faces.icons().containsKey("a.png"));
+            }
             {   // a face the watch never sends an icon for (some third-party faces) doesn't make it ask every time
                 WatchFaces partial = new WatchFaces(); partial.setList(list);
                 partial.addIcons(List.of("a.png"), List.of(Base64.getEncoder().encodeToString(new byte[]{ 1 })));

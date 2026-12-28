@@ -146,6 +146,8 @@ public final class WatchFaces {
         setList(listXml); setOrder(orderXml); setCurrent(cur);
         if (savedIcons != null) icons.putAll(savedIcons);
     }
+    /** Icons saved on the phone from an earlier connection: kept unless the watch has sent its own. */
+    public synchronized void restoreIcons(Map<String, byte[]> saved) { if (saved != null) saved.forEach(icons::putIfAbsent); }
     private static void el(StringBuilder b, String name, String v) {
         if (v != null) Xml.el(b, name, v);                               // left out when unknown
     }

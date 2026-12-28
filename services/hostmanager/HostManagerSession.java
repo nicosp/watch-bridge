@@ -1119,6 +1119,7 @@ public final class HostManagerSession {
         if (!isUp()) return new ArrayList<>();
         if (saved == null || !saved.known() || saved.icons().isEmpty()) return refreshFaces();
         if (!faces.known()) faces.restore(saved.listXml(), saved.orderXml(), saved.current(), saved.icons());
+        else faces.restoreIcons(saved.icons());                   // the list came with the apps' (refreshApps), without icons
         facesFromSaved = true;
         return List.of(msg(false, "mgr_clockslist_req"), msg(false, "mgr_clocks_order_req"));
     }
