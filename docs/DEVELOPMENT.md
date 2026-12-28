@@ -192,10 +192,13 @@ Lint, JUnit, Animal Sniffer and what they pull in) against the SHA-256 sums in
 `gradle/verification-metadata.xml`, and stops at one that differs or isn't
 listed. After changing a version in a `*.gradle` file, record the new sums with
 the tasks the tests and the release run, then check the changes in the file
-before committing them:
+before committing them. Use an empty Gradle cache, as below: files already in
+yours can be left out of the list, and then the build fails on a fresh clone
+(CI checks this in `.github/workflows/clean-build.yml`):
 
 ```sh
-./gradlew --write-verification-metadata sha256 --rerun-tasks test :services:testClasses \
+GRADLE_USER_HOME="$(mktemp -d)" ./gradlew --no-daemon \
+  --write-verification-metadata sha256 --rerun-tasks test :services:testClasses \
   :services:androidTestLibs :app:assemblePlayDebug :app:assembleGithubDebug \
   :app:assembleGithubRelease :app:assembleFdroidRelease :app:assemblePlayRelease \
   :sap:animalsnifferMain :services:animalsnifferMain :app:lintGithubDebug
