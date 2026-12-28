@@ -261,7 +261,7 @@ public class MainActivity extends Activity {
             title = getString(R.string.status_connecting, name); color = Ui.WARN;
         } else {
             title = getString(R.string.status_not_connected, nameStart);
-            detail = getString(R.string.status_not_connected_detail);
+            detail = getString(WatchService.trying() ? R.string.status_trying : R.string.status_not_connected_detail);
             away = true;
         }
         boolean canFind = addr != null && hm != null && hm.connected() && hm.state != HostManagerSession.State.OOBE_WAIT_USER;
@@ -273,6 +273,7 @@ public class MainActivity extends Activity {
         if (detail != null) Ui.text(this, statusCard, detail);
         if (ai == null && addr == null) Ui.primaryButton(this, statusCard, getString(R.string.status_set_up_watch), v -> startSetup());
         if (bluetoothOff) Ui.primaryButton(this, statusCard, getString(R.string.status_bluetooth_turn_on), v -> turnBluetoothOn(REQ_BT_ON));
+        if (away) Ui.primaryButton(this, statusCard, getString(R.string.status_try_now), v -> { WatchService.tryNow(this); renderStatus(); });
         if (away) Ui.button(this, statusCard, getString(R.string.status_not_connected_help), v -> startActivity(new Intent(this, HelpActivity.class)));
         if (needsLibrary) Ui.primaryButton(this, statusCard, getString(R.string.status_add_library), v -> startActivity(SamsungWsm.libraryScreen(this)));
         if (addr != null && hm != null && hm.canOfferSetup())

@@ -99,6 +99,7 @@ public class WatchService extends Service {
     private long kicks;                                                  // guarded by wake; each loop sees every kick
     private int kickRetries;                                             // guarded by wake: retries the latest kicks asked for
     private volatile boolean attempting;                                 // a connect is under way
+    private volatile boolean asked;                                      // the user tapped Try now; until connected or out of retries
     private volatile long attemptEnded = -10_000;                        // uptime of the last failed attempt
     private PowerManager.WakeLock dropAwake;                             // guarded by wake
 
@@ -195,7 +196,7 @@ public class WatchService extends Service {
                     // Never open RFCOMM to an unbonded watch: Android would try a temporary pairing,
                     // which the watch refuses, and every retry gets in the way of the real pairing.
                     // Wait for the bond instead (bond changes wake this up).
-                    if (!bonded(addr)) { waitForBond(); continue; }
+                    if (!bonded(addr)) { asked = false; waitForBond(); continue; }
                     try {
                         attempting = true;
                         doConnect(addr);
@@ -205,18 +206,20 @@ public class WatchService extends Service {
                         WatchStore.setLastUsed(this, addr);
                         backoff = BACKOFF_MIN_MS; retriesLeft = BURST;               // the next drop gets a full burst
                         letSleep();
-                        awaySince = 0;
+                        awaySince = 0; asked = false;
                         Log.i(TAG, "silent-connected " + addr);
                     } catch (PeerHandshake.Rejected r) {
                         attempting = false; attemptEnded = SystemClock.uptimeMillis();
                         Log.w(TAG, "watch " + addr + " handshake rejected (" + (r.permanent ? "permanent" : "transient") + "): " + r.getMessage());
-                        if (r.permanent) { Notify.watchUnsupported(this, addr, r.getMessage()); sleep(UNSUPPORTED_RETRY_MS); }
+                        if (r.permanent) { asked = false; Notify.watchUnsupported(this, addr, r.getMessage()); sleep(UNSUPPORTED_RETRY_MS); }
                         else { sleep(backoff); backoff = Math.min(backoff * 2, BACKOFF_MAX_MS); }
                         continue;
                     } catch (Exception e) {
                         attempting = false; attemptEnded = SystemClock.uptimeMillis();
                         ExtraChecks.failed(this, String.valueOf(e));
                         tryAgainLater();                                             // also cuts short a wait that stalled while the phone slept
+                        int more = takeKickRetries();                                // asked for during this attempt (Try now)
+                        if (more > 0) { backoff = BACKOFF_MIN_MS; retriesLeft = Math.max(retriesLeft, more); }
                         boolean woken;
                         if (retriesLeft > 0) {
                             Log.w(TAG, "connect " + addr + " failed, retry in " + backoff + "ms: " + e);
@@ -225,7 +228,7 @@ public class WatchService extends Service {
                             backoff = Math.min(backoff * 2, BACKOFF_MAX_MS);
                         } else {
                             Log.w(TAG, "connect " + addr + " failed, waiting for the watch to come back: " + e);
-                            letSleep();
+                            letSleep(); asked = false;
                             woken = nap(-1);
                         }
                         if (woken) { backoff = BACKOFF_MIN_MS; retriesLeft = Math.max(retriesLeft, takeKickRetries()); }
@@ -719,6 +722,19 @@ public class WatchService extends Service {
         synchronized (wake) { kicks++; kickRetries = Math.max(kickRetries, retries); wake.notifyAll(); }
         if (connectedAddr == null) Log.i(TAG, "reconnect now: " + why);
     }
+    /** The user says the watch is there (Try now): a full burst from now on, also during or right after
+     *  an attempt, and the attempts after it come often again (awayDelay). */
+    static void tryNow(Context c) {
+        WatchService w = sInstance;
+        if (w == null) { c.startForegroundService(new Intent(c, WatchService.class)); return; }   // its loops start with a burst
+        for (String addr : WatchStore.remembered(c)) w.startWorker(addr);
+        Log.i(TAG, "reconnect now: asked by the user");
+        w.asked = true; w.awaySince = 0;
+        synchronized (w.wake) { w.kicks++; w.kickRetries = Math.max(w.kickRetries, BURST); w.wake.notifyAll(); }
+        synchronized (w.bondLock) { w.bondLock.notifyAll(); }               // not paired: nothing to try, and trying() ends at once
+    }
+    /** An attempt is under way, or the ones the user asked for aren't over yet. */
+    static boolean trying() { WatchService w = sInstance; return w != null && w.connectedAddr == null && (w.attempting || w.asked); }
     /** The companion-device presence reported the watch in range. */
     static void watchInRange() { WatchService w = sInstance; if (w != null) w.kick("watch in range", BURST); }
 
