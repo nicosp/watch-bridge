@@ -157,6 +157,19 @@ public final class WatchApps {
         }
         return n;
     }
+    private final Map<String, Long> sizes = new HashMap<>();
+    /** The space an app takes on the watch, its data and cache included, in bytes; -1 when not known. */
+    public synchronized long size(String packageName) { Long s = sizes.get(packageName); return s == null ? -1 : s; }
+    /** Keeps a size as the watch writes it; "0" is its answer when it couldn't tell. */
+    public synchronized void setSize(String packageName, String bytes) {
+        long n; try { n = Long.parseLong(nz(bytes).trim()); } catch (NumberFormatException e) { n = 0; }
+        if (n > 0) sizes.put(packageName, n); else sizes.remove(packageName);
+    }
+    /** The listed apps shown on the watch. */
+    public synchronized List<Info> shown() {
+        List<Info> out = new ArrayList<>(); for (Info i : infos.values()) if (!i.noDisplay) out.add(i);
+        return out;
+    }
     /** The listed apps shown on the watch that have no icon yet. */
     public synchronized List<Info> withoutIcon() {
         List<Info> out = new ArrayList<>();

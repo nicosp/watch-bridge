@@ -375,6 +375,7 @@ public class WatchService extends Service {
             AppIconCache.saveLater(this, watchAddr, hm0.apps);
             WatchEvents.send(WatchListener::appsChanged);
         };
+        hm0.sortAnswered = took -> WatchEvents.send(l -> l.appSortAnswered(took));
         hm0.appsOrderAnswered = (tiles, took) -> WatchEvents.send(l -> l.appOrderAnswered(tiles, took));
         hm0.hideAnswered = (cls, took) -> WatchEvents.send(l -> l.appHideAnswered(cls, took));
         hm0.syncDnd = DndSync.on(this);

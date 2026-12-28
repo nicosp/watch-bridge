@@ -269,6 +269,36 @@ public class WatchAppsTests extends Checks {
         h.onMessage("{\"msgId\":\"mgr_get_app_icon_res\",\"packageName\":\"com.example.fixed\",\"className\":\"com.example.fixed\",\"result\":\"failure\"}");
         ok("a failure leaves the app without an icon", h.apps.icon("com.example.fixed") == null && changed[0] == 1);
 
+        // sizes: one app at a time
+        changed[0] = 0;
+        List<HostManagerSession.Out> size = h.sizeRequests(false);
+        List<String> sized = new ArrayList<>();
+        while (size.size() == 1 && id(size.get(0)).equals("mgr_packageSize_req")) {
+            String p = j(size.get(0)).optString("package_name"); sized.add(p);
+            size = h.onMessage(new JSONObject().put("msgId", "mgr_packageSize_res").put("package_name", p).put("package_size", p.equals("com.example.fixed") ? "0" : "5242880").toString());
+        }
+        ok("sizes: each shown app asked in turn, the screen told once at the end", sized.equals(List.of("com.example.maps", "com.samsung.alarm", "com.example.fixed")) && size.isEmpty() && changed[0] == 1);
+        ok("a size in bytes; 0 means the watch couldn't tell", h.apps.size("com.example.maps") == 5242880L && h.apps.size("com.example.fixed") == -1 && h.apps.size("x") == -1);
+        ok("later only the unknown ones are asked", j(h.sizeRequests(false).get(0)).optString("package_name").equals("com.example.fixed"));
+
+        HostManagerSession f = connected(false);
+        f.refreshApps();
+        List<HostManagerSession.Out> all = f.onMessage(new JSONObject().put("msgId", "mgr_apps_info_res").put("wapplist", wapps).toString());
+        List<String> then = new ArrayList<>(), first = new ArrayList<>(); for (HostManagerSession.Out x : all) first.add(id(x));
+        for (HostManagerSession.Out x : f.onMessage(new JSONObject().put("msgId", "mgr_apps_icon_res").put("imagenamearray", new JSONArray().put("maps.png")).put("imagedataarray", new JSONArray().put(png)).toString())) then.add(id(x));
+        ok("a refresh without icons: all icons, then the sizes", first.contains("mgr_apps_icon_req") && !first.contains("mgr_packageSize_req") && then.contains("mgr_packageSize_req"));
+
+        // last used apps first
+        final Boolean[] sortOk = { null }; h.sortAnswered = k -> sortOk[0] = k;
+        ok("sorting not known yet: nothing to change", h.sortByRecents == null && h.setSortByRecents(true).isEmpty());
+        ok("the watch's own change is kept, without an answer", h.onMessage("{\"msgId\":\"mgr_setting_apps_order_type_req\",\"isSortByRecentsEnabled\":false}").isEmpty() && Boolean.FALSE.equals(h.sortByRecents));
+        List<HostManagerSession.Out> so = h.setSortByRecents(true);
+        ok("setSortByRecents: plain request with a boolean, kept only once the watch agrees", so.size() == 1 && !so.get(0).secure && Boolean.TRUE.equals(j(so.get(0)).opt("isSortByRecentsEnabled")) && !h.sortByRecents);
+        h.onMessage("{\"msgId\":\"mgr_setting_apps_order_type_res\",\"result\":\"failure\"}");
+        ok("a refusal keeps the old sorting", !h.sortByRecents && Boolean.FALSE.equals(sortOk[0]));
+        h.setSortByRecents(true); h.onMessage("{\"msgId\":\"mgr_setting_apps_order_type_res\",\"result\":\"success\"}");
+        ok("success: the new sorting; the same one again sends nothing", h.sortByRecents && Boolean.TRUE.equals(sortOk[0]) && h.setSortByRecents(true).isEmpty());
+
         List<HostManagerSession.Out> again = h.refreshApps();
         List<HostManagerSession.Out> listAgain = h.onMessage(new JSONObject().put("msgId", "mgr_apps_info_res").put("wapplist", wapps).toString());
         boolean askedIcons = false; for (HostManagerSession.Out x : listAgain) askedIcons |= id(x).equals("mgr_apps_icon_req") || id(x).equals("mgr_get_app_icon_req");

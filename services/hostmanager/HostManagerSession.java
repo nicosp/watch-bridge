@@ -243,6 +243,9 @@ public final class HostManagerSession {
         on("mgr_font_list_req", HostManagerSession::onFontListReq);
         on("mgr_tts_list_req", HostManagerSession::onTtsListReq);
         on("mgr_get_app_icon_res", HostManagerSession::onGetAppIconRes);
+        on("mgr_packageSize_res", HostManagerSession::onPackageSizeRes);
+        on("mgr_setting_apps_order_type_req", HostManagerSession::onSettingAppsOrderTypeReq);
+        on("mgr_setting_apps_order_type_res", HostManagerSession::onSettingAppsOrderTypeRes);
         on("mgr_clocks_list_req", HostManagerSession::onClocksListReq);
         on("mgr_clockslist_res", HostManagerSession::onClockslistRes);
         on("mgr_clocks_order_res", HostManagerSession::onClocksOrderRes);
@@ -327,8 +330,9 @@ public final class HostManagerSession {
         // All icons come in one large message that holds up the link for up to a minute on a Watch3:
         // after connecting, an app-list refresh that has icons asks only for the missing ones.
         boolean skipIcons = appsRefresh && (readySent || initialSent) && !apps.icons().isEmpty();
+        sizesAfterIcons = appsRefresh && !skipIcons;
         appsRefresh = false;
-        if (skipIcons) out.addAll(missingIconRequests());
+        if (skipIcons) { out.addAll(missingIconRequests()); out.addAll(sizeRequests(true)); }
         else out.add(msg(false, "mgr_apps_icon_req", "sync", "all"));
         // sync_required 2 (after a watch update): Samsung runs "initial done" right away, without
         // waiting for the icons (HandleAppsInfoList); 1 waits for mgr_apps_icon_res.
@@ -341,6 +345,54 @@ public final class HostManagerSession {
         if (apps.addIcons(names, data) > 0) appsChanged();
         if (oobe) { if (!initialSent) out.addAll(initialDone()); } else if (!readySent && !initialSent) out.addAll(initialDone());
         out.addAll(missingIconRequests());                       // the watch leaves out what isn't preinstalled
+        if (sizesAfterIcons) { sizesAfterIcons = false; out.addAll(sizeRequests(true)); }
+    }
+    private boolean sizesAfterIcons;                              // a refresh that had to ask for all icons first
+    private final Deque<String> sizesToAsk = new ArrayDeque<>();
+    /**
+     * Asks how much space each listed app takes (mgr_packageSize_req, as Samsung's battery and storage
+     * code), one app at a time: the next once the watch has answered. all: also those already known.
+     * appsChanged runs when the last one is in.
+     */
+    public synchronized List<Out> sizeRequests(boolean all) {
+        sizesToAsk.clear();
+        if (!isUp()) return new ArrayList<>();
+        for (WatchApps.Info i : apps.shown()) if (all || apps.size(i.packageName) < 0) sizesToAsk.add(i.packageName);
+        return nextSize();
+    }
+    private List<Out> nextSize() {
+        String pkg = sizesToAsk.peek();
+        return pkg == null ? new ArrayList<>() : List.of(msg(false, "mgr_packageSize_req", "package_name", pkg));
+    }
+    private void onPackageSizeRes(JSONObject o, List<Out> out) {   // package_size: bytes as text, data and cache included
+        String pkg = o.optString("package_name", "");
+        apps.setSize(pkg, o.optString("package_size", ""));
+        if (!pkg.equals(sizesToAsk.peek())) return;
+        sizesToAsk.poll();
+        if (sizesToAsk.isEmpty()) appsChanged(); else out.addAll(nextSize());
+    }
+
+    /** The watch's app screen shows the last used apps first instead of the user's order; null until the watch says. */
+    public volatile Boolean sortByRecents;
+    private Boolean sortAsked;
+    /** Runs (router thread) with the watch's answer to setSortByRecents. */
+    public volatile Consumer<Boolean> sortAnswered;
+    /** Switches the order of the watch's app screen; nothing when it is already so (the watch would then
+     *  not report the next change made on it: w-manager-service, _wms_event_handler_cb_vconf_apps_order_sort_type). */
+    public synchronized List<Out> setSortByRecents(boolean on) {
+        if (!isUp() || sortByRecents == null || sortByRecents == on) return new ArrayList<>();
+        sortAsked = on;
+        return List.of(msg(false, "mgr_setting_apps_order_type_req", "isSortByRecentsEnabled", on));
+    }
+    private void onSettingAppsOrderTypeReq(JSONObject o, List<Out> out) { // changed on the watch (no answer: as Samsung)
+        if (o.has("isSortByRecentsEnabled")) { sortByRecents = truthy(o.opt("isSortByRecentsEnabled")); appsChanged(); }
+    }
+    private void onSettingAppsOrderTypeRes(JSONObject o, List<Out> out) {
+        Boolean asked = sortAsked; sortAsked = null; if (asked == null) return;
+        boolean ok = "success".equalsIgnoreCase(o.optString("result"));
+        if (ok) sortByRecents = asked;
+        appsChanged();
+        Consumer<Boolean> l = sortAnswered; if (l != null) l.accept(ok);
     }
     private void onGetAppIconRes(JSONObject o, List<Out> out) {   // one icon (missingIconRequests); result "failure" has no iconData
         String pkg = o.optString("packageName", ""), data = o.optString("iconData", "");
@@ -381,6 +433,7 @@ public final class HostManagerSession {
     private void onSyncInitSettingRes(JSONObject o, List<Out> out) {
         watchSettings = o;
         if (o.has("noti_onoff")) notificationsOn = truthy(o.opt("noti_onoff"));
+        if (o.has("isSortByRecentsEnabled")) sortByRecents = truthy(o.opt("isSortByRecentsEnabled"));
         if (o.has("ups_status")) powerSaving = DeviceCare.lng(o.opt("ups_status")) > 0;   // Samsung: status > 0 is on
         if (oobe) { if (state == State.OOBE_EXCHANGE) state = State.OOBE_WAIT_USER; return; }   // data exchange done: the user confirms
         if (!readySent) out.add(ready());
