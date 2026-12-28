@@ -643,7 +643,7 @@ these methods decompiled; the Watch3 plugin has the same code wherever its own c
   `className`. Optional: `clock_type` (a built-in face's `ClockType`) and `applicationType: "widget"` (a tile's
   preview picture). Samsung's phone uses it when it has no icon file (`P:HostManagerInterface.java`,
   `getImageByteArray`). Watch Bridge asks for "all" only when it has no icons, then once per connection for each
-  one missing. Read in the firmware; not tried on a watch yet.
+  one missing. Confirmed on a Watch3 (2026-12-28): Camera Controller's icon came 0.3 s after the app list.
   It marks every app `PreLoad` true, Outlook included (in its firmware); six are also `IsRemovable`
   (Outlook, Alarm, PPT Controller, Stopwatch, Timer, Voice Recorder), which Samsung's phone would offer
   to uninstall.
