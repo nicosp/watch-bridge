@@ -212,7 +212,7 @@ public final class HostManagerSession {
         on("mgr_wearable_ready_for_restore_res", HostManagerSession::onWearableReadyForRestoreRes);
         on("mgr_sync_init_setting_res", HostManagerSession::onSyncInitSettingRes);
         on("mgr_setupwizard_eula_finished_res", HostManagerSession::onSetupwizardEulaFinishedRes);
-        ack("mgr_app_user_agreement_res");
+        ack("mgr_app_user_agreement_res", "mgr_gear_package_status_update_res");
         // ---- watch requests during normal use
         on("mgr_validate_hostpackage_req", HostManagerSession::onValidateHostpackageReq);
         on("mgr_install_host_app_req", HostManagerSession::onInstallHostAppReq);
@@ -347,6 +347,41 @@ public final class HostManagerSession {
         out.addAll(missingIconRequests());                       // the watch leaves out what isn't preinstalled
         if (sizesAfterIcons) { sizesAfterIcons = false; out.addAll(sizeRequests(true)); }
     }
+    /** A phone app with a watch part (CompanionApps); minVersion: the oldest watch app it works with. */
+    public static final class PhoneApp {
+        public final String name, packageName, version, minVersion; public final boolean preloaded;
+        public PhoneApp(String name, String packageName, String version, String minVersion, boolean preloaded) {
+            this.name = name; this.packageName = packageName; this.version = version;
+            this.minVersion = minVersion == null || minVersion.isEmpty() || "none".equals(minVersion) ? "0.0.1" : minVersion; this.preloaded = preloaded;
+        }
+    }
+    /** Runs (router thread) once the watch is connected and takes phoneApps. */
+    public volatile Runnable phoneAppsWanted;
+    /**
+     * Tells the watch which phone apps with a watch part are installed, and which are gone since the
+     * last time (mgr_gear_package_status_update_req, PMJSONSender.sendCompanionAppInfoToWearable). It keeps
+     * them for its apps to look up. A watch with support.companionapplist.syncall takes them all in
+     * one message, an older one each by itself.
+     */
+    public synchronized List<Out> phoneApps(List<PhoneApp> installed, Collection<String> removed) {
+        List<Out> out = new ArrayList<>();
+        if (!isUp() || installed.isEmpty() && removed.isEmpty()) return out;
+        List<String[]> rows = new ArrayList<>();
+        for (PhoneApp a : installed) rows.add(new String[]{ a.name, a.packageName, a.version, a.minVersion, "installed", String.valueOf(a.preloaded) });
+        for (String p : removed) rows.add(new String[]{ "", p, "", "", "removed", "false" });
+        String[] keys = { "name", "packagename", "version", "minVer", "status", "preloaded" };
+        if (!"true".equalsIgnoreCase(features.get("support.companionapplist.syncall"))) {
+            for (String[] r : rows) out.add(msg(false, "mgr_gear_package_status_update_req", keys[0], r[0], keys[1], r[1], keys[2], r[2], keys[3], r[3], keys[4], r[4], keys[5], Boolean.valueOf(r[5])));
+            return out;
+        }
+        Object[] kv = new Object[2 + 2 * keys.length]; kv[0] = "type"; kv[1] = "sync";
+        for (int k = 0; k < keys.length; k++) {
+            JSONArray col = new JSONArray(); for (String[] r : rows) col.put(r[k]);
+            kv[2 + 2 * k] = keys[k]; kv[3 + 2 * k] = col;
+        }
+        out.add(msg(false, "mgr_gear_package_status_update_req", kv));
+        return out;
+    }
     private boolean sizesAfterIcons;                              // a refresh that had to ask for all icons first
     private final Deque<String> sizesToAsk = new ArrayDeque<>();
     /**
@@ -429,6 +464,7 @@ public final class HostManagerSession {
         out.addAll(timeSync()); out.addAll(initialDone()); out.add(smartRelay());
         for (String k : List.of(NOTI_SCREEN_ON, NOTI_DETAILS, NOTI_ONLY_WORN)) { Boolean v = host.notiPref(k); if (v != null) out.add(notiPrefMessage(k, v)); }
         if (syncDnd) out.add(settingsRequest());                 // Do Not Disturb sync needs the watch's state
+        Runnable w = phoneAppsWanted; if (w != null) w.run();
     }
     private void onSyncInitSettingRes(JSONObject o, List<Out> out) {
         watchSettings = o;

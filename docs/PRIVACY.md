@@ -16,7 +16,7 @@ project's maintainers unless you send it yourself.
 | Calendar | Events and reminders on the watch, edits from it | The watch, and your calendar |
 | Reminders (if turned on) | The watch's Reminder app | Tasks.org on the phone, and the watch |
 | Location (opt-in for GPS) | A GPS fix for the watch; the location for the weather forecast | The watch; Open-Meteo gets it rounded to about 1 km (see below) |
-| Installed apps list | App names and icons for notifications; opening an app the watch asks for | Nowhere: used on the phone |
+| Installed apps list | App names and icons for notifications; opening an app the watch asks for; telling the watch which phone apps made to work with a watch app are installed | Used on the phone. The watch gets the name and version only of apps that ask for Samsung's watch companion permission, and an answer when a watch app asks about one phone app |
 | Health: steps, heart rate, sleep, exercise, blood oxygen | Health sync | Health Connect on the phone |
 | Cycle tracking (beta, off by default) | Periods for the watch's Women's Health | Health Connect, and the watch |
 | ECG and blood pressure (off by default, behind their own terms) | Recordings, readings, calibration; date of birth and wrist for the terms | Stored in the app; the date of birth also to the watch (its apps check the age); Health Connect only if you turn that on; files only when you export them |

@@ -299,6 +299,20 @@ public class WatchAppsTests extends Checks {
         h.setSortByRecents(true); h.onMessage("{\"msgId\":\"mgr_setting_apps_order_type_res\",\"result\":\"success\"}");
         ok("success: the new sorting; the same one again sends nothing", h.sortByRecents && Boolean.TRUE.equals(sortOk[0]) && h.setSortByRecents(true).isEmpty());
 
+        // phone apps with a watch part
+        HostManagerSession.PhoneApp pa = new HostManagerSession.PhoneApp("Golf", "com.example.golf", "12", null, false), pb = new HostManagerSession.PhoneApp("Run", "com.example.run", "3", "1.2.0", true);
+        ok("no companion apps: nothing sent", h.phoneApps(List.of(), List.of()).isEmpty());
+        List<HostManagerSession.Out> each = h.phoneApps(List.of(pa, pb), List.of("com.example.old"));
+        ok("a watch without sync-all: one message per app, no type", each.size() == 3 && !each.get(0).secure && id(each.get(0)).equals("mgr_gear_package_status_update_req") && !j(each.get(0)).has("type")
+            && j(each.get(0)).optString("packagename").equals("com.example.golf") && j(each.get(0)).optString("minVer").equals("0.0.1") && Boolean.TRUE.equals(j(each.get(1)).opt("preloaded"))
+            && j(each.get(2)).optString("status").equals("removed"));
+        h.features.put("support.companionapplist.syncall", "true");
+        List<HostManagerSession.Out> sync = h.phoneApps(List.of(pa, pb), List.of("com.example.old"));
+        JSONObject sj = j(sync.get(0));
+        ok("sync-all: one message, matching arrays of text", sync.size() == 1 && sj.optString("type").equals("sync") && sj.getJSONArray("packagename").toString().equals("[\"com.example.golf\",\"com.example.run\",\"com.example.old\"]")
+            && sj.getJSONArray("status").toString().equals("[\"installed\",\"installed\",\"removed\"]") && sj.getJSONArray("version").toString().equals("[\"12\",\"3\",\"\"]")
+            && sj.getJSONArray("minVer").toString().equals("[\"0.0.1\",\"1.2.0\",\"\"]") && sj.getJSONArray("preloaded").toString().equals("[\"false\",\"true\",\"false\"]") && sj.getJSONArray("name").length() == 3);
+
         List<HostManagerSession.Out> again = h.refreshApps();
         List<HostManagerSession.Out> listAgain = h.onMessage(new JSONObject().put("msgId", "mgr_apps_info_res").put("wapplist", wapps).toString());
         boolean askedIcons = false; for (HostManagerSession.Out x : listAgain) askedIcons |= id(x).equals("mgr_apps_icon_req") || id(x).equals("mgr_get_app_icon_req");

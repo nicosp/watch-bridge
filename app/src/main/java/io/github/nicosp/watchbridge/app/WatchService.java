@@ -375,6 +375,7 @@ public class WatchService extends Service {
             AppIconCache.saveLater(this, watchAddr, hm0.apps);
             WatchEvents.send(WatchListener::appsChanged);
         };
+        hm0.phoneAppsWanted = () -> CompanionApps.send(this, hm0);
         hm0.sortAnswered = took -> WatchEvents.send(l -> l.appSortAnswered(took));
         hm0.appsOrderAnswered = (tiles, took) -> WatchEvents.send(l -> l.appOrderAnswered(tiles, took));
         hm0.hideAnswered = (cls, took) -> WatchEvents.send(l -> l.appHideAnswered(cls, took));
@@ -645,6 +646,7 @@ public class WatchService extends Service {
         LocationManager lm = getSystemService(LocationManager.class);
         lastGps = lm.isProviderEnabled(LocationManager.GPS_PROVIDER); lastWps = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
         registerReceiver(settingsReceiver, sf);
+        companionReceiver = CompanionApps.listen(this);
         // "Automatic date and time" has no broadcast: watch the setting, and send only a real change (as Samsung's observer).
         lastAutoTime = Settings.Global.getInt(getContentResolver(), Settings.Global.AUTO_TIME, 1);
         autoTimeObserver = new ContentObserver(new Handler(Looper.getMainLooper())) {
@@ -662,7 +664,7 @@ public class WatchService extends Service {
     }
     private ContentObserver autoTimeObserver;
     private int lastAutoTime;
-    private BroadcastReceiver settingsReceiver;
+    private BroadcastReceiver settingsReceiver, companionReceiver;
     /** The phone's GPS and network location switches, as last seen (HostManager's isGPSEnabled / isWPSEnabled). */
     private boolean lastGps, lastWps;
 
@@ -915,6 +917,7 @@ public class WatchService extends Service {
         try { if (awayReceiver != null) { unregisterReceiver(awayReceiver); getSystemService(AlarmManager.class).cancel(awayIntent()); } } catch (Exception ignored) {}
         try { if (screenReceiver != null) unregisterReceiver(screenReceiver); } catch (Exception ignored) {}
         try { if (settingsReceiver != null) unregisterReceiver(settingsReceiver); } catch (Exception ignored) {}
+        try { if (companionReceiver != null) unregisterReceiver(companionReceiver); } catch (Exception ignored) {}
         try { if (autoTimeObserver != null) getContentResolver().unregisterContentObserver(autoTimeObserver); } catch (Exception ignored) {}
         try { if (conn != null) conn.close(); } catch (Exception ignored) {}
         sInstance = null;
