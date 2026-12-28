@@ -1,4 +1,4 @@
-# Installing a watch face or app file (experimental)
+# Installing a watch face or app file
 
 Galaxy Wearable installed Galaxy Store downloads on Tizen watches by sending the package
 file to the watch; the watch checks and installs it. Samsung's store for these watches
@@ -16,7 +16,8 @@ one per package, for the watch backup (`KeptPackages`, `BackupActivity`); a fail
 is deleted. Samsung kept its copies the same way, in `PM_backup/`.
 Status: matches all five plugins and the simulated watch. **Works on a real Galaxy Watch3**
 (2026-12-10, FINDINGS §71): a 2017 Galaxy Store web face (`.wgt`, 101 KB) installed in about
-9 s and could then be chosen on the watch.
+9 s and could then be chosen on the watch. An app, Camera Controller (`.tpk`), installed too
+(2026-12-28). Other watches are not tried yet.
 
 Paths below are under `private/re/`. **W3** = `plugin-src/sources/com/samsung/android/hostmanager/`
 (Galaxy Watch3 plugin); **R** = the same tree in `gearrplugin-src` (Watch Active2).
