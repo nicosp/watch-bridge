@@ -916,6 +916,10 @@
     <string name="weather_cities_sent">Saved. The watch gets the new weather while connected.</string>
     <string name="settings_camera_video">Live preview on the watch</string>
     <string name="settings_camera_video_detail">Shows the phone\'s camera on the watch while you use the camera remote. Uses Wi-Fi Direct, and needs the phone\'s own wireless display (cast) turned on</string>
+    <string name="settings_camera_delay">Live preview delay correction</string>
+    <string name="settings_camera_delay_detail">%1$s. If the motion on the watch is jerky, choose less; if the picture is late, choose more</string>
+    <string name="camera_delay_seconds">%1$.1f s</string>
+    <string name="camera_delay_usual">%1$.1f s (usual)</string>
     <string name="camera_video_display_title">Turn on wireless display</string>
     <string name="camera_video_display_text">The watch can only find the picture while your phone\'s wireless display is on. Phones call it Cast, Wireless display or Wireless projection. Turn it on; you don\'t need to choose a device. Without it, the camera remote works without a picture.</string>
     <string name="camera_video_display_open">Open settings</string>

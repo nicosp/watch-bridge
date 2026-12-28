@@ -417,6 +417,14 @@ the watch took 4 to 5 s with `discoverPeers`, which scans every channel first; `
 
 The lens can be switched with the preview on; the video goes on.
 
+If the video ends while it plays, `CameraRemote.previewLost` waits 2 s and sends `on-camera-started`
+and `on-wfd-frequency` again, up to three times: on `on-camera-started` the watch app sets up its
+display again if its mirroring state is none or disconnected (decompiled 1.1.16; not yet tried on a
+watch). The correction in 6 is a setting, "Live preview delay correction".
+
+Leaving the watch app with Home only pauses it: it sends nothing and keeps the video session, so the
+phone's camera stays on until Close on the phone or Back on the watch (seen on a Watch3).
+
 Still open: whether tap to focus hits the right spot; other phones, where the wireless
 display setting may be missing (Pixels have none, INFERRED).
 
@@ -442,6 +450,9 @@ display setting may be missing (Pixels have none, INFERRED).
   * If the screen is off and the device is locked, the first `request-camera-start` may
     therefore show UI on the phone. That matches Samsung's behaviour, which launches the
     camera activity over the keyguard.
+  * Android can stop and restart the Activity while the display turns on (seen on Android 17,
+    Xiaomi, with the phone locked), so a stop in its first 3 s closes the camera only if the
+    Activity isn't back within 1.5 s.
 
 ## 7. Minimum useful set (Watch Bridge v1)
 1. Accept the ch-127 connection. Store the MAC from

@@ -28,6 +28,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.util.Log;
 import android.util.Range;
@@ -69,6 +70,8 @@ public final class CameraActivity extends Activity {
     static final String EXTRA_TAPPED = "tapped";
     private static final String TAG = "CameraActivity";
     private static final int REQ_CAMERA = 1;
+    /** Opened with the phone's screen off, Android stops and restarts this screen while the display turns on. */
+    private static final long WAKING_MS = 3000, WAKE_GRACE_MS = 1500;
 
     private TextureView view;
     private TextView status;
@@ -83,6 +86,11 @@ public final class CameraActivity extends Activity {
     private CameraCharacteristics chars;
     private CaptureRequest.Builder preview;
     private boolean front, closing, closedByWatch;
+    private int opening;                                                  // the latest open(); an older one's callbacks are ignored
+    // main thread
+    private long createdAt;
+    private boolean stopped, stoppedWaking, reopened, reopenOnStart;
+    private final Runnable leave = () -> { if (stopped && !isFinishing()) finish(); };
     private int flash = CameraRemote.FLASH_OFF;
     private double zoom = 1;
     private Size previewSize;
@@ -94,6 +102,7 @@ public final class CameraActivity extends Activity {
             Log.i(TAG, "restored without the watch: closed");
             closing = true; finish(); return;
         }
+        createdAt = SystemClock.uptimeMillis();
         setShowWhenLocked(true); setTurnScreenOn(true);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         front = getIntent().getBooleanExtra(EXTRA_FRONT, false);
@@ -157,6 +166,8 @@ public final class CameraActivity extends Activity {
     private void open() {
         Log.i(TAG, "opening the " + (front ? "front" : "back") + " camera" + (closing ? " (closing: skipped)" : ""));
         if (closing) return;
+        closeCamera();                                                     // opened before, if the preview surface was made again
+        final int me = ++opening;
         try {
             String id = cameraId(front);
             if (id == null) { fail("no-camera"); return; }
@@ -170,9 +181,9 @@ public final class CameraActivity extends Activity {
             jpeg.setOnImageAvailableListener(this::onJpeg, bg);
             runOnUiThread(this::fitPreview);
             manager.openCamera(id, new CameraDevice.StateCallback() {
-                @Override public void onOpened(CameraDevice d) { device = d; startSession(); }
-                @Override public void onDisconnected(CameraDevice d) { d.close(); device = null; fail("camera-disconnected"); }
-                @Override public void onError(CameraDevice d, int e) { d.close(); device = null; fail("camera-error-" + e); }
+                @Override public void onOpened(CameraDevice d) { if (me != opening) { d.close(); return; } device = d; startSession(); }
+                @Override public void onDisconnected(CameraDevice d) { d.close(); if (me != opening) return; device = null; fail("camera-disconnected"); }
+                @Override public void onError(CameraDevice d, int e) { d.close(); if (me != opening) return; device = null; fail("camera-error-" + e); }
             }, bg);
         } catch (Exception e) { Log.w(TAG, "open: " + e); fail("camera-unavailable"); }
     }
@@ -226,6 +237,11 @@ public final class CameraActivity extends Activity {
         Log.w(TAG, "camera: " + reason);
         runOnUiThread(() -> {
             if (closing) return;
+            if (stoppedWaking && !reopened) {                               // interrupted by the display turning on: once more
+                reopened = true;
+                if (stopped) reopenOnStart = true; else whenViewReady();
+                return;
+            }
             CameraBridge.REMOTE.cameraFailed(reason);
             closing = true; finish();
         });
@@ -401,7 +417,19 @@ public final class CameraActivity extends Activity {
     /** Leaving the screen ends the session: a camera can't be used from the background. */
     @Override protected void onStop() {
         super.onStop();
-        if (!isChangingConfigurations() && !isFinishing()) finish();
+        stopped = true;
+        if (isChangingConfigurations() || isFinishing()) return;
+        if (SystemClock.uptimeMillis() - createdAt > WAKING_MS) { finish(); return; }
+        Log.i(TAG, "stopped while opening: waiting for the display");
+        stoppedWaking = true;
+        view.postDelayed(leave, WAKE_GRACE_MS);
+    }
+    @Override protected void onStart() {
+        super.onStart();
+        stopped = false;
+        if (view == null) return;                                          // onCreate finished at once
+        view.removeCallbacks(leave);
+        if (reopenOnStart) { reopenOnStart = false; whenViewReady(); }
     }
     @Override protected void onDestroy() {
         closing = true;

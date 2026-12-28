@@ -42,7 +42,9 @@ final class CameraVideo {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static CameraVideo running;
 
-    private final Runnable failed;
+    private final Runnable failed, lost;
+    private volatile boolean played;
+    private volatile InetSocketAddress to;                                    // where the watch wants the video
     private WifiP2pGroup group;
     private ServerSocket server;
     private volatile Socket socket;
@@ -50,7 +52,8 @@ final class CameraVideo {
     // The watch shows the picture 360 wide and 480 high (its screen is 360x360), 15 times a second, at up to 700 kbit/s.
     private static final int WIDTH = 480, HEIGHT = 360, FPS = 15, BITRATE = 700_000, RTP_PORT = 15550;
     /** What the watch's player adds to every frame (RtpTsPacker.early): 1.2 to 1.4 s on a Watch3; more than that drops frames. */
-    private static final long EARLY_US = 1_000_000;
+    static final int EARLY_MS = 1000;
+    private long earlyUs;
     private static final long KEEP_ALIVE_MS = 25_000;
     // the video: all on its own thread, except the frame grabbing (main)
     private HandlerThread videoThread;
@@ -64,11 +67,14 @@ final class CameraVideo {
     private final Bitmap frame = Bitmap.createBitmap(HEIGHT, WIDTH, Bitmap.Config.ARGB_8888);     // upright
     private final Runnable timeout = () -> fail("the watch didn't connect within " + TIMEOUT_MS / 1000 + " s");
 
-    private CameraVideo(Runnable failed) { this.failed = failed; }
+    private CameraVideo(Runnable failed, Runnable lost) { this.failed = failed; this.lost = lost; }
 
     private static SharedPreferences p(Context c) { return c.getSharedPreferences("camera", Context.MODE_PRIVATE); }
     static boolean enabled(Context c) { return p(c).getBoolean("live_preview", false); }
     static void setEnabled(Context c, boolean on) { p(c).edit().putBoolean("live_preview", on).apply(); }
+    /** How much earlier to mark the frames: a setting, as another watch's player may take more or less time to start. */
+    static int earlyMs(Context c) { return p(c).getInt("early_ms", EARLY_MS); }
+    static void setEarlyMs(Context c, int ms) { p(c).edit().putInt("early_ms", ms).apply(); }
     /** The phone's "Wireless display" is off. False if it is on, or this Android doesn't tell apps. */
     static boolean wirelessDisplayOff(Context c) {
         try { return Settings.Global.getInt(c.getContentResolver(), "wifi_display_on", 0) != 1; }
@@ -83,10 +89,11 @@ final class CameraVideo {
         return wirelessDisplayOff(c) ? "the phone's wireless display is off" : null;
     }
 
-    /** failed runs on the main thread if there will be no video; not after stop(). */
-    static void start(Context ctx, String watchMac, Runnable failed) {
+    /** On the main thread, not after stop(): failed runs if there will be no video, lost if it played and ended. */
+    static void start(Context ctx, String watchMac, Runnable failed, Runnable lost) {
         if (running != null) { Log.i(TAG, "already running"); return; }
-        CameraVideo t = running = new CameraVideo(failed);
+        CameraVideo t = running = new CameraVideo(failed, lost);
+        t.earlyUs = earlyMs(ctx) * 1000L;
         t.begin(ctx, watchMac);
     }
     static void stop() { CameraVideo t = running; if (t != null) t.close(); }
@@ -117,12 +124,13 @@ final class CameraVideo {
                 MAIN.removeCallbacks(timeout);
                 socket = s;
                 if (closed) { s.close(); return; }
+                MAIN.post(() -> prepareVideo(s.getLocalAddress()));          // the encoder takes a while: ready before the watch asks
                 WfdSource[] w = new WfdSource[1];
                 w[0] = new WfdSource(s.getInputStream(), s.getOutputStream(), s.getLocalAddress().getHostAddress(), RTP_PORT, m -> Log.i(TAG, m), new WfdSource.Listener() {
                     @Override public void play(int port) {
                         Log.i(TAG, "handshake done: the watch wants video on UDP port " + port);
-                        InetSocketAddress to = new InetSocketAddress(s.getInetAddress(), port);
-                        MAIN.post(() -> startVideo(s.getLocalAddress(), to, w[0]));
+                        to = new InetSocketAddress(s.getInetAddress(), port);
+                        MAIN.post(() -> startVideo(w[0]));
                     }
                     @Override public void keyFrame() { CameraVideo.this.keyFrame(); }
                 });
@@ -132,17 +140,21 @@ final class CameraVideo {
         } catch (Exception e) { if (!closed) fail("video connection: " + e); }
     }
 
-    private void startVideo(InetAddress from, InetSocketAddress to, WfdSource session) {
+    private void prepareVideo(InetAddress from) {
         if (closed || videoThread != null) return;
         videoThread = new HandlerThread("camera-video-out"); videoThread.start();
         Handler h = video = new Handler(videoThread.getLooper());
         h.post(() -> {
             try {
                 rtp = new DatagramSocket(new InetSocketAddress(from, RTP_PORT));
-                openEncoder(h, to);
-            } catch (Exception e) { fail("video encoder: " + e); return; }
-            MAIN.post(grab);
+                openEncoder(h);
+            } catch (Exception e) { fail("video encoder: " + e); }
         });
+    }
+    private void startVideo(WfdSource session) {
+        Handler h = video;
+        if (closed || h == null) return;
+        h.post(() -> { if (!closed && input != null) MAIN.post(grab); });       // once the encoder is open
         h.postDelayed(new Runnable() {
             @Override public void run() {
                 try { session.keepAlive(); } catch (Exception e) { return; }              // serve() reports the end
@@ -150,7 +162,7 @@ final class CameraVideo {
             }
         }, KEEP_ALIVE_MS);
     }
-    private void openEncoder(Handler h, InetSocketAddress to) throws Exception {
+    private void openEncoder(Handler h) throws Exception {
         MediaFormat f = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, WIDTH, HEIGHT);
         f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
         f.setInteger(MediaFormat.KEY_BIT_RATE, BITRATE);
@@ -180,8 +192,9 @@ final class CameraVideo {
                     if (a.length == 0) return;
                     if (sent == 0 && (!key || headers.length == 0)) { keyFrame(); return; }   // the watch can only start with a key frame
                     if (sent == 0) firstFrameUs = b.presentationTimeUs;
-                    packer.early(Math.min(EARLY_US, (b.presentationTimeUs - firstFrameUs) / 5));    // bit by bit: the watch can't take it at the start
+                    packer.early(Math.min(earlyUs, (b.presentationTimeUs - firstFrameUs) / 5));    // bit by bit: the watch can't take it at the start
                     for (byte[] p : packer.frame(a, key, b.presentationTimeUs)) rtp.send(new DatagramPacket(p, p.length, to));
+                    played = true;
                     if (sent++ == 0 || sent % (FPS * 10) == 0) Log.i(TAG, "video: " + sent + " frames sent; the last " + a.length + " bytes" + (key ? ", a key frame" : ""));
                 } catch (Exception e) { if (!closed) fail("sending video: " + e); }
             }
@@ -238,7 +251,8 @@ final class CameraVideo {
         MAIN.post(() -> {
             if (closed) return;
             Log.w(TAG, "no video: " + why);
-            close(); failed.run();
+            boolean p = played;
+            close(); (p ? lost : failed).run();
         });
     }
     private void close() {

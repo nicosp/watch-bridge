@@ -58,7 +58,7 @@ final class CameraBridge {
             Context c = app;
             String why = CameraVideo.unavailableReason(c);
             if (why != null) { Log.i(TAG, "no live preview: " + why); return false; }
-            MAIN.post(() -> CameraVideo.start(c, mac, REMOTE::noPreview));
+            MAIN.post(() -> CameraVideo.start(c, mac, REMOTE::noPreview, REMOTE::previewLost));
             return true;
         }
         @Override public void unhandled(String reason, byte[] m) {

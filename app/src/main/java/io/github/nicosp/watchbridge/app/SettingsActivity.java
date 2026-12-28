@@ -22,6 +22,8 @@ import java.util.Map;
 public class SettingsActivity extends Screen {
     private static final int REQ_TASKS = 14, REQ_CYCLE = 15, REQ_SMS = 16, REQ_WIFI_DIRECT = 17, REQ_CAMERA_VIDEO = 18;
     private final Map<String, Ui.Setting> features = new HashMap<>();
+    private static final int[] VIDEO_EARLY_MS = { 0, 400, 600, 800, 1000, 1200, 1400, 1700, 2000 };
+    private LinearLayout videoDelay;
     private Ui.Setting quiet, smartRelay, healthFull, cycle, voiceAuto, history, wifiDirect, cameraVideo;
 
     @Override protected void onCreate(Bundle b) {
@@ -64,9 +66,11 @@ public class SettingsActivity extends Screen {
             if (on && checkSelfPermission(WifiDirect.permission()) != PackageManager.PERMISSION_GRANTED) {
                 cameraVideo.sw.setChecked(false); requestPermissions(new String[]{ WifiDirect.permission() }, REQ_CAMERA_VIDEO); return;
             }
-            CameraVideo.setEnabled(this, on);
+            CameraVideo.setEnabled(this, on); updateDependents();
             if (on && CameraVideo.wirelessDisplayOff(this)) askForWirelessDisplay(); });
-        if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_WIFI_DIRECT)) cameraVideo.setEnabled(false);
+        videoDelay = Ui.row(this, g, getString(R.string.settings_camera_delay), null, Ui.dp(this, 20));
+        videoDelay.setOnClickListener(v -> chooseVideoDelay());
+        showVideoDelay();
         feature(g, "/system/lbs-server", R.string.feature_detail_lbs_server);
         feature(g, "/system/webproxy", R.string.feature_detail_webproxy);
 
@@ -106,6 +110,16 @@ public class SettingsActivity extends Screen {
 
         Ui.note(this, root, getString(R.string.main_changes_apply));
         about(root);
+    }
+
+    private String seconds(int ms) { return getString(ms == CameraVideo.EARLY_MS ? R.string.camera_delay_usual : R.string.camera_delay_seconds, ms / 1000f); }
+    private void showVideoDelay() { Ui.setDetail(videoDelay, getString(R.string.settings_camera_delay_detail, seconds(CameraVideo.earlyMs(this)))); }
+    private void chooseVideoDelay() {
+        String[] labels = new String[VIDEO_EARLY_MS.length]; int now = -1;
+        for (int i = 0; i < labels.length; i++) { labels[i] = seconds(VIDEO_EARLY_MS[i]); if (VIDEO_EARLY_MS[i] == CameraVideo.earlyMs(this)) now = i; }
+        new AlertDialog.Builder(this).setTitle(R.string.settings_camera_delay)
+            .setSingleChoiceItems(labels, now, (d, i) -> { d.dismiss(); CameraVideo.setEarlyMs(this, VIDEO_EARLY_MS[i]); showVideoDelay(); })
+            .setNegativeButton(android.R.string.cancel, null).show();
     }
 
     /** The watch connects to the port that Android announces only while the phone's own wireless display is on. */
@@ -173,6 +187,9 @@ public class SettingsActivity extends Screen {
     private void updateDependents() {
         quiet.setEnabled(Features.enabled(this, "/system/NotificationService"));
         smartRelay.setEnabled(Features.enabled(this, "/system/context"));
+        boolean video = Features.enabled(this, "/wearable/cameracontrol") && getPackageManager().hasSystemFeature(PackageManager.FEATURE_WIFI_DIRECT);
+        cameraVideo.setEnabled(video);
+        Ui.setRowEnabled(videoDelay, video && CameraVideo.enabled(this));
         if (history != null) history.setEnabled(Features.enabled(this, "/app/minimessage"));
         boolean health = Features.enabled(this, Features.HEALTH) && HealthBridge.available(this);
         healthFull.setEnabled(health);
