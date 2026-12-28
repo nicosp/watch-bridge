@@ -1,0 +1,51 @@
+name: Clean build
+
+# The build as on a fresh clone, with nothing in Gradle's cache. The other workflows restore a cache,
+# and Gradle doesn't report a file that is already in it but missing from
+# gradle/verification-metadata.xml, so there a new clone's build can fail unnoticed (issue 29).
+# Only when a file that decides what Gradle downloads changes: everything at once can hit Maven
+# Central's rate limit.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**/*.gradle'
+      - gradle.properties
+      - 'gradle/**'
+      - .github/workflows/clean-build.yml
+  pull_request:
+    paths:
+      - '**/*.gradle'
+      - gradle.properties
+      - 'gradle/**'
+      - .github/workflows/clean-build.yml
+
+permissions:
+  contents: read
+
+jobs:
+  clean-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      # No Gradle cache here, on purpose
+      - name: Install the SDK versions releases use (env.sh)
+        run: |
+          . ./env.sh
+          # shellcheck disable=SC2086  # one argument per package
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install $SDK_PACKAGES >/dev/null
+          # the runner points these at its own NDK; use the pinned one
+          { echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION"; echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$NDK_VERSION"; } >> "$GITHUB_ENV"
+      - name: Build and test with an empty Gradle cache
+        # The tasks docs/DEVELOPMENT.md records the checksums with
+        run: |
+          GRADLE_USER_HOME="$(mktemp -d)" ./gradlew --no-daemon --console=plain --no-build-cache --continue \
+            test :services:testClasses :services:androidTestLibs \
+            :app:assemblePlayDebug :app:assembleGithubDebug \
+            :app:assembleGithubRelease :app:assembleFdroidRelease :app:assemblePlayRelease \
+            :sap:animalsnifferMain :services:animalsnifferMain :app:lintGithubDebug
