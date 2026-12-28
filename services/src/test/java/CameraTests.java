@@ -13,8 +13,7 @@ public class CameraTests extends Checks {
     static final class Fake implements CameraRemote.Phone {
         final List<String> sent = new ArrayList<>(), calls = new ArrayList<>();
         final List<String> log = new ArrayList<>();
-        boolean locked; Runnable pending; boolean cancelled; int test;
-        public int test() { return test; }
+        boolean locked; Runnable pending; boolean cancelled;
         public void log(String m) { log.add(m); }
         public void send(byte[] m) { sent.add(new String(m, StandardCharsets.UTF_8)); }
         public boolean screenLocked() { return locked; }
@@ -56,17 +55,21 @@ public class CameraTests extends Checks {
         ok("ready: on-camera-started first", f.sent.get(0).equals("{\"msgId\":\"on-camera-started\"}"));
         ok("ready: lens back", f.sentAny("{\"msgId\":\"on-set-lens-state\",\"value\":\"back\"}"));
         String range = null; for (String x : f.sent) if (x.contains("on-set-zoom-range")) range = x;
-        ok("ready: zoom range as a JSON string (min, max, step)", range != null && range.contains("\"value\":\"{") && range.contains("\\\"zoomMin\\\":1")
-            && range.contains("\\\"zoomMax\\\":8") && range.contains("\\\"zoomStep\\\":0.7"));
+        ok("ready: zoom range as a JSON string, in percent", range != null && range.contains("\"value\":\"{") && range.contains("\\\"zoomMin\\\":100")
+            && range.contains("\\\"zoomMax\\\":800") && range.contains("\\\"zoomStep\\\":70"));
         ok("ready: af supported 1", f.sentAny("{\"msgId\":\"camera-af-supported\",\"value\":1}"));
-        ok("ready: current states", f.sentAny("on-set-current-states"));
+        String states = null; for (String x : f.sent) if (x.contains("on-set-current-states")) states = x;
+        ok("ready: current states say the mode is supported", states != null && states.contains("\\\"isSupported\\\":1"));
+        ok("ready: preview size as the sensor has it", states != null && states.contains("\\\"previewWidth\\\":640") && states.contains("\\\"previewHeight\\\":480"));
+        ok("ready: flash and timer in the watch's words", f.sentAny("{\"msgId\":\"on-set-flash-state\",\"value\":\"off\"}") && f.sentAny("{\"msgId\":\"on-set-timer-state\",\"value\":\"0\"}"));
+        ok("ready: zoom level after the states and the range, which reset it", f.sent.indexOf("{\"msgId\":\"on-set-zoom-level\",\"value\":100}") > Math.max(f.sent.indexOf(states), f.sent.indexOf(range)));
         ok("ready: on-wfd-frequency again (Samsung: after onCameraStarted)", f.last().contains("on-wfd-frequency"));
         ok("open", r.isOpen());
 
         // switch to photo (a Galaxy Watch3 asks after request-wfd-on, issue 27)
         f.calls.clear(); f.sent.clear();
         r.onMessage(u("{\"msgId\":\"request-switch-to-photo\"}"));
-        ok("switch to photo -> current states in photo mode", f.calls.isEmpty() && f.sentAny("on-set-current-states") && f.sentAny("\\\"modeName\\\":\\\"photo\\\"")
+        ok("switch to photo -> current states in photo mode", f.calls.isEmpty() && f.sentAny("on-set-current-states") && f.sentAny("\\\"modeName\\\":\\\"Photo\\\"") && f.sentAny("\\\"isSupported\\\":1")
             && !f.sentAny("on-camera-started"));
 
         // shutter
@@ -100,9 +103,9 @@ public class CameraTests extends Checks {
         r.onMessage(u("{\"msgId\":\"set-flash-state\",\"value\":\"auto\"}"));
         ok("flash auto -> mode 2 + echo", f.calls.equals(List.of("flash:2")) && f.last().equals("{\"msgId\":\"on-set-flash-state\",\"value\":\"auto\"}"));
         f.calls.clear();
-        r.onMessage(u("{\"msgId\":\"set-zoom-level\",\"value\":\"2.5\"}"));
-        ok("zoom 2.5 -> set + echoed as a number", f.calls.equals(List.of("zoom:2.5")) && f.last().equals("{\"msgId\":\"on-set-zoom-level\",\"value\":2.5}"));
-        r.onMessage(u("{\"msgId\":\"set-zoom-level\",\"value\":\"99\"}"));
+        r.onMessage(u("{\"msgId\":\"set-zoom-level\",\"value\":\"250.0\"}"));
+        ok("zoom 250% -> 2.5x + echoed in percent", f.calls.equals(List.of("zoom:2.5")) && f.last().equals("{\"msgId\":\"on-set-zoom-level\",\"value\":250}"));
+        r.onMessage(u("{\"msgId\":\"set-zoom-level\",\"value\":\"9900\"}"));
         ok("zoom clamped to the max", f.calls.get(f.calls.size() - 1).equals("zoom:8.0"));
         r.onMessage(u("{\"msgId\":\"decrease-zoom-value\"}"));
         ok("zoom step down = range / 10", f.calls.get(f.calls.size() - 1).equals("zoom:7.3"));
@@ -150,52 +153,41 @@ public class CameraTests extends Checks {
         f.calls.clear(); f.sent.clear(); f.locked = false;
         r.onMessage(u("{\"msgId\":\"notify-camera-controller-app-launched\",\"value\":\"x\"}"));
         r.cameraFailed("no-permission");
-        ok("failure -> on-error + on-camera-terminated", f.sentAny("{\"msgId\":\"on-error\",\"value\":\"no-permission\"}") && f.last().equals("{\"msgId\":\"on-camera-terminated\"}"));
+        ok("failure -> on-camera-terminated, the reason in the log", !f.sentAny("on-error") && f.log.toString().contains("no-permission") && f.last().equals("{\"msgId\":\"on-camera-terminated\"}"));
         r.onMessage(u("{\"msgId\":\"notify-camera-controller-app-launched\",\"value\":\"x\"}"));
         r.cameraOpened(false, 1, 4, true);
+        r.error("capture-failed");
+        ok("a failed picture -> an error the watch knows", f.last().equals("{\"msgId\":\"on-error\",\"value\":\"capture_not_available\"}") && r.isOpen());
         f.calls.clear(); n = f.sent.size();
         r.linkLost();
         ok("link lost -> close, nothing sent", f.calls.equals(List.of("close")) && f.sent.size() == n && !r.isOpen());
 
-        testAnswers();
+        noPreview();
 
         // value parsing
         CameraRemoteAccess.check();
 
     }
 
-    /** Developer options: the camera remote test (issue 27). */
-    private static void testAnswers() {
+    /** The shutter without the preview (issue 27, CAMERA.md 4.5). */
+    private static void noPreview() {
         String launch = "{\"msgId\":\"notify-camera-controller-app-launched\",\"value\":\"aa:bb:cc:dd:ee:ff\"}",
-            wfd = "{\"msgId\":\"request-wfd-on\"}", version = "{\"msgId\":\"notify-app-version\",\"value\":{\"appVersion\":1}}",
-            ready = "{\"msgId\":\"on-presentation-initialized\"}";
+            start = "{\"msgId\":\"request-camera-start\",\"value\":{\"MAC\":\"aa:bb:cc:dd:ee:ff\",\"closeReopenPopup\":0}}",
+            started = "{\"msgId\":\"on-camera-started\"}", ended = "{\"msgId\":\"on-camera-terminated\"}";
         Fake f = new Fake(); CameraRemote r = new CameraRemote(f);
-        f.test = CameraRemote.TEST_PREVIEW_READY;
-        r.onMessage(u(version));
-        ok("preview test only: app version not sent back", f.sent.isEmpty());
-        r.onMessage(u(launch)); r.onMessage(u(wfd));
-        ok("preview asked before the camera is open: not yet ready", !f.sentAny("on-presentation-initialized"));
-        r.cameraOpened(false, 1, 8, true);
-        int n = f.sent.size();
-        ok("camera open -> preview size, then ready, after the states", f.last().equals(ready) && f.sent.get(n - 2).contains("on-set-preview-state")
-            && f.sent.get(n - 2).contains("\\\"previewWidth\\\":480") && f.sent.get(n - 3).contains("on-wfd-frequency"));
-        r.onMessage(u(wfd));
-        ok("preview asked while open -> ready at once", f.sent.size() == n + 2 && f.last().equals(ready));
-        ok("the test logs both directions, never the watch's MAC", f.log.contains("camera test: from the watch: request-wfd-on")
-            && f.log.contains("camera test: to the watch: on-presentation-initialized") && !f.log.toString().contains("aa:bb"));
-        r.cameraClosed(); r.onMessage(u(launch)); r.onMessage(u(wfd)); r.linkLost();
-        f.sent.clear(); r.onMessage(u(launch)); r.cameraOpened(false, 1, 8, true);
-        ok("a request from an earlier session is forgotten", !f.sentAny("on-presentation-initialized"));
-
-        f = new Fake(); r = new CameraRemote(f); f.test = CameraRemote.TEST_APP_VERSION;
-        r.onMessage(u(version));
-        ok("version test: sent back", f.sent.size() == 1 && f.last().contains("notify-app-version") && f.last().contains("appVersion"));
-        r.onMessage(u(launch)); r.cameraOpened(false, 1, 8, true); r.onMessage(u(wfd));
-        ok("version test only: no preview answer", !f.sentAny("on-presentation-initialized"));
-
-        f = new Fake(); r = new CameraRemote(f);
-        r.onMessage(u(launch)); r.cameraOpened(false, 1, 8, true); r.onMessage(u(wfd)); r.onMessage(u(version));
-        ok("test off: neither, and no test log", !f.sentAny("on-presentation-initialized") && !f.sentAny("notify-app-version") && !f.log.toString().contains("camera test"));
+        r.onMessage(u(launch));
+        ok("nothing before the camera is open", !f.sentAny("on-camera"));
+        f.sent.clear(); r.cameraOpened(false, 1, 8, true);
+        ok("started, closed, started, then the states", f.sent.subList(0, 3).equals(List.of(started, ended, started)) && f.sent.get(3).contains("on-set-lens-state"));
+        ok("the phone's camera stays open", r.isOpen() && !f.calls.contains("close"));
+        f.sent.clear(); r.onMessage(u(start));
+        ok("Retry on the watch: the same again", f.sent.indexOf(ended) > 0 && f.sent.lastIndexOf(started) == f.sent.indexOf(ended) + 1);
+        f.sent.clear(); r.cameraOpened(true, 1, 1, true);
+        ok("a lens switch only sends the states", !f.sentAny("on-camera-"));
+        f.calls.clear(); r.onMessage(u("{\"msgId\":\"request-take-picture\"}"));
+        ok("the shutter works", f.calls.equals(List.of("shoot")));
+        ok("the log names both directions, never the watch's MAC", f.log.contains("camera: from the watch: request-camera-start")
+            && f.log.contains("camera: to the watch: on-camera-terminated") && !f.log.toString().contains("aa:bb"));
     }
 
     /** The package-private parsers, through reflection (the test is in the default package). */
@@ -206,7 +198,7 @@ public class CameraTests extends Checks {
                     secs = CameraRemote.class.getDeclaredMethod("seconds", String.class);
                 flash.setAccessible(true); secs.setAccessible(true);
                 ok("flash: on / 1 / flash_on", (int) flash.invoke(null, "on") == 1 && (int) flash.invoke(null, "1") == 1 && (int) flash.invoke(null, "FLASH_ON") == 1);
-                ok("flash: auto / 2", (int) flash.invoke(null, "auto") == 2 && (int) flash.invoke(null, "2") == 2);
+                ok("flash: auto / auto_on / auto_off / 2", (int) flash.invoke(null, "auto") == 2 && (int) flash.invoke(null, "auto_off") == 2 && (int) flash.invoke(null, "auto_on") == 2 && (int) flash.invoke(null, "2") == 2);
                 ok("flash: off / unknown -> off", (int) flash.invoke(null, "off") == 0 && (int) flash.invoke(null, "whatever") == 0 && (int) flash.invoke(null, (Object) null) == 0);
                 ok("timer: 3 / 10s / timer_5 / off", (int) secs.invoke(null, "3") == 3 && (int) secs.invoke(null, "10s") == 10 && (int) secs.invoke(null, "timer_5") == 5 && (int) secs.invoke(null, "off") == 0);
                 ok("timer: implausible -> off", (int) secs.invoke(null, "3000") == 0);

@@ -57,7 +57,6 @@ final class CameraBridge {
             WatchActions a = actions;
             if (a != null) a.unhandled(CameraRemote.PROFILE, reason, m); else Log.w(TAG, reason);
         }
-        @Override public int test() { return Compat.cameraTest(app); }
         @Override public void log(String m) { Log.i(TAG, m); }
     });
 

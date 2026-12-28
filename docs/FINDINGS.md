@@ -1073,7 +1073,7 @@ exercise `WebProxy` without the app's `LocalNetworkGuard`.
 
 **Camera remote.** Not testable on this watch: the Watch3 has no Camera Controller app, which the
 watch's side of the camera remote needs, and the Galaxy Store on the watch lists no apps any more
-(below). A watch that still has the app installed is needed.
+(below). Tried later with the app installed from a file: §81.
 
 **Galaxy Store on the watch.** Opens and works as a catalogue: over the watch's own Wi-Fi it
 reached Samsung's servers (every request HTTP 200) and listed watch faces, but no apps. Installing
@@ -1733,3 +1733,15 @@ Making the watch the active device needs a system permission, but an app that ma
 can ask Telecom to move the sound (`InCallService.requestBluetoothAudio`). The companion role for
 watches includes that permission (`MANAGE_ONGOING_CALLS`, in the role list of that phone's
 PermissionController), so `CallAudioService` does it when it sees that broadcast (`TakeCall`).
+
+## 81. The camera remote works without the preview (2026-12-28)
+
+Samsung's Camera Controller 1.1.16 (`com.samsung.cameracontroller`, a `.tpk` with Samsung's own
+platform signature, listed on Tizen Archive) installed on the Galaxy Watch3 SM-R850 through Watch
+Bridge. Decompiling it showed why a watch never offered a shutter (issue 27): our states message lacked
+`isSupported`, which the watch reads as "mode not supported", and the app waits for a Wi-Fi Display
+that only Samsung phones open. Both are solved with ordinary messages (docs/services/CAMERA.md 4.5).
+
+On the watch: four of four pictures taken, thumbnails received, the 2 s timer kept, the shutter still
+working 106 s after the start (the app's own time limits are 30 and 60 s), and again after closing and
+reopening the app. The bezel does nothing: this version has zoom from the watch turned off.
