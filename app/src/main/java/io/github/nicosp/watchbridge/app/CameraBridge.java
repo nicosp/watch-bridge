@@ -4,6 +4,7 @@ import android.app.KeyguardManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -53,6 +54,13 @@ final class CameraBridge {
         @Override public void setZoom(double ratio) { onScreen(s -> s.setZoom(ratio)); }
         @Override public void focus(double x, double y) { onScreen(s -> s.focus(x, y)); }
         @Override public Runnable after(long ms, Runnable r) { MAIN.postDelayed(r, ms); return () -> MAIN.removeCallbacks(r); }
+        @Override public boolean startPreview(String mac) {
+            Context c = app;
+            String why = CameraVideo.unavailableReason(c);
+            if (why != null) { Log.i(TAG, "no live preview: " + why); return false; }
+            MAIN.post(() -> CameraVideo.start(c, mac, REMOTE::noPreview));
+            return true;
+        }
         @Override public void unhandled(String reason, byte[] m) {
             WatchActions a = actions;
             if (a != null) a.unhandled(CameraRemote.PROFILE, reason, m); else Log.w(TAG, reason);
@@ -66,6 +74,9 @@ final class CameraBridge {
         REMOTE.onMessage(message);
     }
     static void linkLost() { REMOTE.linkLost(); }
+
+    /** The preview as the phone shows it, into b; false if there is none now. Main thread. */
+    static boolean frame(Bitmap b) { CameraActivity s = screen; return s != null && s.frame(b); }
 
     private static void onScreen(Consumer<CameraActivity> f) {
         MAIN.post(() -> { CameraActivity s = screen; if (s != null) f.accept(s); });
@@ -86,7 +97,7 @@ final class CameraBridge {
             launchTimeout = null;
             if (screen != null) return;
             Log.w(TAG, "the camera screen didn't open (background start blocked?)");
-            PendingIntent tap = PendingIntent.getActivity(c, 0, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            PendingIntent tap = PendingIntent.getActivity(c, 0, new Intent(i).putExtra(CameraActivity.EXTRA_TAPPED, true), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             Notify.post(c, c.getString(R.string.camera_wanted), c.getString(R.string.camera_wanted_text), tap);
             REMOTE.cameraFailed("phone-screen-not-opened");
         };
@@ -96,5 +107,5 @@ final class CameraBridge {
 
     // ---- from CameraActivity (main thread) ----
     static void attached(CameraActivity s) { screen = s; cancelLaunchTimeout(); }
-    static void detached(CameraActivity s) { if (screen == s) screen = null; }
+    static void detached(CameraActivity s) { if (screen == s) { screen = null; CameraVideo.stop(); } }
 }

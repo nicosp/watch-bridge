@@ -100,7 +100,7 @@ does the on-screen call UI control.
   phone, alarms, watch faces, package install, weather, music control, photo and music
   transfer to the watch, voice memos and pictures from the watch, location, web proxy,
   health (steps, heart rate, blood oxygen), smart relay and reminders (one made on the watch reached the phone)
-  and the camera remote (without the preview, CAMERA.md) work. ECG/blood pressure are untested
+  and the camera remote (with a live preview if turned on, CAMERA.md) work. ECG/blood pressure are untested
   there (no recording yet); docs/FEATURES.md lists what is still untried within each feature. Message
   fields come from Samsung's decompiled apps; `TODO(capture)` in the specs marks
   what a capture should confirm.

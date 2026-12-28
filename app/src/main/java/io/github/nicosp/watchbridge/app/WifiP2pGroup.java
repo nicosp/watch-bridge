@@ -9,6 +9,8 @@ import android.net.wifi.WpsInfo;
 import android.net.wifi.p2p.WifiP2pConfig;
 import android.net.wifi.p2p.WifiP2pDevice;
 import android.net.wifi.p2p.WifiP2pManager;
+import android.os.Build;
+import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
@@ -36,6 +38,9 @@ final class WifiP2pGroup {
     private WifiP2pManager manager;
     private WifiP2pManager.Channel channel;
     private boolean connecting, formed, closed;
+    private static final long QUICK_SEARCH_MS = 4000;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable fullSearch = this::discoverAll;
 
     WifiP2pGroup(Context ctx, String peerMac, Listener listener) {
         this.ctx = ctx.getApplicationContext(); this.peerMac = peerMac; this.listener = listener;
@@ -59,6 +64,41 @@ final class WifiP2pGroup {
         f.addAction(WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION);
         f.addAction(WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION);
         ctx.registerReceiver(events, f, Context.RECEIVER_NOT_EXPORTED);
+        try { manager.requestGroupInfo(channel, this::leaveOldGroup); }
+        catch (SecurityException e) { listener.failed("no permission for nearby Wi-Fi devices"); }
+    }
+    /** A group with the watch can outlive the app (a crash, an update). The watch can't be found while it is in one. */
+    private void leaveOldGroup(android.net.wifi.p2p.WifiP2pGroup g) {
+        if (closed) return;
+        boolean ours = false;
+        if (g != null) for (WifiP2pDevice d : g.getClientList()) ours |= peerMac.equalsIgnoreCase(d.deviceAddress);
+        if (!ours) { discover(); return; }
+        Log.i(TAG, "leaving an old group with the watch");
+        manager.removeGroup(channel, new WifiP2pManager.ActionListener() {
+            @Override public void onSuccess() { discover(); }
+            @Override public void onFailure(int reason) { Log.w(TAG, "old group not removed: " + reason); discover(); }
+        });
+    }
+    @SuppressLint("MissingPermission")
+    private void discover() {
+        if (closed) return;
+        try {
+            // A listening device uses channel 1, 6 or 11; the usual search scans every channel first (4 to 5 s).
+            if (Build.VERSION.SDK_INT >= 33 && manager.isChannelConstrainedDiscoverySupported()) {
+                main.postDelayed(fullSearch, QUICK_SEARCH_MS);
+                manager.discoverPeersOnSocialChannels(channel, new WifiP2pManager.ActionListener() {
+                    @Override public void onSuccess() { Log.i(TAG, "quick discover started"); }
+                    @Override public void onFailure(int reason) {
+                        Log.i(TAG, "quick discover failed: " + reason);
+                        main.removeCallbacks(fullSearch); discoverAll();
+                    }
+                });
+            } else discoverAll();
+        } catch (SecurityException e) { listener.failed("no permission for nearby Wi-Fi devices"); }
+    }
+    @SuppressLint("MissingPermission")
+    private void discoverAll() {
+        if (closed || connecting) return;
         try { manager.discoverPeers(channel, step("discover")); }
         catch (SecurityException e) { listener.failed("no permission for nearby Wi-Fi devices"); }
     }
@@ -80,6 +120,7 @@ final class WifiP2pGroup {
     @SuppressLint("MissingPermission")
     private void connect() {
         connecting = true;
+        main.removeCallbacks(fullSearch);
         WifiP2pConfig config = new WifiP2pConfig();
         config.deviceAddress = peerMac;
         config.wps.setup = WpsInfo.PBC;                                  // as Samsung: push-button, no PIN
@@ -108,6 +149,7 @@ final class WifiP2pGroup {
     void close() {
         if (closed) return;
         closed = true;
+        main.removeCallbacks(fullSearch);
         try { ctx.unregisterReceiver(events); } catch (IllegalArgumentException ignored) {}   // start() failed before registering
         if (manager == null || channel == null) return;
         manager.cancelConnect(channel, null);

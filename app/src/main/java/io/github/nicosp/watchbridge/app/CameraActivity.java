@@ -58,13 +58,15 @@ import java.util.Locale;
 
 /**
  * The phone's camera while the watch's Camera Controller uses it (CameraBridge / CameraRemote).
- * Plain Camera2, no library. Shows its own preview on the phone (the watch gets no live preview),
+ * Plain Camera2, no library. Shows its own preview on the phone (CameraVideo sends it to the watch),
  * takes the pictures the watch asks for, saves them to DCIM/Camera, and sends the watch a
  * thumbnail over SAFT, as Samsung's plugin does. Works over the lock screen, like a secure camera:
  * it shows only the camera, never the gallery.
  */
 public final class CameraActivity extends Activity {
     static final String EXTRA_FRONT = "front";
+    /** Opened by the user from our notification, after the watch's request timed out. */
+    static final String EXTRA_TAPPED = "tapped";
     private static final String TAG = "CameraActivity";
     private static final int REQ_CAMERA = 1;
 
@@ -88,6 +90,10 @@ public final class CameraActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         super.onCreate(b);
+        if (!CameraBridge.REMOTE.wantsCamera() && !getIntent().getBooleanExtra(EXTRA_TAPPED, false)) {   // Android brought the screen back after a restart: the watch isn't using it
+            Log.i(TAG, "restored without the watch: closed");
+            closing = true; finish(); return;
+        }
         setShowWhenLocked(true); setTurnScreenOn(true);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         front = getIntent().getBooleanExtra(EXTRA_FRONT, false);
@@ -252,6 +258,14 @@ public final class CameraActivity extends Activity {
         r.set(CaptureRequest.CONTROL_AE_MODE, flash == CameraRemote.FLASH_ON ? CaptureRequest.CONTROL_AE_MODE_ON_ALWAYS_FLASH
             : flash == CameraRemote.FLASH_AUTO ? CaptureRequest.CONTROL_AE_MODE_ON_AUTO_FLASH : CaptureRequest.CONTROL_AE_MODE_ON);
         if (flash == CameraRemote.FLASH_OFF) r.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_OFF);
+    }
+
+    /** The picture on the screen now (upright, any lens), scaled into b. Main thread. */
+    boolean frame(Bitmap b) {
+        if (closing || !view.isAvailable()) return false;
+        b.eraseColor(Color.BLACK);                                     // also marks b as changed, so a canvas doesn't draw the old one
+        view.getBitmap(b);
+        return true;
     }
 
     // ---- commands (main thread, from CameraBridge or the buttons) ----

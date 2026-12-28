@@ -43,6 +43,8 @@ public final class CameraRemote {
         default void focus(double x, double y) {}
         /** Run r after ms; returns a canceller. */
         Runnable after(long ms, Runnable r);
+        /** Try to give the watch its live preview; noPreview() reports that there is none. False: there won't be. */
+        default boolean startPreview(String watchMac) { return false; }
         void unhandled(String reason, byte[] message);
         default void log(String m) {}
     }
@@ -51,7 +53,7 @@ public final class CameraRemote {
 
     private final Phone phone;
     // camera state, as the watch last saw it
-    private boolean open, opening, front;
+    private boolean open, opening, front, previewing;
     private double zoom = 1, zoomMin = 1, zoomMax = 1;
     private boolean afSupported = true;
     /** The watch's own strings, echoed back verbatim. Flash: on, off, auto_on, auto_off; timer: 0, 2, 5, 10. */
@@ -121,7 +123,7 @@ public final class CameraRemote {
             case "request-current-states":
             case "request-switch-to-photo":                                 // photo is our only mode: confirm it (isSupported)
                 if (open) states(); break;
-            case "request-wfd-on":                                          // no Wi-Fi Display here: no preview on the watch
+            case "request-wfd-on":
             case "notify-app-version":                                      // {"appVersion":1}; no answer exists
             case "notify-success-mirroring":
             case "notify-popup-shown":
@@ -176,13 +178,23 @@ public final class CameraRemote {
     /** Everything the watch's UI shows, after the camera opens or changes lens. */
     private void started() {
         send("on-camera-started");
-        // The watch shows a spinner until the live preview plays, which we can't send. Its "camera
+        previewing = phone.startPreview(watchMac);
+        if (!previewing) endSpinner();
+        states();
+    }
+    /** The preview that startPreview() promised isn't coming: give the watch its shutter without it. */
+    public synchronized void noPreview() {
+        if (!previewing) return;
+        previewing = false;
+        if (open) { endSpinner(); states(); }
+    }
+    private void endSpinner() {
+        // The watch shows a spinner until a live preview plays, and there will be none. Its "camera
         // closed" popup removes the spinner, and on-camera-started removes the popup (docs/services/
         // CAMERA.md 4.5). The first on-camera-started is needed too: while the watch waits for the
         // camera to start it shows no popup.
         send("on-camera-terminated");
         send("on-camera-started");
-        states();
     }
     private void states() {
         send("on-set-lens-state", front ? "front" : "back");
@@ -245,6 +257,8 @@ public final class CameraRemote {
     }
 
     public synchronized boolean isOpen() { return open; }
+    /** The watch is using the camera, or waiting for it to open. */
+    public synchronized boolean wantsCamera() { return open || opening; }
     public synchronized String watchMac() { return watchMac; }
 
     // ---- value parsing (lenient: other watch app versions may use other strings) ----
