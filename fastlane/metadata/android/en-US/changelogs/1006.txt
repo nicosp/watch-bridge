@@ -1,0 +1,4 @@
+* Camera remote: taking pictures from a Galaxy Watch3 works.
+* New: see the phone's camera on the watch. Turn on "Live preview on the watch" in Settings. It needs the phone's wireless display (Cast) on. Tried on a Galaxy Watch3 only.
+* New: a "Try now" button when the watch isn't connected, for a watch that was off or away for a while.
+Thank you to Archjuna for the reports behind the camera remote and build fixes!
