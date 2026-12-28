@@ -13,7 +13,19 @@ PKG=io.github.nicosp.watchbridge
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 fails=0
 pass() { echo "  PASS $1"; }
-failm() { echo "  FAIL $1"; fails=1; }
+# the first failure keeps the screen and the log (CI uploads sim-test/out of a failing run)
+failm() {
+  echo "  FAIL $1"
+  [ $fails = 0 ] && keep failure
+  fails=1
+}
+note() { echo "  NOTE $1"; }                                             # run-all-tests.sh shows these too
+OUT="$ROOT/sim-test/out/ui-smoke"; rm -rf "$OUT"
+keep() {                                                                 # keep <name>
+  mkdir -p "$OUT"; cp "$WORK/ui.xml" "$OUT/$1.xml" 2>/dev/null
+  adb_ exec-out screencap -p > "$OUT/$1.png" 2>/dev/null
+  adb_ logcat -d -v time > "$OUT/$1.log" 2>/dev/null
+}
 adb_() { "$ADB" "$@" </dev/null; }
 
 # ---- screen size: swipes scale with it (CI's default emulator is smaller than a phone) ----
@@ -22,14 +34,24 @@ SW=${SW:-1080}; SH=${SH:-2400}
 CX=$((SW / 2)); YLO=$((SH * 3 / 10)); YHI=$((SH * 7 / 10)); YBOT=$((SH * 7 / 8))
 
 # ---- uiautomator helpers ----
-dump_raw() { adb_ shell uiautomator dump /sdcard/wb-ui.xml >/dev/null 2>&1; adb_ shell cat /sdcard/wb-ui.xml > "$WORK/ui.xml" 2>/dev/null; }
+# A dump can fail (a screen that isn't still yet, a window just opening): the old file is removed
+# first, or the screen before it would pass for the current one.
+dump_raw() {
+  local _ said=""
+  for _ in 1 2 3; do
+    said="$(adb_ shell 'rm -f /sdcard/wb-ui.xml; uiautomator dump /sdcard/wb-ui.xml' 2>&1 | tr -d '\r' | tail -1)"
+    if adb_ shell cat /sdcard/wb-ui.xml > "$WORK/ui.xml" 2>/dev/null && [ -s "$WORK/ui.xml" ]; then return 0; fi
+    sleep 0.5
+  done
+  : > "$WORK/ui.xml"; note "couldn't read the screen: $said"
+}
 # dump the screen; a slow emulator (CI) can show "<app> isn't responding" over everything: wait it out
 dump() {
   local _
   dump_raw
   for _ in 1 2 3; do
     grep -q "isn&apos;t responding\|isn't responding" "$WORK/ui.xml" || return 0
-    echo "  (dismissing an \"isn't responding\" dialog: $(grep -oE 'text="[^"]*responding"' "$WORK/ui.xml" | head -1))"
+    note "dismissing an \"isn't responding\" dialog: $(grep -oE 'text="[^"]*responding"' "$WORK/ui.xml" | head -1)"
     tap "Wait" || adb_ shell input keyevent KEYCODE_BACK; sleep 3; dump_raw
   done
 }
@@ -168,11 +190,17 @@ faceat() {                                                             # the fac
 }
 if find_ 'Tom Face"' 10 && faceat; then                               # small screens: scroll it into view
   # touch and hold: separate down and up events timed on the device (a timed swipe can land as a
-  # plain tap on a slow emulator); the position is read again before each try, as the list can
-  # still move while the screen settles
-  for _ in 1 2 3 4; do
-    adb_ shell "input motionevent DOWN $X $Y; sleep 1.5; input motionevent UP $X $Y"
+  # plain tap on a slow emulator), and every other try a timed swipe that stays in place, as on CI
+  # all tries of one kind have failed in the same run; the position is read again before each try,
+  # as the list can still move while the screen settles
+  for try in 1 2 3 4; do
+    case $try in
+      1|3) adb_ shell "input motionevent DOWN $X $Y; sleep 1.5; input motionevent UP $X $Y" ;;
+      *)   adb_ shell input swipe $X $Y $X $Y 1500 ;;
+    esac
     waitfor "Remove from the watch" 8 && break
+    note "touch and hold, try $try at $X,$Y: no menu; $(adb_ shell dumpsys window | grep -m1 -o 'mCurrentFocus=.*' | tr -d '\r'); it shows: $(seen)"
+    [ "$try" = 1 ] && keep touch-and-hold
     adb_ shell input keyevent KEYCODE_BACK                             # whatever opened instead
     # with nothing open, Back left this screen: open it again
     waitfor 'Tom Face"' 5 || open_row "Watch faces" "last list the watch sent" || true
