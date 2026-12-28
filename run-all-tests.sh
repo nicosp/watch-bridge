@@ -362,7 +362,7 @@ if step "App screens on the emulator (app/test/ui-smoke.sh)"; then
     skip "the app isn't installed (the start-up step didn't run)" optional
   else
     UIOUT="$(bash "$HERE/app/test/ui-smoke.sh" 2>&1)"; UIRC=$?
-    echo "$UIOUT" | grep -E "^\s+(PASS|FAIL)|UI SMOKE"
+    echo "$UIOUT" | grep -E "^\s+(PASS|FAIL|NOTE)|UI SMOKE"
     [ $UIRC -eq 0 ] || fail "app screens"
   fi
 fi
