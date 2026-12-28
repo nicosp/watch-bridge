@@ -5,22 +5,19 @@
 > `app/.../CameraBridge.java` and `CameraActivity.java` (Camera2, no library), which opens
 > over the lock screen, saves to `DCIM/Camera` and sends the thumbnail over SAFT. Not
 > supported (logged as unhandled): the preview on the watch (section 6.2), video recording,
-> burst. Not yet confirmed on a real watch: everything section 8 lists as UNKNOWN, in
-> particular whether the watch allows shutter-only use without the Wi-Fi Display preview,
-> and the flash/timer value strings (`CameraRemote` echoes them and reads them leniently).
-> The Galaxy Watch3 we test with has no Camera Controller app, and the Galaxy Store no longer
-> offers it (FINDINGS §71), so a test needs a watch that still has the app installed.
-> The Watch3 firmware R850XXU1DWK2 doesn't contain it either (checked 2026-12-14): no
-> camera package in `usr/apps` or in the CSC preload list, and the watch advertises no
-> `/wearable/cameracontrol` service. Only the watch's Gallery names its app id
-> (`com.samsung.cameracontroller`). So section 8 can't be answered from the firmware.
+> burst. **Works on a real Galaxy Watch3** (SM-R850, Camera Controller 1.1.16, 2026-12-28):
+> shutter, timer and thumbnail, without the preview (section 4.5). Zoom can't be controlled
+> from that version of the watch app. Switching cameras and flash are not tried yet.
+> The app isn't in the Watch3 firmware R850XXU1DWK2 and the Galaxy Store no longer offers it
+> (FINDINGS §71, §81). A watch without it needs the package file (`com.samsung.cameracontroller`,
+> `.tpk`), which Watch Bridge can install (INSTALL.md).
 
 Source: decompiled `gearnplugin.apk` (jadx). Paths are relative to
 `re/plugin-src/sources/com/samsung/accessory/saproviders/sacameracontrolprovider/`
 (abbreviated `CC/`), where `re/` is the session scratchpad `re/` directory. Line numbers
 are from the default jadx output. Tags: **VERIFIED** (read in code), **INFERRED**
-(reasoned from code), **UNKNOWN** (not visible in the phone APK; the watch app is not
-available here).
+(reasoned from code), **UNKNOWN** (not visible in the phone APK). Section 4.5 is from the
+watch app itself, decompiled.
 
 ## 0. Bottom line
 
@@ -128,13 +125,13 @@ the same numeric value. The values below are resolved.
 | `request-stop-single-take-capture` | none | 10035 `requestStopCapture()` | :714-718 |
 | `increase-zoom-value` / `decrease-zoom-value` | none | 10033 / 10034 (bezel or step zoom) | :719-724 |
 | `is_phone_storage_available` | none | 10037 `isPhoneStorageAvailable()` | :725-728 |
+| `notify-app-version` | `{"appVersion":1}` | **not in any decompiled plugin**: ignored, no answer; the watch app has no handler for one | — |
 
 * **String vocabularies are opaque to the plugin.** It passes them straight to and from
   Samsung Camera. This covers the flash and timer state strings, `modeName`, the
-  `on-set-current-states` JSON, the `on-error` strings and the lens values. **UNKNOWN**,
-  except lens = `"front"`/`"back"` (`CC/AidlStubBinder.java:14-15,198-203`).
-* Touch coordinates: the unit and frame (preview pixels or normalised) are UNKNOWN. Only
-  `> 0` is checked.
+  `on-set-current-states` JSON, the `on-error` strings and the lens values. Section 4.5 has
+  them from the watch app.
+* Touch coordinates: preview pixels (section 4.5). The plugin only checks `> 0`.
 
 ## 3. Phone -> watch messages
 
@@ -271,6 +268,60 @@ uses H.264 in MPEG2-TS over RTP, with RTSP control on TCP 7236).
   order and which events Samsung Camera emits per mode are UNKNOWN. Timer, burst and
   recording follow the same pattern with their `on-*` events (section 3.2).
 
+### 4.4 Seen on a real watch without a preview (issue 27)
+A Galaxy Watch3 SM-R840 (firmware R840XXU1DWK2) with a Motorola phone on Android 16. Three
+builds, one reported trace each; the watch never sent `request-take-picture`.
+
+| Our build | From the watch, after the launch | Camera screen closed after |
+|---|---|---|
+| as released | `notify-app-version` `{"appVersion":1}`, `request-wfd-on` | about 29 s |
+| `notify-app-version` sent back | the same, then `request-switch-to-photo` twice | about 7 s |
+| also states for `request-switch-to-photo` | the same, `request-switch-to-photo` once | about 20 s |
+
+The cause was ours: `on-set-current-states` had no `isSupported`, so the watch said the mode isn't
+supported and offered "Switch to Photo", which sends `request-switch-to-photo` (section 4.5).
+
+### 4.5 What the watch app does (Camera Controller 1.1.16, decompiled; VERIFIED unless noted)
+**`on-set-current-states` decides whether there is a shutter.** The watch reads these keys; a number
+that is missing counts as 0:
+
+| Key | Meaning |
+|---|---|
+| `isSupported` | 0: "%s mode isn't supported" with a "Switch to Photo" button, no shutter. Must be 1 |
+| `modeName` | `Photo`, `Video`, `Pro`, `Night`, `Single take photo`, ... (capital first letter) |
+| `lensState`, `timerState` | as `on-set-lens-state`, `on-set-timer-state` |
+| `zoomLevel`, `zoomMin`, `zoomMax`, `zoomStep` | whole **percent**: 100 = 1x. The step is ignored (always 10) |
+| `previewWidth`, `previewHeight` | as the sensor has them, landscape (640, 480). The watch turns them and scales its touch points to the turned size, so 480x640 |
+| `isStorageAvailable` | 2 or 3: "clear some space on your phone" |
+| `callStatus` | `call_state_on` during a call |
+| `orientation` | optional, 0/90/180/270 |
+
+The watch resets its zoom level to 100 on this message and on `on-set-zoom-range`, so
+`on-set-zoom-level` goes after both.
+
+**The spinner.** Until the Wi-Fi Display plays, the watch shows a spinner, and after 30 s "Couldn't load
+preview" with "Retry" (which sends `request-camera-start`). `on-presentation-initialized` doesn't end
+it: without video it puts the app in a state where it ignores the shutter. What does:
+1. `on-camera-started`: ends the "waiting for the camera" state, in which step 2 shows no popup.
+2. `on-camera-terminated`: shows the "camera closed" popup, which removes the spinner and its timer.
+3. `on-camera-started`: removes the popup, and cancels the 60 s display timer that step 2 started or
+   restarts the display without an error message.
+4. `on-set-current-states` with `isSupported` 1: makes the shutter button.
+
+`CameraRemote.started()` does this each time the camera opens. On the SM-R850 the shutter was there at
+once and still worked 106 s later, and again after closing and reopening the app. The watch still
+sends `request-wfd-on` and needs no answer.
+
+**Vocabularies**
+* Flash: `on`, `off`, `auto_on`, `auto_off`; the button goes off -> `auto_off` -> on -> off.
+* Timer: `0`, `2`, `5`, `10`.
+* `on-error`: `changing_shooting_mode_not_available`, `thumbnail_error_occurred`,
+  `recording_is_not_in_progress`, `capture_not_available`, `recording_not_available`,
+  `zoom_not_available`. Others are ignored.
+
+**Zoom from the watch is off in this version.** The functions that connect the bezel and pinching
+to zoom are empty, and nothing creates the zoom buttons. Turning the bezel on the SM-R850 sent nothing.
+
 ## 5. Samsung dependencies (each one blocks the stock path on a non-Samsung phone)
 1. `SemFloatingFeature SEC_FLOATING_FEATURE_CAMERA_SUPPORT_CONTROLLING_WATCH`
    (`SC:157`). On a non-Samsung phone the class is missing, so `ServiceConnection` would
@@ -386,19 +437,16 @@ There is **no** `isSecDevice()` gate in this package. The gates are items 1-3.
 
 ## 8. UNKNOWNs
 
-All still open: the watch app isn't in the Watch3 firmware R850XXU1DWK2 (see the status note).
+Section 4.5 answered the string vocabularies, the `on-set-current-states` JSON, the touch coordinates
+and the watch's behaviour without WFD. Still open:
 
-1. The flash, timer, mode and error string vocabularies, and the exact JSON of
-   `on-set-current-states` / `on-set-special-states`, which come from Samsung Camera.
-2. The meaning of `closeReopenPopup`, `popupType`/`popupShown`,
-   `request-angle-change-event` values, the `on-update-thumbnail2` int and the
-   `set-touch-focus` coordinate space.
-3. The watch's behaviour without WFD: whether shutter-only works, or whether it waits
-   for `on-presentation-initialized` or mirroring.
-4. The WFD sink requirements (P2P WFD IE, Samsung mode 15 semantics, codec and
+1. The JSON of `on-set-special-states`.
+2. The meaning of `closeReopenPopup`, `popupType`/`popupShown`, `request-angle-change-event`
+   values and the `on-update-thumbnail2` int.
+3. The WFD sink requirements (P2P WFD IE, Samsung mode 15 semantics, codec and
    resolution negotiation, portrait flag) and the preview fps and bitrate.
-5. The SAFT destination path and name the watch expects for the thumbnail (Samsung
+4. The SAFT destination path and name the watch expects for the thumbnail (Samsung
    passes only the source path).
-6. The order of camera events per capture mode.
-7. Whether the watch requires `secureSend`. The plugin uses plain `send` (VERIFIED), so
+5. The order of camera events per capture mode.
+6. Whether the watch requires `secureSend`. The plugin uses plain `send` (VERIFIED), so
    plain is the default.

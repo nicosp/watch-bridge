@@ -54,8 +54,8 @@ public final class CameraRemote {
     private boolean open, opening, front;
     private double zoom = 1, zoomMin = 1, zoomMax = 1;
     private boolean afSupported = true;
-    /** The watch's own strings for flash and timer, echoed back verbatim (their vocabulary is UNKNOWN). */
-    private String flashValue, timerValue;
+    /** The watch's own strings, echoed back verbatim. Flash: on, off, auto_on, auto_off; timer: 0, 2, 5, 10. */
+    private String flashValue = "off", timerValue = "0";
     private int timerSeconds;
     private Runnable timerCancel;
     private String watchMac;
@@ -72,8 +72,11 @@ public final class CameraRemote {
             return o.toString().getBytes(StandardCharsets.UTF_8);
         } catch (Exception e) { throw new IllegalStateException(e); }
     }
-    private void send(String id) { phone.send(msg(id)); }
-    private void send(String id, Object v) { phone.send(msg(id, v)); }
+    private void send(String id) { send(id, null); }
+    private void send(String id, Object v) {
+        phone.log("camera: to the watch: " + id);
+        phone.send(msg(id, v));
+    }
 
     // ---- from the watch ----
     public synchronized void onMessage(byte[] payload) {
@@ -82,6 +85,7 @@ public final class CameraRemote {
             JSONObject o = new JSONObject(new String(payload, StandardCharsets.UTF_8));
             id = o.getString("msgId"); value = o.optString("value");      // optString: a nested object becomes its JSON text
         } catch (Exception e) { phone.unhandled("camera message isn't JSON with a msgId: " + e.getMessage(), payload); return; }
+        phone.log("camera: from the watch: " + id);                         // no value: it can be the watch's MAC
         switch (id) {
             case "notify-camera-controller-app-launched":                   // value: the watch's Wi-Fi MAC
                 watchMac = value; start(); break;
@@ -105,7 +109,7 @@ public final class CameraRemote {
             case "set-lens-state":                                          // Samsung passes no value: a toggle
                 if (open) { cancelTimer(true); phone.setLens(!front); } break;
             case "set-zoom-level":
-                try { zoomTo(Double.parseDouble(value)); } catch (NumberFormatException e) { phone.unhandled("zoom level " + value, payload); }
+                try { zoomTo(Double.parseDouble(value) / 100); } catch (NumberFormatException e) { phone.unhandled("zoom level " + value, payload); }
                 break;
             case "increase-zoom-value": zoomTo(zoom + zoomStep()); break;
             case "decrease-zoom-value": zoomTo(zoom - zoomStep()); break;
@@ -114,8 +118,11 @@ public final class CameraRemote {
                 if (open && x != null && y != null && x > 0 && y > 0) phone.focus(norm(x, 480), norm(y, 640));
                 break;
             }
-            case "request-current-states": if (open) states(); break;
+            case "request-current-states":
+            case "request-switch-to-photo":                                 // photo is our only mode: confirm it (isSupported)
+                if (open) states(); break;
             case "request-wfd-on":                                          // no Wi-Fi Display here: no preview on the watch
+            case "notify-app-version":                                      // {"appVersion":1}; no answer exists
             case "notify-success-mirroring":
             case "notify-popup-shown":
             case "notify-provider-launched":
@@ -161,32 +168,40 @@ public final class CameraRemote {
         z = Math.max(zoomMin, Math.min(zoomMax, z));
         zoom = Math.round(z * 100) / 100.0;
         phone.setZoom(zoom);
-        send("on-set-zoom-level", zoom);
+        send("on-set-zoom-level", percent(zoom));
     }
+    /** The watch counts zoom in percent, 100 = 1x. */
+    private static int percent(double ratio) { return (int) Math.round(ratio * 100); }
 
     /** Everything the watch's UI shows, after the camera opens or changes lens. */
     private void started() {
+        send("on-camera-started");
+        // The watch shows a spinner until the live preview plays, which we can't send. Its "camera
+        // closed" popup removes the spinner, and on-camera-started removes the popup (docs/services/
+        // CAMERA.md 4.5). The first on-camera-started is needed too: while the watch waits for the
+        // camera to start it shows no popup.
+        send("on-camera-terminated");
         send("on-camera-started");
         states();
     }
     private void states() {
         send("on-set-lens-state", front ? "front" : "back");
-        send("on-set-zoom-range", rangeJson());
-        send("on-set-zoom-level", zoom);
-        if (flashValue != null) send("on-set-flash-state", flashValue);
-        if (timerValue != null) send("on-set-timer-state", timerValue);
-        try {                                                              // key names from Samsung's plugin; values partly INFERRED
-            JSONObject s = new JSONObject().put("lensState", front ? "front" : "back").put("zoomLevel", zoom)
-                .put("zoomMin", zoomMin).put("zoomMax", zoomMax).put("zoomStep", zoomStep()).put("modeName", "photo");
-            if (flashValue != null) s.put("flashState", flashValue);
-            if (timerValue != null) s.put("timerState", timerValue);
-            send("on-set-current-states", s.toString());                   // a JSON string, as Samsung relays it
+        send("on-set-flash-state", flashValue);
+        send("on-set-timer-state", timerValue);
+        try {                                                              // the keys the watch app reads
+            // Without isSupported the watch says the mode isn't supported. previewWidth/Height as the
+            // sensor has them (landscape): the watch turns them, and scales its touch points to 480x640.
+            send("on-set-current-states", zoomJson().put("lensState", front ? "front" : "back")
+                .put("timerState", timerValue).put("flashState", flashValue).put("modeName", "Photo").put("isSupported", 1)
+                .put("previewWidth", 640).put("previewHeight", 480)
+                .put("zoomLevel", percent(zoom)).toString());              // a JSON string, as Samsung relays it
+            send("on-set-zoom-range", zoomJson().toString());
         } catch (Exception e) { throw new IllegalStateException(e); }
+        send("on-set-zoom-level", percent(zoom));                          // last: the watch goes back to 1x on the two above
         send("camera-af-supported", afSupported ? 1 : 0);
     }
-    private String rangeJson() {
-        try { return new JSONObject().put("zoomMin", zoomMin).put("zoomMax", zoomMax).put("zoomStep", zoomStep()).toString(); }
-        catch (Exception e) { throw new IllegalStateException(e); }
+    private JSONObject zoomJson() throws org.json.JSONException {
+        return new JSONObject().put("zoomMin", percent(zoomMin)).put("zoomMax", percent(zoomMax)).put("zoomStep", percent(zoomStep()));
     }
 
     // ---- from the camera screen ----
@@ -196,7 +211,7 @@ public final class CameraRemote {
         this.front = front; this.zoomMin = zoomMin; this.zoomMax = Math.max(zoomMin, zoomMax); this.afSupported = afSupported;
         zoom = Math.max(this.zoomMin, Math.min(this.zoomMax, 1));
         open = true; opening = false;
-        if (flashValue != null) phone.setFlash(flashMode(flashValue));
+        phone.setFlash(flashMode(flashValue));
         if (first) { started(); send("on-wfd-frequency", phone.wifiFrequencyMhz()); }
         else states();
     }
@@ -204,7 +219,6 @@ public final class CameraRemote {
     public synchronized void cameraFailed(String reason) {
         opening = false;
         phone.log("camera failed: " + reason);
-        send("on-error", reason);
         if (open) cameraClosed(); else send("on-camera-terminated");
     }
     /** The camera screen closed (by the watch, the user, or the link). */
@@ -216,7 +230,10 @@ public final class CameraRemote {
     }
     public synchronized void captureStarted() { send("on-start-capture"); }
     /** Something went wrong but the camera stays open (e.g. one capture failed). */
-    public synchronized void error(String reason) { send("on-error", reason); }
+    public synchronized void error(String reason) {
+        phone.log("camera error: " + reason);
+        send("on-error", "capture_not_available");                         // the watch ignores names it doesn't know
+    }
     /** The photo is saved; the thumbnail goes over SAFT right after this message (thumbnailFailed on error). */
     public synchronized void pictureTaken() { send("on-picture-taken"); send("on-update-thumbnail"); }
     public synchronized void thumbnailFailed(int saftError) { send("file-transfer-failed", saftError); }
@@ -230,12 +247,12 @@ public final class CameraRemote {
     public synchronized boolean isOpen() { return open; }
     public synchronized String watchMac() { return watchMac; }
 
-    // ---- value parsing (the watch's vocabularies are UNKNOWN: be lenient) ----
+    // ---- value parsing (lenient: other watch app versions may use other strings) ----
     /** "off"/"0" -> off, "on"/"1" -> on, "auto"/"2" -> auto; anything else: off. */
     static int flashMode(String v) {
         String s = v == null ? "" : v.trim().toLowerCase(Locale.ROOT);
-        if (s.equals("1") || s.equals("on") || s.contains("flash_on") || s.endsWith("-on") || s.endsWith("_on")) return FLASH_ON;
         if (s.equals("2") || s.contains("auto")) return FLASH_AUTO;
+        if (s.equals("1") || s.equals("on") || s.contains("flash_on") || s.endsWith("-on") || s.endsWith("_on")) return FLASH_ON;
         return FLASH_OFF;
     }
     /** The first number in the value, in seconds ("3", "3s", "timer_10"); 0 for off / none. */
@@ -246,7 +263,7 @@ public final class CameraRemote {
         int n = Integer.parseInt(m.group(1));
         return n > 60 ? 0 : n;                                             // not a plausible timer: treat as off
     }
-    /** A coordinate: already 0..1, or pixels of the watch's 480x640 preview frame (UNKNOWN which). */
+    /** A coordinate: already 0..1, or pixels of the 480x640 preview frame (what a Watch3's app sends). */
     static double norm(double v, int size) { return v <= 1 ? v : Math.min(1, v / size); }
     private static String field(String json, String k) {
         try { return new JSONObject(json).optString(k, null); } catch (Exception e) { return null; }
