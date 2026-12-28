@@ -558,7 +558,7 @@ The watch reaches its connected point at the host-status exchange (§3, U1); the
 | CMC (call & message continuity) | `mgr_watch_cmc_*` (`:368-370`) | SRV |
 | SmartThings / Tracker | `iot-gearAsThing-req`, `geofinder-activate-req` (`:354-358`) | SRV |
 | Weather / news | `mgr-weather-res`, `mgr-news-req/res` (`:118-120`) | separate providers |
-| Package manager (install/uninstall watch apps) | `PMMessage.MGR_WAPPS_INSTALL_*`, `MGR_WAPPS_UNINSTALL_*` (PMJSONReceiver) | Store downloads: SRV. Installing a file the user has: implemented, experimental (INSTALL.md). Uninstall is RISK: forbidden, except removing a watch face the user installed, after a confirmation (WATCHFACES.md). |
+| Package manager (install/uninstall watch apps) | `PMMessage.MGR_WAPPS_INSTALL_*`, `MGR_WAPPS_UNINSTALL_*` (PMJSONReceiver) | Store downloads: SRV. Installing a file the user has: implemented (INSTALL.md). Uninstall is RISK: forbidden, except removing a watch face the user installed, after a confirmation (WATCHFACES.md). |
 
 ### 5.1 Implemented: battery and storage, worn state, quick replies, app and tile order
 
