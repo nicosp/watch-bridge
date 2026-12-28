@@ -43,6 +43,9 @@ public class CameraTests extends Checks {
         ok("start while opening: no second open", f.calls.size() == 1 && "11:22:33:44:55:66".equals(r.watchMac()));
         r.onMessage(u("{\"msgId\":\"request-take-picture\"}"));
         ok("shutter before the camera is open: ignored", f.calls.size() == 1);
+        int before = f.sent.size();
+        r.onMessage(u("{\"msgId\":\"request-switch-to-photo\"}"));
+        ok("switch to photo before the camera is open: no states yet", f.calls.size() == 1 && f.sent.size() == before);
 
         // camera ready -> started + states
         f.sent.clear();
@@ -56,6 +59,12 @@ public class CameraTests extends Checks {
         ok("ready: current states", f.sentAny("on-set-current-states"));
         ok("ready: on-wfd-frequency again (Samsung: after onCameraStarted)", f.last().contains("on-wfd-frequency"));
         ok("open", r.isOpen());
+
+        // switch to photo (a Galaxy Watch3 asks after request-wfd-on, issue 27)
+        f.calls.clear(); f.sent.clear();
+        r.onMessage(u("{\"msgId\":\"request-switch-to-photo\"}"));
+        ok("switch to photo -> current states in photo mode", f.calls.isEmpty() && f.sentAny("on-set-current-states") && f.sentAny("\\\"modeName\\\":\\\"photo\\\"")
+            && !f.sentAny("on-camera-started"));
 
         // shutter
         f.calls.clear(); f.sent.clear();
@@ -115,6 +124,8 @@ public class CameraTests extends Checks {
         f.calls.clear(); int n = f.sent.size();
         r.onMessage(u("{\"msgId\":\"request-wfd-on\"}"));
         ok("wfd-on: no-op", f.calls.isEmpty() && f.sent.size() == n);
+        r.onMessage(u("{\"msgId\":\"notify-app-version\",\"value\":{\"appVersion\":1}}"));
+        ok("app version: known, not answered (as Samsung)", f.calls.isEmpty() && f.sent.size() == n);
         r.onMessage(u("not json"));
         ok("bad JSON -> unhandled", f.calls.get(0).startsWith("unhandled:camera message isn't JSON"));
 

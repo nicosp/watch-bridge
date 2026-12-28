@@ -5,9 +5,10 @@
 > `app/.../CameraBridge.java` and `CameraActivity.java` (Camera2, no library), which opens
 > over the lock screen, saves to `DCIM/Camera` and sends the thumbnail over SAFT. Not
 > supported (logged as unhandled): the preview on the watch (section 6.2), video recording,
-> burst. Not yet confirmed on a real watch: everything section 8 lists as UNKNOWN, in
-> particular whether the watch allows shutter-only use without the Wi-Fi Display preview,
-> and the flash/timer value strings (`CameraRemote` echoes them and reads them leniently).
+> burst. Tried on one real watch, a Galaxy Watch3 SM-R840 (issue 27, section 4.4): the
+> phone's camera opens, but the watch hasn't offered a shutter so far. Whether it can without
+> the Wi-Fi Display preview is still open, as is everything else section 8 lists as UNKNOWN,
+> such as the flash/timer value strings (`CameraRemote` echoes them and reads them leniently).
 > The Galaxy Watch3 we test with has no Camera Controller app, and the Galaxy Store no longer
 > offers it (FINDINGS §71), so a test needs a watch that still has the app installed.
 > The Watch3 firmware R850XXU1DWK2 doesn't contain it either (checked 2026-12-14): no
@@ -128,6 +129,7 @@ the same numeric value. The values below are resolved.
 | `request-stop-single-take-capture` | none | 10035 `requestStopCapture()` | :714-718 |
 | `increase-zoom-value` / `decrease-zoom-value` | none | 10033 / 10034 (bezel or step zoom) | :719-724 |
 | `is_phone_storage_available` | none | 10037 `isPhoneStorageAvailable()` | :725-728 |
+| `notify-app-version` | `{"appVersion":1}` | **not in any decompiled plugin**: ignored, no answer. Seen from a real SM-R840 (section 4.4) | — |
 
 * **String vocabularies are opaque to the plugin.** It passes them straight to and from
   Samsung Camera. This covers the flash and timer state strings, `modeName`, the
@@ -271,6 +273,22 @@ uses H.264 in MPEG2-TS over RTP, with RTSP control on TCP 7236).
   order and which events Samsung Camera emits per mode are UNKNOWN. Timer, burst and
   recording follow the same pattern with their `on-*` events (section 3.2).
 
+### 4.4 Seen on a real watch without a preview (issue 27)
+A Galaxy Watch3 SM-R840 (firmware R840XXU1DWK2) with a Motorola phone on Android 16. Three
+builds, one reported trace each; the watch never sent `request-take-picture`.
+
+| Our build | From the watch, after the launch | Camera screen closed after |
+|---|---|---|
+| as released | `notify-app-version` `{"appVersion":1}`, `request-wfd-on` | about 29 s |
+| `notify-app-version` sent back | the same, then `request-switch-to-photo` twice | about 7 s |
+| also states for `request-switch-to-photo` | the same, `request-switch-to-photo` once | about 20 s |
+
+* Whether sending `notify-app-version` back makes the difference is UNKNOWN: Samsung's plugin
+  doesn't answer it. `CameraRemote` only logs it.
+* `request-switch-to-photo` gets the current states (`modeName` `photo`), once the camera is open.
+* Not tried yet: `on-set-preview-state` and `on-presentation-initialized` (section 3.2), which
+  Samsung Camera sends around the preview and `CameraRemote` doesn't.
+
 ## 5. Samsung dependencies (each one blocks the stock path on a non-Samsung phone)
 1. `SemFloatingFeature SEC_FLOATING_FEATURE_CAMERA_SUPPORT_CONTROLLING_WATCH`
    (`SC:157`). On a non-Samsung phone the class is missing, so `ServiceConnection` would
@@ -394,7 +412,8 @@ All still open: the watch app isn't in the Watch3 firmware R850XXU1DWK2 (see the
    `request-angle-change-event` values, the `on-update-thumbnail2` int and the
    `set-touch-focus` coordinate space.
 3. The watch's behaviour without WFD: whether shutter-only works, or whether it waits
-   for `on-presentation-initialized` or mirroring.
+   for `on-presentation-initialized` or mirroring. No shutter so far on an SM-R840
+   (section 4.4).
 4. The WFD sink requirements (P2P WFD IE, Samsung mode 15 semantics, codec and
    resolution negotiation, portrait flag) and the preview fps and bitrate.
 5. The SAFT destination path and name the watch expects for the thumbnail (Samsung

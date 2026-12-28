@@ -114,8 +114,11 @@ public final class CameraRemote {
                 if (open && x != null && y != null && x > 0 && y > 0) phone.focus(norm(x, 480), norm(y, 640));
                 break;
             }
-            case "request-current-states": if (open) states(); break;
+            case "request-current-states":
+            case "request-switch-to-photo":                                 // photo is our only mode: confirm it (modeName)
+                if (open) states(); break;
             case "request-wfd-on":                                          // no Wi-Fi Display here: no preview on the watch
+            case "notify-app-version":                                      // {"appVersion":1}; Samsung's plugin doesn't know it and doesn't answer
             case "notify-success-mirroring":
             case "notify-popup-shown":
             case "notify-provider-launched":
