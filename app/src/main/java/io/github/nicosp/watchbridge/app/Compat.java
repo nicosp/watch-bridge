@@ -23,6 +23,9 @@ final class Compat {
         // Also sent as the manufacturer in the SAP peer description. Not in the bcmservice feature
         // exchange: that always says "Generic", for call audio (FeatureExchange.MAKER).
         { "vendor", "Phone maker told to the watch (next connection)", "samsung", "this phone's", "Google" },
+        // Does the watch's Camera Controller offer a shutter without the preview (issue 27,
+        // docs/services/CAMERA.md 4.4)? The index is CameraRemote's TEST_* bits. Applies from the next message.
+        { "camera_test", "Camera remote test: extra answers to the watch", "off", "say the preview is ready", "send the app version back", "both" },
     };
     private static SharedPreferences p(Context c) {
         SharedPreferences sp = c.getSharedPreferences("compat", Context.MODE_PRIVATE);
@@ -55,6 +58,8 @@ final class Compat {
     // ---- the decisions
     static boolean notiFillTitleBody(Context c) { return get(c, "noti_title_body") == 1; }
     static boolean oobeAllowUnknownLock(Context c) { return get(c, "oobe_unknown_lock") == 1; }
+    /** CameraRemote.TEST_* bits; 0: off. */
+    static int cameraTest(Context c) { return get(c, "camera_test"); }
     /** The vendor to report instead of this phone's maker, or null for this phone's. */
     static String hostVendor(Context c) { int v = get(c, "vendor"); return v == 0 ? "samsung" : v == 2 ? "Google" : null; }
 }

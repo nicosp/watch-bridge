@@ -287,7 +287,11 @@ builds, one reported trace each; the watch never sent `request-take-picture`.
   doesn't answer it. `CameraRemote` only logs it.
 * `request-switch-to-photo` gets the current states (`modeName` `photo`), once the camera is open.
 * Not tried yet: `on-set-preview-state` and `on-presentation-initialized` (section 3.2), which
-  Samsung Camera sends around the preview and `CameraRemote` doesn't.
+  Samsung Camera sends around the preview and `CameraRemote` normally doesn't.
+* **Developer options ▸ Camera remote test** (off by default) tries both open points, separately or
+  together: after `request-wfd-on`, once the camera is open, it sends `on-set-preview-state`
+  (480x640) and `on-presentation-initialized`; and it sends `notify-app-version` back. While it is
+  on, the log names every camera message in both directions.
 
 ## 5. Samsung dependencies (each one blocks the stock path on a non-Samsung phone)
 1. `SemFloatingFeature SEC_FLOATING_FEATURE_CAMERA_SUPPORT_CONTROLLING_WATCH`

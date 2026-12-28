@@ -44,10 +44,17 @@ public final class CameraRemote {
         /** Run r after ms; returns a canceller. */
         Runnable after(long ms, Runnable r);
         void unhandled(String reason, byte[] message);
+        /** TEST_* bits: answers Samsung's plugin or camera app may give and we normally don't (issue 27). */
+        default int test() { return 0; }
         default void log(String m) {}
     }
 
     public static final int FLASH_OFF = 0, FLASH_ON = 1, FLASH_AUTO = 2;
+
+    /** Test: after request-wfd-on, say the preview is there (on-set-preview-state, on-presentation-initialized). */
+    public static final int TEST_PREVIEW_READY = 1;
+    /** Test: send notify-app-version back. */
+    public static final int TEST_APP_VERSION = 2;
 
     private final Phone phone;
     // camera state, as the watch last saw it
@@ -59,6 +66,8 @@ public final class CameraRemote {
     private int timerSeconds;
     private Runnable timerCancel;
     private String watchMac;
+    /** TEST_PREVIEW_READY: the watch asked for the preview before the camera was open. */
+    private boolean previewAsked;
 
     public CameraRemote(Phone phone) { this.phone = phone; }
 
@@ -72,8 +81,11 @@ public final class CameraRemote {
             return o.toString().getBytes(StandardCharsets.UTF_8);
         } catch (Exception e) { throw new IllegalStateException(e); }
     }
-    private void send(String id) { phone.send(msg(id)); }
-    private void send(String id, Object v) { phone.send(msg(id, v)); }
+    private void send(String id) { send(id, null); }
+    private void send(String id, Object v) {
+        if (phone.test() != 0) phone.log("camera test: to the watch: " + id + (v == null ? "" : " " + v));
+        phone.send(msg(id, v));
+    }
 
     // ---- from the watch ----
     public synchronized void onMessage(byte[] payload) {
@@ -82,6 +94,7 @@ public final class CameraRemote {
             JSONObject o = new JSONObject(new String(payload, StandardCharsets.UTF_8));
             id = o.getString("msgId"); value = o.optString("value");      // optString: a nested object becomes its JSON text
         } catch (Exception e) { phone.unhandled("camera message isn't JSON with a msgId: " + e.getMessage(), payload); return; }
+        if (phone.test() != 0) phone.log("camera test: from the watch: " + id);   // no value: it can be the watch's MAC
         switch (id) {
             case "notify-camera-controller-app-launched":                   // value: the watch's Wi-Fi MAC
                 watchMac = value; start(); break;
@@ -118,7 +131,14 @@ public final class CameraRemote {
             case "request-switch-to-photo":                                 // photo is our only mode: confirm it (modeName)
                 if (open) states(); break;
             case "request-wfd-on":                                          // no Wi-Fi Display here: no preview on the watch
+                phone.log("camera: " + id);
+                if ((phone.test() & TEST_PREVIEW_READY) == 0) break;
+                if (open) previewReady(); else previewAsked = true;
+                break;
             case "notify-app-version":                                      // {"appVersion":1}; Samsung's plugin doesn't know it and doesn't answer
+                phone.log("camera: " + id + " " + value);
+                if ((phone.test() & TEST_APP_VERSION) != 0) send(id, value);
+                break;
             case "notify-success-mirroring":
             case "notify-popup-shown":
             case "notify-provider-launched":
@@ -187,6 +207,12 @@ public final class CameraRemote {
         } catch (Exception e) { throw new IllegalStateException(e); }
         send("camera-af-supported", afSupported ? 1 : 0);
     }
+    /** Test only: what Samsung Camera reports once it draws on the watch's Wi-Fi display, 480x640. There is no such display here. */
+    private void previewReady() {
+        previewAsked = false;
+        send("on-set-preview-state", "{\"previewWidth\":480,\"previewHeight\":640}");
+        send("on-presentation-initialized");
+    }
     private String rangeJson() {
         try { return new JSONObject().put("zoomMin", zoomMin).put("zoomMax", zoomMax).put("zoomStep", zoomStep()).toString(); }
         catch (Exception e) { throw new IllegalStateException(e); }
@@ -200,12 +226,12 @@ public final class CameraRemote {
         zoom = Math.max(this.zoomMin, Math.min(this.zoomMax, 1));
         open = true; opening = false;
         if (flashValue != null) phone.setFlash(flashMode(flashValue));
-        if (first) { started(); send("on-wfd-frequency", phone.wifiFrequencyMhz()); }
+        if (first) { started(); send("on-wfd-frequency", phone.wifiFrequencyMhz()); if (previewAsked) previewReady(); }
         else states();
     }
     /** The camera couldn't open (no permission, in use, ...). */
     public synchronized void cameraFailed(String reason) {
-        opening = false;
+        opening = false; previewAsked = false;
         phone.log("camera failed: " + reason);
         send("on-error", reason);
         if (open) cameraClosed(); else send("on-camera-terminated");
@@ -214,7 +240,7 @@ public final class CameraRemote {
     public synchronized void cameraClosed() {
         cancelTimer(false);
         boolean was = open || opening;
-        open = false; opening = false;
+        open = false; opening = false; previewAsked = false;
         if (was) send("on-camera-terminated");
     }
     public synchronized void captureStarted() { send("on-start-capture"); }
@@ -227,7 +253,7 @@ public final class CameraRemote {
     public synchronized void linkLost() {
         cancelTimer(false);
         if (open || opening) phone.closeCamera();
-        open = false; opening = false;
+        open = false; opening = false; previewAsked = false;
     }
 
     public synchronized boolean isOpen() { return open; }

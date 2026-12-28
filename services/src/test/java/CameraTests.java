@@ -12,7 +12,10 @@ public class CameraTests extends Checks {
 
     static final class Fake implements CameraRemote.Phone {
         final List<String> sent = new ArrayList<>(), calls = new ArrayList<>();
-        boolean locked; Runnable pending; boolean cancelled;
+        final List<String> log = new ArrayList<>();
+        boolean locked; Runnable pending; boolean cancelled; int test;
+        public int test() { return test; }
+        public void log(String m) { log.add(m); }
         public void send(byte[] m) { sent.add(new String(m, StandardCharsets.UTF_8)); }
         public boolean screenLocked() { return locked; }
         public int wifiFrequencyMhz() { return 5180; }
@@ -154,9 +157,45 @@ public class CameraTests extends Checks {
         r.linkLost();
         ok("link lost -> close, nothing sent", f.calls.equals(List.of("close")) && f.sent.size() == n && !r.isOpen());
 
+        testAnswers();
+
         // value parsing
         CameraRemoteAccess.check();
 
+    }
+
+    /** Developer options: the camera remote test (issue 27). */
+    private static void testAnswers() {
+        String launch = "{\"msgId\":\"notify-camera-controller-app-launched\",\"value\":\"aa:bb:cc:dd:ee:ff\"}",
+            wfd = "{\"msgId\":\"request-wfd-on\"}", version = "{\"msgId\":\"notify-app-version\",\"value\":{\"appVersion\":1}}",
+            ready = "{\"msgId\":\"on-presentation-initialized\"}";
+        Fake f = new Fake(); CameraRemote r = new CameraRemote(f);
+        f.test = CameraRemote.TEST_PREVIEW_READY;
+        r.onMessage(u(version));
+        ok("preview test only: app version not sent back", f.sent.isEmpty());
+        r.onMessage(u(launch)); r.onMessage(u(wfd));
+        ok("preview asked before the camera is open: not yet ready", !f.sentAny("on-presentation-initialized"));
+        r.cameraOpened(false, 1, 8, true);
+        int n = f.sent.size();
+        ok("camera open -> preview size, then ready, after the states", f.last().equals(ready) && f.sent.get(n - 2).contains("on-set-preview-state")
+            && f.sent.get(n - 2).contains("\\\"previewWidth\\\":480") && f.sent.get(n - 3).contains("on-wfd-frequency"));
+        r.onMessage(u(wfd));
+        ok("preview asked while open -> ready at once", f.sent.size() == n + 2 && f.last().equals(ready));
+        ok("the test logs both directions, never the watch's MAC", f.log.contains("camera test: from the watch: request-wfd-on")
+            && f.log.contains("camera test: to the watch: on-presentation-initialized") && !f.log.toString().contains("aa:bb"));
+        r.cameraClosed(); r.onMessage(u(launch)); r.onMessage(u(wfd)); r.linkLost();
+        f.sent.clear(); r.onMessage(u(launch)); r.cameraOpened(false, 1, 8, true);
+        ok("a request from an earlier session is forgotten", !f.sentAny("on-presentation-initialized"));
+
+        f = new Fake(); r = new CameraRemote(f); f.test = CameraRemote.TEST_APP_VERSION;
+        r.onMessage(u(version));
+        ok("version test: sent back", f.sent.size() == 1 && f.last().contains("notify-app-version") && f.last().contains("appVersion"));
+        r.onMessage(u(launch)); r.cameraOpened(false, 1, 8, true); r.onMessage(u(wfd));
+        ok("version test only: no preview answer", !f.sentAny("on-presentation-initialized"));
+
+        f = new Fake(); r = new CameraRemote(f);
+        r.onMessage(u(launch)); r.cameraOpened(false, 1, 8, true); r.onMessage(u(wfd)); r.onMessage(u(version));
+        ok("test off: neither, and no test log", !f.sentAny("on-presentation-initialized") && !f.sentAny("notify-app-version") && !f.log.toString().contains("camera test"));
     }
 
     /** The package-private parsers, through reflection (the test is in the default package). */
