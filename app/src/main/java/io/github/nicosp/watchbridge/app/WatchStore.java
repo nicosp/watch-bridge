@@ -41,6 +41,7 @@ final class WatchStore {
         p(c, KEYS_PREF).edit().remove(addr).apply();
         FaceCache.forget(c, addr);
         AppIconCache.forget(c, addr);
+        CompanionApps.forget(c, addr);
         WatchActions.forgetHealthSync(c, addr);
     }
 

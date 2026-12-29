@@ -651,14 +651,19 @@ these methods decompiled; the Watch3 plugin has the same code wherever its own c
   answers the phone's with `mgr_setting_apps_order_type_res {result}` and gives the value on connect in
   `mgr_sync_init_setting_res`. It is its vconf `db/private/com.samsung.w-home/apps_sort_type`. Samsung's phone
   sends false when its order editor closes; Watch Bridge sends it before a moved app's new order. Setting the value it already has makes the watch skip
-  reporting its next own change (`w-manager-service`), so Watch Bridge doesn't. Not tried on a watch yet.
+  reporting its next own change (`w-manager-service`), so Watch Bridge doesn't. The switch works on a Watch3 (2026-12-29).
 * **App size.** `mgr_packageSize_req {package_name}` → `mgr_packageSize_res {package_name, package_size}`: bytes as
-  text, app + data + cache; "0" when the watch can't tell. Asked one app at a time. Not tried on a watch yet.
+  text, app + data + cache; "0" when the watch can't tell. Asked one app at a time. Works on a Watch3 (2026-12-28).
 * **Phone companion apps.** `mgr_gear_package_status_update_req {type: "sync", name[], packagename[], version[],
   minVer[], status[], preloaded[]}` (or `type: "update"` with single values, when one is installed or removed)
-  tells the watch which phone apps with a watch part are installed. The watch only stores it in Tizen's
-  capability manager (`capability_manager_add_companion_package_info`; status "removed" deletes). Not sent by Watch
-  Bridge, which answers a watch app's own question, `mgr_validate_hostpackage_req`, from the package manager.
+  tells the watch which phone apps with a watch part are installed, for its apps to look up. The watch only stores
+  it in Tizen's capability manager (`capability_manager_add_companion_package_info`; status "removed" deletes) and
+  answers `mgr_gear_package_status_update_res {result}`. Watches without `support.companionapplist.syncall` take one
+  app per message, without `type`. Such a phone app requests the permission `com.samsung.WATCH_APP_TYPE.Companion`
+  and may have the metadata `gear_app_min_version` (`P:CommonUtils.java`, `getCompanionAppInitList`). Watch Bridge
+  (`CompanionApps`) sends "sync" on every connection and when such an app comes or goes, with the apps gone since
+  the last time as "removed"; nothing when there are none. No watch app that reads the list is known, and it is not
+  tried on a watch yet. A watch app can also ask about one phone app: `mgr_validate_hostpackage_req`.
 * **The watch's own app changes.** `mgr_wapps_list_req {clocklist: the wapplist XML (sic), wapplistname,
   imagenamearray, imagedataarray, …}` → the phone answers `mgr_wapps_list_res {result:"success", reason:0}`
   (`P:...connectionexchange/HandleWappList.java`); `mgr_update_checklist_ind {wapplist, …}`, no answer;
