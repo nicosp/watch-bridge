@@ -47,7 +47,7 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
-    <!-- camera remote from the watch (CameraActivity); asked for the first time the watch uses it -->
+    <!-- camera remote from the watch (CameraActivity) and scanning a Wi-Fi QR code (QrScanActivity); asked for the first time either is used -->
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera.any" android:required="false"/>
     <!-- Health Connect writes -->
@@ -127,6 +127,16 @@
         <activity android:name=".app.WatchSettingsActivity" android:exported="false" android:label="@string/main_watch_settings"/>
         <activity android:name=".app.BackupActivity" android:exported="false" android:label="@string/main_backup"/>
         <activity android:name=".app.WatchStorageActivity" android:exported="false" android:label="@string/main_storage"/>
+        <!-- also "Share with", for a screenshot of a Wi-Fi QR code: fills the form in, the user sends it -->
+        <activity android:name=".app.WifiActivity" android:exported="true" android:label="@string/main_wifi"
+                  android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="image/*"/>
+            </intent-filter>
+        </activity>
+        <activity android:name=".app.QrScanActivity" android:exported="false" android:label="@string/wifi_scan" android:screenOrientation="portrait"/>
         <activity android:name=".app.WatchGalleryActivity" android:exported="false" android:label="@string/gallery_title"/>
         <activity android:name=".app.CameraActivity" android:exported="false" android:label="@string/camera_title"
                   android:screenOrientation="portrait" android:excludeFromRecents="true" android:taskAffinity=".camera"/>

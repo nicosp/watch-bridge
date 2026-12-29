@@ -1319,6 +1319,14 @@ public final class HostManagerSession {
             return List.of(new Out(o.toString(), false), msg(false, "mgr_widgets_order_req"));
         } catch (Exception e) { throw new RuntimeException(e); }
     }
+    /**
+     * Saves a Wi-Fi network on the watch, next to the ones it has (HOSTMANAGER.md §5.6). Encrypted, as it
+     * holds the password. The watch sends no answer. Nothing if the network has a problem().
+     */
+    public synchronized List<Out> sendWifi(WifiNetwork n) {
+        if (!isUp() || n.problem() != null) return new ArrayList<>();
+        return List.of(msg(true, "mgr_wifi_networks_info_ind", "WifiData", n.xml()));
+    }
     /** Asks the watch for its battery, storage and memory (read-only; HostManager's MGR_WEARABLE_SMART_MANAGER_REQ). */
     public synchronized List<Out> requestDeviceInfo() {
         if (!isUp()) return new ArrayList<>();

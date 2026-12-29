@@ -88,8 +88,7 @@ android {
             vcsInfo { include = false }               // no META-INF/version-control-info.textproto
         }
     }
-    // No Google-encrypted dependency list in the signing block (F-Droid refuses it); there are no
-    // dependencies to list anyway
+    // No Google-encrypted dependency list in the signing block (F-Droid refuses it)
     dependenciesInfo { includeInApk = false; includeInBundle = false }
     packaging {
         jniLibs.useLegacyPackaging = true            // extractNativeLibs="true": Samsung's library needs it
@@ -143,6 +142,8 @@ abstract class WsmJniTask extends DefaultTask {
 
 dependencies {
     implementation project(':services')
+    // Reads Wi-Fi QR codes (QrReader). Plain Java, Apache License 2.0; the APK's only library
+    implementation 'com.google.zxing:core:3.5.4'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'     // android.jar's own only throws in unit tests
     testImplementation testFixtures(project(':sap'))

@@ -243,3 +243,5 @@ a GPL section 7 **permission to combine it with those libraries**
 ([LICENSE-EXCEPTION](LICENSE-EXCEPTION)). The permission covers only the
 combination. It gives no rights to Samsung's libraries, which you still have to
 obtain yourself (see [docs/GET-SAMSUNG-LIBRARY.md](docs/GET-SAMSUNG-LIBRARY.md)).
+
+Wi-Fi QR codes are read with [ZXing](https://github.com/zxing/zxing), under the Apache License 2.0.

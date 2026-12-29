@@ -185,7 +185,8 @@ The native code is needed only for WSM v1 watches, which use Samsung's
 `libwsm2.so`; newer watches work with either. A debug build is signed with
 `app/debug.keystore`, as local `build-app.sh` builds are, so the two install
 over each other but not over a release. Either way the APK contains only this
-repository's code: no libraries from outside it.
+repository's code and one library: ZXing's `core` (Apache License 2.0), which
+reads Wi-Fi QR codes.
 
 Gradle checks every plugin and library it downloads (the Android Gradle Plugin,
 Lint, JUnit, Animal Sniffer and what they pull in) against the SHA-256 sums in

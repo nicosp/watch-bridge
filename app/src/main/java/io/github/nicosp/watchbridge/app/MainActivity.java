@@ -83,6 +83,8 @@ public class MainActivity extends Activity {
             v -> startActivity(new Intent(this, WatchSettingsActivity.class)));
         Ui.navRow(this, watch, R.drawable.ic_quickreply, getString(R.string.main_quick_replies), getString(R.string.main_quick_replies_detail),
             v -> startActivity(new Intent(this, QuickRepliesActivity.class)));
+        Ui.navRow(this, watch, R.drawable.ic_wifi, getString(R.string.main_wifi), getString(R.string.main_wifi_detail),
+            v -> startActivity(new Intent(this, WifiActivity.class)));
         Ui.navRow(this, watch, R.drawable.ic_install_mobile, getString(R.string.main_install), getString(R.string.main_install_detail),
             v -> startActivity(new Intent(this, InstallActivity.class)));
         Ui.navRow(this, watch, R.drawable.ic_storage, getString(R.string.main_storage), getString(R.string.main_storage_detail),
