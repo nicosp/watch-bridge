@@ -651,7 +651,7 @@ these methods decompiled; the Watch3 plugin has the same code wherever its own c
   answers the phone's with `mgr_setting_apps_order_type_res {result}` and gives the value on connect in
   `mgr_sync_init_setting_res`. It is its vconf `db/private/com.samsung.w-home/apps_sort_type`. Samsung's phone
   sends false when its order editor closes; Watch Bridge sends it before a moved app's new order. Setting the value it already has makes the watch skip
-  reporting its next own change (`w-manager-service`), so Watch Bridge doesn't. Not tried on a watch yet.
+  reporting its next own change (`w-manager-service`), so Watch Bridge doesn't. The switch works on a Watch3 (2026-12-29).
 * **App size.** `mgr_packageSize_req {package_name}` → `mgr_packageSize_res {package_name, package_size}`: bytes as
   text, app + data + cache; "0" when the watch can't tell. Asked one app at a time. Works on a Watch3 (2026-12-28).
 * **Phone companion apps.** `mgr_gear_package_status_update_req {type: "sync", name[], packagename[], version[],
