@@ -6,19 +6,26 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.format.Formatter;
+import android.util.Log;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+
 import io.github.nicosp.watchbridge.R;
 
 /**
- * "Watch logs": asks the watch for a zip of its own logs (WatchLogs) and shares it only when the user taps
- * Share. Unlike the report, nothing is masked: the watch's logs can hold personal data, which the screen says.
+ * "Watch logs": asks the watch for a zip of its own logs (WatchLogs) and shares or saves it only when the
+ * user taps so. Unlike the report, nothing is masked: the watch's logs can hold personal data, which the screen says.
  */
 public class WatchLogsActivity extends Screen {
     private TextView state;
-    private Button get, share;
+    private static final int REQ_SAVE = 1;
+    private Button get, share, save;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -31,6 +38,7 @@ public class WatchLogsActivity extends Screen {
         });
         state = Ui.note(this, root, "");
         share = Ui.primaryButton(this, root, getString(R.string.watchlogs_share), v -> share());
+        save = Ui.primaryButton(this, root, getString(R.string.watchlogs_save), v -> save());
     }
 
     @Override protected void onResume() { super.onResume(); render(); }
@@ -40,7 +48,8 @@ public class WatchLogsActivity extends Screen {
         WatchLogs.State s = WatchLogs.state;
         boolean busy = s == WatchLogs.State.MAKING || s == WatchLogs.State.SENDING || s == WatchLogs.State.RECEIVING;
         Ui.setButtonEnabled(get, !busy);
-        Ui.setButtonEnabled(share, s == WatchLogs.State.DONE && WatchLogs.file != null && WatchLogs.file.isFile());
+        boolean have = s == WatchLogs.State.DONE && WatchLogs.file != null && WatchLogs.file.isFile();
+        Ui.setButtonEnabled(share, have); Ui.setButtonEnabled(save, have);
         switch (s) {
             case MAKING: state.setText(R.string.watchlogs_making); break;
             case SENDING: state.setText(R.string.watchlogs_sending); break;
@@ -63,4 +72,22 @@ public class WatchLogsActivity extends Screen {
         startActivity(Intent.createChooser(send, getString(R.string.watchlogs_share)));
     }
 
+    /** Not every phone's share menu can save a file. */
+    private void save() {
+        if (WatchLogs.file == null) return;
+        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
+            .putExtra(Intent.EXTRA_TITLE, WatchLogs.file.getName()), REQ_SAVE);
+    }
+    @Override protected void onActivityResult(int req, int result, Intent data) {
+        super.onActivityResult(req, result, data);
+        File from = WatchLogs.file; Uri to = data == null ? null : data.getData();
+        if (req != REQ_SAVE || result != RESULT_OK || from == null || to == null) return;
+        new Thread(() -> {
+            boolean ok;
+            try (InputStream in = new FileInputStream(from); OutputStream out = getContentResolver().openOutputStream(to, "wt")) { in.transferTo(out); ok = true; }
+            catch (Exception e) { Log.w("WatchLogs", "saving the logs: " + e); ok = false; }
+            int text = ok ? R.string.watchlogs_saved : R.string.watchlogs_save_failed;
+            runOnUiThread(() -> { if (!isDestroyed()) state.setText(text); });
+        }, "watchlogs-save").start();
+    }
 }

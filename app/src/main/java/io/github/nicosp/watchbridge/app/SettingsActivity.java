@@ -140,6 +140,7 @@ public class SettingsActivity extends Screen {
             updates = Ui.actionRow(this, g, 0, getString(R.string.updates_check), getString(R.string.updates_check_detail), v -> checkForUpdates());
         Ui.navRow(this, g, 0, getString(R.string.about_source), PROJECT_URL, v -> openStore(PROJECT_URL, null));
         Ui.infoRow(this, g, getString(R.string.about_licence), getString(R.string.about_licence_detail));
+        Ui.infoRow(this, g, getString(R.string.about_libraries), getString(R.string.about_libraries_detail));
     }
     private LinearLayout updates;
     private void checkForUpdates() {

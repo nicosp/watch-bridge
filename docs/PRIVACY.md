@@ -20,7 +20,8 @@ project's maintainers unless you send it yourself.
 | Health: steps, heart rate, sleep, exercise, blood oxygen | Health sync | Health Connect on the phone |
 | Cycle tracking (beta, off by default) | Periods for the watch's Women's Health | Health Connect, and the watch |
 | ECG and blood pressure (off by default, behind their own terms) | Recordings, readings, calibration; date of birth and wrist for the terms | Stored in the app; the date of birth also to the watch (its apps check the age); Health Connect only if you turn that on; files only when you export them |
-| Camera (camera remote only) | Pictures taken from the watch; the camera's live picture if you turn on "Live preview on the watch" (off by default) | The phone's gallery; a thumbnail to the watch; the live picture to the watch over Wi-Fi Direct, while the camera remote is open. It is not stored |
+| Camera (camera remote; for scanning a Wi-Fi QR code see below) | Pictures taken from the watch; the camera's live picture if you turn on "Live preview on the watch" (off by default) | The phone's gallery; a thumbnail to the watch; the live picture to the watch over Wi-Fi Direct, while the camera remote is open. It is not stored |
+| A Wi-Fi network's name and password (only when you use "Add Wi-Fi to the watch") | Saving the network on the watch. You type it in, or give its QR code (camera, or a picture you choose or share), which is read on the phone | The watch, encrypted. Watch Bridge doesn't keep it |
 | Nearby Wi-Fi devices (Wi-Fi Direct, off by default) | Finding and connecting to your watch directly over Wi-Fi during a big transfer or the camera's live preview; nothing else is looked at, and no location is worked out from it | Nowhere: the connection goes only to the watch |
 
 The watch's own apps also reach the internet through the phone while connected
@@ -87,8 +88,9 @@ it. **Export full diagnostics** (Developer options) is not redacted: share it
 only privately, when a maintainer asks.
 
 **Watch logs** (Health check) asks the watch for a zip of its own logs and copies it to the phone. Nothing in it
-is removed: the watch's logs can include names, numbers, places and app activity. The zip stays in Watch Bridge's
-private storage until you share it, and the next request replaces it.
+is removed: the watch's logs can include names, numbers, places, app activity and Wi-Fi network names, and possibly
+the password of a Wi-Fi network sent to the watch. The zip stays in Watch Bridge's private storage until you share or
+save it, and the next request replaces it.
 
 ## Turning things off
 

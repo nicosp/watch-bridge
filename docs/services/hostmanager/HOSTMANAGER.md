@@ -543,7 +543,7 @@ The watch reaches its connected point at the host-status exchange (§3, U1); the
 | Power saving | `mgr_ups_mode_req {status}`, `_res`, `_ind` (`:224-226`) | OK: implemented (SETTINGS.md) |
 | Find my watch (ring) | `mgr-startalert-rsq {alertTime, callstate, deviceid}` / `mgr-stopalert-rsq {reason, deviceid}` / `-res` (`:105-114`) | OK (ring only). Not the lock variant. Tried 2026-12-11 (Watch3, `--es findwatch`): the watch answers `mgr-startalert-res` and `mgr-startactivityalert-res` (success), opens its Find My Gear screen, and stops on `mgr-stopalert-rsq {reason:0}` (`mgr-stopalert-res` success). |
 | Watch location | `mgr_wearable_location_req {deviceid, reason}` / `_res {result, latitude, longitude, time}` (`:103-104`) | OK: implemented (§5.2) |
-| Network monitor | `mgr_datanetwork_*`, `mgr_wifi_network_monitor_*`, `mgr_wifi_networks_info_ind {WifiData}` (`:264-271,359-360`) | OK (Wi-Fi profile push: use care) |
+| Network monitor | `mgr_datanetwork_*`, `mgr_wifi_network_monitor_*`, `mgr_wifi_networks_info_ind {WifiData}` (`:264-271,359-360`) | One Wi-Fi network the user gives: implemented (§5.6) |
 | SOS / safety | `mgr_setting_safety_req`, `sosrequests-*` (tunnel), `mgr_ns_primary_contactlist_req` (`:149-170,45`); see [SOS.md](SOS.md) | OK in principle, but fall detection / SOS is safety-critical, so leave it untouched |
 | Call forwarding / NumberSync | `mgr_setting_call_forward_*`, `mgr_callforwarding_set_primary_*`, `mgr_numbersync_*`, `auto_tac` (`:70-79,282-293`) | SRV/carrier (LTE models) |
 | eSIM | `mgr_esim2*`, `mgr_onenumberInfo*` (`:332-353,379-389`) | SRV, RISK (profile changes) |
@@ -828,6 +828,39 @@ Not tried on a watch yet.
   the watch connected host manager on it at once, and the zip (6.4 MB) came in 5 s (1.3 MB/s). It holds the watch's
   dlog buffers (main, system, radio, kernel), a system-state dump (processes, memory, the last kernel log), and
   power, network, Bluetooth, GPS and CSC module logs.
+
+### 5.6 Implemented: a Wi-Fi network for the watch
+
+Code: `WifiNetwork` (QR text, checks, XML), `HostManagerSession.sendWifi`; app: `WifiActivity`, `QrScanActivity`, `QrReader`;
+tests: `WifiNetworkTests`, `QrReaderTests`. Tried 2026-12-29 (Watch3): sent as
+WPA3 to a router with WPA2 and WPA3, the watch connected by itself after its Wi-Fi was turned off and on.
+
+`mgr_wifi_networks_info_ind {deviceid, WifiData}` (P→W, secure: it holds the password). `WifiData`, as Samsung's phone app
+builds it (`WifiAPCollectorBase.WiFiDataAggregator.buildXMLOutput`):
+
+```xml
+<configured_networks><network ssid="name"><psk>password</psk><channel>2412</channel><hidden>true</hidden><key_sec>WPA_PSK</key_sec></network></configured_networks>
+```
+
+Samsung sent the phone's saved networks, on any phone up to Android 9 and later only on Samsung's (`isSupportWifiSync`).
+Android gives other apps no saved passwords, so here the user types one network in or uses its Wi-Fi QR code.
+On the Watch3 (firmware R850XXU1DWK2, `handle_mgr_wifi_networks_info_ind`, read, not tried):
+
+* `ssid` at most 32 bytes (`wifi_manager_config_create`). `hidden` only counts as the text `true`.
+* `key_sec`: `NONE`, `WPA_PSK`, `WPA_EAP`, `IEEE8021X`, else Android's `KeyMgmt` number as text. net-config's table
+  takes 0 (open), 1 (WPA), 4, 6, 8 (WPA3's SAE), 9 and `WEP`, and marks 2 and 3 (company logins) as not supported.
+  Watch Bridge sends `NONE`, `WPA_PSK` or `8`.
+* The type is part of the saved network's id (`<name in hex>_managed_psk`, `…_sae`), and connman gives each network in
+  range one type (`connmand`, 0x1E600): SAE if the router offers it at all, before PSK. So a router with WPA2 and WPA3
+  together never matches an entry saved as `psk`: the watch logged "Success to save configuration", then asked for the
+  password. Such a network has to go as `8`. Watch Bridge sends the one type the user
+  chooses, and says so next to the choices and after sending.
+* `channel` is a frequency. With the phone's vendor "samsung" (§3), a network outside 2412–2484 MHz is skipped; none, or
+  0, passes. Watch Bridge sends none, as it doesn't know it.
+* Each network is saved with `wifi_manager_config_save`; nothing in the handler removes the ones already there. There
+  is no answer, so the phone can't tell whether it worked.
+* The handler writes the password to the watch's log as a "secure" log line. The zip of the watch's logs (§5.5) taken on
+  2026-12-29 had no such line, but does have the network's name.
 
 ## 6. DANGEROUS — our app must NEVER send these
 
