@@ -807,6 +807,20 @@ public class WatchService extends Service {
         w.router.execute(() -> { try { w.routerFor(c).hostManagerSend(outs); } catch (Exception e) { Log.w(TAG, "host manager send: " + e); } });
         return true;
     }
+    private static final Object ORDER_TICK = new Object();    // marks the ticks among ui's messages
+    /** Shows a new app order and gets it to the watch once the user pauses (HostManagerSession.setAppOrder). */
+    static boolean sendAppOrder(HostManagerSession hm, List<String> keys) {
+        WatchService w = sInstance;
+        if (w == null || hm != hostManagerSession() || !hm.setAppOrder(keys)) return false;
+        w.ui.removeCallbacksAndMessages(ORDER_TICK); w.appOrderTick(hm);
+        return true;
+    }
+    private void appOrderTick(HostManagerSession hm) {
+        if (hm != hostManagerSession() || !hm.appOrderPending()) return;
+        List<HostManagerSession.Out> outs = hm.appOrderTick(SystemClock.elapsedRealtime());
+        if (!outs.isEmpty()) { Log.i(TAG, "app order: " + outs.size() + " message(s), " + (outs.get(0).json.contains("mgr_apps_order_req") ? "asked" : "sent")); sendHostManager(outs); }
+        ui.postDelayed(() -> appOrderTick(hm), ORDER_TICK, hm.appOrderSent() ? 3_000 : 500);
+    }
     /** The watch is ready: the user confirmed on the phone -> the two messages that end its setup. */
     static boolean finishNewWatchSetup() {
         WatchService w = sInstance; if (w == null || w.conn == null || w.hmSession == null) return false;

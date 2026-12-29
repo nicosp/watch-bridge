@@ -339,6 +339,7 @@
     <string name="apps_no_tiles">This watch has no tiles to arrange.</string>
     <string name="apps_tiles_locked">The watch doesn\'t allow its tiles to be arranged from the phone right now.</string>
     <string name="apps_moved">Moved %1$s. Checking with the watch…</string>
+    <string name="apps_moved_app">Moved %1$s. The watch takes the new order when its display is on.</string>
     <string name="apps_order_taken">The watch has the new order.</string>
     <string name="apps_order_not_taken">The watch kept its own order.</string>
     <string name="apps_hide">Hide on the watch</string>

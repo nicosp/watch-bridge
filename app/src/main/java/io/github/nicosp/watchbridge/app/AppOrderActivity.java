@@ -103,7 +103,7 @@ public final class AppOrderActivity extends Screen {
         boolean canHide = hm.apps.hiddenKnown();
         List<String> listed = new ArrayList<>();
         for (int i = 0; i < al.size(); i++) {
-            final int at = i; WatchApps.App x = al.get(i); listed.add(x.className);
+            WatchApps.App x = al.get(i); listed.add(x.className);
             boolean hid = hm.apps.hidden(x.className);
             WatchApps.Info info = hm.apps.info(x.packageName);
             List<String> extras = new ArrayList<>(); List<Runnable> acts = new ArrayList<>();
@@ -116,7 +116,7 @@ public final class AppOrderActivity extends Screen {
             if (size > 0) detail.add(Formatter.formatShortFileSize(this, size));
             if (hid) detail.add(getString(R.string.apps_hidden_mark));
             ItemRows.add(this, apps, icon(hm, x.packageName), x.name, detail.isEmpty() ? null : String.join(" · ", detail), i, al.size(), false, false, extras,
-                how -> { int k = how - ItemRows.EXTRA; if (k >= 0 && k < acts.size()) acts.get(k).run(); else moveApp(at, how, x.name); });
+                how -> { int k = how - ItemRows.EXTRA; if (k >= 0 && k < acts.size()) acts.get(k).run(); else moveApp(x.key(), how, x.name); });
         }
         List<WatchApps.App> hiddenOnly = new ArrayList<>();             // hidden apps the order leaves out
         for (WatchApps.App x : hm.apps.hiddenApps()) if (!listed.contains(x.className)) hiddenOnly.add(x);
@@ -214,14 +214,12 @@ public final class AppOrderActivity extends Screen {
         if (outs.isEmpty() || !WatchService.sendHostManager(outs)) { render(); status.setText(R.string.faces_connect_first); return; }
         sorting = true; status.setText(R.string.apps_sort_checking);
     }
-    private void moveApp(int i, int how, String name) {
+    private void moveApp(String key, int how, String name) {   // by key: the list can change while the menu is open
         HostManagerSession hm = live(); if (hm == null) { status.setText(R.string.faces_connect_first); return; }
         List<String> keys = new ArrayList<>(); for (WatchApps.App x : hm.apps.apps()) keys.add(x.key());
-        List<String> order = ItemRows.moved(keys, i, how); if (order == null) return;
-        List<HostManagerSession.Out> outs = new ArrayList<>(hm.setAppOrder(order));
-        if (!outs.isEmpty()) outs.addAll(0, hm.setSortByRecents(false));    // else the watch wouldn't show the new order (as Samsung's editor)
-        if (outs.isEmpty() || !WatchService.sendHostManager(outs)) { status.setText(R.string.faces_connect_first); return; }
-        status.setText(getString(R.string.apps_moved, name));
+        List<String> order = ItemRows.moved(keys, keys.indexOf(key), how); if (order == null) return;
+        if (!WatchService.sendAppOrder(hm, order)) { status.setText(R.string.faces_connect_first); return; }   // also turns "last used apps first" off
+        status.setText(getString(R.string.apps_moved_app, name));
     }
     private void hide(WatchApps.App x, boolean hide) {
         HostManagerSession hm = live(); if (hm == null) { status.setText(R.string.faces_connect_first); return; }

@@ -107,12 +107,21 @@ public class WatchAppsTests extends Checks {
         List<Boolean[]> answers = new ArrayList<>();
         s.appsOrderAnswered = (tiles, took) -> answers.add(new Boolean[] { tiles, took });
         List<String> ak = new ArrayList<>(); for (WatchApps.App x : s.apps.apps()) ak.add(x.key()); Collections.reverse(ak);
-        r = s.setAppOrder(ak);
-        ok("set app order: our order file (plain, deviceid), then a check", r.size() == 2 && id(r.get(0)).equals("mgr_apps_order_res") && !r.get(0).secure
-            && j(r.get(0)).has("deviceid") && j(r.get(0)).optString("data").contains("w-taskmanager") && id(r.get(1)).equals("mgr_apps_order_req"));
-        s.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", APPS).toString());       // the watch kept its old order
-        ok("the watch's answer is checked: not taken", answers.size() == 1 && !answers.get(0)[0] && !answers.get(0)[1]);
-        ok("a bad app order sends nothing", s.setAppOrder(ak.subList(0, 1)).isEmpty());
+        ok("set app order: the list has it at once, nothing sent yet", s.setAppOrder(ak) && s.apps.appsInOrder(ak) && s.appOrderTick(0).isEmpty() && s.appOrderTick(1_000).isEmpty());
+        r = s.appOrderTick(1_500);
+        ok("after a pause: our order file (plain, deviceid), no question with it", r.size() == 1 && id(r.get(0)).equals("mgr_apps_order_res") && !r.get(0).secure
+            && j(r.get(0)).has("deviceid") && j(r.get(0)).optString("data").contains("w-taskmanager"));
+        ok("no order question from a refresh meanwhile", s.refreshApps().stream().noneMatch(x -> id(x).equals("mgr_apps_order_req")));
+        ok("asked only when the watch doesn't report by itself", s.appOrderTick(16_000).isEmpty() && id(s.appOrderTick(16_500).get(0)).equals("mgr_apps_order_req") && s.appOrderTick(17_000).isEmpty());
+        long at = 20_000;
+        for (int n = 2; n <= 3; n++) {
+            s.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", APPS).toString());   // the watch still has its old order
+            ok("lost: the list keeps ours, sent again after a pause", answers.isEmpty() && s.apps.appsInOrder(ak) && s.appOrderTick(at).isEmpty() && id(s.appOrderTick(at + 1_500).get(0)).equals("mgr_apps_order_res"));
+            at += 10_000;
+        }
+        s.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", APPS).toString());
+        ok("lost three times: not taken, the watch's order shows", answers.size() == 1 && !answers.get(0)[0] && !answers.get(0)[1] && !s.apps.appsInOrder(ak) && !s.appOrderPending());
+        ok("a bad app order is refused", !s.setAppOrder(ak.subList(0, 1)) && !s.appOrderPending());
 
         List<String> tkk = List.of(s.apps.tiles().get(1).key(), s.apps.tiles().get(0).key());
         r = s.setTileOrder(tkk);
@@ -298,6 +307,49 @@ public class WatchAppsTests extends Checks {
         ok("a refusal keeps the old sorting", !h.sortByRecents && Boolean.FALSE.equals(sortOk[0]));
         h.setSortByRecents(true); h.onMessage("{\"msgId\":\"mgr_setting_apps_order_type_res\",\"result\":\"success\"}");
         ok("success: the new sorting; the same one again sends nothing", h.sortByRecents && Boolean.TRUE.equals(sortOk[0]) && h.setSortByRecents(true).isEmpty());
+
+        // a new order while the last used apps come first: the order, then the sorting off, and no question in between
+        HostManagerSession m = connected(true);
+        m.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", APPS).toString());
+        m.onMessage("{\"msgId\":\"mgr_setting_apps_order_type_req\",\"isSortByRecentsEnabled\":true}");
+        List<Boolean> took = new ArrayList<>(); m.appsOrderAnswered = (tiles, ok) -> took.add(ok);
+        List<String> mk = new ArrayList<>(); for (WatchApps.App x : m.apps.apps()) mk.add(x.key()); Collections.reverse(mk);
+        m.setAppOrder(mk); m.appOrderTick(0);
+        List<HostManagerSession.Out> mo = m.appOrderTick(1_500);
+        ok("moved while sorted by last used: the order first, then the sorting off, nothing else", mo.size() == 2 && id(mo.get(0)).equals("mgr_apps_order_res")
+            && id(mo.get(1)).equals("mgr_setting_apps_order_type_req") && Boolean.FALSE.equals(j(mo.get(1)).opt("isSortByRecentsEnabled")));
+        m.onMessage("{\"msgId\":\"mgr_setting_apps_order_type_res\",\"result\":\"success\"}");
+        ok("sorting off; the order is checked when the watch reports it", Boolean.FALSE.equals(m.sortByRecents) && took.isEmpty());
+        m.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", m.apps.appOrderXml(mk)).toString());
+        ok("the watch's own report confirms it", took.equals(List.of(true)) && m.apps.appsInOrder(mk) && !m.appOrderPending() && m.appOrderTick(60_000).isEmpty());
+
+        // more moves while one is on its way: one order at a time
+        took.clear();
+        List<String> m2 = new ArrayList<>(mk); m2.add(m2.remove(0)); String x2 = m.apps.appOrderXml(m2);
+        List<String> m3 = new ArrayList<>(m2); m3.add(m3.remove(0)); String x3 = m.apps.appOrderXml(m3);
+        m.setAppOrder(m2); m.appOrderTick(100_000);
+        ok("m2 sent", m.appOrderTick(101_500).size() == 1);
+        ok("moved again: shown at once, not sent while the watch works on the first", m.setAppOrder(m3) && m.apps.appsInOrder(m3) && m.appOrderTick(104_000).isEmpty());
+        m.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", x2).toString());
+        ok("the first one's report doesn't move the list back", took.isEmpty() && m.apps.appsInOrder(m3) && m.appOrderTick(105_000).isEmpty());
+        mo = m.appOrderTick(106_500);
+        ok("then the newest goes out", mo.size() == 1 && j(mo.get(0)).optString("data").equals(x3));
+        m.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", x3).toString());
+        ok("one result for both", took.equals(List.of(true)) && m.apps.appsInOrder(m3) && !m.appOrderPending());
+
+        // each move restarts the pause; an app that goes meanwhile; no report at all
+        took.clear(); m.setAppOrder(m2); m.appOrderTick(200_000); m.setAppOrder(mk);
+        ok("a move restarts the pause", m.appOrderTick(201_400).isEmpty() && m.appOrderTick(202_000).isEmpty() && m.appOrderTick(202_900).size() == 1);
+        List<String> less = new ArrayList<>(mk); String gone = less.remove(0);
+        String xl = m.apps.appOrderXml(mk).replaceFirst("<item><packageName>" + java.util.regex.Pattern.quote(gone.substring(0, gone.indexOf('/'))) + "</packageName>.*?</item>", "");
+        m.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", xl).toString());
+        ok("an app gone from the watch's order doesn't count as lost", took.equals(List.of(true)) && m.apps.appsInOrder(less));
+        took.clear(); List<String> l2 = new ArrayList<>(less); Collections.reverse(l2); m.setAppOrder(l2); m.appOrderTick(300_000); m.appOrderTick(301_500);
+        String xr = m.apps.appOrderXml(l2); int asks = 0;
+        for (long t = 302_000; t < 4_000_000; t += 3_000) asks += m.appOrderTick(t).size();
+        ok("no report (the watch's display is off): asked three times, then waits, the list keeps ours", asks == 3 && took.isEmpty() && m.appOrderPending() && m.appOrderSent() && m.apps.appsInOrder(l2));
+        m.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", xr).toString());
+        ok("its report an hour later still confirms it", took.equals(List.of(true)) && !m.appOrderPending());
 
         // phone apps with a watch part
         HostManagerSession.PhoneApp pa = new HostManagerSession.PhoneApp("Golf", "com.example.golf", "12", null, false), pb = new HostManagerSession.PhoneApp("Run", "com.example.run", "3", "1.2.0", true);
