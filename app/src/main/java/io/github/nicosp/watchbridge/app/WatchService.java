@@ -807,6 +807,19 @@ public class WatchService extends Service {
         w.router.execute(() -> { try { w.routerFor(c).hostManagerSend(outs); } catch (Exception e) { Log.w(TAG, "host manager send: " + e); } });
         return true;
     }
+    private static final Object ORDER_CHECK = new Object();   // marks the checks among ui's messages
+    /** Sends a new app order, and checks it once no other has followed for some seconds (HostManagerSession.setAppOrder says why). */
+    static boolean sendAppOrder(HostManagerSession hm, List<String> keys) {
+        List<HostManagerSession.Out> outs = hm.setAppOrder(keys);
+        WatchService w = sInstance;
+        if (outs.isEmpty() || w == null || !sendHostManager(outs)) return false;
+        w.ui.removeCallbacksAndMessages(ORDER_CHECK);
+        for (long ms : new long[] { 3_000, 10_000, 25_000 }) w.ui.postDelayed(() -> {   // nothing once the watch has answered
+            List<HostManagerSession.Out> ask = hm == hostManagerSession() ? hm.recheckAppOrder() : List.of();
+            if (!ask.isEmpty()) sendHostManager(ask);
+        }, ORDER_CHECK, ms);
+        return true;
+    }
     /** The watch is ready: the user confirmed on the phone -> the two messages that end its setup. */
     static boolean finishNewWatchSetup() {
         WatchService w = sInstance; if (w == null || w.conn == null || w.hmSession == null) return false;

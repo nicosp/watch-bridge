@@ -308,7 +308,7 @@ public final class BackupActivity extends Screen {
         String face = b.faceToShow(hm.faces);
         if (face != null) { send(hm.setFace(face)); orders++; }
         o = b.appOrderFor(hm.apps);
-        if (o != null) { send(hm.setAppOrder(o)); orders++; }
+        if (o != null) { if (!WatchService.sendAppOrder(hm, o)) throw new IllegalStateException(getString(R.string.restore_connection_gone)); orders++; }
         o = hm.supportsTiles() ? b.tileOrderFor(hm.apps) : null;
         if (o != null) { send(hm.setTileOrder(o)); orders++; }
         // 4. settings

@@ -108,10 +108,15 @@ public class WatchAppsTests extends Checks {
         s.appsOrderAnswered = (tiles, took) -> answers.add(new Boolean[] { tiles, took });
         List<String> ak = new ArrayList<>(); for (WatchApps.App x : s.apps.apps()) ak.add(x.key()); Collections.reverse(ak);
         r = s.setAppOrder(ak);
-        ok("set app order: our order file (plain, deviceid), then a check", r.size() == 2 && id(r.get(0)).equals("mgr_apps_order_res") && !r.get(0).secure
-            && j(r.get(0)).has("deviceid") && j(r.get(0)).optString("data").contains("w-taskmanager") && id(r.get(1)).equals("mgr_apps_order_req"));
+        ok("set app order: our order file (plain, deviceid); the check comes later", r.size() == 1 && id(r.get(0)).equals("mgr_apps_order_res") && !r.get(0).secure
+            && j(r.get(0)).has("deviceid") && j(r.get(0)).optString("data").contains("w-taskmanager"));
+        ok("the list has the new order at once", s.apps.appsInOrder(ak));
+        s.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", APPS).toString());
+        ok("an older order that arrives before the check is left out", answers.isEmpty() && s.apps.appsInOrder(ak));
+        r = s.recheckAppOrder();
+        ok("the check asks for the order", r.size() == 1 && id(r.get(0)).equals("mgr_apps_order_req"));
         s.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", APPS).toString());       // the watch kept its old order
-        ok("the watch's answer is checked: not taken", answers.size() == 1 && !answers.get(0)[0] && !answers.get(0)[1]);
+        ok("the watch's answer is checked: not taken", answers.size() == 1 && !answers.get(0)[0] && !answers.get(0)[1] && !s.apps.appsInOrder(ak) && s.recheckAppOrder().isEmpty());
         ok("a bad app order sends nothing", s.setAppOrder(ak.subList(0, 1)).isEmpty());
 
         List<String> tkk = List.of(s.apps.tiles().get(1).key(), s.apps.tiles().get(0).key());
@@ -311,13 +316,12 @@ public class WatchAppsTests extends Checks {
         m.onMessage("{\"msgId\":\"mgr_setting_apps_order_type_res\",\"result\":\"success\"}");
         ok("sorting off; the order is checked when the watch reports it", Boolean.FALSE.equals(m.sortByRecents) && took.isEmpty());
         m.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", m.apps.appOrderXml(mk)).toString());
-        ok("the watch's own report confirms it", took.equals(List.of(true)) && m.apps.appsInOrder(mk));
-        List<HostManagerSession.Out> mo2 = m.setAppOrder(mk);
-        ok("not sorted by last used: the order, then a check", mo2.size() == 2 && id(mo2.get(1)).equals("mgr_apps_order_req"));
-        m.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", m.apps.appOrderXml(mk)).toString()); took.clear();
-        m.onMessage("{\"msgId\":\"mgr_setting_apps_order_type_req\",\"isSortByRecentsEnabled\":true}");
-        m.setAppOrder(mk); m.onMessage("{\"msgId\":\"mgr_setting_apps_order_type_res\",\"result\":\"failure\"}");
-        ok("the watch refuses to turn the sorting off: not taken", took.equals(List.of(false)) && m.sortByRecents);
+        ok("the watch's own report confirms it", took.equals(List.of(true)) && m.apps.appsInOrder(mk) && m.recheckAppOrder().isEmpty());
+        List<String> m2 = new ArrayList<>(mk); m2.add(m2.remove(0)); m.setAppOrder(m2);
+        List<String> m3 = new ArrayList<>(m2); m3.add(m3.remove(0)); took.clear();
+        ok("moved again before the watch answered: from the new place", m.setAppOrder(m3).size() == 1 && m.apps.appsInOrder(m3));
+        m.recheckAppOrder(); m.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", m.apps.appOrderXml(m3)).toString());
+        ok("one check for both", took.equals(List.of(true)) && m.apps.appsInOrder(m3));
 
         // phone apps with a watch part
         HostManagerSession.PhoneApp pa = new HostManagerSession.PhoneApp("Golf", "com.example.golf", "12", null, false), pb = new HostManagerSession.PhoneApp("Run", "com.example.run", "3", "1.2.0", true);

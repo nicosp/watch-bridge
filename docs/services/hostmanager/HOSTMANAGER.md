@@ -653,8 +653,10 @@ these methods decompiled; the Watch3 plugin has the same code wherever its own c
   sends false when its order editor closes, after the new order, and Watch Bridge does the same. The sequence matters
   (`w-home`, decompiled): while sorted by last used, the watch only notes that a new order came, and shows it when the
   sorting is turned off, then reports its order by itself. Turned off first, it goes back to the last hand-made order
-  (`apps_order_custom.xml`) and overwrites the new one; `mgr_apps_order_req` in between has the same effect, as both
-  messages use one value, `memory/wms/apps_order`. Setting the value it already has makes the watch skip
+  (`apps_order_custom.xml`) and overwrites the new one; `mgr_apps_order_req` in between has the same effect.
+  Both messages reach `w-home` through one value, `memory/wms/apps_order` (2 = a new order came, 1 = write yours), so a
+  question right after an order can wipe it out or stay unanswered (seen on a Watch3, 2026-12-29, sorting off too).
+  Watch Bridge asks 3 s after the last move. Tiles and faces have such a value each (`widgets_order`, `clocks_order`). Setting the value it already has makes the watch skip
   reporting its next own change (`w-manager-service`), so Watch Bridge doesn't. The switch works on a Watch3 (2026-12-29).
 * **App size.** `mgr_packageSize_req {package_name}` → `mgr_packageSize_res {package_name, package_size}`: bytes as
   text, app + data + cache; "0" when the watch can't tell. Asked one app at a time. Works on a Watch3 (2026-12-28).
