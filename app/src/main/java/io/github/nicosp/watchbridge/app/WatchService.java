@@ -372,7 +372,7 @@ public class WatchService extends Service {
         hm0.facePreviewed = (pkg, jpeg) -> WatchEvents.send(l -> l.facePreviewed(pkg, jpeg));
         hm0.faceModified = pkg -> WatchEvents.send(l -> l.faceModified(pkg));
         hm0.appsChanged = () -> {                                      // keep the icons (AppIconCache), then tell the screen
-            AppIconCache.saveLater(this, watchAddr, hm0.apps);
+            AppIconCache.saveLater(this, watchAddr, hm0.apps); AppIconCache.saveListLater(this, watchAddr, hm0.apps);
             WatchEvents.send(WatchListener::appsChanged);
         };
         hm0.phoneAppsWanted = () -> CompanionApps.send(this, hm0);

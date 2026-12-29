@@ -111,9 +111,17 @@ public final class WatchApps {
         tilesEditable = e == null || !"0".equals(e.trim());                // Samsung: "0" hides tile editing
         return read.size();
     }
+    private String[] listXml;                                    // {wapplist, widgetlist} as the watch sent them
+    /** The watch's own lists for restoreNames, or null when it hasn't sent any yet. */
+    public synchronized String[] listXml() { return listXml == null ? null : listXml.clone(); }
+    /** Names and tile kinds saved earlier (listXml), to show until the watch sends its list: namesKnown stays false. */
+    public synchronized void restoreNames(String[] saved) {
+        if (namesKnown || saved == null || saved.length != 2) return;
+        String[] own = listXml; setNames(saved[0], saved[1]); namesKnown = false; listXml = own;
+    }
     /** wapplist / widgetlist from mgr_apps_info_res. */
     public synchronized void setNames(String wapplist, String widgetlist) {
-        if (readNames(wapplist, appNames) > 0) namesKnown = true;
+        if (readNames(wapplist, appNames) > 0) { namesKnown = true; listXml = new String[] { wapplist, nz(widgetlist) }; }
         Map<String, Info> read = new LinkedHashMap<>();
         for (String it : items(wapplist)) {
             String p = tag(it, "PackageName"); if (p == null || p.isEmpty()) continue;
