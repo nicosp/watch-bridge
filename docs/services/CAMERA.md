@@ -6,7 +6,8 @@
 > over the lock screen, saves to `DCIM/Camera` and sends the thumbnail over SAFT. The
 > live preview on the watch is `CameraVideo.java` (section 6.2), off by default. Not supported
 > (logged as unhandled): video recording, burst. **Works on a real Galaxy Watch3** (SM-R850, Camera Controller 1.1.16, 2026-12-28):
-> shutter, timer, thumbnail and live preview; without the preview, section 4.5. Zoom can't be controlled
+> shutter, timer, thumbnail and live preview; without the preview, section 4.5. A user confirmed the shutter and the live
+> preview on an SM-R840 too (0.1.6, issue 27). Zoom can't be controlled
 > from that version of the watch app. Switching cameras works (a quick, straight swipe up or down on the watch); flash is not tried yet.
 > The app isn't in the Watch3 firmware R850XXU1DWK2 and the Galaxy Store no longer offers it
 > (FINDINGS §71, §81). A watch without it needs the package file (`com.samsung.cameracontroller`,
@@ -281,6 +282,8 @@ builds, one reported trace each; the watch never sent `request-take-picture`.
 The cause was ours: `on-set-current-states` had no `isSupported`, so the watch said the mode isn't
 supported and offered "Switch to Photo", which sends `request-switch-to-photo` (section 4.5).
 
+With 0.1.6 the shutter works on that watch and phone, with and without the preview (the user's report, 2026-12-29).
+
 ### 4.5 What the watch app does (Camera Controller 1.1.16, decompiled; VERIFIED unless noted)
 **`on-set-current-states` decides whether there is a shutter.** The watch reads these keys; a number
 that is missing counts as 0:
@@ -425,8 +428,20 @@ watch). The correction in 6 is a setting, "Live preview delay correction".
 Leaving the watch app with Home only pauses it: it sends nothing and keeps the video session, so the
 phone's camera stays on until Close on the phone or Back on the watch (seen on a Watch3).
 
-Still open: whether tap to focus hits the right spot; other phones, where the wireless
-display setting may be missing (Pixels have none, INFERRED).
+**Phones without a wireless display switch.** Some have none that stays on: a de-Googled Motorola Razr 50
+Ultra (Android 16), where the preview works with an SM-R840 (issue 27, the user's report). There:
+* Turn it on from a computer with `adb shell settings put global wifi_display_on 1`, and check it with
+  `adb shell settings get global wifi_display_on` (1 = on). Put 0 to turn it off again.
+* A restart of the phone turns it off, and so does closing Motorola's Smart Connect wireless display screen, so it may
+  have to be set again before each use. While it is off, the log says "no live preview: the phone's
+  wireless display is off".
+* Don't connect to the watch from the phone maker's cast screen. Watch Bridge connects by itself, and
+  needs the "Nearby devices" permission for it.
+* Watch Bridge can't set it itself: that needs `WRITE_SECURE_SETTINGS`, which Android doesn't give to
+  ordinary apps.
+
+Still open: whether tap to focus hits the right spot; phones whose Android has no wireless display at
+all (Pixels, INFERRED).
 
 ### 6.3 Android background-camera rules: implications
 * Camera is a **while-in-use** permission. A `foregroundServiceType="camera"` service
