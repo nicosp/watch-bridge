@@ -435,6 +435,12 @@ public final class WatchApps {
 
     /** After a set: whether the watch's list now has these keys in this order. */
     public synchronized boolean appsInOrder(List<String> keys) { List<String> now = new ArrayList<>(); for (App a : apps()) now.add(a.key()); return now.equals(keys); }
+    /** These keys without the apps no longer in the order, and with the new ones at the end. */
+    synchronized List<String> withCurrentApps(List<String> keys) {
+        Set<String> now = new LinkedHashSet<>(); for (App a : apps()) now.add(a.key());
+        List<String> out = new ArrayList<>(keys); out.retainAll(now); now.removeAll(out); out.addAll(now);
+        return out;
+    }
     public synchronized boolean tilesInOrder(List<String> keys) { List<String> now = new ArrayList<>(); for (Tile t : tiles()) now.add(t.key()); return now.equals(keys); }
 
     private static boolean sameSet(List<String> keys, Set<String> want) {

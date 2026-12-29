@@ -112,9 +112,9 @@ public final class HostManagerSession {
     public volatile Runnable appsChanged;
     /** Runs (router thread) when the watch reports its order after a setAppOrder / setTileOrder: tiles?, whether it took. */
     public volatile BiConsumer<Boolean, Boolean> appsOrderAnswered;
-    private List<String> expectedApps, expectedTiles;
-    private String sentAppOrder;             // the order file expectedApps went out in
-    private boolean appOrderTook, lastOrderCheck;   // the watch has reported it; the next answer counts even if it differs
+    private List<String> expectedTiles;
+    private List<String> wantApps, sentApps;                     // setAppOrder: the order wanted; the one sent and not reported yet
+    private int appOrderTries, appOrderAsks; private boolean appOrderWaits; private long appOrderAt;
     private void appsChanged() { Runnable r = appsChanged; if (r != null) r.run(); }
 
     /** The watch's battery, storage and memory (mgr_about_gear_battery_storage_ram_info_res). */
@@ -575,10 +575,8 @@ public final class HostManagerSession {
             if (l != null) l.accept(now.equals(want));
         }
     }
-    private void onAppsOrderRes(JSONObject o, List<Out> out) {
-        apps.setAppOrder(o.optString("data", null));
-        boolean mine = expectedApps != null, same = mine && apps.appsInOrder(expectedApps);
-        if (mine && !same && !lastOrderCheck) { apps.setAppOrder(sentAppOrder); return; }   // most likely an older order (setAppOrder)
+    private synchronized void onAppsOrderRes(JSONObject o, List<Out> out) {
+        boolean read = apps.setAppOrder(o.optString("data", null)) > 0;
         String[] hid = expectedHide;                             // after setAppHidden: a hidden app leaves the order
         if (hid != null) {                                       // (a shown one can come back only in a later order:
             boolean hide = Boolean.parseBoolean(hid[1]);         //  wait for the match, never report a failure here)
@@ -588,12 +586,26 @@ public final class HostManagerSession {
                 if (hl != null) hl.accept(hid[0], true);
             }
         }
+        Boolean took = wantApps == null || !read ? null : settleAppOrder();
         appsChanged();
-        if (!mine) return;
-        boolean tell = !appOrderTook; appOrderTook |= same;
-        if (lastOrderCheck) expectedApps = null;                 // until then an older order may still come
         BiConsumer<Boolean, Boolean> l = appsOrderAnswered;
-        if (tell && l != null) l.accept(false, same);
+        if (took != null && l != null) l.accept(false, took);
+    }
+    /** The watch reported an order while one of ours is on its way: true taken, false given up, null still going (the list keeps ours). */
+    private Boolean settleAppOrder() {
+        wantApps = apps.withCurrentApps(wantApps);               // an app hidden, removed or installed since
+        boolean same = apps.appsInOrder(wantApps);
+        if (sentApps == null) { if (same) { wantApps = null; return true; } }
+        else {
+            sentApps = apps.withCurrentApps(sentApps);
+            boolean last = sentApps.equals(wantApps);
+            if (last && same) { wantApps = sentApps = null; return true; }
+            if (last && appOrderTries >= APP_ORDER_TRIES) { wantApps = sentApps = null; return false; }
+            if (apps.appsInOrder(sentApps)) appOrderTries = 0;   // taken; the user has moved more since
+            sentApps = null; appOrderWaits = false;              // send what is wanted now
+        }
+        apps.setAppOrder(apps.appOrderXml(wantApps));
+        return null;
     }
     private void onWidgetsOrderRes(JSONObject o, List<Out> out) {
         apps.setTileOrder(o.optString("data", null)); appsChanged();
@@ -640,7 +652,7 @@ public final class HostManagerSession {
         boolean ok = reason == 1 || reason == 3 || err == 3;     // Samsung: anything else is a failure
         if ("failure".equals(pkg) && pendingAppRemovals.size() == 1) pkg = pendingAppRemovals.iterator().next();
         if (pendingAppRemovals.remove(pkg)) {                    // an app (removeApp)
-            if (ok) { expectedApps = null; apps.remove(pkg); appsChanged(); out.add(msg(false, "mgr_apps_order_req")); }
+            if (ok) { apps.remove(pkg); appsChanged(); out.add(msg(false, "mgr_apps_order_req")); }
             BiConsumer<String, Boolean> l = appRemoved;
             if (l != null) l.accept(pkg, ok);
             return;
@@ -911,7 +923,6 @@ public final class HostManagerSession {
 
     private List<Out> hideRequest(JSONArray a) {
         guard("mgr_host_message_delivery_req");
-        expectedApps = null;                                     // the order changes with this
         try {
             JSONObject inner = new JSONObject().put("msgId", "mgr_hide_apps_req").put("deviceId", watchMac).put("data", a);
             // the watch doesn't answer; a hidden app drops out of its app order, so ask for that to check
@@ -1236,33 +1247,53 @@ public final class HostManagerSession {
     public synchronized List<Out> refreshApps() {
         if (!isUp()) return new ArrayList<>();
         appsRefresh = true;
-        List<Out> out = new ArrayList<>(List.of(msg(false, "mgr_apps_info_req", "locale", host.locale()), msg(false, "mgr_apps_order_req")));
+        List<Out> out = new ArrayList<>(List.of(msg(false, "mgr_apps_info_req", "locale", host.locale())));
+        if (wantApps == null) out.add(msg(false, "mgr_apps_order_req"));   // else appOrderTick asks
         if (supportsTiles()) out.add(msg(false, "mgr_widgets_order_req"));
         return out;
     }
     public boolean supportsTiles() { return "true".equalsIgnoreCase(features.get("support.widgets")); }
-    /** Sets the app order (every app the watch listed, once; WatchApps.appOrderXml); the list here has it at once. The caller
-     *  asks for the watch's order some seconds later (recheckAppOrder), not at once: the watch passes "a new order came" and
-     *  "send your order" to its home screen in one value, so the second can wipe out the first, or go unanswered.
-     *  It can also answer twice, with an older order first: until the last check, an order that differs is left out.
-     *  While the last used apps come first, that is turned off after the order is sent (as Samsung's editor): the watch then
-     *  shows the new order and reports it by itself. Turned off first, it goes back to the order it had before (w-home,
-     *  _mainViewCtrlOptionEvent). */
-    public synchronized List<Out> setAppOrder(List<String> keys) {
-        if (!isUp()) return new ArrayList<>();
-        String xml = apps.appOrderXml(keys); if (xml == null) return new ArrayList<>();
-        expectedApps = new ArrayList<>(keys); sentAppOrder = xml; appOrderTook = lastOrderCheck = false;
+    static final int APP_ORDER_TRIES = 3;
+    static final long APP_ORDER_PAUSE_MS = 1_500, APP_ORDER_ASK_MS = 15_000, APP_ORDER_GIVE_UP_MS = 45_000;
+    /**
+     * Sets the app order (every app the watch listed, once; WatchApps.appOrderXml): the list here has it at once,
+     * appOrderTick sends it. False: refused. One order at a time, and only once the user pauses: on a new order the
+     * watch's home screen loads the file, writes it again and resets the value that announced it, which can take
+     * seconds; an order that comes meanwhile is overwritten (w-home, onRestoreList). So the next one waits for the
+     * watch's report, and one that got lost is sent again.
+     */
+    public synchronized boolean setAppOrder(List<String> keys) {
+        if (!isUp()) return false;
+        String xml = apps.appOrderXml(keys); if (xml == null) return false;
+        if (wantApps == null) { sentApps = null; appOrderTries = 0; }
+        wantApps = new ArrayList<>(keys); if (sentApps == null) appOrderWaits = false;
         apps.setAppOrder(xml); appsChanged();                    // so that the next move starts from this order
-        List<Out> out = new ArrayList<>(List.of(msg(false, "mgr_apps_order_res", "data", xml)));
-        out.addAll(setSortByRecents(false));
-        return out;
+        return true;
     }
-    /** After a setAppOrder: asks for the watch's order, to check it took. last: the answer is the watch's order, whatever
-     *  it is; before that only a missing confirmation is asked for. */
-    public synchronized List<Out> recheckAppOrder(boolean last) {
-        if (!isUp() || expectedApps == null || (appOrderTook && !last)) return new ArrayList<>();
-        lastOrderCheck = last;
-        return List.of(msg(false, "mgr_apps_order_req"));
+    /** Whether an order from setAppOrder isn't settled yet: call appOrderTick about once a second. */
+    public synchronized boolean appOrderPending() { return isUp() && wantApps != null; }
+    /**
+     * What to send now for setAppOrder (now: any clock in ms). While the last used apps come first, that is turned
+     * off after the order is sent (as Samsung's editor): the watch then shows the new order and reports it. Turned
+     * off first, it goes back to the order it had before (w-home, _mainViewCtrlOptionEvent). The watch is asked for
+     * its order only when it doesn't report by itself: the question can wipe out an order it hasn't read yet.
+     */
+    public synchronized List<Out> appOrderTick(long now) {
+        if (!appOrderPending()) return new ArrayList<>();
+        if (!appOrderWaits) { appOrderWaits = true; appOrderAt = now; return new ArrayList<>(); }
+        long ms = now - appOrderAt;
+        if (sentApps == null) {
+            if (ms < APP_ORDER_PAUSE_MS) return new ArrayList<>();
+            sentApps = new ArrayList<>(wantApps); appOrderTries++; appOrderAsks = 0; appOrderAt = now;
+            List<Out> out = new ArrayList<>(List.of(msg(false, "mgr_apps_order_res", "data", apps.appOrderXml(wantApps))));
+            out.addAll(setSortByRecents(false));
+            return out;
+        }
+        if (ms >= APP_ORDER_GIVE_UP_MS) {                        // no report at all
+            wantApps = sentApps = null;
+            BiConsumer<Boolean, Boolean> l = appsOrderAnswered; if (l != null) l.accept(false, false);
+        } else if (ms >= APP_ORDER_ASK_MS * (appOrderAsks + 1)) { appOrderAsks++; return List.of(msg(false, "mgr_apps_order_req")); }
+        return new ArrayList<>();
     }
     /** Sets the tile order (every tile the watch listed, once; never when the watch disallows tile editing), then checks it took. */
     public synchronized List<Out> setTileOrder(List<String> keys) {
