@@ -246,6 +246,14 @@ public class WatchAppsTests extends Checks {
             && w.icon("com.samsung.alarm") == null);
         ok("icons under a folder, or named after the class when the list names none", w.addIcons(List.of("/opt/x/com.example.fixed.png"), List.of(png)) == 1
             && w.icon("com.example.fixed") != null && w.icon("com.example.helper") == null);
+        WatchApps named = new WatchApps(), later = new WatchApps(); named.setNames(wapps, null);
+        ok("no list from the watch yet: nothing to save", later.listXml() == null);
+        later.restoreNames(named.listXml());
+        ok("saved names show, but still count as not known, nor as the watch's own", later.info("com.example.maps") != null && !later.namesKnown() && later.listXml() == null);
+        later.setNames(wapps.replace("com.example.maps", "com.example.other"), null);
+        ok("the watch's list replaces the saved one", later.namesKnown() && later.info("com.example.maps") == null && later.info("com.example.other") != null);
+        later.restoreNames(named.listXml());
+        ok("a saved list never replaces the watch's", later.info("com.example.maps") == null);
         WatchApps fresh = new WatchApps(); fresh.restoreIcons(w.icons()); fresh.setNames(wapps, null);
         ok("icons saved on the phone show before the watch sends its own", fresh.icon("com.example.maps") != null && fresh.icon("com.example.fixed") != null);
         w.setAppOrder("<data><item><packageName>com.example.maps</packageName><className>com.example.maps.Main</className></item>"

@@ -627,6 +627,8 @@ these methods decompiled; the Watch3 plugin has the same code wherever its own c
   Tested on a Watch3: Stopwatch hidden and shown again, each confirmed in about 11 s.
 * **Names.** From `mgr_apps_info_res` `wapplist` / `widgetlist` (`<item><AppName/><PackageName/><ClassName/>…`,
   `G:SetupManager.java:1247-1560`), which Watch Bridge asks for with the orders.
+  The list takes some seconds after every connection, so the phone keeps the last one (`AppIconCache`) and shows it
+  until the watch's comes.
 * **App details and icons.** Each wapplist `<item>` also has `ImageFileName`, `SettingFileName`
   ("null" when none), `PreLoad`, and optionally `Version`, `AppCategory`, `IsRemovable`, `NoDisplay`,
   `IsHidden`; booleans are the text "true"/"false", a missing tag counts as false
