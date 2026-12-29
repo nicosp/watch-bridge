@@ -345,8 +345,11 @@ public class WatchAppsTests extends Checks {
         m.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", xl).toString());
         ok("an app gone from the watch's order doesn't count as lost", took.equals(List.of(true)) && m.apps.appsInOrder(less));
         took.clear(); List<String> l2 = new ArrayList<>(less); Collections.reverse(l2); m.setAppOrder(l2); m.appOrderTick(300_000); m.appOrderTick(301_500);
-        m.appOrderTick(316_500); m.appOrderTick(331_500); m.appOrderTick(346_500);
-        ok("no report at all: given up", took.equals(List.of(false)) && !m.appOrderPending());
+        String xr = m.apps.appOrderXml(l2); int asks = 0;
+        for (long t = 302_000; t < 4_000_000; t += 3_000) asks += m.appOrderTick(t).size();
+        ok("no report (the watch's display is off): asked three times, then waits, the list keeps ours", asks == 3 && took.isEmpty() && m.appOrderPending() && m.appOrderSent() && m.apps.appsInOrder(l2));
+        m.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", xr).toString());
+        ok("its report an hour later still confirms it", took.equals(List.of(true)) && !m.appOrderPending());
 
         // phone apps with a watch part
         HostManagerSession.PhoneApp pa = new HostManagerSession.PhoneApp("Golf", "com.example.golf", "12", null, false), pb = new HostManagerSession.PhoneApp("Run", "com.example.run", "3", "1.2.0", true);

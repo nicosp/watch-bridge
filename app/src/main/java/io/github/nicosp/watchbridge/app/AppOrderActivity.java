@@ -219,7 +219,7 @@ public final class AppOrderActivity extends Screen {
         List<String> keys = new ArrayList<>(); for (WatchApps.App x : hm.apps.apps()) keys.add(x.key());
         List<String> order = ItemRows.moved(keys, keys.indexOf(key), how); if (order == null) return;
         if (!WatchService.sendAppOrder(hm, order)) { status.setText(R.string.faces_connect_first); return; }   // also turns "last used apps first" off
-        status.setText(getString(R.string.apps_moved, name));
+        status.setText(getString(R.string.apps_moved_app, name));
     }
     private void hide(WatchApps.App x, boolean hide) {
         HostManagerSession hm = live(); if (hm == null) { status.setText(R.string.faces_connect_first); return; }

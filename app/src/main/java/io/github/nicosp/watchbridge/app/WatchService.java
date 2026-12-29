@@ -819,7 +819,7 @@ public class WatchService extends Service {
         if (hm != hostManagerSession() || !hm.appOrderPending()) return;
         List<HostManagerSession.Out> outs = hm.appOrderTick(SystemClock.elapsedRealtime());
         if (!outs.isEmpty()) { Log.i(TAG, "app order: " + outs.size() + " message(s), " + (outs.get(0).json.contains("mgr_apps_order_req") ? "asked" : "sent")); sendHostManager(outs); }
-        ui.postDelayed(() -> appOrderTick(hm), ORDER_TICK, 500);
+        ui.postDelayed(() -> appOrderTick(hm), ORDER_TICK, hm.appOrderSent() ? 3_000 : 500);
     }
     /** The watch is ready: the user confirmed on the phone -> the two messages that end its setup. */
     static boolean finishNewWatchSetup() {

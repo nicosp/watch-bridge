@@ -657,9 +657,10 @@ these methods decompiled; the Watch3 plugin has the same code wherever its own c
   Both messages reach `w-home` through one value, `memory/wms/apps_order` (2 = a new order came, 1 = write yours), so a
   question right after an order can wipe it out or stay unanswered. On 2, `w-home` loads the file, writes it again,
   sets 3 (the service then sends the file) and 0; an order that comes before it is done is overwritten by the one
-  before. From the order to its report took up to about 13 s (Watch3, 2026-12-29). So Watch Bridge sends one order at
-  a time, 1.5 s after the last move, waits for the report before the next, sends a lost one again (three times at
-  most) and asks only after 15 s without a report. On 1, `w-home` writes its own list over the file. Tiles and faces have such a value each (`widgets_order`, `clocks_order`). Setting the value it already has makes the watch skip
+  before. It finishes only once the watch's display is on: reports that took 33 and 105 s came just as a phone call
+  lit it; with it on, one took 3.5 s (Watch3, 2026-12-29). So Watch Bridge sends one order at a time,
+  1.5 s after the last move, waits for the report however long it takes, and sends a lost one again (three times at
+  most). It asks after 15 s without a report, three times at most. On 1, `w-home` writes its own list over the file. Tiles and faces have such a value each (`widgets_order`, `clocks_order`). Setting the value it already has makes the watch skip
   reporting its next own change (`w-manager-service`), so Watch Bridge doesn't. The switch works on a Watch3 (2026-12-29).
 * **App size.** `mgr_packageSize_req {package_name}` → `mgr_packageSize_res {package_name, package_size}`: bytes as
   text, app + data + cache; "0" when the watch can't tell. Asked one app at a time. Works on a Watch3 (2026-12-28).

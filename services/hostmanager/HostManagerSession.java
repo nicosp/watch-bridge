@@ -1253,13 +1253,13 @@ public final class HostManagerSession {
         return out;
     }
     public boolean supportsTiles() { return "true".equalsIgnoreCase(features.get("support.widgets")); }
-    static final int APP_ORDER_TRIES = 3;
-    static final long APP_ORDER_PAUSE_MS = 1_500, APP_ORDER_ASK_MS = 15_000, APP_ORDER_GIVE_UP_MS = 45_000;
+    static final int APP_ORDER_TRIES = 3, APP_ORDER_ASKS = 3;
+    static final long APP_ORDER_PAUSE_MS = 1_500, APP_ORDER_ASK_MS = 15_000, APP_ORDER_ASK_AGAIN_MS = 60_000;
     /**
      * Sets the app order (every app the watch listed, once; WatchApps.appOrderXml): the list here has it at once,
      * appOrderTick sends it. False: refused. One order at a time, and only once the user pauses: on a new order the
-     * watch's home screen loads the file, writes it again and resets the value that announced it, which can take
-     * seconds; an order that comes meanwhile is overwritten (w-home, onRestoreList). So the next one waits for the
+     * watch's home screen loads the file, writes it again and resets the value that announced it, which it
+     * finishes only once the display is on; an order that comes meanwhile is overwritten (w-home, onRestoreList). So the next one waits for the
      * watch's report, and one that got lost is sent again.
      */
     public synchronized boolean setAppOrder(List<String> keys) {
@@ -1270,8 +1270,10 @@ public final class HostManagerSession {
         apps.setAppOrder(xml); appsChanged();                    // so that the next move starts from this order
         return true;
     }
-    /** Whether an order from setAppOrder isn't settled yet: call appOrderTick about once a second. */
+    /** Whether an order from setAppOrder isn't settled yet: call appOrderTick about once a second, or now and then once it is sent. */
     public synchronized boolean appOrderPending() { return isUp() && wantApps != null; }
+    /** Sent, and waiting for the watch's report: until its display turns on. */
+    public synchronized boolean appOrderSent() { return sentApps != null; }
     /**
      * What to send now for setAppOrder (now: any clock in ms). While the last used apps come first, that is turned
      * off after the order is sent (as Samsung's editor): the watch then shows the new order and reports it. Turned
@@ -1289,11 +1291,9 @@ public final class HostManagerSession {
             out.addAll(setSortByRecents(false));
             return out;
         }
-        if (ms >= APP_ORDER_GIVE_UP_MS) {                        // no report at all
-            wantApps = sentApps = null;
-            BiConsumer<Boolean, Boolean> l = appsOrderAnswered; if (l != null) l.accept(false, false);
-        } else if (ms >= APP_ORDER_ASK_MS * (appOrderAsks + 1)) { appOrderAsks++; return List.of(msg(false, "mgr_apps_order_req")); }
-        return new ArrayList<>();
+        if (appOrderAsks >= APP_ORDER_ASKS || ms < APP_ORDER_ASK_MS + APP_ORDER_ASK_AGAIN_MS * appOrderAsks) return new ArrayList<>();
+        appOrderAsks++;
+        return List.of(msg(false, "mgr_apps_order_req"));
     }
     /** Sets the tile order (every tile the watch listed, once; never when the watch disallows tile editing), then checks it took. */
     public synchronized List<Out> setTileOrder(List<String> keys) {
