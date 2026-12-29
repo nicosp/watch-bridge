@@ -1,0 +1,6 @@
+* New: Add Wi-Fi to the watch. Type a network in or use its QR code, and the watch gets the password.
+* Apps and tiles: icons for more apps, app sizes, and an option to show the last used apps first on the watch. The names show at once.
+* Fixed: moving apps could put one in the wrong place or stop working after a few moves.
+* The watch now knows which phone apps have a watch part.
+* Watch logs: a "Save to phone" button.
+Thank you to Archjuna for the live preview reports!
