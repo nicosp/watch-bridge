@@ -3,11 +3,17 @@ package io.github.nicosp.watchbridge.app;
 import android.app.AlertDialog;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.format.Formatter;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -137,14 +143,14 @@ public final class AppOrderActivity extends Screen {
         if (tl.isEmpty()) Ui.infoRow(this, tiles, getString(R.string.apps_tiles_empty), null);
         for (int i = 0; i < tl.size(); i++) {
             final int at = i; WatchApps.Tile x = tl.get(i);
-            if (editable) ItemRows.add(this, tiles, tileIcon(hm, x), x.name, x.app, i, tl.size(), false, false, List.of(getString(R.string.apps_tile_remove)),
+            if (editable) ItemRows.add(this, tiles, tileIcon(hm, x.widgetId, x.packageName), x.name, x.app, i, tl.size(), false, false, List.of(getString(R.string.apps_tile_remove)),
                 how -> { if (how == ItemRows.EXTRA) removeTile(at, x.name); else moveTile(at, how, x.name); });
             else Ui.infoRow(this, tiles, x.name, x.app);
         }
         if (editable && hm.apps.namesKnown()) Ui.button(this, tiles, getString(R.string.apps_tile_add), v -> chooseTile());
     }
-    private static Bitmap tileIcon(HostManagerSession hm, WatchApps.Tile t) {
-        byte[] png = hm.apps.tileIcon(t.widgetId, t.packageName);
+    private static Bitmap tileIcon(HostManagerSession hm, String widgetId, String packageName) {
+        byte[] png = hm.apps.tileIcon(widgetId, packageName);
         return png == null ? null : BitmapFactory.decodeByteArray(png, 0, png.length);
     }
     /** Offers the tiles the watch can take, then adds the chosen one at the end. */
@@ -161,7 +167,18 @@ public final class AppOrderActivity extends Screen {
             labels[i] = perApp.get(t.app) > 1 && !t.name.equals(t.app) ? t.name + " (" + t.app + ")" : t.name;
         }
         new AlertDialog.Builder(this).setTitle(R.string.apps_tile_add_title).setNegativeButton(android.R.string.cancel, null)
-            .setItems(labels, (d, which) -> {
+            .setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, labels) {
+                @Override public View getView(int i, View old, ViewGroup parent) {
+                    TextView v = (TextView) super.getView(i, old, parent);
+                    Bitmap b = tileIcon(hm, add.get(i).widgetId, add.get(i).packageName);
+                    Drawable d = b == null ? new ColorDrawable(Color.TRANSPARENT) : new BitmapDrawable(getResources(), b);    // keeps the names in line
+                    int size = Ui.dp(AppOrderActivity.this, 36);
+                    d.setBounds(0, 0, size, size);
+                    v.setCompoundDrawablesRelative(d, null, null, null);
+                    v.setCompoundDrawablePadding(Ui.dp(AppOrderActivity.this, 16));
+                    return v;
+                }
+            }, (d, which) -> {
                 HostManagerSession h = live(); if (h == null) { status.setText(R.string.faces_connect_first); return; }
                 List<String> keys = new ArrayList<>(); for (WatchApps.Tile x : h.apps.tiles()) keys.add(x.key());
                 keys.add(add.get(which).key());
