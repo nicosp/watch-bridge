@@ -218,8 +218,7 @@ public final class AppOrderActivity extends Screen {
         HostManagerSession hm = live(); if (hm == null) { status.setText(R.string.faces_connect_first); return; }
         List<String> keys = new ArrayList<>(); for (WatchApps.App x : hm.apps.apps()) keys.add(x.key());
         List<String> order = ItemRows.moved(keys, i, how); if (order == null) return;
-        List<HostManagerSession.Out> outs = new ArrayList<>(hm.setAppOrder(order));
-        if (!outs.isEmpty()) outs.addAll(0, hm.setSortByRecents(false));    // else the watch wouldn't show the new order (as Samsung's editor)
+        List<HostManagerSession.Out> outs = hm.setAppOrder(order);          // also turns "last used apps first" off
         if (outs.isEmpty() || !WatchService.sendHostManager(outs)) { status.setText(R.string.faces_connect_first); return; }
         status.setText(getString(R.string.apps_moved, name));
     }

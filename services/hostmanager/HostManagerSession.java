@@ -428,6 +428,10 @@ public final class HostManagerSession {
         if (ok) sortByRecents = asked;
         appsChanged();
         Consumer<Boolean> l = sortAnswered; if (l != null) l.accept(ok);
+        if (!ok && !asked && expectedApps != null) {             // setAppOrder: no order will come
+            expectedApps = null;
+            BiConsumer<Boolean, Boolean> a = appsOrderAnswered; if (a != null) a.accept(false, false);
+        }
     }
     private void onGetAppIconRes(JSONObject o, List<Out> out) {   // one icon (missingIconRequests); result "failure" has no iconData
         String pkg = o.optString("packageName", ""), data = o.optString("iconData", "");
@@ -1234,12 +1238,18 @@ public final class HostManagerSession {
         return out;
     }
     public boolean supportsTiles() { return "true".equalsIgnoreCase(features.get("support.widgets")); }
-    /** Sets the app order (every app the watch listed, once; WatchApps.appOrderXml), then asks for the watch's order to check it took. */
+    /** Sets the app order (every app the watch listed, once; WatchApps.appOrderXml), then asks for the watch's order to check it took.
+     *  While the last used apps come first, that is turned off after the order is sent (as Samsung's editor): the watch then
+     *  shows the new order and reports it by itself. Turned off first, or asked for the order in between, it goes back to
+     *  the order it had before (w-home, _mainViewCtrlOptionEvent). */
     public synchronized List<Out> setAppOrder(List<String> keys) {
         if (!isUp()) return new ArrayList<>();
         String xml = apps.appOrderXml(keys); if (xml == null) return new ArrayList<>();
         expectedApps = new ArrayList<>(keys);
-        return List.of(msg(false, "mgr_apps_order_res", "data", xml), msg(false, "mgr_apps_order_req"));
+        List<Out> out = new ArrayList<>(List.of(msg(false, "mgr_apps_order_res", "data", xml)));
+        List<Out> sortOff = setSortByRecents(false);
+        if (sortOff.isEmpty()) out.add(msg(false, "mgr_apps_order_req")); else out.addAll(sortOff);
+        return out;
     }
     /** Sets the tile order (every tile the watch listed, once; never when the watch disallows tile editing), then checks it took. */
     public synchronized List<Out> setTileOrder(List<String> keys) {

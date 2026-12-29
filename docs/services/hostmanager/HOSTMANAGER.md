@@ -650,7 +650,11 @@ these methods decompiled; the Watch3 plugin has the same code wherever its own c
 * **Last used apps first.** Both ways `mgr_setting_apps_order_type_req {isSortByRecentsEnabled: bool}`; the watch
   answers the phone's with `mgr_setting_apps_order_type_res {result}` and gives the value on connect in
   `mgr_sync_init_setting_res`. It is its vconf `db/private/com.samsung.w-home/apps_sort_type`. Samsung's phone
-  sends false when its order editor closes; Watch Bridge sends it before a moved app's new order. Setting the value it already has makes the watch skip
+  sends false when its order editor closes, after the new order, and Watch Bridge does the same. The sequence matters
+  (`w-home`, decompiled): while sorted by last used, the watch only notes that a new order came, and shows it when the
+  sorting is turned off, then reports its order by itself. Turned off first, it goes back to the last hand-made order
+  (`apps_order_custom.xml`) and overwrites the new one; `mgr_apps_order_req` in between has the same effect, as both
+  messages use one value, `memory/wms/apps_order`. Setting the value it already has makes the watch skip
   reporting its next own change (`w-manager-service`), so Watch Bridge doesn't. The switch works on a Watch3 (2026-12-29).
 * **App size.** `mgr_packageSize_req {package_name}` → `mgr_packageSize_res {package_name, package_size}`: bytes as
   text, app + data + cache; "0" when the watch can't tell. Asked one app at a time. Works on a Watch3 (2026-12-28).

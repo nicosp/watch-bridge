@@ -299,6 +299,26 @@ public class WatchAppsTests extends Checks {
         h.setSortByRecents(true); h.onMessage("{\"msgId\":\"mgr_setting_apps_order_type_res\",\"result\":\"success\"}");
         ok("success: the new sorting; the same one again sends nothing", h.sortByRecents && Boolean.TRUE.equals(sortOk[0]) && h.setSortByRecents(true).isEmpty());
 
+        // a new order while the last used apps come first: the order, then the sorting off, and no question in between
+        HostManagerSession m = connected(true);
+        m.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", APPS).toString());
+        m.onMessage("{\"msgId\":\"mgr_setting_apps_order_type_req\",\"isSortByRecentsEnabled\":true}");
+        List<Boolean> took = new ArrayList<>(); m.appsOrderAnswered = (tiles, ok) -> took.add(ok);
+        List<String> mk = new ArrayList<>(); for (WatchApps.App x : m.apps.apps()) mk.add(x.key()); Collections.reverse(mk);
+        List<HostManagerSession.Out> mo = m.setAppOrder(mk);
+        ok("moved while sorted by last used: the order first, then the sorting off, nothing else", mo.size() == 2 && id(mo.get(0)).equals("mgr_apps_order_res")
+            && id(mo.get(1)).equals("mgr_setting_apps_order_type_req") && Boolean.FALSE.equals(j(mo.get(1)).opt("isSortByRecentsEnabled")));
+        m.onMessage("{\"msgId\":\"mgr_setting_apps_order_type_res\",\"result\":\"success\"}");
+        ok("sorting off; the order is checked when the watch reports it", Boolean.FALSE.equals(m.sortByRecents) && took.isEmpty());
+        m.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", m.apps.appOrderXml(mk)).toString());
+        ok("the watch's own report confirms it", took.equals(List.of(true)) && m.apps.appsInOrder(mk));
+        List<HostManagerSession.Out> mo2 = m.setAppOrder(mk);
+        ok("not sorted by last used: the order, then a check", mo2.size() == 2 && id(mo2.get(1)).equals("mgr_apps_order_req"));
+        m.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", m.apps.appOrderXml(mk)).toString()); took.clear();
+        m.onMessage("{\"msgId\":\"mgr_setting_apps_order_type_req\",\"isSortByRecentsEnabled\":true}");
+        m.setAppOrder(mk); m.onMessage("{\"msgId\":\"mgr_setting_apps_order_type_res\",\"result\":\"failure\"}");
+        ok("the watch refuses to turn the sorting off: not taken", took.equals(List.of(false)) && m.sortByRecents);
+
         // phone apps with a watch part
         HostManagerSession.PhoneApp pa = new HostManagerSession.PhoneApp("Golf", "com.example.golf", "12", null, false), pb = new HostManagerSession.PhoneApp("Run", "com.example.run", "3", "1.2.0", true);
         ok("no companion apps: nothing sent", h.phoneApps(List.of(), List.of()).isEmpty());
