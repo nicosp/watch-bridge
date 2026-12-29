@@ -344,6 +344,9 @@
     <string name="apps_hide">Hide on the watch</string>
     <string name="apps_show">Show on the watch</string>
     <string name="apps_hidden_mark">hidden on the watch</string>
+    <string name="apps_sort_recent">Last used apps first</string>
+    <string name="apps_sort_recent_detail">The watch\'s app screen shows the apps you used last at the top, instead of the order below. Moving an app turns this off.</string>
+    <string name="apps_sort_checking">Changing the order. Checking with the watch…</string>
     <string name="apps_version">Version %1$s</string>
     <string name="apps_open">Open on the watch</string>
     <string name="apps_opening">Opening %1$s on the watch…</string>

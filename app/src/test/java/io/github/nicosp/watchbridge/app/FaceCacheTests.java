@@ -36,6 +36,15 @@ public class FaceCacheTests {
         assertArrayEquals(new byte[]{ 1, 2, 3 }, f.icon(f.list().get(0)));
     }
 
+    @Test public void aListWithoutIconsKeepsTheSavedOnes() throws Exception {
+        FaceCache.saveLater(c, "AA:01", faces()); written();
+        WatchFaces bare = new WatchFaces(); bare.setList(faces().listXml());
+        FaceCache.saveLater(c, "aa:01", bare); written();
+        assertEquals(1, FaceCache.load(c).icons().size());
+        FaceCache.saveLater(c, "AA:02", bare); written();
+        assertEquals("another watch: its own list", "AA:02", FaceCache.watch(c)); assertTrue(FaceCache.load(c).icons().isEmpty());
+    }
+
     @Test public void onlyItsOwnWatchForgetsIt() throws Exception {
         FaceCache.saveLater(c, "AA:01", faces()); written();
         FaceCache.forget(c, "AA:02"); written(); assertTrue(FaceCache.load(c).known());

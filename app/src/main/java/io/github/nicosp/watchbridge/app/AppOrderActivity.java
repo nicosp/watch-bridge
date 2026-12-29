@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.format.Formatter;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -27,9 +28,9 @@ import java.util.Map;
  * Needs a connection; nothing is saved on the phone.
  */
 public final class AppOrderActivity extends Screen {
-    private LinearLayout apps, tiles, hiddenBox;
+    private LinearLayout sort, apps, tiles, hiddenBox;
     private TextView status, tilesNote;
-    private boolean asked;
+    private boolean asked, sorting;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable hideNoAnswer = () -> status.setText(R.string.apps_hide_no_answer);
     private final Runnable recheck = () -> { HostManagerSession hm = live(); if (hm != null) WatchService.sendHostManager(hm.recheckHidden()); };
@@ -39,6 +40,7 @@ public final class AppOrderActivity extends Screen {
         LinearLayout root = page(16);
         Ui.note(this, root, getString(R.string.apps_intro));
         status = statusNote(root);
+        sort = Ui.column(this); root.addView(sort);
         apps = Ui.section(this, root, getString(R.string.apps_apps));
         hiddenBox = Ui.column(this); root.addView(hiddenBox);
         tiles = Ui.section(this, root, getString(R.string.apps_tiles));
@@ -50,6 +52,11 @@ public final class AppOrderActivity extends Screen {
         HostManagerSession hm = live();
         if (hm != null && hm.apps.icons().isEmpty()) hm.apps.restoreIcons(AppIconCache.load(this, hm.watchMac));   // the watch's icons come late
         if (hm != null && !asked && (!hm.apps.appsKnown() || !hm.apps.namesKnown() || (hm.supportsTiles() && !hm.apps.tilesKnown()))) refresh();
+        else if (hm != null) {                                               // e.g. an app installed since
+            List<HostManagerSession.Out> ask = new ArrayList<>(hm.missingIconRequests());
+            ask.addAll(hm.sizeRequests(false));
+            if (!ask.isEmpty()) WatchService.sendHostManager(ask);
+        }
         render();
     }
     @Override protected void onPause() {
@@ -57,6 +64,10 @@ public final class AppOrderActivity extends Screen {
     }
     @Override public void appsChanged() { render(); }
     @Override public void appOrderAnswered(boolean isTiles, boolean took) { status.setText(took ? R.string.apps_order_taken : R.string.apps_order_not_taken); }
+    @Override public void appSortAnswered(boolean took) {
+        if (sorting) status.setText(took ? R.string.apps_hide_taken : R.string.apps_hide_not_taken);
+        sorting = false;
+    }
     @Override public void appHideAnswered(String cls, boolean took) {
         main.removeCallbacks(hideNoAnswer); main.removeCallbacks(recheck);
         status.setText(took ? R.string.apps_hide_taken : R.string.apps_hide_not_taken);
@@ -81,11 +92,13 @@ public final class AppOrderActivity extends Screen {
         tiles.setVisibility(tiles.getChildCount() > 0 ? View.VISIBLE : View.GONE);
     }
     private void renderLists() {
-        apps.removeAllViews(); tiles.removeAllViews(); hiddenBox.removeAllViews(); tilesNote.setText("");
+        sort.removeAllViews(); apps.removeAllViews(); tiles.removeAllViews(); hiddenBox.removeAllViews(); tilesNote.setText("");
         HostManagerSession hm = live();
         if (hm == null) { status.setText(R.string.faces_connect_first); return; }
         if (status.getText().toString().equals(getString(R.string.apps_asking)) && hm.apps.appsKnown()) status.setText("");
         if (!hm.apps.appsKnown()) Ui.infoRow(this, apps, getString(R.string.apps_no_list_yet), null);
+        if (hm.sortByRecents != null)
+            Ui.setting(this, sort, getString(R.string.apps_sort_recent), getString(R.string.apps_sort_recent_detail), hm.sortByRecents, false, this::sortByRecent);
         List<WatchApps.App> al = hm.apps.apps();
         boolean canHide = hm.apps.hiddenKnown();
         List<String> listed = new ArrayList<>();
@@ -99,6 +112,8 @@ public final class AppOrderActivity extends Screen {
             if (hm.apps.removable(x.packageName)) { extras.add(getString(R.string.apps_uninstall)); acts.add(() -> confirmUninstall(x)); }
             List<String> detail = new ArrayList<>();
             if (info != null && info.version != null) detail.add(getString(R.string.apps_version, info.version));
+            long size = hm.apps.size(x.packageName);
+            if (size > 0) detail.add(Formatter.formatShortFileSize(this, size));
             if (hid) detail.add(getString(R.string.apps_hidden_mark));
             ItemRows.add(this, apps, icon(hm, x.packageName), x.name, detail.isEmpty() ? null : String.join(" · ", detail), i, al.size(), false, false, extras,
                 how -> { int k = how - ItemRows.EXTRA; if (k >= 0 && k < acts.size()) acts.get(k).run(); else moveApp(at, how, x.name); });
@@ -193,11 +208,18 @@ public final class AppOrderActivity extends Screen {
                 status.setText(getString(R.string.apps_uninstalling, x.name));
             }).show();
     }
+    private void sortByRecent(boolean on) {
+        HostManagerSession hm = live();
+        List<HostManagerSession.Out> outs = hm == null ? List.of() : hm.setSortByRecents(on);
+        if (outs.isEmpty() || !WatchService.sendHostManager(outs)) { render(); status.setText(R.string.faces_connect_first); return; }
+        sorting = true; status.setText(R.string.apps_sort_checking);
+    }
     private void moveApp(int i, int how, String name) {
         HostManagerSession hm = live(); if (hm == null) { status.setText(R.string.faces_connect_first); return; }
         List<String> keys = new ArrayList<>(); for (WatchApps.App x : hm.apps.apps()) keys.add(x.key());
         List<String> order = ItemRows.moved(keys, i, how); if (order == null) return;
-        List<HostManagerSession.Out> outs = hm.setAppOrder(order);
+        List<HostManagerSession.Out> outs = new ArrayList<>(hm.setAppOrder(order));
+        if (!outs.isEmpty()) outs.addAll(0, hm.setSortByRecents(false));    // else the watch wouldn't show the new order (as Samsung's editor)
         if (outs.isEmpty() || !WatchService.sendHostManager(outs)) { status.setText(R.string.faces_connect_first); return; }
         status.setText(getString(R.string.apps_moved, name));
     }

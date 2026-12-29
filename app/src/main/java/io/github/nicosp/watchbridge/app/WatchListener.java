@@ -20,6 +20,8 @@ interface WatchListener {
 
     // ---- apps and tiles
     default void appsChanged() {}
+    /** The watch answered a change of its app screen's sorting (HostManagerSession.setSortByRecents). */
+    default void appSortAnswered(boolean took) {}
     /** The watch's order after ours was sent (tiles, else apps): whether it took it. */
     default void appOrderAnswered(boolean tiles, boolean took) {}
     default void appHideAnswered(String className, boolean took) {}

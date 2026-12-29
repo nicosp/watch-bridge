@@ -242,6 +242,10 @@ public final class HostManagerSession {
         on("mgr_application_launch_res", HostManagerSession::onApplicationLaunchRes);
         on("mgr_font_list_req", HostManagerSession::onFontListReq);
         on("mgr_tts_list_req", HostManagerSession::onTtsListReq);
+        on("mgr_get_app_icon_res", HostManagerSession::onGetAppIconRes);
+        on("mgr_packageSize_res", HostManagerSession::onPackageSizeRes);
+        on("mgr_setting_apps_order_type_req", HostManagerSession::onSettingAppsOrderTypeReq);
+        on("mgr_setting_apps_order_type_res", HostManagerSession::onSettingAppsOrderTypeRes);
         on("mgr_clocks_list_req", HostManagerSession::onClocksListReq);
         on("mgr_clockslist_res", HostManagerSession::onClockslistRes);
         on("mgr_clocks_order_res", HostManagerSession::onClocksOrderRes);
@@ -323,11 +327,13 @@ public final class HostManagerSession {
         if (faces.setList(o.optString("clocklist", null)) > 0) facesChanged();
         if (keepFaceFiles(o)) facesChanged();
         apps.setNames(o.optString("wapplist", null), o.optString("widgetlist", null)); appsChanged();
-        // The icons come in one large message that holds up the link for about a minute on a
-        // Watch3: after connecting, an app-list refresh skips it when every app's icon is known.
-        boolean skipIcons = appsRefresh && (readySent || initialSent) && !apps.missingIcons();
+        // All icons come in one large message that holds up the link for up to a minute on a Watch3:
+        // after connecting, an app-list refresh that has icons asks only for the missing ones.
+        boolean skipIcons = appsRefresh && (readySent || initialSent) && !apps.icons().isEmpty();
+        sizesAfterIcons = appsRefresh && !skipIcons;
         appsRefresh = false;
-        if (!skipIcons) out.add(msg(false, "mgr_apps_icon_req", "sync", "all"));
+        if (skipIcons) { out.addAll(missingIconRequests()); out.addAll(sizeRequests(true)); }
+        else out.add(msg(false, "mgr_apps_icon_req", "sync", "all"));
         // sync_required 2 (after a watch update): Samsung runs "initial done" right away, without
         // waiting for the icons (HandleAppsInfoList); 1 waits for mgr_apps_icon_res.
         if (!oobe && syncRequired == 2 && !readySent && !initialSent) out.addAll(initialDone());
@@ -338,6 +344,79 @@ public final class HostManagerSession {
         if (faces.addIcons(names, data) > 0) facesChanged();
         if (apps.addIcons(names, data) > 0) appsChanged();
         if (oobe) { if (!initialSent) out.addAll(initialDone()); } else if (!readySent && !initialSent) out.addAll(initialDone());
+        out.addAll(missingIconRequests());                       // the watch leaves out what isn't preinstalled
+        if (sizesAfterIcons) { sizesAfterIcons = false; out.addAll(sizeRequests(true)); }
+    }
+    private boolean sizesAfterIcons;                              // a refresh that had to ask for all icons first
+    private final Deque<String> sizesToAsk = new ArrayDeque<>();
+    /**
+     * Asks how much space each listed app takes (mgr_packageSize_req, as Samsung's battery and storage
+     * code), one app at a time: the next once the watch has answered. all: also those already known.
+     * appsChanged runs when the last one is in.
+     */
+    public synchronized List<Out> sizeRequests(boolean all) {
+        sizesToAsk.clear();
+        if (!isUp()) return new ArrayList<>();
+        for (WatchApps.Info i : apps.shown()) if (all || apps.size(i.packageName) < 0) sizesToAsk.add(i.packageName);
+        return nextSize();
+    }
+    private List<Out> nextSize() {
+        String pkg = sizesToAsk.peek();
+        return pkg == null ? new ArrayList<>() : List.of(msg(false, "mgr_packageSize_req", "package_name", pkg));
+    }
+    private void onPackageSizeRes(JSONObject o, List<Out> out) {   // package_size: bytes as text, data and cache included
+        String pkg = o.optString("package_name", "");
+        apps.setSize(pkg, o.optString("package_size", ""));
+        if (!pkg.equals(sizesToAsk.peek())) return;
+        sizesToAsk.poll();
+        if (sizesToAsk.isEmpty()) appsChanged(); else out.addAll(nextSize());
+    }
+
+    /** The watch's app screen shows the last used apps first instead of the user's order; null until the watch says. */
+    public volatile Boolean sortByRecents;
+    private Boolean sortAsked;
+    /** Runs (router thread) with the watch's answer to setSortByRecents. */
+    public volatile Consumer<Boolean> sortAnswered;
+    /** Switches the order of the watch's app screen; nothing when it is already so (the watch would then
+     *  not report the next change made on it: w-manager-service, _wms_event_handler_cb_vconf_apps_order_sort_type). */
+    public synchronized List<Out> setSortByRecents(boolean on) {
+        if (!isUp() || sortByRecents == null || sortByRecents == on) return new ArrayList<>();
+        sortAsked = on;
+        return List.of(msg(false, "mgr_setting_apps_order_type_req", "isSortByRecentsEnabled", on));
+    }
+    private void onSettingAppsOrderTypeReq(JSONObject o, List<Out> out) { // changed on the watch (no answer: as Samsung)
+        if (o.has("isSortByRecentsEnabled")) { sortByRecents = truthy(o.opt("isSortByRecentsEnabled")); appsChanged(); }
+    }
+    private void onSettingAppsOrderTypeRes(JSONObject o, List<Out> out) {
+        Boolean asked = sortAsked; sortAsked = null; if (asked == null) return;
+        boolean ok = "success".equalsIgnoreCase(o.optString("result"));
+        if (ok) sortByRecents = asked;
+        appsChanged();
+        Consumer<Boolean> l = sortAnswered; if (l != null) l.accept(ok);
+    }
+    private void onGetAppIconRes(JSONObject o, List<Out> out) {   // one icon (missingIconRequests); result "failure" has no iconData
+        String pkg = o.optString("packageName", ""), data = o.optString("iconData", "");
+        if (faceIcon(pkg, data)) facesChanged();
+        if (apps.setIcon(pkg, data)) appsChanged();
+    }
+    private final Set<String> iconsAsked = new HashSet<>();        // packages asked for by themselves on this connection
+    /**
+     * Asks for the icon of each listed app and face that has none, one small message each. The answer
+     * to sync "all" holds only preinstalled apps' and faces' icons (w-manager-service,
+     * handle_mgr_apps_icon_req), so the others never come with it. Each is asked for once per
+     * connection: the watch may have none. Nothing while no icons are known at all: "all" is for that.
+     */
+    public synchronized List<Out> missingIconRequests() {
+        List<Out> out = new ArrayList<>();
+        if (!isUp()) return out;
+        if (!apps.icons().isEmpty())
+            for (WatchApps.Info i : apps.withoutIcon())
+                if (iconsAsked.add(i.packageName)) out.add(msg(false, "mgr_get_app_icon_req", "packageName", i.packageName, "className", i.className));
+        if (!faces.icons().isEmpty())
+            for (WatchFaces.Face f : faces.list())
+                if (f.imageFile != null && f.className != null && !f.className.isEmpty() && faces.icon(f) == null && iconsAsked.add(f.packageName))
+                    out.add(msg(false, "mgr_get_app_icon_req", "packageName", f.packageName, "className", f.className, "clock_type", f.type));
+        return out;
     }
     private void onWearableReadyForRestoreRes(JSONObject o, List<Out> out) {
         if (oobe) {                                               // then apps/icons (sync 1/2) or straight to initial settings
@@ -354,6 +433,7 @@ public final class HostManagerSession {
     private void onSyncInitSettingRes(JSONObject o, List<Out> out) {
         watchSettings = o;
         if (o.has("noti_onoff")) notificationsOn = truthy(o.opt("noti_onoff"));
+        if (o.has("isSortByRecentsEnabled")) sortByRecents = truthy(o.opt("isSortByRecentsEnabled"));
         if (o.has("ups_status")) powerSaving = DeviceCare.lng(o.opt("ups_status")) > 0;   // Samsung: status > 0 is on
         if (oobe) { if (state == State.OOBE_EXCHANGE) state = State.OOBE_WAIT_USER; return; }   // data exchange done: the user confirms
         if (!readySent) out.add(ready());
@@ -420,6 +500,7 @@ public final class HostManagerSession {
         apps.addIcons(strings(o.optJSONArray("imagenamearray")), strings(o.optJSONArray("imagedataarray")));
         appsChanged();
         out.add(msg(false, "mgr_wapps_list_res", "result", "success", "reason", 0));
+        out.addAll(missingIconRequests());
     }
     private void onUpdateChecklistInd(JSONObject o, List<Out> out) { // stored only, no answer (ConnectionExchangeJSONReceiver)
         String w = o.optString("wapplist", "");
@@ -440,14 +521,12 @@ public final class HostManagerSession {
         faces.addIcons(strings(o.optJSONArray("imagenamearray")), strings(o.optJSONArray("imagedataarray")));
         keepFaceFiles(o);
         out.add(msg(false, "mgr_clocks_list_res", "result", "success", "reason", 0));
+        out.addAll(missingIconRequests());
         facesChanged();
     }
     private void onClockslistRes(JSONObject o, List<Out> out) {
         if (faces.setList(o.optString("clocklist", null)) > 0) facesChanged();
-        if (savedImages != null) {                                // refreshFaces(saved): icons only for a new face
-            if (!savedImages.containsAll(faces.imageFiles())) out.add(msg(false, "mgr_apps_icon_req", "sync", "all"));
-            savedImages = null;
-        }
+        if (facesFromSaved) { facesFromSaved = false; out.addAll(missingIconRequests()); }   // refreshFaces(saved): only the missing icons
     }
     private void onClocksOrderRes(JSONObject o, List<Out> out) {
         if (faces.setOrder(o.optString("data", null)) > 0) facesChanged();
@@ -543,6 +622,7 @@ public final class HostManagerSession {
             return;
         }
         int rc = o.optInt("returncode", 0);
+        iconsAsked.remove(o.optString("packagename", ""));        // a new version may bring an icon
         Installs l = installs;
         if (l != null) l.finished(r, rc == 1, rc, o.optString("errorcode", ""), o.optString("packagename", null), o.optBoolean("isclock", false));
         out.add(msg(false, "mgr_apps_order_req"));                // as Samsung: refresh the app list after an install
@@ -1029,21 +1109,21 @@ public final class HostManagerSession {
     /** Asks for the faces, their order and the icons (WatchFaceModelHost: mgr_clockslist_req; icons: sync "all", as Samsung). */
     public synchronized List<Out> refreshFaces() {
         if (!isUp()) return new ArrayList<>();
-        savedImages = null;
+        facesFromSaved = false;
         return List.of(msg(false, "mgr_clockslist_req"), msg(false, "mgr_clocks_order_req"), msg(false, "mgr_apps_icon_req", "sync", "all"));
     }
     /** Like {@link #refreshFaces()}, but starting from what the phone saved for this watch: the saved
-     *  faces and icons show at once, and the icons (only "all" exists, and they are the bulk) are asked
-     *  for only if the watch's list has an image the saved list didn't (a new face). A face the watch
-     *  sends no icon for (some third-party faces) doesn't count. Nothing saved, or no icons: all. */
+     *  faces and icons show at once, and after the watch's list only the icons still missing are asked
+     *  for ({@link #missingIconRequests}). Nothing saved, or no icons: all. */
     public synchronized List<Out> refreshFaces(WatchFaces saved) {
         if (!isUp()) return new ArrayList<>();
         if (saved == null || !saved.known() || saved.icons().isEmpty()) return refreshFaces();
         if (!faces.known()) faces.restore(saved.listXml(), saved.orderXml(), saved.current(), saved.icons());
-        savedImages = saved.imageFiles();
+        else faces.restoreIcons(saved.icons());                   // the list came with the apps' (refreshApps), without icons
+        facesFromSaved = true;
         return List.of(msg(false, "mgr_clockslist_req"), msg(false, "mgr_clocks_order_req"));
     }
-    private Set<String> savedImages;                                       // refreshFaces(saved) waiting for the list
+    private boolean facesFromSaved;                                        // refreshFaces(saved) waiting for the list
     /** Shows this installed face on the watch (ClockDataJsonMessenger.reqSetIdleClock); the watch answers mgr_clock_set_idle_res. */
     /** Find my watch: the watch rings for alertTime seconds (Samsung: 180, FmmConstants) until stopped
      *  there or by {@link #findWatchStop()}. Samsung's fields are all strings (HMMessage

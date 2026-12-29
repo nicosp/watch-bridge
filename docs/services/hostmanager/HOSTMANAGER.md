@@ -513,7 +513,7 @@ The watch reaches its connected point at the host-status exchange (§3, U1); the
 | `mgr_app_message_delivery_req` with inner `samsung_connect_eula_state_req` | from, data | `mgr_app_message_delivery_res {to:<from>, data:"{msgId:samsung_connect_eula_state_res, result:<int 0/1>}"}` | should (send 0) | `ConnectionExchangeJSONReceiver.java:338-340` |
 | `mgr_location_set_req` | int state | (host-location toggle) | optional | `ControlMyDeviceJSONReceiver.java:101-102` |
 | `mgr-stopalert-rsq` | reason, deviceid | (watch stops find-my-watch alert) | optional | `ControlMyDeviceJSONReceiver.java:82` |
-| `mgr_setting_apps_order_type_req` | isSortByRecentsEnabled | none | ack | `ControlMyDeviceJSONReceiver.java:95-96` |
+| `mgr_setting_apps_order_type_req` | isSortByRecentsEnabled | none (§5.1, "Last used apps first") | kept | `ControlMyDeviceJSONReceiver.java:95-96` |
 | `mgr_account_info_req` | deviceid | `mgr_account_info_res {result:"success"/"failure", errorcode, deviceid}` (`HostManager.java` decompile, case 5048). Answer `"failure"`, errorcode 1 (meaning **U4**) | SA, server | `SAJSONReceiver.java:72-75` |
 | `mgr_app_message_delivery_req` with inner `samsung_account_login` (from the watch's Samsung account app, e.g. for Bixby's setup) | from, data | Samsung: `mgr_app_message_delivery_res {to:<from>, data:{msgId:samsung_account_login, dsc, check_mobile_account_exist}}` at once, no `result`, then a sign-in on the phone. Watch Bridge: the same tunnel with `{msgId:samsung_account_login, result:"0", reason}` only | should: without an answer the watch waits about 25 s; a result other than `"1"` (or empty) makes its account app report "not available" at once (`SessionRequestAuthcode` callback, Watch3 firmware) | `SADeviceSecurityCodeMaker.java:68-71`; `SAJSONReceiver.java:76-79` |
 | `mgr_push_*_req`, `mgr_samsung_account_login_req` | tokens | none / Samsung server | ignore | `PushJSONReceiver`, `SAJSONReceiver.java:76-106` |
@@ -636,9 +636,29 @@ these methods decompiled; the Watch3 plugin has the same code wherever its own c
   (2026-12-12) every `ImageFileName` is `<packageName>.png` and matches the icon names; Watch Bridge
   matches it without a folder, then the class, then the package name. The Watch3 sends the icons about
   75 s after the request (all of them in one message), so they appear a while after the list.
+  That answer has only preinstalled apps and faces (`w-manager-service`, `handle_mgr_apps_icon_req` skips an
+  entry whose `PreLoad` is false), so an app installed later never gets its icon that way. One icon is
+  `mgr_get_app_icon_req {packageName, className}` → `mgr_get_app_icon_res {packageName, className, appCategory:
+  WATCH_APP|WATCH_CLOCK|WATCH_WIDGET, iconData: base64, result: "success"|"failure"}`; the watch finds the icon by
+  `className`. Optional: `clock_type` (a built-in face's `ClockType`) and `applicationType: "widget"` (a tile's
+  preview picture). Samsung's phone uses it when it has no icon file (`P:HostManagerInterface.java`,
+  `getImageByteArray`). Watch Bridge asks for "all" only when it has no icons, then once per connection for each
+  one missing. Confirmed on a Watch3 (2026-12-28): Camera Controller's icon came 0.3 s after the app list.
   It marks every app `PreLoad` true, Outlook included (in its firmware); six are also `IsRemovable`
   (Outlook, Alarm, PPT Controller, Stopwatch, Timer, Voice Recorder), which Samsung's phone would offer
   to uninstall.
+* **Last used apps first.** Both ways `mgr_setting_apps_order_type_req {isSortByRecentsEnabled: bool}`; the watch
+  answers the phone's with `mgr_setting_apps_order_type_res {result}` and gives the value on connect in
+  `mgr_sync_init_setting_res`. It is its vconf `db/private/com.samsung.w-home/apps_sort_type`. Samsung's phone
+  sends false when its order editor closes; Watch Bridge sends it before a moved app's new order. Setting the value it already has makes the watch skip
+  reporting its next own change (`w-manager-service`), so Watch Bridge doesn't. Not tried on a watch yet.
+* **App size.** `mgr_packageSize_req {package_name}` → `mgr_packageSize_res {package_name, package_size}`: bytes as
+  text, app + data + cache; "0" when the watch can't tell. Asked one app at a time. Not tried on a watch yet.
+* **Phone companion apps.** `mgr_gear_package_status_update_req {type: "sync", name[], packagename[], version[],
+  minVer[], status[], preloaded[]}` (or `type: "update"` with single values, when one is installed or removed)
+  tells the watch which phone apps with a watch part are installed. The watch only stores it in Tizen's
+  capability manager (`capability_manager_add_companion_package_info`; status "removed" deletes). Not sent by Watch
+  Bridge, which answers a watch app's own question, `mgr_validate_hostpackage_req`, from the package manager.
 * **The watch's own app changes.** `mgr_wapps_list_req {clocklist: the wapplist XML (sic), wapplistname,
   imagenamearray, imagedataarray, …}` → the phone answers `mgr_wapps_list_res {result:"success", reason:0}`
   (`P:...connectionexchange/HandleWappList.java`); `mgr_update_checklist_ind {wapplist, …}`, no answer;

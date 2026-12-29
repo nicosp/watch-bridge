@@ -30,15 +30,15 @@ All messages are plain host-manager JSON (ch 103).
 | full sync (sync_required 1/2) | W→P `mgr_apps_info_res` | `clocklist` (XML, below) |
 | on demand | P→W `mgr_clockslist_req {deviceid}` → W→P `mgr_clockslist_res {clocklistname, clocklist}` | the list (WatchFaceModelHost.java:814; ClockDataJsonMessenger.java:318) |
 | on demand | P→W `mgr_clocks_order_req` → W→P `mgr_clocks_order_res {data}` | the order (ClockListOrderParser) |
-| on demand | P→W `mgr_apps_icon_req {sync:"all"}` → W→P `mgr_apps_icon_res {imagenamearray[], imagedataarray[]}` | icons, base64 (only "all" exists: JSONUtil.java:63) |
+| on demand | P→W `mgr_apps_icon_req {sync:"all"}` → W→P `mgr_apps_icon_res {imagenamearray[], imagedataarray[]}` | the preinstalled apps' and faces' icons, base64 (only "all" exists: JSONUtil.java:63) |
+| an icon is missing | P→W `mgr_get_app_icon_req {packageName, className, clock_type}` → W→P `mgr_get_app_icon_res {packageName, className, appCategory, iconData, result}` | one icon (HOSTMANAGER.md, "App details and icons") |
 | the watch's list changed | W→P `mgr_clocks_list_req {clocklist, …, image arrays}` → P→W `mgr_clocks_list_res {result:"success", reason:0}` | the new list |
 | switching | P→W `mgr_clock_set_idle_req {deviceid, pkgName}` → W→P `mgr_clock_set_idle_res {pkgName}` | ClockDataJsonMessenger.java:864, :734 |
 
 The phone keeps the last list, order and icons (`FaceCache`). Opening the faces screen shows them at
-once and asks only for the list and order. The icons, the bulk of the traffic, are asked for again only
-when the watch lists an image the saved list didn't have (a new face) or nothing is saved; "Refresh from
-the watch" always asks for everything. The Watch3 sends no icon for some third-party faces (seen: a
-Mr.Time face), so a face without an icon is not a reason to ask again.
+once and asks only for the list and order. All the icons, the bulk of the traffic, are asked for again only
+when nothing is saved; "Refresh from the watch" always asks for everything. The Watch3 leaves the faces the
+user installed out of that answer (seen: a Mr.Time face), so an icon still missing is asked for by itself.
 | reordering | P→W `mgr_clocks_order_res {deviceid, data}`: the phone's order file, unasked (ClockDataJsonMessenger.sendClockOrderXml :849; written by DataFileManager.writeWatchFaceOrderListXML :357) | `<Order><TotalCount/><Items/><HiddenItems/></Order>` |
 | removing | P→W `mgr_wapps_uninstall_req {deviceid, packageName, companion_packageName:"null"}` (PMJSONSender.java:405) → W→P `mgr_wapps_uninstall_res {result: the package or "failure", reason, errorcode}`; removed when reason is 1 or 3, or errorcode 3 (PMJSONReceiver.HandleWappsUninstallResultResponse) | then the phone asks for the list again |
 

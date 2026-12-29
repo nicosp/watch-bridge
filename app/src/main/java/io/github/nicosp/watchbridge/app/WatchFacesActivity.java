@@ -56,7 +56,7 @@ public final class WatchFacesActivity extends Screen {
     @Override protected void onResume() {
         super.onResume();
         HostManagerSession hm = WatchService.hostManagerSession();
-        if (hm != null && !hm.faces.known() && hm.connected()) {           // first look this connection: start from the saved faces
+        if (hm != null && (!hm.faces.known() || hm.faces.icons().isEmpty()) && hm.connected()) {   // first look this connection: start from the saved faces
             WatchFaces saved = hm.watchMac.equalsIgnoreCase(String.valueOf(FaceCache.watch(this))) ? FaceCache.load(this) : null;
             Log.i("WatchFaces", saved == null || !saved.known() ? "no saved faces for this watch: asking for all" : "starting from " + saved.list().size() + " saved faces");
             if (WatchService.sendHostManager(hm.refreshFaces(saved))) status.setText(R.string.faces_asking);
