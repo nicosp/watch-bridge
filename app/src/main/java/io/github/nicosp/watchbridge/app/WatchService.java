@@ -814,8 +814,8 @@ public class WatchService extends Service {
         WatchService w = sInstance;
         if (outs.isEmpty() || w == null || !sendHostManager(outs)) return false;
         w.ui.removeCallbacksAndMessages(ORDER_CHECK);
-        for (long ms : new long[] { 3_000, 10_000, 25_000 }) w.ui.postDelayed(() -> {   // nothing once the watch has answered
-            List<HostManagerSession.Out> ask = hm == hostManagerSession() ? hm.recheckAppOrder() : List.of();
+        for (long ms : new long[] { 3_000, 10_000, 25_000 }) w.ui.postDelayed(() -> {   // the last one settles it
+            List<HostManagerSession.Out> ask = hm == hostManagerSession() ? hm.recheckAppOrder(ms == 25_000) : List.of();
             if (!ask.isEmpty()) sendHostManager(ask);
         }, ORDER_CHECK, ms);
         return true;

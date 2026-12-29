@@ -113,10 +113,13 @@ public class WatchAppsTests extends Checks {
         ok("the list has the new order at once", s.apps.appsInOrder(ak));
         s.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", APPS).toString());
         ok("an older order that arrives before the check is left out", answers.isEmpty() && s.apps.appsInOrder(ak));
-        r = s.recheckAppOrder();
+        r = s.recheckAppOrder(false);
         ok("the check asks for the order", r.size() == 1 && id(r.get(0)).equals("mgr_apps_order_req"));
+        s.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", APPS).toString());
+        ok("an older order that comes as the first answer is left out too", answers.isEmpty() && s.apps.appsInOrder(ak));
+        s.recheckAppOrder(true);
         s.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", APPS).toString());       // the watch kept its old order
-        ok("the watch's answer is checked: not taken", answers.size() == 1 && !answers.get(0)[0] && !answers.get(0)[1] && !s.apps.appsInOrder(ak) && s.recheckAppOrder().isEmpty());
+        ok("the last check counts: not taken", answers.size() == 1 && !answers.get(0)[0] && !answers.get(0)[1] && !s.apps.appsInOrder(ak) && s.recheckAppOrder(true).isEmpty());
         ok("a bad app order sends nothing", s.setAppOrder(ak.subList(0, 1)).isEmpty());
 
         List<String> tkk = List.of(s.apps.tiles().get(1).key(), s.apps.tiles().get(0).key());
@@ -316,11 +319,17 @@ public class WatchAppsTests extends Checks {
         m.onMessage("{\"msgId\":\"mgr_setting_apps_order_type_res\",\"result\":\"success\"}");
         ok("sorting off; the order is checked when the watch reports it", Boolean.FALSE.equals(m.sortByRecents) && took.isEmpty());
         m.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", m.apps.appOrderXml(mk)).toString());
-        ok("the watch's own report confirms it", took.equals(List.of(true)) && m.apps.appsInOrder(mk) && m.recheckAppOrder().isEmpty());
+        ok("the watch's own report confirms it", took.equals(List.of(true)) && m.apps.appsInOrder(mk) && m.recheckAppOrder(false).isEmpty());
+        m.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", APPS).toString());
+        ok("an older order after the confirmation is left out", took.size() == 1 && m.apps.appsInOrder(mk));
+        ok("the last check asks even so", m.recheckAppOrder(true).size() == 1);
+        m.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", APPS).toString());
+        ok("then the watch's order shows, without a second result", took.size() == 1 && !m.apps.appsInOrder(mk) && m.recheckAppOrder(true).isEmpty());
+        m.setAppOrder(mk); took.clear();
         List<String> m2 = new ArrayList<>(mk); m2.add(m2.remove(0)); m.setAppOrder(m2);
         List<String> m3 = new ArrayList<>(m2); m3.add(m3.remove(0)); took.clear();
         ok("moved again before the watch answered: from the new place", m.setAppOrder(m3).size() == 1 && m.apps.appsInOrder(m3));
-        m.recheckAppOrder(); m.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", m.apps.appOrderXml(m3)).toString());
+        m.recheckAppOrder(false); m.onMessage(new JSONObject().put("msgId", "mgr_apps_order_res").put("data", m.apps.appOrderXml(m3)).toString());
         ok("one check for both", took.equals(List.of(true)) && m.apps.appsInOrder(m3));
 
         // phone apps with a watch part
