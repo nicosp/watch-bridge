@@ -55,27 +55,73 @@ debugfs -R "ls -p /usr/apps/<app>" <rootfs.img>
 
 ## 3. Decompile
 
-With IDA in batch mode, on a copy in an empty scratch folder:
+Work on a copy in an empty scratch folder. Any of these tools will do; use what is installed
+(`private/LOCAL.md`, or `command -v idat analyzeHeadless r2`). Ask before installing one.
+
+| Tool | Gives | Cost |
+|---|---|---|
+| Ghidra | C, as complete as IDA's with the scripts below | Free; Java 25 for Ghidra 12.2 |
+| IDA with Hex-Rays | C, fastest | Paid |
+| radare2 | Disassembly and references; no good C without a plugin | Free, small |
+
+**Ghidra** (`analyzeHeadless` is in its `support/` folder):
+
+```sh
+mkdir -p proj
+analyzeHeadless proj <name> -import <name> -scriptPath <repo>/re/ghidra \
+  -preScript FunctionsFromExidx.java -postScript DecompileToC.java "$PWD/<name>.c" > ghidra.log 2>&1
+# later, one function from the saved project:
+analyzeHeadless proj <name> -process <name> -noanalysis -readOnly -scriptPath <repo>/re/ghidra \
+  -postScript DecompileToC.java "$PWD/fn.c" 0x<address> > ghidra.log 2>&1
+```
+
+- Keep the `-preScript`. The watch's programs have no symbols, and without it Ghidra silently misses
+  functions that are only called through a pointer, which are often the message handlers.
+- Check that `ghidra.log` has the line "DecompileToC: ... functions, 0 failed". The exit code can be 0
+  after a script error.
+- `w-manager-service` (0.9 MB) takes one to three minutes, a small service about 15 seconds.
+
+**IDA** (`idat`):
 
 ```sh
 TVHEADLESS=1 idat -A -Ohexrays:<name>:ALL -Lida.log <name>              # everything -> <name>.c
 TVHEADLESS=1 idat -A -Ohexrays:fn:0x<address> -Lida.log <name>.i64      # one function -> fn.c
 ```
 
-- The `.c` is written only at the end. A small service takes seconds, `w-manager-service` (0.9 MB)
-  about half a minute, an 8 MB program more than 25 minutes. Run big ones in the background and
-  don't use a short timeout: a stopped run leaves nothing.
+- The `.c` is written only at the end: a stopped run leaves nothing. `w-manager-service` takes about
+  half a minute, an 8 MB program more than 25 minutes, so run big ones in the background.
 - Exit code 0 isn't proof. Check that the `.c` exists and `ida.log` says "completely decompiled".
 - For a big program with an existing `.i64`, copy that and decompile only the functions you need.
 
-Print each function that mentions a text:
+**radare2**, to see quickly what uses a text (bash):
+
+```sh
+{ echo aaa
+  readelf -u <name> | grep -oE '^0x[0-9a-f]+' | sort -u |
+    while read -r a; do printf 'af @ 0x%x\n' $((a + 0x800000)); done
+  echo aae; } > <name>.r2                                  # function starts from the program's own table
+r2 -q -e scr.color=0 -B 0x800000 -i <name>.r2 -c 'iz~<text>' <name>            # address of the text
+r2 -q -e scr.color=0 -B 0x800000 -i <name>.r2 -c 'axt 0x<text address>' <name>    # what uses it
+r2 -q -e scr.color=0 -B 0x800000 -i <name>.r2 -c 'pdf @ 0x<function>' <name>      # that function
+```
+
+- Keep `-B` (r2 skips part of its search when a program starts at address 0) and `aae` (without it
+  most uses of texts are missing).
+- "(nofunc)" means r2 found the use but not the function around it: read it with
+  `pd 60 @ 0x<address>-100`. No result from `axt` doesn't prove that nothing uses the text.
+
+**Addresses differ** between tools for the same code: IDA counts from 0, Ghidra from 0x10000, and r2 from
+the `-B` value. In specs, write the address from 0, as IDA shows it.
+
+Then, in the `.c` from Ghidra or IDA, print each function that mentions a text:
 
 ```sh
 awk -v t='<text>' 'BEGIN{RS="//-----"} index($0,t){print "//-----" $0}' <name>.c
 ```
 
-Then follow its callers (`grep -n 'sub_<address>(' <name>.c`). Samsung's log calls usually keep the
-original function and file names, and those texts can be matched with a real watch log.
+Follow its callers by the function's name (`sub_<address>` in IDA, `FUN_<address>` in Ghidra). Samsung's
+log calls usually keep the original function and file names, and those texts can be matched with a
+real watch log.
 
 ## 4. Check the reading
 
