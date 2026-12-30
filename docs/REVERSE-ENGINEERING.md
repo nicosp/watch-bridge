@@ -92,6 +92,7 @@ with a 4 GB heap (override with `JAVA_OPTS`). The specs cite sources as
 | Tool | What it does |
 |---|---|
 | `re/decompile.sh` | Decompiles Samsung's APKs with jadx into `private/re/` |
+| `re/fw-find.sh` | Finds which files in a watch firmware image contain a text, such as a message name, without unpacking it |
 | `re/open-questions.sh` | Lists the open questions recorded in the specs and code |
 | `re/compare-plugin-services.sh`, `re/plugin_classes.py` | Compare other watch plugins' services and service code with the Watch3 plugin |
 | `re/compare-plugin-wsm.sh` | Checks a plugin APK's signature and WSM libraries against the audited build |
