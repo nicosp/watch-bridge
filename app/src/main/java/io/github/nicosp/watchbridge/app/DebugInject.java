@@ -57,6 +57,11 @@ public final class DebugInject extends BroadcastReceiver {
             ctx.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().putBoolean(MainActivity.ALL_ROWS, on).commit();
             Log.i(TAG, "all rows " + on); return;
         }
+        if (i.hasExtra("remember_watch")) {                              // --es remember_watch AA:BB:CC:DD:EE:FF: a watch in use, not paired (screen tests)
+            String addr = i.getStringExtra("remember_watch");
+            WatchStore.remember(ctx, addr); WatchStore.setLastUsed(ctx, addr);
+            Log.i(TAG, "watch remembered"); return;
+        }
         if (i.hasExtra("faces")) {                                       // --es faces '<ClockList>...' [--es current pkg]: the saved list; "" clears it
             String xml = i.getStringExtra("faces");
             if (xml == null || xml.isEmpty()) { FaceCache.forget(ctx, "debug"); FaceCache.afterPendingWrites(() -> Log.i(TAG, "faces cleared")); return; }
