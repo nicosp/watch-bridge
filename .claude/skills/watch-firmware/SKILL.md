@@ -34,6 +34,25 @@ grep -rln "<msgId>" private/re --include='*.java' --include='*.c'   # already de
 and when) is in `private/re/plugin-src`; the firmware shows what the watch does with it. Many
 questions need both.
 
+### The phone side
+
+What Samsung's phone app sends, in which order and with which field types, is quicker to read in its
+Java code. `re/decompile.sh` decompiles the apps in `private/apk/`; docs/REVERSE-ENGINEERING.md says
+which ones and how to get them. Then:
+
+```sh
+grep -rln '"<msgId>"' private/re/plugin-src        # the Watch3 plugin; other models: gear*plugin-src
+```
+
+- Start at the message id, then find who calls the method that builds it: when it is sent matters as much
+  as what is in it.
+- The type of a JSON field comes from the call that writes it (`put("result", 0)` or `"0"`).
+- `send()` is plain and `secureSend()` is encrypted.
+- Most names are shortened (`a.b.c`). Log texts and JSON keys are not: search for those.
+- A method that jadx couldn't decompile shows as a comment or bytecode. Don't guess its contents;
+  try `jadx --show-bad-code` on that class.
+- Samsung's app also handles old watches and other phones. Check which branch applies.
+
 ## 2. Find the program that handles it
 
 ```sh
