@@ -155,8 +155,12 @@ public class PhoneActivity extends Activity {
             // move the preinstalled face up: [B, A, C] -> [A, B, C]
             final CountDownLatch checked = new CountDownLatch(1); final boolean[] took = { false };
             HM.orderAnswered = t -> { took[0] = t; checked.countDown(); };
-            router(c).hostManagerSend(HM.setFaceOrder(f.moved(SimWatch.FACE_A, -1)));
-            boolean confirmed = checked.await(5, TimeUnit.SECONDS);
+            HM.setFaceOrder(f.moved(SimWatch.FACE_A, -1));
+            boolean confirmed = false;                                             // sent after a pause, asked 5 s later
+            for (int i = 0; i < 60 && !confirmed; i++) {
+                router(c).hostManagerSend(HM.orderTick(System.nanoTime() / 1_000_000));
+                confirmed = checked.await(250, TimeUnit.MILLISECONDS);
+            }
             Log.i(T, (confirmed && took[0] && f.list().get(0).packageName.equals(SimWatch.FACE_A) ? "FACES_ORDER_OK" : "FACES_ORDER_FAIL") + " confirmed=" + (confirmed && took[0]) + " list=" + f.list());
             // remove: never the preinstalled face or the one showing; the installed one, once the watch agrees
             boolean refused = HM.removeFace(SimWatch.FACE_A).isEmpty() && HM.removeFace(SimWatch.FACE_B).isEmpty();

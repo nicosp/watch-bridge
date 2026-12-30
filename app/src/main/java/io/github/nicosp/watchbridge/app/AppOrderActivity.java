@@ -142,9 +142,9 @@ public final class AppOrderActivity extends Screen {
         List<WatchApps.Tile> tl = hm.apps.tiles();
         if (tl.isEmpty()) Ui.infoRow(this, tiles, getString(R.string.apps_tiles_empty), null);
         for (int i = 0; i < tl.size(); i++) {
-            final int at = i; WatchApps.Tile x = tl.get(i);
+            WatchApps.Tile x = tl.get(i);
             if (editable) ItemRows.add(this, tiles, tileIcon(hm, x.widgetId, x.packageName), x.name, x.app, i, tl.size(), false, false, List.of(getString(R.string.apps_tile_remove)),
-                how -> { if (how == ItemRows.EXTRA) removeTile(at, x.name); else moveTile(at, how, x.name); });
+                how -> { if (how == ItemRows.EXTRA) removeTile(x.key(), x.name); else moveTile(x.key(), how, x.name); });
             else Ui.infoRow(this, tiles, x.name, x.app);
         }
         if (editable && hm.apps.namesKnown()) Ui.button(this, tiles, getString(R.string.apps_tile_add), v -> chooseTile());
@@ -185,16 +185,15 @@ public final class AppOrderActivity extends Screen {
                 sendTiles(h, keys, getString(R.string.apps_tile_adding, labels[which]));
             }).show();
     }
-    private void removeTile(int i, String name) {
+    private void removeTile(String key, String name) {
         HostManagerSession hm = live(); if (hm == null) { status.setText(R.string.faces_connect_first); return; }
         List<String> keys = new ArrayList<>(); for (WatchApps.Tile x : hm.apps.tiles()) keys.add(x.key());
-        if (i < 0 || i >= keys.size()) return;
-        keys.remove(i);
+        if (!keys.remove(key)) return;
         sendTiles(hm, keys, getString(R.string.apps_tile_removing, name));
     }
     private void sendTiles(HostManagerSession hm, List<String> keys, String doing) {
-        List<HostManagerSession.Out> outs = hm.setTiles(keys);
-        if (outs.isEmpty() || !WatchService.sendHostManager(outs)) { status.setText(R.string.faces_connect_first); return; }
+        if (hm.tilesBusy()) { status.setText(R.string.apps_tiles_busy); return; }
+        if (!WatchService.sendTiles(hm, keys)) { status.setText(R.string.faces_connect_first); return; }
         status.setText(doing);
     }
 
@@ -248,12 +247,11 @@ public final class AppOrderActivity extends Screen {
         for (long ms : new long[] { 5_000, 15_000, 30_000 }) main.postDelayed(recheck, ms);   // the watch updates its order a little later
         main.postDelayed(hideNoAnswer, 40_000);
     }
-    private void moveTile(int i, int how, String name) {
+    private void moveTile(String key, int how, String name) {
         HostManagerSession hm = live(); if (hm == null) { status.setText(R.string.faces_connect_first); return; }
         List<String> keys = new ArrayList<>(); for (WatchApps.Tile x : hm.apps.tiles()) keys.add(x.key());
-        List<String> order = ItemRows.moved(keys, i, how); if (order == null) return;
-        List<HostManagerSession.Out> outs = hm.setTileOrder(order);
-        if (outs.isEmpty() || !WatchService.sendHostManager(outs)) { status.setText(R.string.faces_connect_first); return; }
+        List<String> order = ItemRows.moved(keys, keys.indexOf(key), how); if (order == null) return;
+        if (!WatchService.sendTileOrder(hm, order)) { status.setText(R.string.faces_connect_first); return; }
         status.setText(getString(R.string.apps_moved, name));
     }
 }

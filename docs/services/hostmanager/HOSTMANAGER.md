@@ -591,7 +591,7 @@ these methods decompiled; the Watch3 plugin has the same code wherever its own c
   `<?xml…?><data><item><packageName/><className/></item>…</data>`: no `itemperPage`, the task manager
   `com.samsung.w-taskmanager` first, then every app the watch listed
   (`G:hostmanager/jsoncontroller/AppsDataJSONReceiver.java:1123-1384`, `G:hostmanager/setup/SetupManager.java:2668-2694`,
-  `G:gearoplugin/activity/reorder/ReorderActivity.java:541-574`). No ack: Watch Bridge asks for the order again to check. Tested with a Watch3: app and tile moves took; after a tile order the watch sent its tile order twice.
+  `G:gearoplugin/activity/reorder/ReorderActivity.java:541-574`). No ack; the watch reports its order when it has taken the new one (below, "Last used apps first").
 * **Tile order.** The phone sends `mgr_widgets_order_res {data}`, **without deviceid**, with
   `<data><loadedWidgets><item><packageName/><widgetID/><uid/><order>1…</order></item>…</loadedWidgets><unloadedWidgets/></data>`
   (`G:AppsDataJSONReceiver.java:837-1098`, `G:SetupManager.java:2752-2795`). The list is the watch's
@@ -609,11 +609,11 @@ these methods decompiled; the Watch3 plugin has the same code wherever its own c
   stores a non-number as -1, never addable; `:333-367`), at most 15 tiles, sorted by app then tile name.
   The watch's `handle_mgr_widgets_order_res` doesn't parse the list: it writes it to the home screen's
   `widgetlist_order.xml` and sets `memory/wms/widgets_order` 2; `com.samsung.w-home` applies it and, when done
-  (vconf 3), the watch sends the file back as `mgr_widgets_order_res` (all.c:64484-64520, 70201-70226), which is
-  why a change is answered twice. Watch Bridge's own `mgr_widgets_order_req` right after can read back its own
-  file, `temp` uids and all, so `WatchApps.tilesSettling` waits for the list with the watch's own uids before
-  checking. That w-home replaces `temp` with a uid is inferred from Samsung's editor relying on it (w-home isn't
-  decompiled). `mgr_edit_widgets_req` (W→P: the watch asks the phone to open its tile editor) and
+  (vconf 3), the watch sends the file back as `mgr_widgets_order_res` (all.c:64484-64520, 70201-70226). A question
+  (`mgr_widgets_order_req`) sets the same value to 1, on which `w-home` writes its own list over the file
+  (`StorageWMSMgr`, `_onDoSync`): right after a change it can wipe the change out. So Watch Bridge asks only after 15 s
+  without a report, sends one tile change at a time, and sends a lost move again (`OrderSync`). A list that still has
+  `temp` uids isn't the watch's own yet: `WatchApps.tilesSettling` waits for the next one. `mgr_edit_widgets_req` (W→P: the watch asks the phone to open its tile editor) and
   `mgr_widget_install_req` (W→P: an app the watch installed brought tiles) are not this. Tile pictures come with
   the app icons in `mgr_apps_icon_res`, under `ImageFileName`. Not tried on a watch yet.
 * **Hidden apps.** The watch's home screen (`com.samsung.w-home`) sends `mgr_app_message_delivery_req
@@ -662,7 +662,7 @@ these methods decompiled; the Watch3 plugin has the same code wherever its own c
   before. It finishes only once the watch's display is on: reports that took 33 and 105 s came just as a phone call
   lit it; with it on, one took 3.5 s (Watch3, 2026-12-29). So Watch Bridge sends one order at a time,
   1.5 s after the last move, waits for the report however long it takes, and sends a lost one again (three times at
-  most). It asks after 15 s without a report, three times at most. On 1, `w-home` writes its own list over the file. Tiles and faces have such a value each (`widgets_order`, `clocks_order`). Setting the value it already has makes the watch skip
+  most). It asks after 15 s without a report, three times at most. On 1, `w-home` writes its own list over the file. Tiles and faces have such a value each (`widgets_order`, above; `clocks_order`, WATCHFACES.md) and go through the same `OrderSync`. Setting the value it already has makes the watch skip
   reporting its next own change (`w-manager-service`), so Watch Bridge doesn't. The switch works on a Watch3 (2026-12-29).
 * **App size.** `mgr_packageSize_req {package_name}` → `mgr_packageSize_res {package_name, package_size}`: bytes as
   text, app + data + cache; "0" when the watch can't tell. Asked one app at a time. Works on a Watch3 (2026-12-28).

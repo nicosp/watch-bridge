@@ -203,7 +203,7 @@ public final class WatchFacesActivity extends Screen {
                 return;
             case ACT_UP: case ACT_DOWN: {
                 List<String> order = hm.faces.moved(f.packageName, what == ACT_UP ? -1 : 1);
-                if (order == null || !WatchService.sendHostManager(hm.setFaceOrder(order))) return;
+                if (order == null || !WatchService.sendFaceOrder(hm, order)) return;
                 status.setText(getString(what == ACT_UP ? R.string.faces_moved_up : R.string.faces_moved_down, f.name));
                 render();
                 return;

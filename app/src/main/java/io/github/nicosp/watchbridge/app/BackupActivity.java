@@ -250,6 +250,7 @@ public final class BackupActivity extends Screen {
     private HostManagerSession need() {
         HostManagerSession hm = live(); if (hm == null) throw new IllegalStateException(getString(R.string.restore_connection_gone)); return hm;
     }
+    private void sent(boolean ok) { if (!ok) throw new IllegalStateException(getString(R.string.restore_connection_gone)); }
     private void send(List<HostManagerSession.Out> outs) {
         if (!outs.isEmpty() && !WatchService.sendHostManager(outs)) throw new IllegalStateException(getString(R.string.restore_connection_gone));
     }
@@ -304,13 +305,13 @@ public final class BackupActivity extends Screen {
         say(getString(R.string.restore_orders));
         int orders = 0;
         List<String> o = b.faceOrderFor(hm.faces);
-        if (o != null) { send(hm.setFaceOrder(o)); orders++; }
+        if (o != null) { sent(WatchService.sendFaceOrder(hm, o)); orders++; }
         String face = b.faceToShow(hm.faces);
         if (face != null) { send(hm.setFace(face)); orders++; }
         o = b.appOrderFor(hm.apps);
-        if (o != null) { if (!WatchService.sendAppOrder(hm, o)) throw new IllegalStateException(getString(R.string.restore_connection_gone)); orders++; }
+        if (o != null) { sent(WatchService.sendAppOrder(hm, o)); orders++; }
         o = hm.supportsTiles() ? b.tileOrderFor(hm.apps) : null;
-        if (o != null) { send(hm.setTileOrder(o)); orders++; }
+        if (o != null) { sent(WatchService.sendTileOrder(hm, o)); orders++; }
         // 4. settings
         int settings = 0;
         for (Map.Entry<String, String> e : b.settingChanges(hm.settings).entrySet())
