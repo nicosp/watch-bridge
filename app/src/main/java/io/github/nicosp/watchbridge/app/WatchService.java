@@ -178,6 +178,9 @@ public class WatchService extends Service {
         // explicit pick from MainActivity -> remember it so future connects are silent
         String picked = intent != null ? intent.getStringExtra("watch_addr") : null;
         if (picked != null) WatchStore.remember(this, picked);
+        if (!WatchStore.hasRemembered(this)) {                          // forgotten since this start was asked for
+            Log.i(TAG, "no watch set up: stopping"); stopSelf(); return START_NOT_STICKY;
+        }
         // (re)start a connect loop for every remembered watch
         for (String addr : WatchStore.remembered(this)) startWorker(addr);
         kick("service start", 0);                                    // one attempt (presence kicks a burst itself)
@@ -201,6 +204,7 @@ public class WatchService extends Service {
                         attempting = true;
                         doConnect(addr);
                         attempting = false;
+                        if (!wanted(addr)) { closeUnwanted(addr); continue; }
                         connectedAddr = addr;
                         ExtraChecks.up(this, "phone connected");
                         WatchStore.setLastUsed(this, addr);
@@ -216,6 +220,7 @@ public class WatchService extends Service {
                         continue;
                     } catch (Exception e) {
                         attempting = false; attemptEnded = SystemClock.uptimeMillis();
+                        if (!wanted(addr)) continue;                                 // the loop ends; no alarm for another try
                         ExtraChecks.failed(this, String.valueOf(e));
                         tryAgainLater();                                             // also cuts short a wait that stalled while the phone slept
                         long soon = ASKED.afterFailure(SystemClock.elapsedRealtime());
@@ -241,6 +246,28 @@ public class WatchService extends Service {
             }
             workers.remove(addr);
         }, "watch-" + addr).start();
+    }
+
+    /** Whether to stay connected to this watch: false once it is forgotten or the service stops. */
+    private boolean wanted(String addr) { return running && WatchStore.remembered(this).contains(addr); }
+    /** The watch was forgotten while a connection to it was being made: drop that connection. */
+    private void closeUnwanted(String addr) {
+        Log.i(TAG, "watch " + addr + " was forgotten while connecting: closing");
+        SapConnection c = conn;
+        try { if (c != null) c.close(); } catch (Exception ignored) {}
+    }
+    /** The user forgot this watch (it is out of WatchStore already): drop its connection, and with no
+     *  other watch set up stop the service, with its notice, listener and retry alarm. */
+    static void forgotten(String addr) {
+        WatchService w = sInstance; if (w == null) return;
+        new Thread(() -> {                                               // closing a socket isn't for the main thread
+            if (addr.equalsIgnoreCase(w.connectedAddr)) w.onDisconnected(w.connectedAddr);   // another watch's session stays up
+            synchronized (w.bondLock) { w.bondLock.notifyAll(); }
+            w.ui.post(() -> {
+                if (WatchStore.hasRemembered(w)) return;
+                Log.i(TAG, "the last watch was forgotten: stopping"); w.stopSelf();
+            });
+        }, "forget-watch").start();
     }
 
     private final Object bondLock = new Object();
@@ -287,6 +314,7 @@ public class WatchService extends Service {
                 c.attach(s, false);
                 try { runSession(c, addr); }
                 catch (Exception e) { try { c.close(); } catch (Exception ignored) {} throw e; }
+                if (!wanted(addr)) { closeUnwanted(addr); return; }
                 connectedAddr = addr; ASKED.clear();
                 WatchStore.setLastUsed(this, addr);
                 ExtraChecks.up(this, "watch connected");
@@ -573,10 +601,11 @@ public class WatchService extends Service {
         ReminderBridge.onDisconnected(this);
         if (webProxy != null) { webProxy.closeAll(); webProxy = null; }   // as Samsung: close every socket
         if (addr.equals(connectedAddr)) {
-            Log.i(TAG, "watch disconnected " + addr + " — will reconnect");
+            boolean again = wanted(addr);
+            Log.i(TAG, "watch disconnected " + addr + (again ? " — will reconnect" : ""));
             connectedAddr = null;
             try { if (conn != null) conn.close(); } catch (Exception ignored) {}
-            stayAwakeAfterDrop();
+            if (again) stayAwakeAfterDrop();
             kick("link dropped", BURST);
         }
     }

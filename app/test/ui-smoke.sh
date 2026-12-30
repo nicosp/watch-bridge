@@ -143,6 +143,9 @@ check() { if find_ "$2" "${3:-6}"; then pass "$1"; else failm "$1 (no \"$2\" on 
 adb_ shell pm path "$PKG" | >/dev/null grep -c package: || { echo "the app isn't installed"; exit 2; }
 adb_ shell pm grant "$PKG" android.permission.CAMERA 2>/dev/null
 adb_ shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS 2>/dev/null
+# the system file picker stays on top of the app when a step (or an earlier run) didn't finish with it
+closepicker() { local p; for p in com.android.documentsui com.google.android.documentsui; do adb_ shell am force-stop $p; done; }
+closepicker
 adb_ logcat -c -b crash 2>/dev/null; adb_ shell am force-stop "$PKG"
 adb_ logcat -c; adb_ shell "am broadcast -n $PKG/.app.DebugInject --es faces ''" >/dev/null 2>&1   # no saved face list left from earlier runs
 logwait WBInject "faces cleared" || true
@@ -154,6 +157,22 @@ if waitfor "No watch set up yet" 8; then
   check "main screen, no watch: says what comes later" "appear here once a watch is set up" 1
   if has 'Watch faces"'; then failm "main screen, no watch: shows rows that need a watch"; else pass "main screen, no watch: no rows that need a watch"; fi
 else echo "  SKIP main screen without a watch (one is set up on this emulator)"; fi
+# 0b. forgetting the only watch: the service stops, and the main screen offers setup again
+adb_ shell pm grant "$PKG" android.permission.BLUETOOTH_CONNECT 2>/dev/null   # Android runs the service only with it
+serving() { adb_ shell dumpsys activity services "$PKG" | >/dev/null grep -c 'ServiceRecord{.*app\.WatchService'; }
+if has "No watch set up yet"; then
+  adb_ shell "am broadcast -n $PKG/.app.DebugInject --es remember_watch 02:00:00:00:00:01" >/dev/null; logwait WBInject "watch remembered" || true
+  adb_ shell am start -S -W -n "$PKG/.app.MainActivity" >/dev/null
+  end=$((SECONDS + LIMIT)); until serving || [ $SECONDS -ge $end ]; do sleep 0.5; done
+  if serving; then pass "a watch is set up: the connection service runs"; else failm "a watch is set up: the connection service isn't running"; fi
+  menu "Watches" "Watches this phone knows" || failm "Watches: the menu didn't open it (screen: $(seen))"
+  check "Watches: the watch in use is listed" "In use" 1
+  tap "Forget"; check "Watches: forgetting the watch in use says what happens" "disconnects from this watch" 1
+  tap "Forget" || tap "FORGET"                                         # the dialog covers the row's own button
+  if waitfor "No watch set up yet"; then pass "Watches: forgotten, the main screen offers setup"; else failm "Watches: after forgetting it shows: $(seen)"; fi
+  end=$((SECONDS + LIMIT)); while serving && [ $SECONDS -lt $end ]; do sleep 0.5; done
+  if serving; then failm "no watch left: the connection service still runs"; else pass "no watch left: the connection service stopped"; fi
+fi
 # the rest needs every row, with or without a watch
 adb_ shell "am broadcast -n $PKG/.app.DebugInject --es all_rows 1" >/dev/null; logwait WBInject "all rows true" || true
 
@@ -230,15 +249,19 @@ adb_ shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file
 find_ "Choose a .tpk or .wgt file" >/dev/null && tap "Choose a .tpk or .wgt file…"
 picked=0
 for _ in 1 2 3 4 5 6; do                                               # the system file picker
-  if waitfor "wb-ui-test-face.wgt" 6 && tap "wb-ui-test-face.wgt"; then picked=1; break; fi
-  tap "Downloads" || tap "Download" || adb_ shell input keyevent KEYCODE_MENU
+  if waitfor "wb-ui-test-face.wgt" && tap "wb-ui-test-face.wgt"; then picked=1; break; fi
+  # an open menu hides the list from the dump: close it again when it has nothing for us
+  if ! tap "Downloads" && ! tap "Download"; then
+    if has "Show hidden files"; then adb_ shell input keyevent KEYCODE_BACK; else adb_ shell input keyevent KEYCODE_MENU; fi
+  fi
 done
+[ $picked = 1 ] || { failm "install dialog: the file picker didn't offer the test file (screen: $(seen))"; closepicker; }
 if [ $picked = 1 ]; then
   waitfor "UI Test Face" || true
   check "install dialog: reads the file (watch face, name, store signature)" "Watch face \(\.wgt\).*UI Test Face.*Galaxy Store signature" 2
   check "install dialog: no watch -> says so" "The watch isn't connected" 2
   dump; tap "Cancel"; waitgone "UI Test Face" || true
-else failm "install dialog: the file picker didn't offer the test file"; fi
+fi
 adb_ shell rm -f /sdcard/Download/wb-ui-test-face.wgt
 
 # 4. Send a report: builds the report and shows its preview
