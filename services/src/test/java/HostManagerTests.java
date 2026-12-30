@@ -425,20 +425,29 @@ public class HostManagerTests extends Checks {
                 && wfR.last().contains("mgr_clocks_list_res") && wfR.last().contains("\"result\":\"success\""));
 
             // reorder and remove (list: com.b "B2" installed, com.a; current com.b)
-            List<HostManagerSession.Out> ord = wfR.hm.setFaceOrder(List.of("com.a", "com.b"));
-            ok("setFaceOrder: plain mgr_clocks_order_res with the order file, then asks for the watch's order", ord.size() == 2 && ord.get(1).json.contains("\"msgId\":\"mgr_clocks_order_req\"") && !ord.get(0).secure && ord.get(0).json.contains("\"msgId\":\"mgr_clocks_order_res\"")
-                && ord.get(0).json.contains("<Items><PackageName>com.a<\\/PackageName><PackageName>com.b<\\/PackageName><\\/Items>") && wfR.hm.faces.list().get(0).packageName.equals("com.a"));
-            ok("setFaceOrder refuses a wrong list", wfR.hm.setFaceOrder(List.of("com.a")).isEmpty());
+            String ab = "<Items><PackageName>com.a</PackageName><PackageName>com.b</PackageName></Items>", ba = "<Items><PackageName>com.b</PackageName><PackageName>com.a</PackageName></Items>";
             final Boolean[] took = { null }; wfR.hm.orderAnswered = t -> took[0] = t;
-            wfW.route(WatchRouter.P_HOSTMANAGER, hm(new JSONObject().put("msgId", "mgr_clocks_order_res").put("data", "<Items><PackageName>com.a</PackageName><PackageName>com.b</PackageName></Items>").toString()));
-            ok("the watch's order matches -> orderAnswered(true)", Boolean.TRUE.equals(took[0]));
+            ok("setFaceOrder: the list has it at once, nothing sent yet", wfR.hm.setFaceOrder(List.of("com.a", "com.b")) && wfR.hm.faces.list().get(0).packageName.equals("com.a")
+                && wfR.hm.orderTick(0).isEmpty() && wfR.hm.orderTick(1_000).isEmpty());
+            List<HostManagerSession.Out> ord = wfR.hm.orderTick(1_500);
+            ok("after a pause: plain mgr_clocks_order_res with the order file, no question with it", ord.size() == 1 && !ord.get(0).secure && ord.get(0).json.contains("\"msgId\":\"mgr_clocks_order_res\"")
+                && ord.get(0).json.contains("<Items><PackageName>com.a<\\/PackageName><PackageName>com.b<\\/PackageName><\\/Items>"));
+            ok("no order question from a refresh meanwhile", wfR.hm.refreshFaces().stream().noneMatch(q -> q.json.contains("mgr_clocks_order_req")));
+            ord = wfR.hm.orderTick(6_500);
+            ok("asked once the watch has had time to copy it", wfR.hm.orderTick(6_600).isEmpty() && ord.size() == 1 && ord.get(0).json.contains("\"msgId\":\"mgr_clocks_order_req\""));
+            ok("setFaceOrder refuses a wrong list", !wfR.hm.setFaceOrder(List.of("com.a")));
+            wfW.route(WatchRouter.P_HOSTMANAGER, hm(new JSONObject().put("msgId", "mgr_clocks_order_res").put("data", ab).toString()));
+            ok("the watch's order matches -> orderAnswered(true)", Boolean.TRUE.equals(took[0]) && !wfR.hm.ordersPending());
             wfR.hm.setFaceOrder(List.of("com.b", "com.a")); took[0] = null;
-            wfW.route(WatchRouter.P_HOSTMANAGER, hm(new JSONObject().put("msgId", "mgr_clocks_order_res").put("data", "<Items><PackageName>com.a</PackageName><PackageName>com.b</PackageName></Items>").toString()));
-            ok("the watch kept its own order -> orderAnswered(false), the list shows the watch's", Boolean.FALSE.equals(took[0]) && wfR.hm.faces.list().get(0).packageName.equals("com.a"));
+            for (int go = 1; go <= 3; go++) {
+                ok("sent, try " + go, wfR.hm.orderTick(go * 100_000).isEmpty() && wfR.hm.orderTick(go * 100_000 + 1_500).size() == 1 && took[0] == null && wfR.hm.faces.list().get(0).packageName.equals("com.b"));
+                wfW.route(WatchRouter.P_HOSTMANAGER, hm(new JSONObject().put("msgId", "mgr_clocks_order_res").put("data", ab).toString()));
+            }
+            ok("the watch kept its own order three times -> orderAnswered(false), the list shows the watch's", Boolean.FALSE.equals(took[0]) && wfR.hm.faces.list().get(0).packageName.equals("com.a"));
             took[0] = null;
-            wfW.route(WatchRouter.P_HOSTMANAGER, hm(new JSONObject().put("msgId", "mgr_clocks_order_res").put("data", "<Items><PackageName>com.b</PackageName><PackageName>com.a</PackageName></Items>").toString()));
+            wfW.route(WatchRouter.P_HOSTMANAGER, hm(new JSONObject().put("msgId", "mgr_clocks_order_res").put("data", ba).toString()));
             ok("an order the watch sends on its own isn't a check", took[0] == null);
-            wfR.hm.setFaceOrder(List.of("com.a", "com.b")); wfW.route(WatchRouter.P_HOSTMANAGER, hm(new JSONObject().put("msgId", "mgr_clocks_order_res").put("data", "<Items><PackageName>com.a</PackageName><PackageName>com.b</PackageName></Items>").toString()));
+            wfW.route(WatchRouter.P_HOSTMANAGER, hm(new JSONObject().put("msgId", "mgr_clocks_order_res").put("data", ab).toString()));
             ok("removeFace refuses the face showing, a preinstalled or unknown one", wfR.hm.removeFace("com.b").isEmpty() && wfR.hm.removeFace("com.a").isEmpty() && wfR.hm.removeFace("x").isEmpty());
             boolean genericBlocked; try { HostManagerSession.guard("mgr_wapps_uninstall_req"); genericBlocked = false; } catch (SecurityException e) { genericBlocked = true; }
             ok("mgr_wapps_uninstall_req stays forbidden for everything else", genericBlocked);

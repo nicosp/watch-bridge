@@ -808,18 +808,27 @@ public class WatchService extends Service {
         return true;
     }
     private static final Object ORDER_TICK = new Object();    // marks the ticks among ui's messages
-    /** Shows a new app order and gets it to the watch once the user pauses (HostManagerSession.setAppOrder). */
-    static boolean sendAppOrder(HostManagerSession hm, List<String> keys) {
-        WatchService w = sInstance;
-        if (w == null || hm != hostManagerSession() || !hm.setAppOrder(keys)) return false;
-        w.ui.removeCallbacksAndMessages(ORDER_TICK); w.appOrderTick(hm);
+    /** Each shows a new order and gets it to the watch once the user pauses (HostManagerSession's OrderSync). */
+    static boolean sendAppOrder(HostManagerSession hm, List<String> keys) { return current(hm) && hm.setAppOrder(keys) && startOrderTicks(hm); }
+    static boolean sendTileOrder(HostManagerSession hm, List<String> keys) { return current(hm) && hm.setTileOrder(keys) && startOrderTicks(hm); }
+    static boolean sendFaceOrder(HostManagerSession hm, List<String> packages) { return current(hm) && hm.setFaceOrder(packages) && startOrderTicks(hm); }
+    /** Adds or removes tiles (HostManagerSession.setTiles). */
+    static boolean sendTiles(HostManagerSession hm, List<String> keys) {
+        List<HostManagerSession.Out> outs = current(hm) ? hm.setTiles(keys) : List.of();
+        return !outs.isEmpty() && sendHostManager(outs) && startOrderTicks(hm);
+    }
+    private static boolean current(HostManagerSession hm) { return hm != null && sInstance != null && hm == hostManagerSession(); }
+    private static boolean startOrderTicks(HostManagerSession hm) {
+        WatchService w = sInstance; if (w == null) return false;
+        w.ui.removeCallbacksAndMessages(ORDER_TICK); w.orderTick(hm);
         return true;
     }
-    private void appOrderTick(HostManagerSession hm) {
-        if (hm != hostManagerSession() || !hm.appOrderPending()) return;
-        List<HostManagerSession.Out> outs = hm.appOrderTick(SystemClock.elapsedRealtime());
-        if (!outs.isEmpty()) { Log.i(TAG, "app order: " + outs.size() + " message(s), " + (outs.get(0).json.contains("mgr_apps_order_req") ? "asked" : "sent")); sendHostManager(outs); }
-        ui.postDelayed(() -> appOrderTick(hm), ORDER_TICK, hm.appOrderSent() ? 3_000 : 500);
+    private void orderTick(HostManagerSession hm) {
+        if (hm != hostManagerSession() || !hm.ordersPending()) return;
+        List<HostManagerSession.Out> outs = hm.orderTick(SystemClock.elapsedRealtime());
+        for (HostManagerSession.Out o : outs) Log.i(TAG, "order: " + o.json.replaceFirst("(?s).*\"msgId\":\"(\\w+)\".*", "$1"));
+        if (!outs.isEmpty()) sendHostManager(outs);
+        ui.postDelayed(() -> orderTick(hm), ORDER_TICK, hm.ordersSent() ? 3_000 : 500);
     }
     /** The watch is ready: the user confirmed on the phone -> the two messages that end its setup. */
     static boolean finishNewWatchSetup() {

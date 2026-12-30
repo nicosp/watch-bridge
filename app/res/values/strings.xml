@@ -410,6 +410,7 @@
     <string name="apps_tile_remove">Remove from the watch</string>
     <string name="apps_tile_adding">Adding %1$s. Checking with the watch…</string>
     <string name="apps_tile_removing">Removing %1$s. Checking with the watch…</string>
+    <string name="apps_tiles_busy">The watch is still taking the last change. Turn its display on, then try again in a moment.</string>
     <string name="apps_tiles_settling">The watch is still adding a tile. Tap Refresh in a moment.</string>
     <string name="apps_hide_no_answer">The watch hasn\'t confirmed yet. Tap Refresh to check.</string>
     <string name="status_connecting">Connecting to %1$s…</string>

@@ -48,6 +48,13 @@ user installed out of that answer (seen: a Mr.Time face), so an icon still missi
 `PushPrivilege`. **Order** (ClockListOrderParser.java:67-85): `<Items>` of `<PackageName>`,
 optionally `<HiddenItems>` (hidden faces aren't listed).
 
+**A new order** (`libclock-list`, decompiled): the watch writes the phone's order file and sets
+`memory/wms/clocks_order` to 2; a second later the face list copies the file into its database, from
+which it writes the file again after later changes. It never reports this. The question
+`mgr_clocks_order_req` only sets the value to 3, on which the watch sends the file as it is: right
+after an order it can hide the 2, and the old order comes back with the next change. So Watch Bridge
+sends an order 1.5 s after the last move and asks 5 s after that (`OrderSync`, HOSTMANAGER.md §5.1).
+
 **Removing is limited** to faces the watch lists as not preinstalled (`PreLoad` false) and not
 showing, after the user confirms. `mgr_wapps_uninstall_req` stays in `HostManagerSession.FORBIDDEN`;
 `removeFace` releases it once for that one request (the same one-shot release as the new-watch

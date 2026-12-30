@@ -441,15 +441,11 @@ public final class WatchApps {
     /** Whether the watch's tiles are now these package/widgetIDs, in this order. */
     public synchronized boolean tilesAre(List<String> ids) { List<String> now = new ArrayList<>(); for (String[] t : tiles) now.add(t[0] + "/" + t[1]); return now.equals(ids); }
 
-    /** After a set: whether the watch's list now has these keys in this order. */
-    public synchronized boolean appsInOrder(List<String> keys) { List<String> now = new ArrayList<>(); for (App a : apps()) now.add(a.key()); return now.equals(keys); }
-    /** These keys without the apps no longer in the order, and with the new ones at the end. */
-    synchronized List<String> withCurrentApps(List<String> keys) {
-        Set<String> now = new LinkedHashSet<>(); for (App a : apps()) now.add(a.key());
-        List<String> out = new ArrayList<>(keys); out.retainAll(now); now.removeAll(out); out.addAll(now);
-        return out;
-    }
-    public synchronized boolean tilesInOrder(List<String> keys) { List<String> now = new ArrayList<>(); for (Tile t : tiles()) now.add(t.key()); return now.equals(keys); }
+    synchronized List<String> appKeys() { List<String> l = new ArrayList<>(); for (App a : apps()) l.add(a.key()); return l; }
+    synchronized List<String> tileKeys() { List<String> l = new ArrayList<>(); for (Tile t : tiles()) l.add(t.key()); return l; }
+    /** Whether the list has these keys in this order. */
+    public synchronized boolean appsInOrder(List<String> keys) { return appKeys().equals(keys); }
+    public synchronized boolean tilesInOrder(List<String> keys) { return tileKeys().equals(keys); }
 
     private static boolean sameSet(List<String> keys, Set<String> want) {
         if (keys == null || keys.size() != want.size()) return false;

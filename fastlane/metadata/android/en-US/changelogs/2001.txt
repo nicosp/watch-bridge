@@ -1,0 +1,2 @@
+* Fixed: after moving tiles or watch faces, the old order could come back. Adding or removing a tile is more reliable too.
+* Add a tile: the list shows each tile's picture.

@@ -104,7 +104,6 @@ public final class HostManagerSession {
     private final Set<String> pendingRemovals = new HashSet<>();
     /** Runs (router thread) when the watch reports its order after a setFaceOrder: whether it is the one sent. */
     public volatile Consumer<Boolean> orderAnswered;
-    private List<String> expectedOrder;
     private void facesChanged() { Runnable r = facesChanged; if (r != null) r.run(); }
 
     /** The watch's app and tile order (WatchApps); appsChanged runs (router thread) whenever either changes. */
@@ -112,9 +111,7 @@ public final class HostManagerSession {
     public volatile Runnable appsChanged;
     /** Runs (router thread) when the watch reports its order after a setAppOrder / setTileOrder: tiles?, whether it took. */
     public volatile BiConsumer<Boolean, Boolean> appsOrderAnswered;
-    private List<String> expectedTiles;
-    private List<String> wantApps, sentApps;                     // setAppOrder: the order wanted; the one sent and not reported yet
-    private int appOrderTries, appOrderAsks; private boolean appOrderWaits; private long appOrderAt;
+    private List<String> expectedTiles; private int tileAsks; private long tilesSentAt = -1;   // setTiles: tiles added or removed, not reported yet
     private void appsChanged() { Runnable r = appsChanged; if (r != null) r.run(); }
 
     /** The watch's battery, storage and memory (mgr_about_gear_battery_storage_ram_info_res). */
@@ -566,14 +563,12 @@ public final class HostManagerSession {
         if (faces.setList(o.optString("clocklist", null)) > 0) facesChanged();
         if (facesFromSaved) { facesFromSaved = false; out.addAll(missingIconRequests()); }   // refreshFaces(saved): only the missing icons
     }
-    private void onClocksOrderRes(JSONObject o, List<Out> out) {
-        if (faces.setOrder(o.optString("data", null)) > 0) facesChanged();
-        List<String> want = expectedOrder; expectedOrder = null;
-        if (want != null) {                                      // the check after our setFaceOrder
-            List<String> now = new ArrayList<>(); for (WatchFaces.Face f : faces.list()) now.add(f.packageName);
-            Consumer<Boolean> l = orderAnswered;
-            if (l != null) l.accept(now.equals(want));
-        }
+    private synchronized void onClocksOrderRes(JSONObject o, List<Out> out) {
+        boolean read = faces.setOrder(o.optString("data", null)) > 0;
+        Boolean took = read ? faceOrder.reported() : null;
+        if (read) facesChanged();
+        Consumer<Boolean> l = orderAnswered;
+        if (took != null && l != null) l.accept(took);
     }
     private synchronized void onAppsOrderRes(JSONObject o, List<Out> out) {
         boolean read = apps.setAppOrder(o.optString("data", null)) > 0;
@@ -586,34 +581,21 @@ public final class HostManagerSession {
                 if (hl != null) hl.accept(hid[0], true);
             }
         }
-        Boolean took = wantApps == null || !read ? null : settleAppOrder();
+        Boolean took = read ? appOrder.reported() : null;
         appsChanged();
         BiConsumer<Boolean, Boolean> l = appsOrderAnswered;
         if (took != null && l != null) l.accept(false, took);
     }
-    /** The watch reported an order while one of ours is on its way: true taken, false given up, null still going (the list keeps ours). */
-    private Boolean settleAppOrder() {
-        wantApps = apps.withCurrentApps(wantApps);               // an app hidden, removed or installed since
-        boolean same = apps.appsInOrder(wantApps);
-        if (sentApps == null) { if (same) { wantApps = null; return true; } }
-        else {
-            sentApps = apps.withCurrentApps(sentApps);
-            boolean last = sentApps.equals(wantApps);
-            if (last && same) { wantApps = sentApps = null; return true; }
-            if (last && appOrderTries >= APP_ORDER_TRIES) { wantApps = sentApps = null; return false; }
-            if (apps.appsInOrder(sentApps)) appOrderTries = 0;   // taken; the user has moved more since
-            sentApps = null; appOrderWaits = false;              // send what is wanted now
-        }
-        apps.setAppOrder(apps.appOrderXml(wantApps));
-        return null;
-    }
-    private void onWidgetsOrderRes(JSONObject o, List<Out> out) {
-        apps.setTileOrder(o.optString("data", null)); appsChanged();
+    private synchronized void onWidgetsOrderRes(JSONObject o, List<Out> out) {
+        String xml = o.optString("data", null); apps.setTileOrder(xml);
+        Boolean moved = xml != null && xml.contains("<data") ? tileOrder.reported() : null;
+        appsChanged();
+        BiConsumer<Boolean, Boolean> l = appsOrderAnswered;
+        if (moved != null && l != null) l.accept(true, moved);
         // A list with a new tile still on uid "temp" is our own file read back before the watch's
         // home screen took it (it sends the list again once it has): wait for that one.
         if (expectedTiles != null && apps.tilesSettling()) return;
         List<String> want = expectedTiles; expectedTiles = null;
-        BiConsumer<Boolean, Boolean> l = appsOrderAnswered;
         if (want != null && l != null) l.accept(true, apps.tilesAre(want));
     }
     private void onWatchfaceModifyRes(JSONObject o, List<Out> out) { // sent for any modify with a package: not a success flag
@@ -1164,7 +1146,7 @@ public final class HostManagerSession {
     public synchronized List<Out> refreshFaces() {
         if (!isUp()) return new ArrayList<>();
         facesFromSaved = false;
-        return List.of(msg(false, "mgr_clockslist_req"), msg(false, "mgr_clocks_order_req"), msg(false, "mgr_apps_icon_req", "sync", "all"));
+        List<Out> out = facesRequest(); out.add(msg(false, "mgr_apps_icon_req", "sync", "all")); return out;
     }
     /** Like {@link #refreshFaces()}, but starting from what the phone saved for this watch: the saved
      *  faces and icons show at once, and after the watch's list only the icons still missing are asked
@@ -1175,7 +1157,12 @@ public final class HostManagerSession {
         if (!faces.known()) faces.restore(saved.listXml(), saved.orderXml(), saved.current(), saved.icons());
         else faces.restoreIcons(saved.icons());                   // the list came with the apps' (refreshApps), without icons
         facesFromSaved = true;
-        return List.of(msg(false, "mgr_clockslist_req"), msg(false, "mgr_clocks_order_req"));
+        return facesRequest();
+    }
+    private List<Out> facesRequest() {
+        List<Out> out = new ArrayList<>(List.of(msg(false, "mgr_clockslist_req")));
+        if (!faceOrder.quiet()) out.add(msg(false, "mgr_clocks_order_req"));   // else orderTick asks
+        return out;
     }
     private boolean facesFromSaved;                                        // refreshFaces(saved) waiting for the list
     /** Shows this installed face on the watch (ClockDataJsonMessenger.reqSetIdleClock); the watch answers mgr_clock_set_idle_res. */
@@ -1231,16 +1218,58 @@ public final class HostManagerSession {
         if (!isUp() || i == null || i.noDisplay) return new ArrayList<>();
         return List.of(msg(false, "mgr_application_launch_req", "packageName", i.packageName, "className", i.className.isEmpty() ? i.packageName : i.className));
     }
-    /** Sets the faces' order (every listed face, once): the phone sends its order file as
-     *  mgr_clocks_order_res, as Samsung's sendClockOrderXml, then asks for the watch's order to
-     *  check it took (orderAnswered). */
-    public synchronized List<Out> setFaceOrder(List<String> packageNames) {
-        if (!isUp()) return new ArrayList<>();
-        String xml = faces.applyOrder(packageNames);
-        if (xml == null) return new ArrayList<>();
-        expectedOrder = new ArrayList<>(packageNames);
-        facesChanged();
-        return List.of(msg(false, "mgr_clocks_order_res", "data", xml), msg(false, "mgr_clocks_order_req"));
+    // Orders: the lists have a new one at once, orderTick sends it (OrderSync). On a new app or tile order the watch's
+    // home screen loads the file and reports its own list when it is done, for apps only once the display is on; a
+    // question makes it write its own list over the file (w-home). A new face order is copied into the watch's
+    // database a second later and never reported; the question then reads the file back (libclock-list).
+    private final OrderSync appOrder = new OrderSync(15_000) {
+        @Override List<String> now() { return apps.appKeys(); }
+        @Override void show(List<String> order) { apps.setAppOrder(apps.appOrderXml(order)); }
+        /** While the last used apps come first, that is turned off after the order is sent (as Samsung's editor): the watch
+         *  then shows the new order. Turned off first, it goes back to the order it had before (w-home, _mainViewCtrlOptionEvent). */
+        @Override List<Out> send(List<String> order) {
+            String xml = apps.appOrderXml(order); if (xml == null) return List.of();
+            List<Out> out = new ArrayList<>(List.of(msg(false, "mgr_apps_order_res", "data", xml)));
+            out.addAll(setSortByRecents(false));
+            return out;
+        }
+        @Override Out ask() { return msg(false, "mgr_apps_order_req"); }
+    };
+    private final OrderSync tileOrder = new OrderSync(TILES_ASK_MS) {
+        @Override List<String> now() { return apps.tileKeys(); }
+        @Override void show(List<String> order) { apps.setTileOrder(apps.tileOrderXml(order)); }
+        @Override List<Out> send(List<String> order) { String xml = apps.tileOrderXml(order); return xml == null ? List.of() : List.of(tilesMsg(xml)); }
+        @Override Out ask() { return msg(false, "mgr_widgets_order_req"); }
+    };
+    private final OrderSync faceOrder = new OrderSync(5_000) {
+        @Override List<String> now() { List<String> l = new ArrayList<>(); for (WatchFaces.Face f : faces.list()) l.add(f.packageName); return l; }
+        @Override void show(List<String> order) { faces.applyOrder(order); }
+        @Override List<Out> send(List<String> order) { String xml = faces.applyOrder(order); return xml == null ? List.of() : List.of(msg(false, "mgr_clocks_order_res", "data", xml)); }
+        @Override Out ask() { return msg(false, "mgr_clocks_order_req"); }
+    };
+    private static final long TILES_ASK_MS = 15_000;
+    /** Whether an order or a tile change isn't settled yet: call orderTick about once a second, or now and then once all are sent. */
+    public synchronized boolean ordersPending() { return isUp() && (appOrder.pending() || tileOrder.pending() || faceOrder.pending() || expectedTiles != null); }
+    /** Nothing left to send, only the watch's reports to wait for. */
+    public synchronized boolean ordersSent() {
+        for (OrderSync o : List.of(appOrder, tileOrder, faceOrder)) if (o.pending() && !o.sent()) return false;
+        return true;
+    }
+    /** What to send now for setAppOrder, setTileOrder, setTiles and setFaceOrder (now: any clock in ms). */
+    public synchronized List<Out> orderTick(long now) {
+        List<Out> out = new ArrayList<>(); if (!isUp()) return out;
+        out.addAll(appOrder.tick(now)); out.addAll(tileOrder.tick(now)); out.addAll(faceOrder.tick(now));
+        if (expectedTiles != null) {
+            if (tilesSentAt < 0) tilesSentAt = now;
+            else if (OrderSync.askNow(now - tilesSentAt, tileAsks, TILES_ASK_MS)) { tileAsks++; out.add(msg(false, "mgr_widgets_order_req")); }
+        }
+        return out;
+    }
+    /** Sets the faces' order (every listed face, once), as Samsung's sendClockOrderXml; orderAnswered tells whether it took. False: refused. */
+    public synchronized boolean setFaceOrder(List<String> packageNames) {
+        if (!isUp() || faces.applyOrder(packageNames) == null) return false;
+        faceOrder.set(packageNames); facesChanged();
+        return true;
     }
     private boolean appsRefresh;
     /** Asks for the app list (names), the app order and the tile order; the icons only when one is missing. */
@@ -1248,76 +1277,42 @@ public final class HostManagerSession {
         if (!isUp()) return new ArrayList<>();
         appsRefresh = true;
         List<Out> out = new ArrayList<>(List.of(msg(false, "mgr_apps_info_req", "locale", host.locale())));
-        if (wantApps == null) out.add(msg(false, "mgr_apps_order_req"));   // else appOrderTick asks
-        if (supportsTiles()) out.add(msg(false, "mgr_widgets_order_req"));
+        if (!appOrder.quiet()) out.add(msg(false, "mgr_apps_order_req"));   // else orderTick asks
+        if (supportsTiles() && !tileOrder.quiet() && (expectedTiles == null || tileAsks >= OrderSync.ASKS)) out.add(msg(false, "mgr_widgets_order_req"));
         return out;
     }
     public boolean supportsTiles() { return "true".equalsIgnoreCase(features.get("support.widgets")); }
-    static final int APP_ORDER_TRIES = 3, APP_ORDER_ASKS = 3;
-    static final long APP_ORDER_PAUSE_MS = 1_500, APP_ORDER_ASK_MS = 15_000, APP_ORDER_ASK_AGAIN_MS = 60_000;
-    /**
-     * Sets the app order (every app the watch listed, once; WatchApps.appOrderXml): the list here has it at once,
-     * appOrderTick sends it. False: refused. One order at a time, and only once the user pauses: on a new order the
-     * watch's home screen loads the file, writes it again and resets the value that announced it, which it
-     * finishes only once the display is on; an order that comes meanwhile is overwritten (w-home, onRestoreList). So the next one waits for the
-     * watch's report, and one that got lost is sent again.
-     */
+    /** Sets the app order (every app the watch listed, once; WatchApps.appOrderXml). False: refused. */
     public synchronized boolean setAppOrder(List<String> keys) {
-        if (!isUp()) return false;
-        String xml = apps.appOrderXml(keys); if (xml == null) return false;
-        if (wantApps == null) { sentApps = null; appOrderTries = 0; }
-        wantApps = new ArrayList<>(keys); if (sentApps == null) appOrderWaits = false;
-        apps.setAppOrder(xml); appsChanged();                    // so that the next move starts from this order
+        if (!isUp() || apps.appOrderXml(keys) == null) return false;
+        appOrder.set(keys); appsChanged();
         return true;
     }
-    /** Whether an order from setAppOrder isn't settled yet: call appOrderTick about once a second, or now and then once it is sent. */
-    public synchronized boolean appOrderPending() { return isUp() && wantApps != null; }
-    /** Sent, and waiting for the watch's report: until its display turns on. */
-    public synchronized boolean appOrderSent() { return sentApps != null; }
-    /**
-     * What to send now for setAppOrder (now: any clock in ms). While the last used apps come first, that is turned
-     * off after the order is sent (as Samsung's editor): the watch then shows the new order and reports it. Turned
-     * off first, it goes back to the order it had before (w-home, _mainViewCtrlOptionEvent). The watch is asked for
-     * its order only when it doesn't report by itself: the question can wipe out an order it hasn't read yet.
-     */
-    public synchronized List<Out> appOrderTick(long now) {
-        if (!appOrderPending()) return new ArrayList<>();
-        if (!appOrderWaits) { appOrderWaits = true; appOrderAt = now; return new ArrayList<>(); }
-        long ms = now - appOrderAt;
-        if (sentApps == null) {
-            if (ms < APP_ORDER_PAUSE_MS) return new ArrayList<>();
-            sentApps = new ArrayList<>(wantApps); appOrderTries++; appOrderAsks = 0; appOrderAt = now;
-            List<Out> out = new ArrayList<>(List.of(msg(false, "mgr_apps_order_res", "data", apps.appOrderXml(wantApps))));
-            out.addAll(setSortByRecents(false));
-            return out;
-        }
-        if (appOrderAsks >= APP_ORDER_ASKS || ms < APP_ORDER_ASK_MS + APP_ORDER_ASK_AGAIN_MS * appOrderAsks) return new ArrayList<>();
-        appOrderAsks++;
-        return List.of(msg(false, "mgr_apps_order_req"));
+    /** Sets the tile order (every tile the watch listed, once; never when the watch disallows tile editing, or while tilesBusy with added or removed ones). False: refused. */
+    public synchronized boolean setTileOrder(List<String> keys) {
+        if (!isUp() || !supportsTiles() || expectedTiles != null || apps.tileOrderXml(keys) == null) return false;
+        tileOrder.set(keys); appsChanged();
+        return true;
     }
-    /** Sets the tile order (every tile the watch listed, once; never when the watch disallows tile editing), then checks it took. */
-    public synchronized List<Out> setTileOrder(List<String> keys) {
-        if (!isUp() || !supportsTiles()) return new ArrayList<>();
-        return sendTiles(apps.tileOrderXml(keys), keys);
-    }
+    /** Whether the watch is still taking a tile change: then no tile can be added or removed. */
+    public synchronized boolean tilesBusy() { return expectedTiles != null || tileOrder.sent(); }
     /**
      * Sets a new tile list, as Samsung's tile editor saves it: the watch's tiles to keep (Tile.key, in
      * the order wanted; one left out is removed) and tiles to add (TileType.key). Refused (nothing) as
-     * WatchApps.tileListXml refuses it. Then asks for the watch's list to check it took.
+     * WatchApps.tileListXml refuses it, and while tilesBusy. The watch reports its list by itself; orderTick asks if it doesn't.
      */
     public synchronized List<Out> setTiles(List<String> keys) {
-        if (!isUp() || !supportsTiles()) return new ArrayList<>();
-        return sendTiles(apps.tileListXml(keys), keys);
+        if (!isUp() || !supportsTiles() || tilesBusy()) return new ArrayList<>();
+        String xml = apps.tileListXml(keys); List<String> ids = xml == null ? null : apps.tileIds(keys);
+        if (ids == null) return new ArrayList<>();
+        tileOrder.cancel();                                      // a move not sent yet is in this list
+        expectedTiles = ids; tileAsks = 0; tilesSentAt = -1;
+        return List.of(tilesMsg(xml));
     }
-    private List<Out> sendTiles(String xml, List<String> keys) {
-        if (xml == null) return new ArrayList<>();
-        List<String> ids = apps.tileIds(keys); if (ids == null) return new ArrayList<>();
-        expectedTiles = ids;
+    private Out tilesMsg(String xml) {                           // Samsung sends this one without deviceid
         guard("mgr_widgets_order_res");
-        try {                                                             // Samsung sends this one without deviceid
-            JSONObject o = new JSONObject().put("msgId", "mgr_widgets_order_res").put("data", xml);
-            return List.of(new Out(o.toString(), false), msg(false, "mgr_widgets_order_req"));
-        } catch (Exception e) { throw new RuntimeException(e); }
+        try { return new Out(new JSONObject().put("msgId", "mgr_widgets_order_res").put("data", xml).toString(), false); }
+        catch (Exception e) { throw new RuntimeException(e); }
     }
     /**
      * Saves a Wi-Fi network on the watch, next to the ones it has (HOSTMANAGER.md §5.6). Encrypted, as it
