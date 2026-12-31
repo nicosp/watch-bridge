@@ -130,6 +130,7 @@ payload is binary, not UTF-8 text.
 
 Watch Bridge does the same (app/ContactsBridge.java):
 * It sends contact files only after the watch's resume or initial-sync request.
+* Files the watch never got are deleted when the user forgets that watch in the app.
 * Until then it keeps them pending, and opens the connection itself if none is open (within
   30 s of a reconnect it first waits for the watch to open it, `SapService.watchOpensMs`).
 * It sends the key again if no request follows within 2 s (up to 3 times).

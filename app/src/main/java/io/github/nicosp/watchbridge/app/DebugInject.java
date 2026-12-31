@@ -57,9 +57,12 @@ public final class DebugInject extends BroadcastReceiver {
             ctx.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().putBoolean(MainActivity.ALL_ROWS, on).commit();
             Log.i(TAG, "all rows " + on); return;
         }
-        if (i.hasExtra("remember_watch")) {                              // --es remember_watch AA:BB:CC:DD:EE:FF: a watch in use, not paired (screen tests)
+        if (i.hasExtra("remember_watch")) {                              // --es remember_watch AA:BB:CC:DD:EE:FF: a watch in use, not paired, with a contacts file it never got (screen tests)
             String addr = i.getStringExtra("remember_watch");
             WatchStore.remember(ctx, addr); WatchStore.setLastUsed(ctx, addr);
+            ctx.getSharedPreferences("contacts", Context.MODE_PRIVATE).edit().putString("watch", addr).commit();
+            File dir = new File(ctx.getExternalFilesDir(null), "send"); dir.mkdirs();
+            try (FileWriter w = new FileWriter(new File(dir, "SAContactJSONFile1.zip"))) { w.write("x"); } catch (java.io.IOException e) { Log.w(TAG, "unsent file: " + e); }
             Log.i(TAG, "watch remembered"); return;
         }
         if (i.hasExtra("faces")) {                                       // --es faces '<ClockList>...' [--es current pkg]: the saved list; "" clears it

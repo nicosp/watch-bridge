@@ -355,10 +355,22 @@ final class ContactsBridge {
         Arrays.sort(left);
         for (File f : left) if (f.getName().startsWith("SAContactJSONFile") || f.getName().startsWith("SALogsJSONFile")) queueSend(ctx, f);
     }
-    private static void dropPending(Context ctx) {
+    private static int dropPending(Context ctx) {
         generation++;                                                         // queued sends of the old generation are skipped
         File[] left = new File(ctx.getExternalFilesDir(null), "send").listFiles();
-        if (left != null) for (File f : left) f.delete();
+        int n = 0;
+        if (left != null) for (File f : left) if (f.delete()) n++;
+        return n;
+    }
+    /** The user forgot this watch: contacts and calls it never got are not kept for it. The files are only
+     *  ever for the watch synced last, so forgetting another one leaves them. */
+    static void forgotten(Context ctx, String addr) {
+        WORK.execute(() -> {                                                 // after a sync that is still writing files
+            if (!addr.equalsIgnoreCase(prefs(ctx).getString("watch", null))) return;
+            int n = dropPending(ctx);
+            prefs(ctx).edit().remove("last_ts").remove("ids").remove("watch").apply();
+            Log.i(TAG, "watch forgotten: " + n + " unsent file(s) deleted");
+        });
     }
     private static volatile int generation;
 
@@ -380,11 +392,12 @@ final class ContactsBridge {
                 WatchService.openContacts(); return;
             }
             for (int attempt = 0; attempt < 2; attempt++) {                  // COUNT_FOR_RETRY = 1
+                if (gen != generation) return;                               // deleted while it was being sent
                 CompletableFuture<Boolean> done = new CompletableFuture<>();
                 SaftHub.send(WatchRouter.P_CONTACTS, f, f.getPath(), new Saft.SendListener() { public void done(boolean ok, int reason) { done.complete(ok); } });
                 try { if (done.get(10, TimeUnit.MINUTES)) { f.delete(); Log.i(TAG, "sent " + name); return; } } catch (Exception ignored) {}
             }
-            Log.w(TAG, "could not send " + name + " (kept for the next resume)");
+            if (gen == generation) Log.w(TAG, "could not send " + name + " (kept for the next resume)");
         });
     }
 

@@ -231,7 +231,7 @@ Four layers, from fastest to closest to a real watch:
 |---|---|
 | `--es profile /system/calendar --es json '{"msgId":"…"}'` (or `--es hex …`) | Routes one message "from the watch" through the real router; replies are logged, not sent |
 | `--es feature <profile> --ez on true\|false` | Turns a feature switch on or off |
-| `--es remember_watch AA:BB:CC:DD:EE:FF` | A watch in use that isn't paired, to test forgetting it |
+| `--es remember_watch AA:BB:CC:DD:EE:FF` | A watch in use that isn't paired, with a contacts file it never got, to test forgetting it |
 | `--es faces '<ClockList>…' [--es current <pkg>]` | Saves a watch-face list as if the watch sent it (`""` clears it) |
 | `--es ecg <id> [--ei classification N]` | A synthetic 30 s ECG recording "from the watch" (stored only while ECG is on) |
 | `--es ecg_export <id>` | Writes that recording's PDF and CSV to the cache and logs their sizes |
