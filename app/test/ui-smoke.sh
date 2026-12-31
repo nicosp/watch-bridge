@@ -168,10 +168,13 @@ if has "No watch set up yet"; then
   menu "Watches" "Watches this phone knows" || failm "Watches: the menu didn't open it (screen: $(seen))"
   check "Watches: the watch in use is listed" "In use" 1
   tap "Forget"; check "Watches: forgetting the watch in use says what happens" "disconnects from this watch" 1
+  adb_ logcat -c
   tap "Forget" || tap "FORGET"                                         # the dialog covers the row's own button
   if waitfor "No watch set up yet"; then pass "Watches: forgotten, the main screen offers setup"; else failm "Watches: after forgetting it shows: $(seen)"; fi
   end=$((SECONDS + LIMIT)); while serving && [ $SECONDS -lt $end ]; do sleep 0.5; done
   if serving; then failm "no watch left: the connection service still runs"; else pass "no watch left: the connection service stopped"; fi
+  if logwait ContactsBridge "watch forgotten: [1-9][0-9]* unsent"; then pass "Watches: contacts the forgotten watch never got are deleted"
+  else failm "Watches: unsent contacts were kept for the forgotten watch"; fi
 fi
 # the rest needs every row, with or without a watch
 adb_ shell "am broadcast -n $PKG/.app.DebugInject --es all_rows 1" >/dev/null; logwait WBInject "all rows true" || true

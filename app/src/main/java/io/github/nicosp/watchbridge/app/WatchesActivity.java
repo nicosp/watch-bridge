@@ -145,6 +145,7 @@ public class WatchesActivity extends Screen {
         }
         WatchStore.forget(this, w.addr);
         WatchService.forgotten(w.addr);
+        ContactsBridge.forgotten(getApplicationContext(), w.addr);
         Log.i(TAG, "forgot a watch" + (unpairing ? ", unpairing it" : ""));
         if (w.bonded && !unpairing) {
             // Android lets only the Bluetooth settings unpair it here
