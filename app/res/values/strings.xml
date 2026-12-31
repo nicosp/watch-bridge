@@ -523,7 +523,7 @@
     <string name="watches_in_use">In use</string>
     <string name="watches_others">Other watches</string>
     <string name="watches_none">No watch is paired with this phone or set up in Watch Bridge.</string>
-    <string name="watches_note">Watches this phone knows. Forgetting one stops Watch Bridge connecting to it and unpairs it from this phone. To use it again, pair it again (or reset it).</string>
+    <string name="watches_note">Watches this phone knows. Forgetting one stops Watch Bridge connecting to it and unpairs it from this phone. To use it again, reset it and set it up again.</string>
     <string name="watches_unnamed">Watch</string>
     <string name="watches_bonded">Paired in Bluetooth</string>
     <string name="watches_set_up">Set up in Watch Bridge</string>
